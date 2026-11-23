@@ -71,3 +71,4 @@ codegen-units = 1
 
 [patch.crates-io]
 wgpu-hal = { path = "../libacde/vendor/wgpu-hal" }
+fontique = { path = "../libacde/vendor/fontique" }
