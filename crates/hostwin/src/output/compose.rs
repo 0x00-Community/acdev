@@ -32,7 +32,14 @@ fn vs_quad(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
 fn fs_quad(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
     let size = vec2<i32>(textureDimensions(page));
     let p = clamp(vec2<i32>(floor((at.xy - place.origin) / place.look.x)), vec2<i32>(0, 0), size - vec2<i32>(1, 1));
-    let c = textureLoad(page, p, 0);
+    var c = textureLoad(page, p, 0);
+    if (place.pad.y > 0.5) {
+        if (place.pad.x > 0.5) {
+            c = vec4<f32>(to_p3(c.rgb), c.a);
+        } else if (c.a > 0.0) {
+            c = vec4<f32>(to_p3(c.rgb / c.a) * c.a, c.a);
+        }
+    }
     return select(c, vec4<f32>(c.rgb * c.a, c.a), place.pad.x > 0.5) * place.look.y;
 }
 ";
@@ -54,6 +61,7 @@ pub(crate) struct Page {
     pub view: wgpu::TextureView,
     pub texture: wgpu::Texture,
     pub straight: std::sync::atomic::AtomicBool,
+    pub p3: std::sync::atomic::AtomicBool,
     pub owner: Arc<acde::gpu::Gpu>,
 }
 
@@ -227,6 +235,7 @@ struct Thread {
     draws: u64,
     meter: Option<Meter>,
     geometry: HashMap<u32, [f64; 4]>,
+    wide: bool,
 }
 
 fn configuration(gpu: &Gpu, surface: &wgpu::Surface<'static>, size: (u32, u32)) -> Result<wgpu::SurfaceConfiguration, String> {
@@ -282,6 +291,7 @@ pub(crate) fn start(gpu: Arc<Gpu>, surface: Option<wgpu::Surface<'static>>, size
         draws: 0,
         meter: None,
         geometry: HashMap::new(),
+        wide: false,
     };
     let run = move || guarded(|| thread.run(&rx));
     let handle = std::thread::Builder::new().name("acde-compose".into()).spawn(run).map_err(|e| format!("compose thread: {e}"))?;
@@ -317,7 +327,8 @@ fn parts(gpu: &Gpu, surface: Option<wgpu::Surface<'static>>, size: (u32, u32)) -
     });
     let pipeline_layout =
         device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("acde compose"), bind_group_layouts: &[Some(&layout)], immediate_size: 0 });
-    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("acde compose"), source: wgpu::ShaderSource::Wgsl(SHADER.into()) });
+    let source = format!("{}{SHADER}", crate::output::wide::TO_P3);
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("acde compose"), source: wgpu::ShaderSource::Wgsl(source.into()) });
     let output = match surface {
         Some(surface) => {
             let config = configuration(gpu, &surface, size)?;
@@ -452,6 +463,8 @@ impl Thread {
         }
         let shown: Vec<&Layer> = layers.iter().filter(|l| self.pages.contains_key(&l.id)).collect();
         let screen = [self.size.0 as f32, self.size.1 as f32];
+        let relaxed = std::sync::atomic::Ordering::Relaxed;
+        self.wide = shown.iter().any(|l| self.pages[&l.id].page.p3.load(relaxed));
         for layer in &shown {
             let bound = &self.pages[&layer.id];
             let (w, h) = (f64::from(bound.page.size.0), f64::from(bound.page.size.1));
@@ -459,7 +472,8 @@ impl Thread {
             let shown = layer.look.map(&at, scale, &at);
             let straight = f32::from(u8::from(bound.page.straight.load(std::sync::atomic::Ordering::Relaxed)));
             let look = [layer.look.scale.max(1e-6) as f32, layer.look.opacity];
-            let values = [screen[0], screen[1], shown.x as f32, shown.y as f32, shown.w as f32, shown.h as f32, straight, 0.0, look[0], look[1], 0.0, 0.0];
+            let convert = f32::from(u8::from(self.wide && !bound.page.p3.load(relaxed)));
+            let values = [screen[0], screen[1], shown.x as f32, shown.y as f32, shown.w as f32, shown.h as f32, straight, convert, look[0], look[1], 0.0, 0.0];
             let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_ne_bytes()).collect();
             self.gpu.shared.queue.write_buffer(&bound.place, 0, &bytes);
         }
@@ -514,10 +528,10 @@ impl Thread {
         encoder: &mut wgpu::CommandEncoder,
         target: &wgpu::TextureView,
         pipeline: &wgpu::RenderPipeline,
-        clear: bool,
+        clear: Option<wgpu::Color>,
         binds: impl IntoIterator<Item = &'a wgpu::BindGroup>,
     ) {
-        let load = if clear { wgpu::LoadOp::Clear(BACKGROUND) } else { wgpu::LoadOp::Load };
+        let load = clear.map_or(wgpu::LoadOp::Load, wgpu::LoadOp::Clear);
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("acde compose"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -575,11 +589,12 @@ impl Thread {
         let canvas = self.canvas();
         let mut from = 0;
         let mut clear = true;
+        let background = if self.wide { crate::output::wide::color_to_p3(BACKGROUND) } else { BACKGROUND };
         for (at, (_, backdrops)) in layers.iter().enumerate() {
             if backdrops.is_empty() {
                 continue;
             }
-            Self::pass(encoder, &canvas, &self.offscreen, clear, layers[from..at].iter().map(|(id, _)| &self.pages[id].bind));
+            Self::pass(encoder, &canvas, &self.offscreen, clear.then_some(background), layers[from..at].iter().map(|(id, _)| &self.pages[id].bind));
             clear = false;
             from = at;
             for backdrop in backdrops {
@@ -587,7 +602,7 @@ impl Thread {
             }
         }
         let meter = self.meter.as_ref().filter(|_| shown).map(|m| &m.layer.bind);
-        Self::pass(encoder, &canvas, &self.offscreen, clear, layers[from..].iter().map(|(id, _)| &self.pages[id].bind).chain(meter));
+        Self::pass(encoder, &canvas, &self.offscreen, clear.then_some(background), layers[from..].iter().map(|(id, _)| &self.pages[id].bind).chain(meter));
         self.composer.flush();
         canvas
     }
@@ -648,7 +663,20 @@ impl Thread {
         let [x, y, w] = rect;
         let left = ((x + w) * scale - f64::from(size.0) - METER_MARGIN * scale).max(0.0).round();
         let top = ((y + METER_MARGIN) * scale).round();
-        let values = [self.size.0 as f32, self.size.1 as f32, left as f32, top as f32, size.0 as f32, size.1 as f32, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0];
+        let values = [
+            self.size.0 as f32,
+            self.size.1 as f32,
+            left as f32,
+            top as f32,
+            size.0 as f32,
+            size.1 as f32,
+            0.0,
+            f32::from(u8::from(self.wide)),
+            1.0,
+            1.0,
+            0.0,
+            0.0,
+        ];
         let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_ne_bytes()).collect();
         gpu.shared.queue.write_buffer(&meter.layer.place, 0, &bytes);
         true
@@ -659,10 +687,26 @@ impl Thread {
         let usage = wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC;
         let texture = acde::gpu::texture(device, size, usage, "acde frame meter");
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let page = Arc::new(Page { size, view, texture, straight: false.into(), owner: self.gpu.shared.clone() });
+        let page = Arc::new(Page { size, view, texture, straight: false.into(), p3: false.into(), owner: self.gpu.shared.clone() });
         let vello = acde::vello::Vello::new(device, &self.gpu.shared.queue)?;
         let overrides = acde::vello::Overrides::from(self.gpu.shared.images.clone());
         Ok(Meter { hud: acde::render::Hud::new(), vello, overrides, layer: self.bind(page), scale, drawn: None, idle_at: None })
+    }
+
+    fn match_color_space(&mut self) {
+        let want = if self.wide { wgpu::SurfaceColorSpace::DisplayP3 } else { wgpu::SurfaceColorSpace::Auto };
+        let Some(output) = self.output.as_mut() else { return };
+        if output.config.color_space == want {
+            return;
+        }
+        if want == wgpu::SurfaceColorSpace::DisplayP3
+            && !output.surface.get_capabilities(&self.gpu.adapter).color_spaces(output.config.format).contains(wgpu::SurfaceColorSpaces::DISPLAY_P3)
+        {
+            return;
+        }
+        output.config.color_space = want;
+        log::info!("host window surface colour space: {want:?}");
+        self.configure();
     }
 
     fn configure(&mut self) {
@@ -696,6 +740,7 @@ impl Thread {
         if self.output.is_none() {
             return;
         }
+        self.match_color_space();
         let gpu = self.gpu.clone();
         let Some(texture) = self.acquire() else {
             self.retry_at = Some(Instant::now() + RETRY);
@@ -705,7 +750,7 @@ impl Thread {
         let mut encoder = gpu.shared.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("acde compose") });
         self.compose(&mut encoder, &ids);
         let (Some(output), Some(canvas)) = (&self.output, &self.canvas) else { return };
-        Self::pass(&mut encoder, &target, &output.pipeline, true, [&canvas.bind]);
+        Self::pass(&mut encoder, &target, &output.pipeline, Some(BACKGROUND), [&canvas.bind]);
         gpu.shared.submit([encoder.finish()]);
         self.composer.end_frame();
         gpu.shared.queue.present(texture);
@@ -761,6 +806,7 @@ impl Thread {
         let texture = &self.canvas.as_ref().ok_or("no canvas")?.texture;
         let rgba = gpu.shared.read(texture, [0, 0, w, h])?;
         let png = acde::render::encode_png(w, h, &rgba).ok_or("png encoding failed")?;
+        let png = if self.wide { crate::output::wide::tag_png_p3(png) } else { png };
         Ok((w, h, png, ids.len()))
     }
 

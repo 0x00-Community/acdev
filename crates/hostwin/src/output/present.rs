@@ -14,6 +14,7 @@ use crate::output::compose::{Page, drain};
 use crate::output::gpu::Gpu;
 use crate::output::surface::{Msg, Shot};
 use crate::output::vsync::Follower;
+use crate::output::wide::{Widen, tag_png_p3};
 
 const DEFAULT_HZ: f64 = 60.0;
 const ALIGN: u32 = 16;
@@ -29,6 +30,7 @@ struct Scratch {
     view: wgpu::TextureView,
     drawn: bool,
     held: Option<Held>,
+    wide: bool,
 }
 
 struct Held {
@@ -64,6 +66,7 @@ pub(crate) struct Presenter {
     trim_at: Option<Instant>,
     idle_at: Option<Instant>,
     velloed: bool,
+    widen: Option<Arc<Widen>>,
 }
 
 impl Presenter {
@@ -108,6 +111,7 @@ impl Presenter {
             trim_at: None,
             idle_at: None,
             velloed: false,
+            widen: None,
         })
     }
 
@@ -124,6 +128,7 @@ impl Presenter {
         match Self::drawing(&gpu) {
             Ok((vello, composer, overrides)) => {
                 (self.vello, self.composer, self.overrides, self.gpu) = (vello, composer, overrides, gpu);
+                self.widen = None;
                 self.targets.clear();
                 self.scratch.clear();
                 self.unpublished.clear();
@@ -425,6 +430,7 @@ impl Presenter {
         let (width, height) = page.size;
         let rgba = self.gpu.shared.read(&page.texture, [0, 0, width, height])?;
         let png = acde::render::encode_png(width, height, &rgba).ok_or("png encoding failed")?;
+        let png = if page.p3.load(std::sync::atomic::Ordering::Relaxed) { tag_png_p3(png) } else { png };
         Ok(Shot { width, height, png })
     }
 
@@ -439,7 +445,7 @@ impl Presenter {
             | wgpu::TextureUsages::COPY_DST;
         let texture = acde::gpu::texture(&self.gpu.shared.device, size, usage, "acde host page");
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let page = Arc::new(Page { size, view: view.clone(), texture, straight: true.into(), owner: self.gpu.shared.clone() });
+        let page = Arc::new(Page { size, view: view.clone(), texture, straight: true.into(), p3: false.into(), owner: self.gpu.shared.clone() });
         self.targets.insert(window, page);
         self.unpublished.insert(window);
         view
@@ -463,12 +469,17 @@ impl Presenter {
     fn layered(&mut self, window: u32, size: (u32, u32), plane: &Plane, top: u32, over: Vec<(Scene, Affine)>, base: Color) -> Result<bool, String> {
         self.target(window, size);
         let page = self.targets[&window].clone();
-        let fresh = self.scratch.get(&window).is_none_or(|s| s.size != size || !s.drawn);
-        let view = self.scratch(window, size);
         let shared = self.gpu.shared.clone();
         let full = Px::sized(size);
         let dy = f64::from(top);
         let parts: Vec<_> = plane.layers.iter().map(|layer| (layer, Self::part(layer, dy as f32))).collect();
+        let wide = Self::wide_hole(&parts, &shared, top, size);
+        if let Some(scratch) = self.scratch.get_mut(&window).filter(|s| s.wide != wide.is_some()) {
+            scratch.drawn = false;
+            scratch.held = None;
+        }
+        let fresh = self.scratch.get(&window).is_none_or(|s| s.size != size || !s.drawn);
+        let view = self.scratch(window, size);
         let region = if fresh { None } else { Self::region(plane, &parts, top, full) };
         let target = region.unwrap_or(full);
         if target.area() == 0 {
@@ -498,7 +509,7 @@ impl Presenter {
             .collect();
         if let Some(hole) = Self::hole(fresh, &parts, &scenes, &shared, top, full.intersection(target)) {
             if let Some(scene) = &scenes[0]
-                && self.canvas_only(window, &page, &view, scene, &hole, top, &over)?
+                && self.canvas_only(window, &page, &view, scene, &hole, top, &over, wide.is_some())?
             {
                 return Ok(true);
             }
@@ -580,21 +591,30 @@ impl Presenter {
             self.composer.place(&mut encoder, &view, [0, 0], [0, 0], target.xywh());
         }
         let [x, y, w, h] = target.xywh();
-        let at = wgpu::Origin3d { x, y, z: 0 };
-        encoder.copy_texture_to_texture(
-            wgpu::TexelCopyTextureInfo { texture: view.texture(), mip_level: 0, origin: at, aspect: wgpu::TextureAspect::All },
-            wgpu::TexelCopyTextureInfo { texture: &page.texture, mip_level: 0, origin: at, aspect: wgpu::TextureAspect::All },
-            wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-        );
+        match &wide {
+            Some((hole, scene)) => {
+                self.widen_page(&mut encoder, &page, &view, target.xywh(), hole, scene, top)?;
+            }
+            None => {
+                let at = wgpu::Origin3d { x, y, z: 0 };
+                encoder.copy_texture_to_texture(
+                    wgpu::TexelCopyTextureInfo { texture: view.texture(), mip_level: 0, origin: at, aspect: wgpu::TextureAspect::All },
+                    wgpu::TexelCopyTextureInfo { texture: &page.texture, mip_level: 0, origin: at, aspect: wgpu::TextureAspect::All },
+                    wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+                );
+            }
+        }
         self.flush(&mut encoder);
+        page.p3.store(wide.is_some(), std::sync::atomic::Ordering::Relaxed);
         self.straight(window, false);
         self.composer.end_frame();
         self.publish(window);
         if let Some(scratch) = self.scratch.get_mut(&window) {
             scratch.drawn = true;
+            scratch.wide = wide.is_some();
         }
         let ms = acde::log::since_ms(started);
-        log::debug!(target: "perf::layers", "window={window} region={:?} layers={redrawn}/{} ms={ms:.3}", target.xywh(), parts.len());
+        log::debug!(target: "perf::layers", "window={window} region={:?} layers={redrawn}/{} wide={} ms={ms:.3}", target.xywh(), parts.len(), wide.is_some());
         Ok(true)
     }
 
@@ -619,6 +639,7 @@ impl Presenter {
         hole: &Hole,
         top: u32,
         over: &[(Scene, Affine)],
+        wide: bool,
     ) -> Result<bool, String> {
         let shared = self.gpu.shared.clone();
         let Some(scratch) = self.scratch.get_mut(&window) else { return Ok(false) };
@@ -664,11 +685,19 @@ impl Presenter {
         if let Some(Some(above)) = &held.above {
             self.composer.place_from(&mut encoder, view, above, at, [at[0], at[1], w, h]);
         }
-        encoder.copy_texture_to_texture(
-            wgpu::TexelCopyTextureInfo { texture: view.texture(), mip_level: 0, origin, aspect: wgpu::TextureAspect::All },
-            wgpu::TexelCopyTextureInfo { texture: &page.texture, mip_level: 0, origin, aspect: wgpu::TextureAspect::All },
-            extent,
-        );
+        match hole.image.wide().filter(|_| wide) {
+            Some(raw) => {
+                Self::copy_raw(&mut encoder, &raw, hole, &page.texture, top, [at[0], at[1], w, h]);
+                if let Some(Some(above)) = &held.above {
+                    self.widener().draw(&mut encoder, above, &page.view, [0, 0], [at[0], at[1], w, h], true);
+                }
+            }
+            None => encoder.copy_texture_to_texture(
+                wgpu::TexelCopyTextureInfo { texture: view.texture(), mip_level: 0, origin, aspect: wgpu::TextureAspect::All },
+                wgpu::TexelCopyTextureInfo { texture: &page.texture, mip_level: 0, origin, aspect: wgpu::TextureAspect::All },
+                extent,
+            ),
+        }
         self.flush(&mut encoder);
         hole.image.mark_copied(generation);
         self.straight(window, false);
@@ -678,10 +707,80 @@ impl Presenter {
         if let Some(scratch) = self.scratch.get_mut(&window) {
             scratch.drawn = true;
             scratch.held = Some(held);
+            scratch.wide = wide;
         }
         let ms = acde::log::since_ms(started);
         log::debug!(target: "perf::layers", "window={window} canvas {:?} above={above} ms={ms:.3}", [at[0], at[1], w, h]);
         Ok(true)
+    }
+
+    fn wide_hole(parts: &[(&Layer, Part)], shared: &acde::gpu::Gpu, top: u32, (w, h): (u32, u32)) -> Option<(Hole, Scene)> {
+        if !shared.images.any_wide() {
+            return None;
+        }
+        let [(layer, (None, shadows, effect, _))] = parts else { return None };
+        if !shadows.is_empty() || !effect.is_none() {
+            return None;
+        }
+        let dy = f64::from(top);
+        let scene = layer.drawing.scene_for(Rect::new(0.0, -dy, f64::from(w), f64::from(h) - dy));
+        let hole = Hole::find(&scene, &shared.images)?;
+        hole.image.wide()?;
+        Some((hole, scene))
+    }
+
+    fn widener(&mut self) -> Arc<Widen> {
+        let device = &self.gpu.shared.device;
+        if self.widen.as_ref().is_none_or(|w| !w.same_device(device)) {
+            self.widen = Some(Arc::new(Widen::new(device, &self.gpu.shared.queue)));
+        }
+        self.widen.clone().unwrap_or_else(|| unreachable!())
+    }
+
+    fn copy_raw(encoder: &mut wgpu::CommandEncoder, raw: &wgpu::Texture, hole: &Hole, page: &wgpu::Texture, top: u32, part: [u32; 4]) {
+        let [x, y, w, h] = part;
+        let (tx, ty) = (hole.texel[0] + x - hole.rect[0], hole.texel[1] + y - top - hole.rect[1]);
+        if raw.width() < tx + w || raw.height() < ty + h {
+            return;
+        }
+        encoder.copy_texture_to_texture(
+            wgpu::TexelCopyTextureInfo { texture: raw, mip_level: 0, origin: wgpu::Origin3d { x: tx, y: ty, z: 0 }, aspect: wgpu::TextureAspect::All },
+            wgpu::TexelCopyTextureInfo { texture: page, mip_level: 0, origin: wgpu::Origin3d { x, y, z: 0 }, aspect: wgpu::TextureAspect::All },
+            wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn widen_page(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        page: &Page,
+        view: &wgpu::TextureView,
+        target: [u32; 4],
+        hole: &Hole,
+        scene: &Scene,
+        top: u32,
+    ) -> Result<(), String> {
+        let widen = self.widener();
+        widen.draw(encoder, view, &page.view, [target[0], target[1]], target, false);
+        let Some(raw) = hole.image.wide() else { return Ok(()) };
+        let [hx, hy, hw, hh] = hole.rect;
+        let canvas = Px { x: hx as i32, y: (hy + top) as i32, w: hw as i32, h: hh as i32 };
+        let Some(part) = canvas.intersection(Px { x: target[0] as i32, y: target[1] as i32, w: target[2] as i32, h: target[3] as i32 }) else { return Ok(()) };
+        let [x, y, w, h] = part.xywh();
+        Self::copy_raw(encoder, &raw, hole, &page.texture, top, [x, y, w, h]);
+        if let Some(mut above) = hole.above(scene) {
+            let shared = self.gpu.shared.clone();
+            acde::vello::clear_stale_images(&mut above, &shared);
+            let usage = wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC;
+            let texture = acde::gpu::texture(&shared.device, (w, h), usage, "acde host above");
+            let target = texture.create_view(&wgpu::TextureViewDescriptor::default());
+            self.velloed = true;
+            let place = Affine::translate((-f64::from(x), -f64::from(y) + f64::from(top)));
+            self.vello.render(vec![(above, place)], &mut self.overrides, &target, (w, h), Color::TRANSPARENT, Some(&shared))?;
+            widen.draw(encoder, &target, &page.view, [0, 0], [x, y, w, h], true);
+        }
+        Ok(())
     }
 
     fn region(plane: &Plane, parts: &[(&Layer, Part)], top: u32, full: Px) -> Option<Px> {
@@ -734,7 +833,7 @@ impl Presenter {
                 | wgpu::TextureUsages::COPY_DST;
             let texture = acde::gpu::texture(&self.gpu.shared.device, size, usage, "acde host layers");
             let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-            self.scratch.insert(window, Scratch { size, view, drawn: false, held: None });
+            self.scratch.insert(window, Scratch { size, view, drawn: false, held: None, wide: false });
         }
         self.scratch[&window].view.clone()
     }
