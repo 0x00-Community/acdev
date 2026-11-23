@@ -205,6 +205,37 @@ describe('Bun in the Windows socket mode: SHUTDOWN on the control channel (fd 3)
   }, 30_000)
 })
 
+async function firstChunk(socket: string): Promise<number> {
+  const net = process.getBuiltinModule('node:net')
+  const connection = net.createConnection({ path: socket })
+  connection.pause()
+  connection.write('GET / HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n')
+  await Bun.sleep(300)
+  const size = await new Promise<number>((resolve) => {
+    connection.once('data', (chunk: Buffer) => resolve(chunk.length))
+    connection.resume()
+  })
+  connection.destroy()
+  return size
+}
+
+describe('the send buffer of a backend socket', () => {
+  const notMac = skipping(process.platform !== 'darwin', 'macOS only: its unix stream sockets send 8 KiB at a time by default')
+  test.skipIf(notMac)('Bun.serve: a reader that waits finds more than 8 KiB queued', async () => {
+    const dir = join(tmp(), 'sockets')
+    const child = start('big-body.ts', { ACDE_APP_SOCKETS: dir })
+    await line(child, 'ready')
+    expect(await firstChunk(join(dir, '3000.sock'))).toBeGreaterThan(8192)
+  })
+
+  test.skipIf(notMac)('node:http under bun: a reader that waits finds more than 8 KiB queued', async () => {
+    const dir = join(tmp(), 'sockets')
+    const child = start('big-body-node.ts', { ACDE_APP_SOCKETS: dir })
+    await line(child, 'ready')
+    expect(await firstChunk(join(dir, '3000.sock'))).toBeGreaterThan(8192)
+  })
+})
+
 describe('around the mapping', () => {
   const noSocketFile = skipping(WINDOWS, 'stale Unix socket files: Windows has no socket file to replace')
   test.skipIf(noSocketFile)('a stale Unix backend socket file is replaced', async () => {

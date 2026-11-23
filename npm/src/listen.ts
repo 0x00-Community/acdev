@@ -1,11 +1,12 @@
 import type { Socket as UdpSocket } from 'node:dgram'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Server as NetServer } from 'node:net'
+import type * as Ffi from 'bun:ffi'
 import { CHANNEL_MARK, channelMode, controlMode, serveChannel, serveControl, unserveChannel } from './channel.ts'
 import { socketPath } from './sockets.ts'
 
 const dgram = process.getBuiltinModule('node:dgram')
-const { chmodSync, lstatSync, mkdirSync, unlinkSync } = process.getBuiltinModule('node:fs')
+const { chmodSync, lstatSync, mkdirSync, statSync, unlinkSync } = process.getBuiltinModule('node:fs')
 const http = process.getBuiltinModule('node:http')
 const https = process.getBuiltinModule('node:https')
 const net = process.getBuiltinModule('node:net')
@@ -15,6 +16,13 @@ const tls = process.getBuiltinModule('node:tls')
 
 type Fn = (...args: unknown[]) => unknown
 type Options = Record<PropertyKey, unknown>
+
+const SEND_BUFFER = 1 << 20
+const FD_SCAN = 4096
+const SOL_SOCKET = 0xffff
+const SO_SNDBUF = 0x1001
+const AF_UNIX = 1
+const SOCKADDR_UN = 106
 
 const INSTALLED = Symbol.for('acde.listen')
 const SERVE = Symbol.for('acde.serve')
@@ -51,6 +59,55 @@ function prepare(port: number): string {
     }
   }
   return path
+}
+
+type Libc = {
+  getsockname(fd: number, address: Uint8Array, length: Uint32Array): number
+  setsockopt(fd: number, level: number, name: number, value: Int32Array, length: number): number
+}
+
+let libc: Libc | null | undefined
+
+function darwinLibc(): Libc | null {
+  if (libc !== undefined) return libc
+  libc = null
+  if (typeof Bun === 'undefined' || process.platform !== 'darwin') return libc
+  try {
+    const ffi = process.getBuiltinModule('bun:ffi') as typeof Ffi
+    libc = ffi.dlopen('/usr/lib/libSystem.B.dylib', {
+      getsockname: { args: ['i32', 'ptr', 'ptr'], returns: 'i32' },
+      setsockopt: { args: ['i32', 'i32', 'i32', 'ptr', 'u32'], returns: 'i32' },
+    }).symbols as unknown as Libc
+  } catch {}
+  return libc
+}
+
+function widenSendBuffer(path: string): void {
+  const c = darwinLibc()
+  if (!c) return
+  let bound: { dev: number; ino: number }
+  try {
+    bound = statSync(path)
+  } catch {
+    return
+  }
+  const address = new Uint8Array(SOCKADDR_UN)
+  const length = new Uint32Array(1)
+  const size = new Int32Array([SEND_BUFFER])
+  for (let fd = 0; fd < FD_SCAN; fd++) {
+    length[0] = SOCKADDR_UN
+    if (c.getsockname(fd, address, length) !== 0 || address[1] !== AF_UNIX || length[0] <= 2) continue
+    const name = address.subarray(2, Math.min(length[0], SOCKADDR_UN))
+    const end = name.indexOf(0)
+    try {
+      const found = statSync(Buffer.from(end < 0 ? name : name.subarray(0, end)).toString())
+      if (found.dev !== bound.dev || found.ino !== bound.ino) continue
+    } catch {
+      continue
+    }
+    c.setsockopt(fd, SOL_SOCKET, SO_SNDBUF, size, 4)
+    return
+  }
 }
 
 function controlled(stop: () => unknown): () => void {
@@ -92,6 +149,7 @@ function onUnix(original: Fn, fallback: () => number): Fn {
     const path = prepare(port)
     const server = original.call(Bun, onSocket(options, path), ...args.slice(1)) as Options
     live.add(path)
+    widenSendBuffer(path)
     announce(port)
     const stop = server['stop'] as Fn
     const release = controlled(() => (server['stop'] as Fn)())
@@ -221,6 +279,7 @@ function patchListen(proto: object): void {
     })
     server.once('listening', () => {
       live.add(path)
+      widenSendBuffer(path)
       announce(mapped.port)
       const release = controlled(() => new Promise((done) => server.close(done)))
       server.once('close', release)
