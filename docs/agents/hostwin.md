@@ -156,12 +156,16 @@
 - **数位板** (macOS, `system/tablet.rs`): winit 0.30.13 (`Cargo.lock`) 的 macOS 后端 (`platform_impl/macos/view.rs`) 把笔当鼠标, `CursorMoved` 只有位置,
   不读 NSEvent 的 `pressure` / `tilt` / `subtype`, 也不处理 `tabletPoint:` / `tabletProximity:`; 有压力的只有 `WindowEvent::TouchpadPressure`
   (Force Touch 触控板的按压, 不是指针的压力, 不拿来顶替). 所以宿主自己读: `Tablet::watch` (窗口建好后) 装一个 AppKit 本地事件监视器
-  (`NSEvent addLocalMonitorForEventsMatchingMask:handler:`, 鼠标的移动 / 按下 / 拖动 / 抬起和 `TabletProximity`), 在 `-[NSApplication sendEvent:]`
-  把事件交给窗口之前看一眼, 原样放行. 子类型是 `NSEventSubtypeTabletPoint` 的鼠标事件就是笔: 压力取 CGEvent 的 `kCGTabletEventPointPressure`
+  (`NSEvent addLocalMonitorForEventsMatchingMask:handler:`, 鼠标的移动 / 按下 / 拖动 / 抬起、`TabletPoint` 和 `TabletProximity`), 在 `-[NSApplication sendEvent:]`
+  把事件交给窗口之前看一眼, 原样放行 (只有下面的单独 `TabletPoint` 换掉). 子类型是 `NSEventSubtypeTabletPoint` 的鼠标事件就是笔: 压力取 CGEvent 的 `kCGTabletEventPointPressure`
   (16 位精度; NSEvent 的 `pressure` 来自 `kCGMouseEventPressure`, 只有 1/255 一档, 读不到前者时才用它), `tilt` × 90 四舍五入成度, `rotation`
   截成整数度再折到 0–359 当 `twist`, `tangentialPressure` 照取 (和 Chromium 的 `web_input_event_builders_mac` 一样). 橡皮端从接近事件来:
-  进入时 `pointingDeviceType` 是 `Eraser` 就记下, 离开时清掉. 别的子类型 (鼠标、触控板) 清成鼠标; 单独的 `NSEventTypeTabletPoint` 事件
-  (位置不变只变压力时驱动可能发) 不管. winit 的 `CursorMoved` / `MouseInput` 是在同一次 `sendEvent:` 里同步回调的, 所以 `host_winit.rs` 在把
+  进入时 `pointingDeviceType` 是 `Eraser` 就记下, 离开时清掉. 别的子类型 (鼠标、触控板) 清成鼠标. 单独的 `NSEventTypeTabletPoint` 事件
+  (笔不动、只有压力 / 倾斜 / 旋转变时驱动发的; winit 没有 `tabletPoint:`, 原样放行就丢了): 当前是笔时照上面读成新的笔, 和之前不同就在监视器里换成
+  同一位置的移动事件交给窗口 (CGEvent 拷贝, 类型改成 `MouseMoved`, 有键按着时是对应按键的 `…MouseDragged` (监视器按按下 / 抬起记着哪些键按着),
+  子类型 `TabletPoint`, tablet 字段和窗口号照抄), winit 照常报 `CursorMoved`, 页面收到位置不变、压力新的 `pointermove` (Pointer Events: 压力、
+  倾斜变了就是 pointermove). 当前是鼠标时 (笔在接近范围里但最近动的是鼠标) 和值没变时不换. Chromium 在 macOS 上不处理单独的
+  `TabletPoint` (`render_widget_host_view_cocoa.mm` 只在 `tabletEvent:` 里看接近事件), WebKit 在 macOS 上没有笔. winit 的 `CursorMoved` / `MouseInput` 是在同一次 `sendEvent:` 里同步回调的, 所以 `host_winit.rs` 在把
   它们转成 `PointerMove` / `Button` 前先发 `HostEvent::Pen(当前的笔)`, `App.pen` 记下, `moved` / `button` (含指针锁定时的) 发给页面的
   `Event` 带上 `pen`. 每个移动都发一次, 真输入和注入交替时不会留下旧的笔. 页面一侧见 libacde `docs/agents/web/web-apps.md`「指针事件」.
   验证: 单元测试用 `CGEventCreateMouseEvent` + tablet 字段做出真的 NSEvent (`eventWithCGEvent:`) 喂 `tablet::read`; 端到端是往运行时进程里

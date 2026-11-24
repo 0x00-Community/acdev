@@ -7,12 +7,13 @@ use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2_app_kit::{NSEvent, NSEventMask, NSEventSubtype, NSEventType, NSPointingDeviceType};
-use objc2_core_graphics::{CGEvent, CGEventField};
+use objc2_core_graphics::{CGEvent, CGEventField, CGEventMouseSubtype, CGEventType};
 
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
 pub(crate) struct State {
     pub pen: Option<Pen>,
     pub eraser: bool,
+    pub pressed: u32,
 }
 
 pub(crate) struct Tablet {
@@ -25,7 +26,16 @@ impl Tablet {
         let state = Rc::new(Cell::new(State::default()));
         let seen = state.clone();
         let block = RcBlock::new(move |event: NonNull<NSEvent>| -> *mut NSEvent {
-            seen.set(read(seen.get(), unsafe { event.as_ref() }));
+            let ns = unsafe { event.as_ref() };
+            let before = seen.get();
+            let after = read(before, ns);
+            seen.set(after);
+            if ns.r#type() == NSEventType::TabletPoint
+                && after.pen != before.pen
+                && let Some(moved) = motion(ns, after.pressed)
+            {
+                return Retained::autorelease_ptr(moved);
+            }
             event.as_ptr()
         });
         let mask = NSEventMask::MouseMoved
@@ -38,6 +48,7 @@ impl Tablet {
             | NSEventMask::OtherMouseDown
             | NSEventMask::OtherMouseUp
             | NSEventMask::OtherMouseDragged
+            | NSEventMask::TabletPoint
             | NSEventMask::TabletProximity;
         let monitor = unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(mask, &block) };
         if monitor.is_none() {
@@ -65,16 +76,63 @@ pub(crate) fn read(state: State, event: &NSEvent) -> State {
         return State { eraser: eraser(event), ..state };
     }
     if kind == NSEventType::TabletPoint {
-        return state;
+        return State { pen: state.pen.map(|_| point(event, state.eraser)), ..state };
     }
+    let bit = || 1u32.checked_shl(u32::try_from(event.buttonNumber()).unwrap_or(u32::MAX)).unwrap_or(0);
+    let pressed = match kind {
+        NSEventType::LeftMouseDown | NSEventType::RightMouseDown | NSEventType::OtherMouseDown => state.pressed | bit(),
+        NSEventType::LeftMouseUp | NSEventType::RightMouseUp | NSEventType::OtherMouseUp => state.pressed & !bit(),
+        _ => state.pressed,
+    };
     match event.subtype() {
-        NSEventSubtype::TabletPoint => State { pen: Some(point(event, state.eraser)), ..state },
+        NSEventSubtype::TabletPoint => State { pen: Some(point(event, state.eraser)), pressed, ..state },
         NSEventSubtype::TabletProximity => {
             let eraser = eraser(event);
-            State { pen: event.isEnteringProximity().then_some(Pen { eraser, ..Pen::default() }), eraser }
+            State { pen: event.isEnteringProximity().then_some(Pen { eraser, ..Pen::default() }), eraser, pressed }
         }
-        _ => State { pen: None, ..state },
+        _ => State { pen: None, pressed, ..state },
     }
+}
+
+pub(crate) fn motion(point: &NSEvent, pressed: u32) -> Option<Retained<NSEvent>> {
+    let (kind, button) = match pressed {
+        0 => (CGEventType::MouseMoved, 0),
+        _ if pressed & 1 != 0 => (CGEventType::LeftMouseDragged, 0),
+        _ if pressed & 2 != 0 => (CGEventType::RightMouseDragged, 1),
+        _ => (CGEventType::OtherMouseDragged, pressed.trailing_zeros()),
+    };
+    let source = point.CGEvent()?;
+    let event = CGEvent::new_copy(Some(&source))?;
+    let set = |field: CGEventField, value: i64| CGEvent::set_integer_value_field(Some(&event), field, value);
+    CGEvent::set_type(Some(&event), kind);
+    set(CGEventField::MouseEventSubtype, i64::from(CGEventMouseSubtype::TabletPoint.0));
+    set(CGEventField::MouseEventButtonNumber, i64::from(button));
+    let window = i64::try_from(point.windowNumber()).unwrap_or(0);
+    if window != 0 {
+        set(CGEventField::MouseEventWindowUnderMousePointer, window);
+        set(CGEventField::MouseEventWindowUnderMousePointerThatCanHandleThisEvent, window);
+    }
+    for field in [
+        CGEventField::TabletEventPointX,
+        CGEventField::TabletEventPointY,
+        CGEventField::TabletEventPointZ,
+        CGEventField::TabletEventPointButtons,
+        CGEventField::TabletEventDeviceID,
+    ] {
+        set(field, CGEvent::integer_value_field(Some(&source), field));
+    }
+    let copy = |from: CGEventField, to: CGEventField| CGEvent::set_double_value_field(Some(&event), to, CGEvent::double_value_field(Some(&source), from));
+    copy(CGEventField::TabletEventPointPressure, CGEventField::MouseEventPressure);
+    for field in [
+        CGEventField::TabletEventPointPressure,
+        CGEventField::TabletEventTiltX,
+        CGEventField::TabletEventTiltY,
+        CGEventField::TabletEventRotation,
+        CGEventField::TabletEventTangentialPressure,
+    ] {
+        copy(field, field);
+    }
+    NSEvent::eventWithCGEvent(&event)
 }
 
 fn eraser(event: &NSEvent) -> bool {
@@ -99,7 +157,7 @@ fn point(event: &NSEvent, eraser: bool) -> Pen {
 #[cfg(test)]
 mod tests {
     use objc2_core_foundation::{CFRetained, CGPoint};
-    use objc2_core_graphics::{CGEventMouseSubtype, CGEventType, CGMouseButton};
+    use objc2_core_graphics::CGMouseButton;
 
     use super::*;
 
@@ -159,7 +217,7 @@ mod tests {
         let near = ns(&proximity(true, NSPointingDeviceType::Eraser));
         assert_eq!((near.r#type(), near.isEnteringProximity(), near.pointingDeviceType()), (NSEventType::TabletProximity, true, NSPointingDeviceType::Eraser));
         let state = read(State::default(), &near);
-        assert_eq!(state, State { pen: None, eraser: true });
+        assert_eq!(state, State { pen: None, eraser: true, pressed: 0 });
         let down = read(state, &ns(&tablet(CGEventType::LeftMouseDown, 0.5, (0.0, 0.0), 0.0)));
         assert_eq!(down.pen.map(|pen| pen.eraser), Some(true));
         let away = read(down, &ns(&proximity(false, NSPointingDeviceType::Eraser)));
@@ -167,5 +225,44 @@ mod tests {
         let tip = read(away, &ns(&proximity(true, NSPointingDeviceType::Pen)));
         let down = read(tip, &ns(&tablet(CGEventType::LeftMouseDown, 0.5, (0.0, 0.0), 0.0)));
         assert_eq!(down.pen.map(|pen| pen.eraser), Some(false));
+    }
+
+    fn stationary(pressure: f64, tilt: (f64, f64)) -> Retained<NSEvent> {
+        let event = CGEvent::new(None).expect("event");
+        CGEvent::set_type(Some(&event), CGEventType::TabletPointer);
+        CGEvent::set_location(Some(&event), CGPoint::new(40.0, 30.0));
+        CGEvent::set_double_value_field(Some(&event), CGEventField::TabletEventPointPressure, pressure);
+        CGEvent::set_double_value_field(Some(&event), CGEventField::TabletEventTiltX, tilt.0);
+        CGEvent::set_double_value_field(Some(&event), CGEventField::TabletEventTiltY, tilt.1);
+        ns(&event)
+    }
+
+    #[test]
+    fn a_tablet_point_without_motion_updates_the_pen_and_becomes_a_move_or_drag_where_it_is() {
+        let point = stationary(0.75, (0.3, 0.0));
+        assert_eq!(point.r#type(), NSEventType::TabletPoint);
+        assert_eq!(read(State::default(), &point), State::default(), "no pen yet: a mouse stays a mouse");
+        let down = read(State::default(), &ns(&tablet(CGEventType::LeftMouseDown, 0.25, (0.0, 0.0), 0.0)));
+        assert_eq!((pressure(&down), down.pressed), (Some(0.25), 1));
+        let pressed = read(down, &point);
+        assert_eq!((pressure(&pressed), pressed.pen.map(|pen| pen.tilt_x), pressed.pressed), (Some(0.75), Some(27.0), 1));
+        let drag = motion(&point, pressed.pressed).expect("a drag");
+        assert_eq!((drag.r#type(), drag.subtype()), (NSEventType::LeftMouseDragged, NSEventSubtype::TabletPoint));
+        assert_eq!(read(down, &drag), pressed, "the drag reads as the same pen");
+        let at = |event: &NSEvent| event.CGEvent().map(|cg| CGEvent::location(Some(&cg))).map(|p| (p.x, p.y));
+        assert_eq!(at(&drag), Some((40.0, 30.0)));
+        let kinds = [0, 2, 4].map(|pressed| motion(&point, pressed).map(|event| (event.r#type(), event.subtype(), event.buttonNumber())));
+        assert_eq!(
+            kinds,
+            [
+                Some((NSEventType::MouseMoved, NSEventSubtype::TabletPoint, 0)),
+                Some((NSEventType::RightMouseDragged, NSEventSubtype::TabletPoint, 1)),
+                Some((NSEventType::OtherMouseDragged, NSEventSubtype::TabletPoint, 2)),
+            ]
+        );
+        let up = read(pressed, &ns(&tablet(CGEventType::LeftMouseUp, 0.0, (0.0, 0.0), 0.0)));
+        assert_eq!(up.pressed, 0);
+        let middle = CGEvent::new_mouse_event(None, CGEventType::OtherMouseDown, CGPoint::new(40.0, 30.0), CGMouseButton::Center).expect("mouse event");
+        assert_eq!(read(up, &ns(&middle)).pressed, 4);
     }
 }
