@@ -33,6 +33,12 @@ What each part of acdev does, what you see, its options, defaults and limits. St
 - [humans/features/develop/testing.md](humans/features/develop/testing.md): `acdev test`, writing tests, isolation, options, screenshots, failures, `--vm`, the driver alone.
 - [humans/features/develop/agents.md](humans/features/develop/agents.md): the acdev skill and `acdev skills`, the MCP server and its guard rails.
 
+### The guest
+
+- [humans/features/guest/emulator.md](humans/features/guest/emulator.md): `acdev vm` requirements, fetching the system (also from the ISO), starting and stopping, windows and displays, run, shell, logs, push, pull, the build-push-run loop.
+- [humans/features/guest/guest-sessions.md](humans/features/guest/guest-sessions.md): `provision`, `login`, `--session vm` and what differs there, why the debug channel is safe.
+- [humans/features/guest/hardware.md](humans/features/guest/hardware.md): sound, USB sticks, sleep, several screens, Wi-Fi, Bluetooth, battery.
+
 ## Explanation
 
 - [humans/explanation/overview.md](humans/explanation/overview.md): the three parts of acdev and how they fit with libacde and acdes.
