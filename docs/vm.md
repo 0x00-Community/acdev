@@ -115,6 +115,12 @@ Windows 11 上 WSL2 默认开嵌套虚拟化 (`.wslconfig` 的 `nestedVirtualiza
 https://learn.microsoft.com/en-us/windows/wsl/wsl-config ). 在 WSL2 的 Linux 发行版里装 Linux 版的 acdev 和 QEMU, 就是 Linux 路径
 (KVM、vsock、9p 都有); 窗口经 WSLg 显示. 本机 2026-11-17 起就是这样跑的. 只是要装 WSL, Windows 10 上没有嵌套虚拟化.
 
+WSLg 上的窗口 (2026-11-24 batch23): 带 3D 的 GTK 窗口 (`gtk,gl=on`) 在 Wayland 上走 GtkGLArea, WSLg 的 EGL (d3d12) 没有 DMABUF,
+QEMU 日志里是 `GtkGLArea console lacks DMABUF support`, 画面交不出去, 窗口在 WSLg 上根本不出现. 所以在 WSL 里 (有 `WSL_DISTRO_NAME`
+和 `DISPLAY`) 起带 3D 的 GTK 窗口时, acdev 给 QEMU 设 `GDK_BACKEND=x11`, 走 XWayland 和 QEMU 的 gtk-egl 那条路; 已经设了 `GDK_BACKEND` 时照用户的.
+让人亲眼看到客户机窗口的起法: 在 WSL 的终端里 (要有 `DISPLAY`, `echo $DISPLAY` 应为 `:0`)
+`acdev vm start --gtk --outputs 2` (单屏可省 `--outputs`); 窗口里每个显示器一个标签页. 用户自己用的虚拟机照总仓规则另起一台, 状态目录分开.
+
 ## macOS (HVF)
 
 工作项 03 (三平台模拟器里程碑). Intel Mac 跑 x86_64 客户机 (和 Linux、Windows 同一份镜像); Apple 芯片只能跑 aarch64 客户机, 见下面

@@ -408,6 +408,12 @@ export class Machine {
     return log.split(/\r?\n/).find((line) => new RegExp(word, 'i').test(line))?.trim() ?? log.trim()
   }
 
+  static qemuEnv(env: NodeJS.ProcessEnv, display: string): NodeJS.ProcessEnv {
+    const wslg = Boolean(env['WSL_DISTRO_NAME']) && Boolean(env['DISPLAY'])
+    if (!wslg || env['GDK_BACKEND'] || !display.startsWith('gtk') || !display.includes('gl=on')) return env
+    return { ...env, GDK_BACKEND: 'x11' }
+  }
+
   static windowed(display: StartOptions['display']): boolean {
     return display !== 'none' && display !== 'vnc' && display !== 'viewer'
   }
@@ -418,7 +424,8 @@ export class Machine {
     writeFileSync(join(this.logs, 'qemu.cmd'), `${[qemu.system, ...args].join(' ')}\n`)
     writeFileSync(this.serial, '')
     const logFile = join(this.logs, 'qemu.log')
-    const child = spawnDetached([qemu.system, ...args], openSync(logFile, 'w'), this.env, Machine.windowed(options.display))
+    const env = Machine.qemuEnv(this.env, args[args.indexOf('-display') + 1] ?? '')
+    const child = spawnDetached([qemu.system, ...args], openSync(logFile, 'w'), env, Machine.windowed(options.display))
     for (let i = 0; i < 100; i++) {
       const pid = this.pid()
       if (pid !== null) return { pid, log: '' }

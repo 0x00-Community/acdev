@@ -43,6 +43,14 @@ describe('the QEMU command line', () => {
     expect(['none', 'vnc', 'viewer'].map((d) => Machine.windowed(d as never))).toEqual([false, false, false])
   })
 
+  test('on WSLg a GL GTK window goes through X11 (GtkGLArea on Wayland lacks DMABUF there and never shows)', () => {
+    const wsl = { WSL_DISTRO_NAME: 'Arch', DISPLAY: ':0', WAYLAND_DISPLAY: 'wayland-0' }
+    expect(Machine.qemuEnv(wsl, 'gtk,gl=on')['GDK_BACKEND']).toBe('x11')
+    expect(Machine.qemuEnv(wsl, 'gtk')['GDK_BACKEND']).toBeUndefined()
+    expect(Machine.qemuEnv({ ...wsl, GDK_BACKEND: 'wayland' }, 'gtk,gl=on')['GDK_BACKEND']).toBe('wayland')
+    expect(Machine.qemuEnv({ DISPLAY: ':0', WAYLAND_DISPLAY: 'wayland-0' }, 'gtk,gl=on')['GDK_BACKEND']).toBeUndefined()
+  })
+
   test('start says what it waits for, what to look at after a timeout, and that qemu keeps running when interrupted', () => {
     const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, { platform: 'linux', arch: 'x64' })
     expect(Machine.waitingLine(45, 300, 'connection refused', '/vm/logs/serial.log'))
