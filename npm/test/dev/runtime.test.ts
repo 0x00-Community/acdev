@@ -96,6 +96,21 @@ describe('Frameworks.detect', () => {
   })
 })
 
+describe('Frameworks.sourceUrl (source map paths of a dev build)', () => {
+  test('a project file becomes its path from the project root, as the page origin serves it', () => {
+    const dir = tmp()
+    const map = join(realpathSync(dir), '.scratch', 'vite', 'assets', 'index.js.map')
+    expect(Frameworks.sourceUrl(dir, '../../../src/App.tsx', map)).toBe('/src/App.tsx')
+    expect(Frameworks.sourceUrl(dir, '../../../node_modules/react/index.js', map)).toBe('/node_modules/react/index.js')
+  })
+
+  test('a file outside the project keeps its place as a file: URL', () => {
+    const dir = tmp()
+    const map = join(realpathSync(dir), 'dist', 'index.js.map')
+    expect(Frameworks.sourceUrl(dir, '../../shared/x.ts', map)).toMatch(/^file:\/\/.*\/shared\/x\.ts$/)
+  })
+})
+
 describe('Frameworks.node (framework tools that start node on a machine with Bun only)', () => {
   test('with no node on PATH, a node that is this Bun goes first on PATH', () => {
     const scratch = tmp()

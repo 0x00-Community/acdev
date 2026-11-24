@@ -41,6 +41,7 @@ A headless session can run beside one with a window, for example the window on y
 - In a hand-written package (an `acde` field in `package.json`, built by your own scripts), the directories its manifest names, such as `dist/`, are watched even though `dist` and `build` are skipped elsewhere; a change to its other files (its sources) reloads nothing until your build writes new output.
 - State survives a reload where possible: form values, scroll position, focus, and selection are restored. The page itself reloads: there is no hot module replacement, so component state (a React counter, Vue state, values in memory) starts over; see [Frameworks](frameworks.md#saving-in-acdev-dev).
 - An app's backend keeps running when the build left it unchanged (a change to pages, styles or page scripts only), so values it holds in memory stay; it is restarted when its own output changed, and when it is not running (after it crashed).
+- Dev builds of a Vite project come with source maps, so errors in `acdev console`, the terminal and DevTools point at your files (`src/App.tsx:7:47`); `acdev build` makes none.
 - A failed build prints a single error line, and windows keep showing the last good build.
 - Changes in `node_modules`, `.acde`, `.git`, framework output directories such as `dist` / `build` / `.next`, `*.e2e.*` test files, and `__screenshots__` do not trigger a build.
 

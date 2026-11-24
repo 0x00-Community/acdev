@@ -1,7 +1,8 @@
 import {
-  copyFileSync, cpSync, existsSync, linkSync, mkdirSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync,
+  copyFileSync, cpSync, existsSync, linkSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync,
 } from 'node:fs'
-import { basename, delimiter, dirname, join, relative } from 'node:path'
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { which } from 'acdev/launcher'
 import acdeVite from './vite-plugin.ts'
 import { ViteBundler, type Bundler } from './bundler.ts'
@@ -20,6 +21,7 @@ export interface Build {
   readonly pkg: Readonly<Record<string, unknown>>
   readonly scratch: string
   readonly bundler: Bundler
+  readonly dev?: boolean
 }
 
 export interface Detecting {
@@ -157,11 +159,23 @@ export class Frameworks {
     const cwd = process.cwd()
     process.chdir(b.dir)
     try {
-      await vite.build({ root: b.dir, base: '/', mode: 'production', logLevel: 'warn', plugins: [acdeVite()], build: { outDir: out, emptyOutDir: true } })
+      const options = Number.parseInt(vite.version, 10) >= 8 ? 'rolldownOptions' : 'rollupOptions'
+      const maps = b.dev && {
+        sourcemap: true,
+        [options]: { output: { sourcemapPathTransform: (source: string, map: string) => Frameworks.sourceUrl(b.dir, source, map) } },
+      }
+      await vite.build({ root: b.dir, base: '/', mode: 'production', logLevel: 'warn', plugins: [acdeVite()], build: { outDir: out, emptyOutDir: true, ...maps } })
     } finally {
       process.chdir(cwd)
     }
     return Frameworks.#static(out, 'vite build')
+  }
+
+  static sourceUrl(dir: string, source: string, map: string): string {
+    const file = resolve(dirname(map), source)
+    const rel = relative(realpathSync(dir), file)
+    if (rel.startsWith('..') || isAbsolute(rel)) return pathToFileURL(file).href
+    return `/${rel.split(sep).join('/')}`
   }
 
   static async #script(b: Build, tool: readonly string[] | null, dirs: readonly string[]): Promise<Output> {

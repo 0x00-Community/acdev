@@ -237,7 +237,7 @@ export class Project {
       await Frameworks.install(this.dir)
       const scratch = mkdtempSync(join(tmpdir(), 'acde-'))
       try {
-        const built = await framework.build({ dir: this.dir, pkg: this.pkg, scratch, bundler: this.#bundler })
+        const built = await framework.build({ dir: this.dir, pkg: this.pkg, scratch, bundler: this.#bundler, dev: this.#dev })
         const placed = await this.#place(built, config, out, base, assets)
         return Project.#manifestOf(config, id, { ...placed, icon: this.#icon(config.icon, join(out, 'web'), base) })
       } finally {
