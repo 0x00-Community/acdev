@@ -102,6 +102,15 @@ describe('acdev vm provision', () => {
     expect(provisionOptions(new Map([['user', 'qa'], ['no-restart', '']]), { ACDEV_VM_PASSWORD: 'x' })).toEqual({ user: 'qa', password: 'x', restart: false })
   })
 
+  test('package() lays acdes into an empty pkgdir, then tar puts it on / without touching existing folders', () => {
+    expect(PROVISION_SCRIPT).toContain('srcdir="$here/acdes/src" pkgdir="$laid"')
+    expect(PROVISION_SCRIPT).not.toContain('pkgdir=""')
+    expect(PROVISION_SCRIPT).toContain('tar -C "$laid" -cf - . | tar -C / -xpf - --no-overwrite-dir')
+    expect(PROVISION_SCRIPT).not.toContain('ln -sf acdes /usr/bin/acdert')
+    const checked = Bun.spawnSync(['bash', '-n'], { stdin: new TextEncoder().encode(PROVISION_SCRIPT) })
+    expect(checked.exitCode, checked.stderr.toString()).toBe(0)
+  })
+
   test('--dopame is gone: it stops with the way to install the dopame package instead', () => {
     expect(() => provisionSources(new Map([['dopame', '/src/dopame']]))).toThrow(DOPAME_REMOVED)
     expect(DOPAME_REMOVED).toContain('acdev vm provision --pkgs DIR')
