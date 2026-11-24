@@ -4,7 +4,7 @@
 
 AC/acdev#115 的 S2: 开发能力整个挪出 acdes 的管家,
 由 acdev 只装进自己起的客户机. 代理是客户机里以 root 运行的系统服务, 对宿主讲管家 `dev.sock` 那套行协议, 背后走管家的五个开发钩子
-(acdes `docs/agents/manager.md`「开发钩子」) 和一条开发信任级 (`Trust::Dev`) 的合成器连接. 宿主一侧的 acdev 不用改: acdevd 的 `C` 隧道不带路径时先连
+(acdes `docs/agents/manager/dev.md`「开发钩子」) 和一条开发信任级 (`Trust::Dev`) 的合成器连接. 宿主一侧的 acdev 不用改: acdevd 的 `C` 隧道不带路径时先连
 `/run/acdev/agent.sock`, 连不上 (旧客户机没有代理) 再退回 `dev.sock` (见 `docs/agents/devd.md`).
 
 `crates/agent` 是独立的 Cargo 工作区 (根工作区 `exclude` 掉, 有自己的 `Cargo.lock`), 以 path 依赖 libacde 的 `acde-wire` (管家控制通道的帧、
