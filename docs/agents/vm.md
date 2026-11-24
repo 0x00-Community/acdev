@@ -38,6 +38,7 @@ acdev vm mount                                  # 把 --share 的目录经 9p �
 acdev vm screenshot shot.png                    # QMP screendump, 无窗口也行; 带 3D (窗口里默认) 时截不出, 用 acdev screen --session vm -o shot.png 或不加 --gl 的 --headless
 acdev vm console                                # 客户机内核日志从下次启动起进串口
 acdev vm login                                  # 在登录页登录 tester (密码 ACDEV_VM_PASSWORD, 缺省 dopame-dev); acdev vm login qa 换用户
+acdev vm smoke                                  # 冒烟: 登录页回答 → 登录 → 桌面就绪 → 每个页面都回答, 失败留证
 acdev vm stop                                   # 让客户机自己关机 (acdevd → guest agent → ACPI), 都不行才杀掉 QEMU
 ```
 
@@ -46,6 +47,11 @@ acdev vm stop                                   # 让客户机自己关机 (acde
   交给正等着的登录页, 最多等 30 s 到 logind 里有这个用户的会话 (acdes `docs/agents/packaging.md`「开发登录」). 退出码: 0 已登录 (本来就登录着也是 0), 1 密码错或没等到会话,
   2 用法错或不是开发客户机 (旧 acdes 没有这条命令也落在 2 或 127), 3 没有正等着的登录页; acdev 把它们换成一句说明. `acdev test --vm` 开头先登录一次: 1 照旧报错,
   2、3、127 只说一句、接着按原来的办法找会话.
+- `smoke` (`src/vm/smoke/index.ts`, 2026-11-24): 几分钟内的冒烟检查, 依次: acdevd 回答 (最多 60 s) → 登录页 `greeter` 在 `webs` 里且 `eval 1` 回答 (最多 45 s) →
+  `login` 登录 tester (回 1 时等 3 s 再试一次, 第二次成功算通过并注明是「客户机重启后第一次登录被拒」这个已知问题; 两次都被拒才失败) → 桌面页 `desktop` 不是 not answering 且
+  `document.readyState` 为 `complete` (最多 60 s) → `webs` 里每个页面都不是 not answering, 并且 5 s 内回答 `eval 1`. 已经有人登录 (没有 `greeter`、有 `desktop`) 时登录页和登录两步记 skip,
+  照常查桌面和页面. 每步一行 `ok|FAIL|skip 步骤 (秒): 说明` 打到标准输出; 失败的那步之后不再往下, 自动留一份证 (`.acde/evidence`, 标签 `smoke-<步骤>`,
+  带客户机日志和时间线), 退出 1; 全通过退出 0.
 - 登录页和锁屏页也能调试 (AC/acdev#111 第 5 点): `--session vm` 连的是客户机屏幕上正显示的那个会话 (seat0 的活动会话, 规则见 `docs/agents/devd.md` 的隧道),
   没人登录时就是 greetd 起的登录页会话 (用户 greeter). acdes 在开发客户机的登录页会话里也开调试通道, 登录页的页面名是 `greeter` (也认 `desktop`),
   所以登录之前 `acdev webs / inspect / act / screen --session vm` 照常可用: `act` 点账户、给密码框 `settext`、按 Enter 就登录了, 那一步回

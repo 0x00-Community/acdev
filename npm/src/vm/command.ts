@@ -8,7 +8,12 @@ import { Machine, type StartOptions, type Stopped } from './machine.ts'
 import { PROVISION_DIR, provisionOptions, provisionSources, stageProvision } from './provision.ts'
 import { guestHardware } from './guesthw.ts'
 import { Versions } from '../versions.ts'
-import { guestPassword, LOGIN_USER, loginGuest } from './guest.ts'
+import { guestPassword, LOGIN_USER, LoginRefused, loginGuest } from './guest.ts'
+import * as Smoke from './smoke/index.ts'
+import { Acde } from '../driver/acde.ts'
+import * as Evidence from '../evidence/index.ts'
+import { guestJournal } from '../evidence/guest.ts'
+import * as Timeline from '../timeline/index.ts'
 
 type Flags = ReadonlyMap<string, string>
 type Handler = (machine: Machine, rest: readonly string[], flags: Flags) => Promise<number>
@@ -227,6 +232,33 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
     machine.running()
     console.log(await loginGuest(machine.devd(), rest[0] ?? LOGIN_USER, guestPassword()))
     return 0
+  },
+  async smoke(machine, rest) {
+    count('smoke', rest, 0, 0, 'no arguments')
+    const since = new Date()
+    const root = Evidence.DEFAULT_ROOT
+    const result = await Smoke.smoke({
+      ready: (wait) => machine.ready(wait, say),
+      attach: () => Acde.attachGuest(),
+      login: () => loginGuest(machine.devd(), LOGIN_USER, guestPassword()),
+      loginCode: (error) => (error instanceof LoginRefused ? error.code : null),
+      evidence: async (label, error) => {
+        const acde = await Acde.attachGuest().catch(() => null)
+        try {
+          const capture = { root, label, since, error, journal: guestJournal, timeline: acde ? Timeline.since(acde) : null }
+          return Evidence.summary(await Evidence.keep(acde, capture))
+        } finally {
+          await acde?.close()
+        }
+      },
+      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      now: () => Date.now(),
+      say: (line) => console.log(line),
+    })
+    const taken = ((Date.now() - since.getTime()) / 1000).toFixed(1)
+    if (result.evidence) say(result.evidence)
+    say(result.ok ? `smoke passed in ${taken} s` : `smoke failed after ${taken} s`)
+    return result.ok ? 0 : 1
   },
   async run(machine, rest, flags) {
     count('run', rest, 1, Infinity, 'a command')

@@ -32,6 +32,14 @@ acdev vm login qa
 
 No key presses: the password goes into the guest as a file only root can read, the failed-login counter is reset, and acdes' development login hands it to the waiting login page, then waits up to 30 seconds for the session. Exit codes: 0 logged in (or already was), 1 wrong password or no session came, 2 not an acdev guest, 3 no login page waiting.
 
+## Smoke check
+
+```sh
+acdev vm smoke
+```
+
+A check of a few minutes after a build or a push: acdevd answers, the login page answers, tester logs in, the desktop page has loaded, and every page answers. One line per step (`ok`, `FAIL` or `skip`). A first login turned down and a second that goes in passes, noted as the known first login after a guest restart. When someone is already logged in, the login page and the login are skipped. The first failing step ends the check, keeps evidence (as `acdev evidence`, with the guest journal and the timeline) and exits 1.
+
 You can also log in by hand from the command line: the login page itself is reachable (below), so `act` on the account, `settext` the password field and press Enter.
 
 ## The session on the screen: --session vm

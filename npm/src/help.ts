@@ -501,6 +501,9 @@ export class Help {
             + 'and formatted FAT, which needs mkfs.vfat or mkfs.exfat), usb remove [IMAGE or ID] pulls it (default: the last one), '
             + 'usb list shows them; wake wakes a guest that went to sleep (S3); '
             + 'login [USER] logs USER (default tester, password ACDEV_VM_PASSWORD) in at the login page (acdes greeter login); '
+            + 'smoke checks in a few minutes that the login page answers, tester logs in (a first try turned down and a second that goes in '
+            + 'is the known first login after a restart), the desktop is ready and every page answers; '
+            + 'a failing step keeps evidence in .acde/evidence and exits 1; '
             + 'provision sets the guest up for testing (the user, its password, greetd on the acdes '
             + 'login screen, acdes laid out by its PKGBUILD, the Dopame package) and can be run again.',
           'The images, the overlay disk, the sockets and the logs live in $ACDEV_VM_DIR (default '
