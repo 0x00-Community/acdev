@@ -57,13 +57,13 @@ debug = false
 
 [profile.release]
 opt-level = "s"
-debug = 0
-strip = true
+debug = "full"
+strip = false
 lto = "thin"
 
 [profile.dist]
 inherits = "release"
-debug = "line-tables-only"
+debug = "full"
 split-debuginfo = "packed"
 strip = "symbols"
 lto = "fat"
