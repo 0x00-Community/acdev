@@ -7,7 +7,7 @@ import * as Confirms from './driver/confirms/index.ts'
 import { ACTIONS, Acde, type ConsoleLevel, type DevPage } from './driver/acde.ts'
 import { Format } from './driver/format.ts'
 import * as Evidence from './evidence/index.ts'
-import { guestJournal } from './evidence/guest.ts'
+import { guestJournal, guestStuck } from './evidence/guest.ts'
 import * as Wait from './driver/wait/index.ts'
 import * as Probe from './driver/probe/index.ts'
 import * as Explain from './explain/index.ts'
@@ -449,7 +449,7 @@ export class Tools {
       noted(false, error.seen)
       const capture = {
         root: resolve(Evidence.DEFAULT_ROOT), label: `wait-${condition.kind}`, since, error,
-        journal: guest ? guestJournal : null, timeline: Timeline.since(acde),
+        journal: guest ? guestJournal : null, stuck: guest ? guestStuck : null, timeline: Timeline.since(acde),
       }
       console.error(`acdev: ${error.message}`)
       console.log(JSON.stringify(error.value ?? null))
@@ -474,9 +474,12 @@ export class Tools {
     })
     const root = resolve(flags.get('output') ?? Evidence.DEFAULT_ROOT)
     const journal = session === Sessions.VM ? guestJournal : null
+    const stuckOf = (flags.get('stuck') ?? '').split(',').map((name) => name.trim()).filter(Boolean)
+    if (stuckOf.length && session !== Sessions.VM) throw new Error('evidence --stuck: only in the guest (--session vm): acdev-agent reads the processes there')
+    const stuck = session === Sessions.VM ? guestStuck : null
     try {
       const timeline = acde ? Timeline.since(acde) : null
-      const capture = { root, label: label ?? 'evidence', since: from, journal, timeline, ...(failed !== undefined && { error: failed }) }
+      const capture = { root, label: label ?? 'evidence', since: from, journal, stuck, stuckOf, timeline, ...(failed !== undefined && { error: failed }) }
       const kept = await Evidence.keep(acde, capture)
       console.log(Evidence.summary(kept))
       return kept.items.some((item) => item.ok) ? 0 : 1

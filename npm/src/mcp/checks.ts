@@ -4,7 +4,7 @@ import * as z from 'zod'
 import * as Probe from '../driver/probe/index.ts'
 import * as Wait from '../driver/wait/index.ts'
 import * as Evidence from '../evidence/index.ts'
-import { guestJournal } from '../evidence/guest.ts'
+import { guestJournal, guestStuck } from '../evidence/guest.ts'
 import * as Explain from '../explain/index.ts'
 import * as Timeline from '../timeline/index.ts'
 import type { PageToolsHost } from '../mcppage.ts'
@@ -138,11 +138,14 @@ export function registerChecks(server: McpServer, host: PageToolsHost): void {
     {
       description: 'Keep what the session shows now, for a failure: a new folder <output>/<UTC time>-<label> (never one '
         + 'that is there) with the screen, the webs, the element tree with every window, the console and the network '
-        + 'requests, and in a session in the guest the journal since the given time. Run it right after a step fails.',
+        + 'requests, and in a session in the guest the journal since the given time and, under stuck/, the threads (kernel and '
+        + 'user stacks), fds and sockets of each page marked not answering and of those named in stuck. Run it right after a step fails.',
       inputSchema: z.object({
         label: z.string().optional().describe('part of the folder name (default evidence)'),
         since: z.string().optional().describe('the journal from: @<unix seconds>, an ISO time, or 5m / 30s ago (default 2m)'),
         output: z.string().optional().describe('the folder, relative to the working directory (default .acde/evidence)'),
+        stuck: z.array(z.string()).optional()
+          .describe('pages (web names, app ids) or pids in the guest to take thread stacks, fds and sockets of; pages not answering go anyway'),
       }),
       annotations: KEEPS,
     },
@@ -151,7 +154,8 @@ export function registerChecks(server: McpServer, host: PageToolsHost): void {
         const acde = await host.acde()
         const root = resolve(host.cwd, args.output ?? Evidence.DEFAULT_ROOT)
         const since = Evidence.since(args.since, new Date())
-        const capture = { root, label: args.label ?? 'evidence', since, journal: acde.guest ? guestJournal : null, timeline: Timeline.since(acde) }
+        const guest = { journal: acde.guest ? guestJournal : null, stuck: acde.guest ? guestStuck : null, stuckOf: args.stuck ?? [] }
+        const capture = { root, label: args.label ?? 'evidence', since, ...guest, timeline: Timeline.since(acde) }
         const kept = await Evidence.keep(acde, capture)
         return host.text(Evidence.summary(kept))
       }),

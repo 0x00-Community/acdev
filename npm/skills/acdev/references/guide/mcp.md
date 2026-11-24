@@ -47,7 +47,7 @@ Other clients: the command is `acdev mcp`, with no arguments (add `--session <pi
 | `wait` | Waits until a condition holds, with the conditions of [acdev wait](tools.md#waiting): `condition` plus `web`, `app`, `window`, `match`, `text`, `code`, `name`, `ref`, `selector`, `quiet`, `focused`, `gone`, `timeout_ms`; answers with the value it ended on as JSON, and past the timeout fails with the last value |
 | `hit` | What lies under a screen point (`x`, `y`), as [acdev hit](tools.md#hit-and-render); `json` for the whole answer |
 | `render` | The path each page draws on (`web` or `window` for one page), as [acdev render](tools.md#hit-and-render); `json` for the whole answer |
-| `evidence` | Keeps the screen, webs, element tree, console, network and, in a guest session, the journal in a new folder, as [acdev evidence](tools.md#evidence) (`label`, `since`, `output`) |
+| `evidence` | Keeps the screen, webs, element tree, console, network and, in a guest session, the journal in a new folder, as [acdev evidence](tools.md#evidence) (`label`, `since`, `output`, `stuck`); in a guest also the stacks, fds and sockets of pages that do not answer (`stuck/`) |
 | `explain` | In a guest session started by acdev, why the system agent decided the audit record `id` as it did, as [acdev explain](tools.md#explain) |
 | `timeline` | One time-ordered list of the guest journal, the pages' console and network and acdev's own steps, as [acdev timeline](tools.md#timeline) (`since`, `until`, `source`, `kind`, `window`, `json`) |
 

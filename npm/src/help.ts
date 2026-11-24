@@ -437,10 +437,14 @@ export class Help {
           + '(--session vm) also the guest journal from --since on (the manager, the compositor, the desktop backend and '
           + 'every other unit, in one time order). What could not be taken is named in <file>.error.txt and manifest.json; '
           + 'a session that does not answer still leaves the journal and the reason.',
+        'In the guest it also keeps, under stuck/, the threads (name, wchan, syscall, kernel stack), the fds, the unix sockets '
+          + '(with who holds the other end) and, with gdb, the user stacks of every page webs marks not answering, and of those '
+          + 'named in --stuck; acdev test does the same when a test fails.',
       ], [
         { flag: '-o, --output DIR', about: 'Where the folders go (default: ./.acde/evidence)' },
+        { flag: '--stuck NAMES', about: 'In the guest: also these pages (web names, app ids) or pids, comma separated' },
         { flag: '--since WHEN', about: 'Journal from: @<unix seconds>, an ISO time, or <n>s / <n>m ago (default: 2m)' },
-      ], ['acdev evidence drag-fails --session vm --since 5m', 'acdev evidence -o logs/batch19']),
+      ], ['acdev evidence drag-fails --session vm --since 5m', 'acdev evidence files-hangs --session vm --stuck files', 'acdev evidence -o logs/batch19']),
       inspecting('stop', '', 'End the session', [
         'Ends the acdev dev and its acdev runtime, as closing its last window does; for one started in the background.',
       ], [], ['acdev stop']),

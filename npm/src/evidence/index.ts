@@ -3,11 +3,14 @@ import { join } from 'node:path'
 import { Format } from '../driver/format.ts'
 import { slug } from '../paths.ts'
 import type { ConsoleEntry, DevPage, QueryOptions, QueryResult, RequestEntry, Shot, Snapshot, SnapshotOptions, WebList } from '../driver/types.ts'
+import type { StuckReport } from './guest.ts'
 import * as Redact from './redact.ts'
 
 export const BUDGET_MS = 20_000
 export const DEFAULT_ROOT = '.acde/evidence'
 export const RECENT_S = 120
+export const STUCK_MS = 45_000
+export const STUCK_DIR = 'stuck'
 const ENTRIES = 5000
 
 export interface Scene {
@@ -27,6 +30,8 @@ export interface Capture {
   readonly output?: string | null
   readonly journal?: ((since: Date) => Promise<string>) | null
   readonly timeline?: ((since: Date) => Promise<string>) | null
+  readonly stuck?: ((wanted: readonly string[], seconds: number) => Promise<StuckReport>) | null
+  readonly stuckOf?: readonly string[]
   readonly budgetMs?: number
   readonly now?: () => Date
 }
@@ -120,6 +125,28 @@ function steps(scene: Scene | null, capture: Capture, tally: Redact.Tally): Step
   return [...plain, ...live, ...guest, ...merged]
 }
 
+export function stuckFiles(report: StuckReport): { readonly file: string; readonly body: string }[] {
+  const used = new Set<string>()
+  const files = report.targets.map((target) => {
+    const base = slug(target.pid === undefined ? target.name : `${target.name}-${target.pid}`) || 'page'
+    let file = `${base}.txt`
+    for (let n = 2; used.has(file); n++) file = `${base}-${n}.txt`
+    used.add(file)
+    return { file, body: target.text ?? `no process state: ${target.error ?? 'no pid'}` }
+  })
+  const rows = report.targets.map((target, i) => `${target.name}\t${target.pid ?? '-'}\t${files[i]!.file}${target.error ? `\t${target.error}` : ''}`)
+  const index = rows.length ? rows.join('\n') : 'no page asked for and none marked not answering'
+  return [{ file: 'index.txt', body: index }, ...files]
+}
+
+async function keepStuck(
+  dir: string, stuck: NonNullable<Capture['stuck']>, wanted: readonly string[], tally: Redact.Tally,
+): Promise<void> {
+  mkdirSync(dir, { recursive: true })
+  const report = await stuck(wanted, STUCK_MS / 1000 - 5)
+  for (const { file, body } of stuckFiles(report)) text(join(dir, file), Redact.text(body, tally))
+}
+
 async function within(ms: number, work: Promise<void>): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<never>((_, reject) => {
@@ -140,20 +167,23 @@ export async function keep(scene: Scene | null, capture: Capture & { readonly ro
 
 export async function write(scene: Scene | null, capture: Capture, dir: string, at = new Date()): Promise<Kept> {
   mkdirSync(dir, { recursive: true })
-  const until = Date.now() + (capture.budgetMs ?? BUDGET_MS)
   const items: Item[] = []
   const tally = new Redact.Tally()
-  for (const [file, take] of steps(scene, capture, tally)) {
+  const take = async (file: string, limit: number, work: (path: string) => Promise<void>) => {
     const started = Date.now()
     try {
-      await within(until - started, take(join(dir, file)))
+      await within(limit, work(join(dir, file)))
       items.push({ file, ok: true, ms: Date.now() - started })
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error)
-      text(join(dir, `${file}.error.txt`), Redact.text(why, tally))
+      text(join(dir, `${file.replace(/\/$/, '')}.error.txt`), Redact.text(why, tally))
       items.push({ file, ok: false, ms: Date.now() - started, error: why })
     }
   }
+  const stuck = capture.stuck
+  if (stuck) await take(`${STUCK_DIR}/`, STUCK_MS, (path) => keepStuck(path, stuck, capture.stuckOf ?? [], tally))
+  const until = Date.now() + (capture.budgetMs ?? BUDGET_MS)
+  for (const [file, work] of steps(scene, capture, tally)) await take(file, until - Date.now(), work)
   text(join(dir, 'redacted.json'), JSON.stringify(tally.counts, null, 2))
   const manifest = { label: capture.label, at: at.toISOString(), since: capture.since.toISOString(), items }
   text(join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2))

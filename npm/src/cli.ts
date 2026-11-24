@@ -63,7 +63,7 @@ class Cli {
     revoke: { args: [2, 2], flags: ['session'] },
     call: { args: [2, 3], flags: ['session'] },
     approvals: { args: [0, 2], flags: ['session'] },
-    evidence: { args: [0, 1], flags: ['session', 'output', 'since'] },
+    evidence: { args: [0, 1], flags: ['session', 'output', 'since', 'stuck'] },
     wait: { args: [1, 3], flags: ['session', 'timeout', 'window', 'web', 'quiet', 'app', 'ref', 'selector'], switches: ['focused', 'gone'] },
     stop: { args: [0, 0], flags: ['session'] },
     devtools: { args: [0, 1], flags: ['session'] },
