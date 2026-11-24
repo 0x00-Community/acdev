@@ -9,6 +9,7 @@ import { KERNEL_SCRIPT, PKGS_SCRIPT, stageKernel, stagePkgs } from './kernelpkgs
 export interface ProvisionSources {
   readonly acdes: string | null
   readonly acdesBin: string | null
+  readonly acdesBins?: string | null
   readonly libacde: string | null
   readonly harness: string | null
   readonly kernelPkgs?: string | null
@@ -198,10 +199,12 @@ function need(path: string, what: string): string {
 
 function stageAcdes(stage: string, sources: ProvisionSources): void {
   if (!sources.acdes) {
-    if (sources.acdesBin) throw new Error('vm provision: --acdes-bin needs --acdes (the acdes checkout, for its PKGBUILD)')
+    if (sources.acdesBin || sources.acdesBins) {
+      throw new Error('vm provision: --acdes-bin and --acdes-bins: each needs --acdes (the acdes checkout, for its PKGBUILD)')
+    }
     return
   }
-  if (!sources.acdesBin) throw new Error('vm provision: --acdes needs --acdes-bin (the guest build)')
+  if (!sources.acdesBin && !sources.acdesBins) throw new Error('vm provision: --acdes needs --acdes-bins DIR (every program of the guest build) or --acdes-bin')
   const repo = need(sources.acdes, '--acdes')
   const src = join(stage, 'acdes', 'src')
   cpSync(need(join(repo, 'packaging', 'arch', 'PKGBUILD'), 'the acdes PKGBUILD'), join(stage, 'acdes', 'PKGBUILD'))
@@ -209,18 +212,27 @@ function stageAcdes(stage: string, sources: ProvisionSources): void {
   for (const path of pkgbuildPaths(readFileSync(join(stage, 'acdes', 'PKGBUILD'), 'utf8'))) {
     cpSync(need(join(repo, path), 'what the acdes PKGBUILD installs,'), join(src, 'acdes', path), { recursive: true })
   }
-  mkdirSync(join(src, 'target', 'release'), { recursive: true })
-  cpSync(need(sources.acdesBin, '--acdes-bin'), join(src, 'target', 'release', 'acdes'))
+  const release = join(src, 'target', 'release')
+  mkdirSync(release, { recursive: true })
+  if (sources.acdesBins) cpSync(need(sources.acdesBins, '--acdes-bins'), release, { recursive: true })
+  if (sources.acdesBin) cpSync(need(sources.acdesBin, '--acdes-bin'), join(release, 'acdes'))
   const pkgbuild = readFileSync(join(stage, 'acdes', 'PKGBUILD'), 'utf8')
-  for (const { file, source, flag, build } of ACDES_BUILDS) {
+  for (const { file, source, flag } of ACDES_BUILDS) {
     const given = sources[source]
-    if (given) cpSync(need(given, flag), join(src, 'target', 'release', file))
-    else if (pkgbuild.includes(`release/${file}`)) throw new Error(`vm provision: this acdes PKGBUILD installs ${file}: give ${flag} (${build})`)
+    if (given) cpSync(need(given, flag), join(release, file))
+  }
+  const missing = pkgbuildReleases(pkgbuild).filter((file) => !existsSync(join(release, file)))
+  if (missing.length > 0) {
+    throw new Error(`vm provision: this acdes PKGBUILD installs ${missing.join(', ')} from target/release: give --acdes-bins DIR with every program it builds`)
   }
   const license = sources.libacde ? join(resolve(sources.libacde), 'LICENSE') : null
   mkdirSync(join(src, 'libacde'), { recursive: true })
   if (license && existsSync(license)) cpSync(license, join(src, 'libacde', 'LICENSE'))
   else writeFileSync(join(src, 'libacde', 'LICENSE'), '')
+}
+
+export function pkgbuildReleases(pkgbuild: string): string[] {
+  return [...new Set([...pkgbuild.matchAll(/\$\(_target\)\/release\/([A-Za-z0-9._-]+)/g)].map(([, file]) => file!))]
 }
 
 export function pkgbuildPaths(pkgbuild: string): string[] {
@@ -284,7 +296,7 @@ export function provisionSources(flags: ReadonlyMap<string, string>): ProvisionS
   if (flags.has('dopame')) throw new Error(DOPAME_REMOVED)
   const get = (name: string) => flags.get(name) ?? null
   return {
-    acdes: get('acdes'), acdesBin: get('acdes-bin'), libacde: get('libacde'), harness: get('harness'),
+    acdes: get('acdes'), acdesBin: get('acdes-bin'), acdesBins: get('acdes-bins'), libacde: get('libacde'), harness: get('harness'),
     kernelPkgs: get('kernel-pkgs'), pkgs: get('pkgs'), systemAgentBin: get('system-agent-bin'), managerNode: get('manager-node'),
     proxyBin: get('proxy-bin'),
   }

@@ -73,7 +73,7 @@ class Cli {
       args: [1, Infinity],
       flags: [
         'image', 'share', 'wait', 'grep', 'lines', 'bin', 'run', 'profile', 'outputs', 'output',
-        'acdes', 'acdes-bin', 'system-agent-bin', 'manager-node', 'proxy-bin', 'libacde', 'dopame', 'harness', 'user',
+        'acdes', 'acdes-bin', 'acdes-bins', 'system-agent-bin', 'manager-node', 'proxy-bin', 'libacde', 'dopame', 'harness', 'user',
         'audio', 'size', 'vga', 'resolution', 'btvirt', 'kernel-pkgs', 'pkgs',
       ],
       switches: [

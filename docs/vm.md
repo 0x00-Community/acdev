@@ -200,7 +200,7 @@ aarch64 (Apple 芯片) 没有 ISO 也没有镜像: 直接说没有本架构的 I
 
 ```sh
 acdev vm provision \
-  --acdes ~/ACDE/acdes --acdes-bin <acdes 的 guest 构建> --libacde ~/ACDE/libacde \
+  --acdes ~/ACDE/acdes --acdes-bins <acdes guest 构建的全部程序所在目录> --libacde ~/ACDE/libacde \
   --pkgs <放 dopame 包 .pkg.tar.zst 的目录> --harness <dopame-harness 的构建>
 ```
 
@@ -225,7 +225,10 @@ acdes 的 PKGBUILD 也装 `system-agent` (从 acdes Akira/system-agent b93072d �
 `--manager-node FILE` (`cargo build -p acdes-manager-node` 的产物), 放进 `src/target/release/libacdes_manager_node.so`, 没给时 provision 先报错.
 系统代理同样: acdes 的 PKGBUILD 装 `release/proxy` (到 `/usr/lib/acdes/proxy`, acdes-proxy; acdes Akira/restricted-run 起) 时要给 `--proxy-bin FILE`
 (`cargo build -p acde-proxy` 的产物). 这三项在 `src/vm/provision.ts` 的 `ACDES_BUILDS` 里列着, acdes 再多一个这样的产物只加一行.
-这三个选项只配 `--acdes` (按检出里的 PKGBUILD 摆放) 用; 用 `--pkgs` 装制品站的 acdes 包时, 包里已经有这些文件, 不用给.
+现在一般给 `--acdes-bins DIR` (2026-11-24, batch25 acdes e42c5f5 新加 `greeter-look` 时卡住才改): 目录里的全部程序原样放进 `src/target/release/`, 再按 PKGBUILD 里出现的
+`$(_target)/release/<名字>` (`pkgbuildReleases`) 逐个核对, 缺哪个就在宿主上报错, 列出名字. acdes 以后再加程序, acdev 不用改, 只要构建方把它放进那个目录.
+`--acdes-bin` 和上面三个单项选项仍然认 (给了就盖掉目录里的同名文件), 留给旧的调用方.
+这些选项只配 `--acdes` (按检出里的 PKGBUILD 摆放) 用; 用 `--pkgs` 装制品站的 acdes 包时, 包里已经有这些文件, 不用给.
 acdes 装好后 (`--acdes` 和 `--pkgs` 两条路一样, `ACDES_SERVICES`), provision 启用并 (重新) 启动系统总管 `acdes-system-agent` (以系统用户 `acdes-agent` 运行)
 和系统代理 `acdes-proxy`: acdes 的包把它们装好但不启用, 留给 os 打开 (PKGBUILD 的注释), 而 dopameos-20261114 镜像不打开; 不开时总管的风险审查和
 `network: proxy` 的 Agent 联网都用不了. 单元文件不在 (旧的 acdes) 就跳过; 启用或启动失败记一条 warning (provision 最后退出 4).

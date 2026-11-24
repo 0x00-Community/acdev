@@ -45,7 +45,7 @@ describe('acdev vm provision', () => {
     writeFileSync(join(repo, 'acdes', 'packaging', 'arch', 'PKGBUILD'), `package() { install "${src}/docs/gone.md"; }\n`)
     expect(() => stageProvision(sources)).toThrow('docs/gone.md')
     writeFileSync(join(repo, 'acdes', 'packaging', 'arch', 'PKGBUILD'), 'package() { install "$(_target)/release/system-agent"; }\n')
-    expect(() => stageProvision(sources)).toThrow('give --system-agent-bin')
+    expect(() => stageProvision(sources)).toThrow('installs system-agent from target/release: give --acdes-bins DIR')
     writeFileSync(join(repo, 'system-agent'), 'system-agent')
     const withAgent = stageProvision({ ...sources, systemAgentBin: join(repo, 'system-agent') })
     try {
@@ -55,7 +55,7 @@ describe('acdev vm provision', () => {
     }
     const node = `install -Dm755 "$(_target)/release/libacdes_manager_node.so" "${['$', '{pkgdir}'].join('')}/usr/lib/acdes/manager.node"`
     writeFileSync(join(repo, 'acdes', 'packaging', 'arch', 'PKGBUILD'), `package() { ${node}; }\n`)
-    expect(() => stageProvision(sources)).toThrow('libacdes_manager_node.so: give --manager-node (cargo build -p acdes-manager-node)')
+    expect(() => stageProvision(sources)).toThrow('installs libacdes_manager_node.so from target/release')
     writeFileSync(join(repo, 'manager.so'), 'node module')
     const withNode = stageProvision({ ...sources, managerNode: join(repo, 'manager.so') })
     try {
@@ -64,8 +64,22 @@ describe('acdev vm provision', () => {
       rmSync(withNode, { recursive: true, force: true })
     }
     expect(provisionSources(new Map([['manager-node', '/m.so']])).managerNode).toBe('/m.so')
+    const bins = join(repo, 'bins')
+    mkdirSync(bins, { recursive: true })
+    for (const file of ['acdes', 'proxy', 'greeter-look']) writeFileSync(join(bins, file), file)
+    writeFileSync(join(repo, 'acdes', 'packaging', 'arch', 'PKGBUILD'),
+      'package() { install "$(_target)/release/acdes" a; install "$(_target)/release/greeter-look" b; install "$(_target)/release/proxy" c; }\n')
+    const fromDir = stageProvision({ ...sources, acdesBin: null, acdesBins: bins })
+    try {
+      expect(readFileSync(join(fromDir, 'acdes/src/target/release/greeter-look'), 'utf8')).toBe('greeter-look')
+    } finally {
+      rmSync(fromDir, { recursive: true, force: true })
+    }
+    rmSync(join(bins, 'greeter-look'))
+    expect(() => stageProvision({ ...sources, acdesBin: null, acdesBins: bins })).toThrow('installs greeter-look from target/release')
+    expect(provisionSources(new Map([['acdes-bins', '/b']])).acdesBins).toBe('/b')
     writeFileSync(join(repo, 'acdes', 'packaging', 'arch', 'PKGBUILD'), 'package() { install -Dm755 "$(_target)/release/proxy" x; }\n')
-    expect(() => stageProvision(sources)).toThrow('proxy: give --proxy-bin (cargo build -p acde-proxy)')
+    expect(() => stageProvision(sources)).toThrow('installs proxy from target/release')
     writeFileSync(join(repo, 'proxy'), 'proxy')
     const withProxy = stageProvision({ ...sources, proxyBin: join(repo, 'proxy') })
     try {
