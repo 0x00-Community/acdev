@@ -16,7 +16,7 @@
   (宿主讲应用发生了什么: 后端 `started (pid …, port …)` / `stopped`、重载后的 `acdev dev: state restored`、页面的 `alert:`、`waits for the user
   to allow "camera"` 这类待答的批准、`color scheme: …`), 但不含每次都有的生命周期行 (`DevSession.LIFECYCLE`: `startup: …`、`broker started (…)`、
   `ended (…), exit N` / `session <kind>, exit N`). 其余目标的 `I` (GPU、监听地址、`acdev dev: reload <id>`, acdev dev 自己打 `rebuilt …, reloading`)
-  和各目标的 `D` / `T` 都丢. 宿主的行不带统一标记, 所以是按 acdert `web/packages/acde-host` 的 `Log.write(Level.Info, 'acde_host', …)` 逐条定的;
+  和各目标的 `D` / `T` 都丢. 宿主的行不带统一标记, 所以是按 libacde `js/` 里 `Log.write(Level.Info, 'acde_host', …)` 写的行逐条定的;
   那边加了每次启动都打的行, 要加进 `LIFECYCLE`. `--verbose` 时 stderr 直接继承, 什么都不丢. driver (`Acde.launch`, MCP 的 `start`、`acdev test`)
   总带 `--verbose`, 日志照旧完整.
 - 环境: `ACDE_PATH` (所有构建结果加继承的; 不装)、`ACDE_DEV` (acdev runtime 要听的地址)、`--headless` 时 `ACDE_HEADLESS=1`.

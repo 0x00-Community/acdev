@@ -3,7 +3,7 @@
 > 路径相对 `crates/hostwin/`。`src/host`、`src/model`、`src/render` 和不带出处的「章节」(「批准」「通知」「文件」「默认应用」
 > 「全局快捷键」「GPU 与性能」「WebGL」) 指 libacde 的源码和它的 AGENTS.md。
 
-`acde-hostwin` 是调试模式的「合成器」: **一个**宿主原生窗口, 里面按窗口表合成桌面、应用窗口和面板. 对 acde-host 的接口和会话一样
+`acde-hostwin` 是调试模式的「合成器」: **一个**宿主原生窗口, 里面按窗口表合成桌面、应用窗口和面板. 对页面一侧 (libacde `js/`) 的接口和会话一样
 (Broker 的 `native.Shell.broker()` 换成 hostwin 的 `Shell`, 本仓 `src/hostnative.rs`; web 的 `claimSurface` 拿到 hostwin 的
 `Surface`, src/host `surface.rs` 是两种的 enum).
 
@@ -90,11 +90,11 @@
   winit 0.30 不给 NSEvent 的时间戳, 样本的 `timeStamp` 是主线程排队的时刻; AppKit 自己在主线程忙时合并鼠标事件 (`NSEvent.isMouseCoalescingEnabled`, winit 没关) 这一层没有动. 键先过快捷键表再发给焦点窗口; 宿主窗口失焦只发
   `deactivate`. 面板不单独拿焦点: 给面板焦点 (`State::focus_target`) 落到它的 owner, 面板每次放置时的重新显示也不抢焦点, 所以焦点在桌面页面和它的面板之间
   移动时桌面页面不收 `deactivate` (不发 `blur`). 输入法是 `imepreedit` / `imecommit` 事件 (Windows: `WM_IME_COMPOSITION`, 上屏只发 commit, 只有在组字时结束才发空预编辑表示取消);
-  候选框位置: 宿主窗口没有 fcitx, acde-host 的 `TextEntry` 用 `InputMethod.area` 把光标矩形交给 `setImeArea`, Windows 上同时设 IMM 的
+  候选框位置: 宿主窗口没有 fcitx, libacde `js/page/src/text.ts` 的 `TextEntry` 用 `InputMethod.area` 把光标矩形交给 `setImeArea`, Windows 上同时设 IMM 的
   组字 / 候选窗口并回答 `WM_IME_REQUEST` 的 `IMR_QUERYCHARPOSITION` (微软拼音这类 TSF 输入法只问它). 拖进来的文件: 指针下的窗口收 `dndenter` (`mime` 是 `["Files"]`) + `dnddrop`;
   `dnddrop` 的 `data` 是空的 (页面看不到绝对路径, #69), 另带 `files` (`Event.files`, 系统拖放的路径, 只有这里和 Linux 会话的
   `drop_performed` 填, 页面发起的拖动没有), 页面的 `File` 和句柄只从 `files` 来 (见「文件」的「拖放和打开请求的句柄」). dev 的 `drop` 请求经
-  `Shell.drop(window, paths, x?, y?)` → `Cmd::Drop` 在那个窗口的页面坐标 (默认页面中心) 上走同一个入口 (`dropped`), 指针不动. 页面发起的拖动 (`startDrag`, acde-host `DragSource` 在页面里起的 HTML5 拖放带了数据时): 页面里的
+  `Shell.drop(window, paths, x?, y?)` → `Cmd::Drop` 在那个窗口的页面坐标 (默认页面中心) 上走同一个入口 (`dropped`), 指针不动. 页面发起的拖动 (`startDrag`, libacde `js/page/src/dnd.ts` 的 `DragSource` 在页面里起的 HTML5 拖放带了数据时): 页面里的
   dragover / drop 由 `DragSource` 自己按指针做, hostwin (`App` 的 `data_drag`, `Cmd::StartDrag`) 只管别的窗口: 按住左键时才接 (否则回
   `dragend {button: 0}`), 指针移到别的 web 上发 `dndenter` (类型) / `dndmove`, 离开发 `dndleave`; 在别的窗口上松手发 `dnddrop` (数据) 再给源
   `dragend {button: 1}`, 不发 `pointerup`; 在源窗口里或没有窗口处松手照常发 `pointerup`. 数据来自页面, 没有 `files` (页面不能替用户担保
