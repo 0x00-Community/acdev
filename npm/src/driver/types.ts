@@ -104,6 +104,8 @@ export interface DevPage<T> {
   readonly entries: readonly T[]
   readonly next: number
   readonly dropped: number
+  readonly skipped?: number
+  readonly more?: boolean
   readonly cursor?: PageCursor
   readonly failed?: readonly string[]
 }

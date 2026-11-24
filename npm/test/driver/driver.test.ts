@@ -654,7 +654,8 @@ describe('--session vm', () => {
     check(merged.entries.map((e) => e.text)).toEqual(['a', 'b', 'c', 'd'])
     check(merged.cursor).toEqual({ 'desktop:10': 4, 'notes:20': 2, 'lock:30': 2 })
     check([merged.dropped, merged.failed]).toEqual([1, ['sandboxed:40: did not answer']])
-    check(PageLogs.merged<{ time: number; text: string }>(pages, 2).entries.map((e) => e.text)).toEqual(['c', 'd'])
+    const cut = PageLogs.merged<{ time: number; text: string }>(pages, 2)
+    check([cut.entries.map((e) => e.text), cut.skipped, cut.more]).toEqual([['c', 'd'], 2, false])
     const asked: unknown[] = []
     const ask = async (args: Readonly<Record<string, unknown>>) => {
       asked.push(args)

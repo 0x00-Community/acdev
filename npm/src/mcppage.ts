@@ -376,7 +376,9 @@ export class PageTools {
   static #entries<T>(host: PageToolsHost, page: DevPage<T>, line: (entry: T) => string): Result {
     const next = page.cursor ? JSON.stringify(page.cursor) : String(page.next)
     const failed = (page.failed ?? []).map((f) => `\n(${f})`).join('')
-    const head = `next: ${next}${page.dropped ? ` (${page.dropped} older entries were dropped)` : ''}${failed}`
+    const skipped = page.skipped ? ` (${page.skipped} older entries not shown)` : ''
+    const more = page.more ? ' (more after these: ask again from next)' : ''
+    const head = `next: ${next}${page.dropped ? ` (${page.dropped} older entries were dropped)` : ''}${skipped}${more}${failed}`
     return host.text(page.entries.length ? `${head}\n${page.entries.map(line).join('\n')}` : `${head}\n(nothing)`)
   }
 

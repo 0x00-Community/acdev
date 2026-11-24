@@ -76,6 +76,8 @@ interface PageAnswer<T> {
   readonly entries?: readonly T[]
   readonly next?: number
   readonly dropped?: number
+  readonly skipped?: number
+  readonly more?: boolean
   readonly origin?: number
   readonly error?: string
 }
@@ -96,7 +98,7 @@ async function read<T extends { readonly time: number }>(
   if (typeof since === 'number') throw new Error(`${op}: several page processes answer here; since is the cursor of each (next of the last answer)`)
   const answer = (await ask({ ...rest, pages: true, ...(since && { since }) })) as { pages?: readonly PageAnswer<T>[] } | null
   if (!Array.isArray(answer?.pages)) return one<T>(op, answer)
-  return merged(answer.pages, options.limit)
+  return merged(answer.pages, since ? undefined : options.limit)
 }
 
 function merged<T extends { readonly time: number }>(pages: readonly PageAnswer<T>[], limit: number | undefined): DevPage<T> {
@@ -107,7 +109,9 @@ function merged<T extends { readonly time: number }>(pages: readonly PageAnswer<
   const cursors = Object.fromEntries(answered.map((p) => [p.key!, p.next ?? 1]))
   const failed = pages.filter((p) => p.error !== undefined).map((p) => `${p.key ?? 'a page'}: ${p.error}`)
   const dropped = answered.reduce((sum, p) => sum + (p.dropped ?? 0), 0)
-  return { entries, next: 0, dropped, cursor: cursors, ...(failed.length && { failed }) }
+  const skipped = answered.reduce((sum, p) => sum + (p.skipped ?? 0), sorted.length - entries.length)
+  const more = answered.some((p) => p.more === true)
+  return { entries, next: 0, dropped, skipped, more, cursor: cursors, ...(failed.length && { failed }) }
 }
 
 function cursor(text: string): PageCursor | null {

@@ -526,11 +526,13 @@ export class Tools {
       const page = await read(since)
       for (const failed of page.failed ?? []) console.error(`acdev: ${failed}`)
       if (page.dropped) console.log(`… ${page.dropped} older entries were dropped`)
+      if (page.skipped) console.log(`… ${page.skipped} older entries are not shown (--since 1 lists them from the start)`)
       for (const entry of page.entries) console.log(line(entry))
-      if (first && !page.dropped && !page.entries.length) {
+      if (first && !page.dropped && !page.skipped && !page.entries.length) {
         console.error(`acdev: no ${what}${from ? ' in that range' : ''}${follow ? ' yet; waiting for new ones' : ''}`)
       }
       since = page.cursor ?? page.next
+      if (page.more) continue
       if (follow) {
         await sleep(Tools.FOLLOW_MS)
         continue

@@ -270,6 +270,8 @@ export class Help {
         'In a guest session (--session vm) without --web every page process answers (the desktop, its panels, the lock page and every app, '
           + 'sandboxed ones too) and the entries come in time order; each process keeps its own numbers, so the end of the output says the '
           + 'cursor (next: key=seq,...) that --since takes. A process that does not answer is named on stderr.',
+        'Without --since only the newest 500 entries of each page come, with a line saying how many older ones are not shown; '
+          + 'from --since on every entry comes in order, so --follow misses none.',
       ], [
         { flag: '--web W', about: 'Only that page' },
         { flag: '--level L', about: 'One of log, info, warn, error, debug, errors' },
