@@ -169,3 +169,37 @@ describe('what evidence leaves out', () => {
     }
   })
 })
+
+describe('evidence while a page does not answer', () => {
+  test('webs and snapshot come first, and a page that keeps its query waiting is covered on the screenshot', async () => {
+    const order: string[] = []
+    const silent = { ref: 'w5', id: 5, kind: 'web', mode: 'free', rect: [10, 10, 20, 20], hidden: false }
+    const windows = [{ ref: 'w0', id: 0, kind: 'desktop', mode: 'desktop', rect: [0, 0, 100, 100], hidden: false }, silent]
+    const { gather } = await import('../../src/evidence/redact.ts')
+    const seen = await gather({
+      snapshot: async (options) => {
+        order.push(options.tree === false ? 'windows' : 'snapshot')
+        return options.tree === false ? ({ text: '', windows, trees: {} } as never) : new Promise(() => {})
+      },
+      query: async (options) => (options.window === 'w5' ? new Promise(() => {}) : { window: 'w0', count: 0, nodes: [] }),
+    }, { snapshotMs: 10, queryMs: 10 })
+    check(order).toEqual(['snapshot', 'windows'])
+    check(seen.unanswered.map((w) => w.ref)).toEqual(['w5'])
+    const dir = root()
+    const listed = scene({ webList: async () => ({ webs: [], locked: null }) as never })
+    const kept = await Evidence.write(listed, { label: 'x', since: at }, dir)
+    check(kept.items.map((i) => i.file).slice(0, 2)).toEqual(['webs.txt', 'snapshot.txt'])
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  test('an item written after its time ran out counts as saved, so the manifest matches the folder', async () => {
+    const dir = root()
+    const slow = scene({ console: () => new Promise((resolve) => setTimeout(() => resolve({ entries: [], next: 1 } as never), 30)) })
+    const kept = await Evidence.write(slow, { label: 'x', since: at, budgetMs: 20 }, dir)
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')) as { items: { file: string; ok: boolean }[] }
+    for (const item of manifest.items) check([item.file, existsSync(join(dir, item.file)) || !item.ok]).toEqual([item.file, true])
+    check(kept.items.length).toBeGreaterThan(0)
+    rmSync(dir, { recursive: true, force: true })
+  })
+})

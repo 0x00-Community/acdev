@@ -6,13 +6,29 @@ import { BLOCK_RGBA, PLACEHOLDER, SECRET_REFERENCE, SYSTEM_WINDOW_MODES, TOKEN_S
 type Box = readonly [number, number, number, number]
 
 export interface PrivacyScene {
-  snapshot(options: { readonly all: boolean; readonly offscreen: boolean }): Promise<Snapshot>
+  snapshot(options: { readonly all?: boolean; readonly offscreen?: boolean; readonly tree?: boolean }): Promise<Snapshot>
   query(options: QueryOptions): Promise<QueryResult>
 }
 
 export interface Private {
   readonly snapshot: Snapshot
   readonly userOnly: readonly { readonly window: InspectWindow; readonly match: InspectMatch }[]
+  readonly unanswered: readonly InspectWindow[]
+}
+
+export const SNAPSHOT_MS = 6_000
+export const QUERY_MS = 3_000
+
+async function timed<T>(ms: number, work: Promise<T>): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(resolve, ms, null)
+  })
+  try {
+    return await Promise.race([work.catch(() => null), late])
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 export class Tally {
@@ -26,15 +42,13 @@ export class Tally {
 type SystemMode = (typeof SYSTEM_WINDOW_MODES)[number]
 const system = (window: InspectWindow): SystemMode | null => SYSTEM_WINDOW_MODES.find((mode) => mode === window.mode) ?? null
 
-export async function gather(scene: PrivacyScene): Promise<Private> {
-  const snapshot = await scene.snapshot({ all: true, offscreen: true })
+export async function gather(scene: PrivacyScene, limits = { snapshotMs: SNAPSHOT_MS, queryMs: QUERY_MS }): Promise<Private> {
+  const snapshot = (await timed(limits.snapshotMs, scene.snapshot({ all: true, offscreen: true }))) ?? (await scene.snapshot({ tree: false }))
   const pages = snapshot.windows.filter((w) => w.kind !== 'native' && !w.hidden && !system(w))
-  const userOnly: { window: InspectWindow; match: InspectMatch }[] = []
-  for (const window of pages) {
-    const found = await scene.query({ selector: USER_ONLY_SELECTOR, window: window.ref }).catch(() => null)
-    for (const match of found?.nodes ?? []) userOnly.push({ window, match })
-  }
-  return { snapshot, userOnly }
+  const found = await Promise.all(pages.map((window) => timed(limits.queryMs, scene.query({ selector: USER_ONLY_SELECTOR, window: window.ref }))))
+  const userOnly = pages.flatMap((window, i) => (found[i]?.nodes ?? []).map((match) => ({ window, match })))
+  const unanswered = pages.filter((_, i) => found[i] === null)
+  return { snapshot, userOnly, unanswered }
 }
 
 export function text(body: string, tally: Tally): string {
@@ -105,6 +119,10 @@ export function regions(seen: Private, tally: Tally): Box[] {
       boxes.push(window.rect)
       tally.add(`screen: ${kind}`)
     }
+  }
+  for (const window of seen.unanswered) {
+    boxes.push(window.rect)
+    tally.add('screen: a page that did not answer')
   }
   for (const { match } of seen.userOnly) {
     if (!match.rect || !match.visible) continue

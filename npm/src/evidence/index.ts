@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Format } from '../driver/format.ts'
 import { slug } from '../paths.ts'
@@ -6,7 +6,8 @@ import type { ConsoleEntry, DevPage, QueryOptions, QueryResult, RequestEntry, Sh
 import type { StuckReport } from './guest.ts'
 import * as Redact from './redact.ts'
 
-export const BUDGET_MS = 20_000
+export const BUDGET_MS = 30_000
+export const ITEM_MS = 10_000
 export const DEFAULT_ROOT = '.acde/evidence'
 export const RECENT_S = 120
 export const STUCK_MS = 45_000
@@ -39,6 +40,7 @@ export interface Capture {
 export interface Item {
   readonly file: string
   readonly ok: boolean
+  readonly late?: boolean
   readonly ms: number
   readonly error?: string
 }
@@ -99,12 +101,9 @@ function steps(scene: Scene | null, capture: Capture, tally: Redact.Tally): Step
     ...(capture.error !== undefined ? [['error.txt', async (p: string) => put(p, said(capture.error))] as const] : []),
     ...(capture.output ? [['output.log', async (p: string) => put(p, capture.output!)] as const] : []),
   ]
-  const live: Step[] = scene && !scene.closed
+  const live = scene && !scene.closed
+  const first: Step[] = live
     ? [
-      ['screen.png', async (p) => {
-        const [shot, private_] = await Promise.all([scene.screen({}), privacy()])
-        writeFileSync(p, Redact.cover(shot.png, Redact.regions(private_, tally), private_.snapshot.windows))
-      }],
       ['webs.txt', async (p) => {
         const { webs, locked } = await scene.webList()
         put(p, Format.webs(webs, locked))
@@ -114,15 +113,23 @@ function steps(scene: Scene | null, capture: Capture, tally: Redact.Tally): Step
         put(p, Redact.snapshot(private_, tally))
         put(p.replace(/snapshot\.txt$/, 'windows.json'), JSON.stringify(private_.snapshot.windows, null, 2))
       }],
-      ['console.txt', async (p) => put(p, (await scene.console(all)).entries.map(Format.console).join('\n'))],
-      ['network.txt', async (p) => put(p, (await scene.network(all)).entries.map(Format.request).join('\n'))],
     ]
     : []
   const journal = capture.journal
   const guest: Step[] = journal ? [['journal.txt', async (p) => put(p, await journal(capture.since))]] : []
   const timeline = capture.timeline
   const merged: Step[] = timeline ? [['timeline.txt', async (p) => put(p, await timeline(capture.since))]] : []
-  return [...plain, ...live, ...guest, ...merged]
+  const rest: Step[] = live
+    ? [
+      ['console.txt', async (p) => put(p, (await scene.console(all)).entries.map(Format.console).join('\n'))],
+      ['network.txt', async (p) => put(p, (await scene.network(all)).entries.map(Format.request).join('\n'))],
+      ['screen.png', async (p) => {
+        const [shot, private_] = await Promise.all([scene.screen({}), privacy()])
+        writeFileSync(p, Redact.cover(shot.png, Redact.regions(private_, tally), private_.snapshot.windows))
+      }],
+    ]
+    : []
+  return [...plain, ...first, ...guest, ...merged, ...rest]
 }
 
 export function stuckFiles(report: StuckReport): { readonly file: string; readonly body: string }[] {
@@ -183,15 +190,25 @@ export async function write(scene: Scene | null, capture: Capture, dir: string, 
   const stuck = capture.stuck
   if (stuck) await take(`${STUCK_DIR}/`, STUCK_MS, (path) => keepStuck(path, stuck, capture.stuckOf ?? [], tally))
   const until = Date.now() + (capture.budgetMs ?? BUDGET_MS)
-  for (const [file, work] of steps(scene, capture, tally)) await take(file, until - Date.now(), work)
+  for (const [file, work] of steps(scene, capture, tally)) await take(file, Math.min(ITEM_MS, until - Date.now()), work)
+  const written = items.map((item) => {
+    if (item.ok || !present(join(dir, item.file))) return item
+    rmSync(join(dir, `${item.file.replace(/\/$/, '')}.error.txt`), { force: true })
+    return { file: item.file, ok: true, ms: item.ms, late: true }
+  })
   text(join(dir, 'redacted.json'), JSON.stringify(tally.counts, null, 2))
-  const manifest = { label: capture.label, at: at.toISOString(), since: capture.since.toISOString(), items }
+  const manifest = { label: capture.label, at: at.toISOString(), since: capture.since.toISOString(), items: written }
   text(join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2))
-  return { dir, items }
+  return { dir, items: written }
+}
+
+function present(path: string): boolean {
+  if (!existsSync(path)) return false
+  return !statSync(path).isDirectory() || readdirSync(path).length > 0
 }
 
 export function summary(kept: Kept): string {
-  const saved = kept.items.filter((i) => i.ok).map((i) => i.file)
+  const saved = kept.items.filter((i) => i.ok).map((i) => (i.late ? `${i.file} (after its time ran out)` : i.file))
   const missed = kept.items.filter((i) => !i.ok).map((i) => `${i.file} (${i.error})`)
   return `saved ${saved.join(', ') || 'nothing'} in ${kept.dir}${missed.length ? `; not saved: ${missed.join('; ')}` : ''}`
 }
