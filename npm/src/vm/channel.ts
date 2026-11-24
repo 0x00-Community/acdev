@@ -200,7 +200,7 @@ export class GuestAgent {
       } catch (error) {
         const said = (error as Error).message
         if (/os error 10022|\bEINVAL\b|invalid argument/i.test(said)) {
-          throw new Error(`vm: cannot connect to ${path}: ${said} (a Unix socket there does not work; see docs/vm.md "Windows")`)
+          throw new Error(`vm: cannot connect to ${path}: ${said} (a Unix socket there does not work; see docs/agents/vm.md "Windows")`)
         }
         const gone = waiting.gone?.() ?? null
         if (gone !== null) throw new Error(gone)

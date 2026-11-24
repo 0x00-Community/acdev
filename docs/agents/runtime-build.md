@@ -32,7 +32,7 @@ target/debug/acdev doctor
 ## Windows 的 N-API 导出 (2026-11-22)
 
 napi-rs 在 MSVC 上经 `GetProcAddress` 在本进程里找 `napi_*`, 所以 `acdev.exe` 要导出它们, 否则启动即 panic (`napi-sys` 的
-`LoadLibraryExW failed`, 接着 `panic in a function that cannot unwind`). 名单由 libacde 的 `build.rs` 生成 (`napi.def`, 见它的 `docs/runtime/ffi.md`),
+`LoadLibraryExW failed`, 接着 `panic in a function that cannot unwind`). 名单由 libacde 的 `build.rs` 生成 (`napi.def`, 见它的 `docs/agents/runtime/ffi.md`),
 经 `links = "acde"` 的元数据 `DEP_ACDE_NAPI_DEF` 交过来, 本仓库的 `build.rs` 给 bin 加 `/DEF:`. 别的平台没有这个变量, 什么也不做.
 
 ## macOS 的 Info.plist (2026-11-22)
@@ -78,5 +78,5 @@ SHA-256 校验, 所以根包在 Windows MSVC (x86_64) 上直接依赖 `mach-dxco
 | Windows | 系统 (`System`) | 没改 |
 
 V8 的 ArrayBuffer 在 macOS 上也按同样的规则分配, 那部分在 libacde 里 (建 isolate 时设), 不归这里管. 机制、代价和测量见 libacde 的
-`docs/runtime/architecture.md`「大块内存 (macOS)」. macOS 上也换 jemalloc 不行: jemalloc 在 macOS 上没有后台线程, 脏页只在分配器再被调用时才按
+`docs/agents/runtime/architecture.md`「大块内存 (macOS)」. macOS 上也换 jemalloc 不行: jemalloc 在 macOS 上没有后台线程, 脏页只在分配器再被调用时才按
 `dirty_decay_ms` 归还, 进程一闲下来就一直留着, 和要解决的问题一样.

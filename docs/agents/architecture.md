@@ -5,7 +5,7 @@
 ## 是什么
 
 acdev 分三个仓库 (测试期间的架构, 用户定 2026-11-13): libacde (通用运行时 lib)、acdev runtime (本仓库, 跨平台调试运行时)、acdes
-(Dopame OS 特化运行时), 开发者 CLI `acdev` 在本仓库的 `npm/` (bun, 说明见 `docs/cli-overview.md`). acdev runtime 产出二进制 `acdev runtime`: 在 Linux / Windows / macOS 的别人桌面里开宿主原生窗口,
+(Dopame OS 特化运行时), 开发者 CLI `acdev` 在本仓库的 `npm/` (bun, 说明见 `docs/agents/cli-overview.md`). acdev runtime 产出二进制 `acdev runtime`: 在 Linux / Windows / macOS 的别人桌面里开宿主原生窗口,
 跑一个应用 (`acdev runtime app <id>`) 或一个桌面 (`acdev runtime desktop <id|包目录>`); `acdev dev` 拉起的就是它 (`acdev` 先找 `ACDEV_RUNTIME`,
 再找装在旁边的、PATH 上的 `acdev runtime`, 最后才是旧的 `libacde`).
 
@@ -16,7 +16,7 @@ acdev 分三个仓库 (测试期间的架构, 用户定 2026-11-13): libacde (�
   (surface 认领给 hostwin、`native` 上加 hostnative 的导出、Windows 的内容类型、文件选择器); `hostnative.rs` 是 `native.Shell` 等宿主窗口
   的 JS 绑定 (用 libacde lib 根上平铺导出的绑定工具); `chooser.rs` 先用 `acdev dev` 预设的答案, Linux 上不是无头时走 portal
   (`acde::Portal`), 否则用宿主窗口的原生对话框; `doctor.rs` 是 `acdev runtime doctor [--json]`.
-- `crates/hostwin`: 宿主窗口和合成 (见 `docs/hostwin.md`).
+- `crates/hostwin`: 宿主窗口和合成 (见 `docs/agents/hostwin.md`).
 - 合成器: 现在直接用 libacde 的 acde-gpu (wgpu: Vulkan / OpenGL / Metal / DX12); libacde 抽出合成器接口后, wgpu (vello) 实现搬到本仓库,
   另加 detour 实现 (acgpu 已废弃, 由 detour 取代, 用户定 2026-11-19).
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The Dopame OS guest under QEMU: acdev vm from this checkout (docs/vm.md); ACDEV_VM_DIR defaults to .vm here.
+# The Dopame OS guest under QEMU: acdev vm from this checkout (docs/agents/vm.md); ACDEV_VM_DIR defaults to .vm here.
 set -euo pipefail
 
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)

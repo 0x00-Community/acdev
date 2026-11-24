@@ -139,7 +139,7 @@ acdev install
 - ⏳ libacde 依赖的几个 Rust crate 还没发到 crates.io. 发布之前, 从源码构建可能解析不全依赖; 上面的安装脚本装的是现成的构建.
 
 🗺️ 接下来的计划 (Windows WHPX 和 macOS Hypervisor.framework 客户机、virtio-fs、vsock 上的设备守护进程) 见
-[docs/roadmap.md](docs/roadmap.md) 和 [docs/vm.md](docs/vm.md).
+[docs/agents/roadmap.md](docs/agents/roadmap.md) 和 [docs/agents/vm.md](docs/agents/vm.md).
 
 ## 📄⚖️ 许可证
 

@@ -67,7 +67,7 @@ virtio-fs, 以及 Windows (WHPX)、macOS (Hypervisor.framework).
 - SDL 窗口 (`ui/sdl2.c`、`sdl2-2d.c`): 窗口按客户机画面的大小开, 画面变了就跟着改窗口; 只在用户拉动窗口 (`SDL_WINDOWEVENT_RESIZED`) 时
   才把窗口尺寸报给显卡, 开窗时不报, 所以显卡的首选分辨率 1280×800 留着, 客户机直接用它. `--sdl`、`--gtk`、`--headless`、`--vnc`、`--viewer` 只能给一个.
 - 先开"Windows 虚拟机监控程序平台": `DISM /online /Enable-Feature /FeatureName:HypervisorPlatform /All` (管理员), 再重启;
-  x86_64 宿主要 Windows 10 2004 以上 (QEMU 文档 `docs/system/whpx.rst`).
+  x86_64 宿主要 Windows 10 2004 以上 (QEMU 文档 `docs/agents/system/whpx.rst`).
 - 调试通道走 `127.0.0.1` 上的 TCP 端口转发加密钥 (见上面「调试通道」).
 - 套接字路径的长度 (所有平台, 2026-11-22): AF_UNIX 的路径上限是 107 字节 (macOS 103), `run/` 下的 `devd.sock` 超过 100 字节时 (目录放得深, 如 `vm fetch` 装 ISO 用的
   `images/.install-<ISO 名>/`, acdev-test 实测在默认目录下正好 108 字节, QEMU 起不来), 套接字改放 `$XDG_RUNTIME_DIR` (没有就是系统临时目录) 下的
@@ -242,7 +242,7 @@ acdev 只往自己起的客户机里装的东西收成一个 pacman 包 `acdev-g
 pacman 不认的字符换成 `_`, 包修订号 1). 内容:
 
 - `/usr/bin/acdevd` 和 `acdevd.service` (同引导那份单元, 只是路径换成包里的);
-- `/usr/bin/acdev-agent` 和 `acdev-agent.service` (客户机代理, 见 `docs/agent.md`; 单元的正文只在 `guesttools/index.ts` 一处);
+- `/usr/bin/acdev-agent` 和 `acdev-agent.service` (客户机代理, 见 `docs/agents/agent.md`; 单元的正文只在 `guesttools/index.ts` 一处);
 - 模拟硬件的脚本 (`/usr/lib/acdev/acdev-wifi` 等) 和单元 (`/usr/lib/systemd/system/acdev-*.service`), 三样都在, 开哪几样由 provision 定;
 - `/usr/lib/acdev/acdev-dev-sudo <用户>`: 写测试用的 sudo 规则 (上面那五条命令), 规则带用户和 UID, 所以由 provision 跑, 不在包里放成品.
 
@@ -268,7 +268,7 @@ pacman 不认的字符换成 `_`, 包修订号 1). 内容:
 acdev vm fetch                                  # 下载并校验最新镜像
 acdev vm start                                  # 后台起客户机, 开一个窗口, 等到 guest agent 和 acdevd 应答 (--wait 秒, 默认 300; 0 不等)
 acdev vm start --headless --share ~/acompositor/target/release
-acdev vm start --viewer                         # 画面在 acdev 自己的窗口 (acdevtool view, QEMU 的 D-Bus 显示, 见 docs/viewer.md)
+acdev vm start --viewer                         # 画面在 acdev 自己的窗口 (acdevtool view, QEMU 的 D-Bus 显示, 见 docs/agents/viewer.md)
 acdev vm start --gtk                            # Linux 上换成 QEMU 的 gtk 窗口 (默认是 SDL); 客户机先按开窗时的小窗口起
 acdev vm view                                   # 关掉之后再开一个 acdevtool view
 acdev vm start --outputs 2                      # 两个显示输出 (多屏验收), QEMU 窗口里每个输出一个标签页
@@ -288,7 +288,7 @@ acdev vm stop                                   # 让客户机自己关机 (acde
 
 - `login [USER]` (`src/vm/guest.ts` `loginGuest`, 2026-11-22): 不按键登录. 密码 (`ACDEV_VM_PASSWORD`, 缺省 `dopame-dev`) 经 acdevd 推成 `/run/acdev-login-<随机>`
   (0600, 不上命令行), 以 root 跑 `faillock --user USER --reset` 和 `acdes greeter login USER < 文件`, 再删文件. acdes 那条命令只在 acdev 起的客户机里可用,
-  交给正等着的登录页, 最多等 30 s 到 logind 里有这个用户的会话 (acdes `docs/packaging.md`「开发登录」). 退出码: 0 已登录 (本来就登录着也是 0), 1 密码错或没等到会话,
+  交给正等着的登录页, 最多等 30 s 到 logind 里有这个用户的会话 (acdes `docs/agents/packaging.md`「开发登录」). 退出码: 0 已登录 (本来就登录着也是 0), 1 密码错或没等到会话,
   2 用法错或不是开发客户机 (旧 acdes 没有这条命令也落在 2 或 127), 3 没有正等着的登录页; acdev 把它们换成一句说明. `acdev test --vm` 开头先登录一次: 1 照旧报错,
   2、3、127 只说一句、接着按原来的办法找会话.
 - `acdev vm stop` (`Machine.stop` / `Machine.shutdown`) 按四级依次退, 输出写明是哪一级关掉的, 一眼看出是不是退到了强杀:
@@ -329,7 +329,7 @@ acdev vm stop                                   # 让客户机自己关机 (acde
   Windows、macOS 的 QEMU 没有 vsock, 改用用户态网络的端口转发 (`hostfwd=tcp:…`), 把 `127.0.0.1` 上一个空闲端口转到客户机 acdevd 的
   TCP 端口 5252, 靠握手密钥挡住本机别的进程 (acdev-lead 2026-11-18 定: macOS 和 Windows 一样默认走 TCP). 转发时不加 vsock 设备.
   `ACDEV_VM_TRANSPORT=vsock|unix|tcp` 强制选一种 (Linux 上用来验证转发). 每次 `start` 生成一个密钥写到
-  `run/key` (只有自己能读), 经 `-fw_cfg name=opt/acdev/key,file=run/key` 交给客户机; 每条连接先发它 (见 `docs/devd.md`「传输与密钥」).
+  `run/key` (只有自己能读), 经 `-fw_cfg name=opt/acdev/key,file=run/key` 交给客户机; 每条连接先发它 (见 `docs/agents/devd.md`「传输与密钥」).
 - `unix` 只在显式设了时用: 转到 `run/devd.sock` (`hostfwd=unix:…`, 文件权限另挡一层), 条件是
   - QEMU 带这个功能: 2025-08 写成、2025-10-05 合入主线 (QEMU 提交 6d10e021318b, "Add a feature for mapping a host unix socket to a
     guest tcp socket"), 第一个带它的发行版大概是 10.2 (未核实); 不支持时 QEMU 起不来, 报 `Invalid host forwarding rule 'unix:…' (Bad
@@ -357,7 +357,7 @@ acdev vm stop                                   # 让客户机自己关机 (acde
   PCIe 根端口 `rp1`、`rp2` (`chassis` / `slot` 11、12). 热插拔时 `device_add` 带 `bus=rp1` 或 `bus=rp2`, 一个端口挂一个设备.
 - 设备守护进程: `start` 在客户机就绪后经 guest agent 核对 acdevd: acdev-guest-tools 装的 `/usr/bin/acdevd` 和宿主这份校验和相同时就用它 (若还留着下面这份引导用的, 删掉、`daemon-reload` 后重启 acdevd);
   否则装引导用的一份 (`/usr/local/bin/acdevd` 加 `/etc/systemd/system/acdevd.service`, 盖过包里的单元; 和宿主这份校验和不同才拷), 因为 provision 本身要经 acdevd 推文件、跑脚本.
-  单元开机自启, 起之前 `modprobe qemu_fw_cfg`; 包旧了 (acdev 升级后还没重新 provision) 时也是引导的那份顶上, 重新 provision 后包里的接回来; 等它在调试通道上应答 (见 `docs/devd.md`). vsock 时 QEMU 带 `vhost-vsock-pci`, 客户机的 CID 由
+  单元开机自启, 起之前 `modprobe qemu_fw_cfg`; 包旧了 (acdev 升级后还没重新 provision) 时也是引导的那份顶上, 重新 provision 后包里的接回来; 等它在调试通道上应答 (见 `docs/agents/devd.md`). vsock 时 QEMU 带 `vhost-vsock-pci`, 客户机的 CID 由
   `$ACDEV_VM_DIR` 的路径算出 (`Machine.cid()`, 3 起), 宿主要能读写 `/dev/vhost-vsock`. 宿主一侧的 acdevd 取 `ACDEV_DEVD`, 否则用检出里
   `crates/devd/target/release/acdevd`, 没有就先 `cargo build --release` 编出来.
 - `run`、`push`、`pull`、`kill` 走调试通道: `run` 经 `/bin/sh -c` 跑, 输出边跑边转回, 退出码就是它的; `--detach` 放后台、打印进程组号, 输出写到客户机
@@ -367,7 +367,7 @@ acdev vm stop                                   # 让客户机自己关机 (acde
 - `logs [SOURCE]` 经 `run` 在客户机里跑 `journalctl` 或 `tail`: 不带时是整个日志 (journald), 数字是 `run --detach` 的进程组号
   (`/var/log/acdevd/<号>.log`), `/` 开头是客户机里的文件, 其余当 systemd 单元名 (`journalctl -u`). 先给最后 `--lines` 行 (默认 50),
   `--follow` 一直跟着, 按 Ctrl+C 断开时客户机里的 `tail` / `journalctl` 随之结束. `--grep` 是正则 (不分大小写), 在宿主上按整行过滤.
-- `dev [DIR]` 是构建、推送、运行的一条龙 (实现在 `src/vm/loop.ts`): 在宿主上进 DIR (默认当前目录, 那里的 `rust-toolchain.toml` 照常生效) 用 `cargo build --profile <配置>` 编它的 Cargo 项目 (`--profile`, 默认: 项目有 `[profile.guest]` 时用这个快速配置, 否则 `release`; 见 `docs/runtime-build.md`)
+- `dev [DIR]` 是构建、推送、运行的一条龙 (实现在 `src/vm/loop.ts`): 在宿主上进 DIR (默认当前目录, 那里的 `rust-toolchain.toml` 照常生效) 用 `cargo build --profile <配置>` 编它的 Cargo 项目 (`--profile`, 默认: 项目有 `[profile.guest]` 时用这个快速配置, 否则 `release`; 见 `docs/agents/runtime-build.md`)
   (`--bin A,B` 只编这几个), 从 cargo 的 JSON 消息里取出可执行文件, 推到客户机 `/opt/acdev/bin/<名字>`, 把 `--run` 的命令 (默认第一个二进制;
   `/opt/acdev/bin` 加在 `PATH` 前面) 放后台跑, 用 `tail --pid` 把它的日志转到宿主的标准输出. 之后每秒看一遍 DIR 里文件的修改时间和大小
   (跳过 `target`、`.git`、`node_modules`; `CARGO_TARGET_DIR` 放在 DIR 里别的名字下会一直重编), 变了就重编: 编不过时旧程序接着跑,

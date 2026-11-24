@@ -2,7 +2,7 @@ name: build
 
 # Every push to main, or by hand: build, pack and guard acdev on the artifacts host (.127), then test.yaml on this run.
 # tag.yaml calls it for a release (github.event_name is workflow_call there): a release build; otherwise a preview.
-# What ships, where and in which order: docs/release-distribution.md. The runners' toolchains: scripts/runner-setup.sh.
+# What ships, where and in which order: docs/agents/release-distribution.md. The runners' toolchains: scripts/runner-setup.sh.
 # Every job's output goes to the artifacts host (.127): written with rsync over ssh, read with nc + tar.
 on:
   push:

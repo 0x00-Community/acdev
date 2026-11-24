@@ -3,12 +3,12 @@
 > 路径相对 CLI 包根 `npm/`。
 
 对外的说明只有一份来源: `skills/acdev/`, 一个 [Agent Skills](https://agentskills.io/specification) 格式的 skill. 它随安装包发给用户的编码 agent
-(`acdev skills install`), docs.dopame.ai 的英文页也由它生成 (www 仓库 `docs/scripts/skill-sync.ts`, 一个 reference 对一页:
+(`acdev skills install`), docs.dopame.ai 的英文页也由它生成 (www 仓库 `docs/agents/scripts/skill-sync.ts`, 一个 reference 对一页:
 `references/guide/files.md` → `/guide/files/`; 中文页在 www 里照英文翻译). 所以:
 
 - 命令、参数、配置字段、清单、`acde:` 模块、测试 API、MCP 工具、对外可见的行为变了, **同一个提交里改 skill**. 不去改 www 里生成的英文页
   (那边的检查会拦). libacde 一侧的变化 (模块、平台差异、Web 兼容性) 也改在这里.
-- skill 只写对外的用法 (怎么用、会看到什么), 不写实现; 实现和取舍写在本仓 `docs/` 的对应文件.
+- skill 只写对外的用法 (怎么用、会看到什么), 不写实现; 实现和取舍写在本仓 `docs/agents/` 的对应文件.
 - skill 里引的输出要是工具真的打出来的, 按它出现的场合逐字引 (2026-11-11 对着 acdert 0.0.9 加当天宿主层的修复重跑过, macOS, headless): 拒绝必需能力时
   单应用的 `acdev dev` 日志是 `acdert app <id>: <名字>: "<能力>" is denied by the user; acdert app asks for it again the next time it runs`, 桌面里
   `apps.open()` (触发提示的那次和之后每一次) 以 `<名字>: "<能力>" is denied by the user` (403 `denied`) 拒绝, 不再有 `<名字> needs "<能力>" (denied by
@@ -34,7 +34,7 @@
 - 窗口 ref 的 `fill` / `fullscreen` (acde#65, 运行时 acdert 0.0.9 起, 提交 0bfaafa): `ACTIONS`、帮助的 `WINDOW_ACTIONS`、MCP 的 act 说明、
   `AppWindow.fill()` / `fullscreen()` 都有; `restore` 把这两种状态设回 `normal`. 桌面和铺满宿主的窗口 (单应用会话) 由运行时拒绝, acdev 照转原因.
   `acdev check` 的错误里应用 id 有的带引号有的不带 (`app "notes":` / `app notes:`), 两种都出自 SDK (`Manifest.check` 带, `Manifest.app` 不带), 文档照实.
-  **Windows 上的后端**: skill 现在写「能跑」, 依据是两边的源码和说明 (`docs/contract-with-libacde.md` 的「Windows 后端契约」、libacde AGENTS.md 同名一节和它的验收脚本
+  **Windows 上的后端**: skill 现在写「能跑」, 依据是两边的源码和说明 (`docs/agents/contract-with-libacde.md` 的「Windows 后端契约」、libacde AGENTS.md 同名一节和它的验收脚本
   `scripts/check-backends.sh`), 没有在 Windows 上重跑; `tools.md` 里 cmd 的引号写法 (`\"`) 也只是按 MSVC 的命令行规则写的, 没在 Windows 上试.
 
 **结构**

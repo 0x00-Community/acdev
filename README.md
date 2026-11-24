@@ -141,7 +141,7 @@ item; `acdev doctor --fix` fixes what it can.
   every dependency; the installers above ship ready-made builds.
 
 🗺️ The plan from here (Windows WHPX and macOS Hypervisor.framework guests, virtio-fs, a device daemon over vsock) is in
-[docs/roadmap.md](docs/roadmap.md) and [docs/vm.md](docs/vm.md).
+[docs/agents/roadmap.md](docs/agents/roadmap.md) and [docs/agents/vm.md](docs/agents/vm.md).
 
 ## 📄⚖️ License
 

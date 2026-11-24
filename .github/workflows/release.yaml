@@ -2,7 +2,7 @@ name: release
 
 # Called by tag.yaml only (no dispatch): uploads build run `run`'s release (acdev/<run>/acdev-release on the artifacts host
 # .127) to Cloudflare R2 and nothing else: the versioned files once, then install.*, latest and latest.json; and the acdev
-# pacman package into agentcomputer (AC/os's acdev-package.sh and publish.sh). docs/release-distribution.md.
+# pacman package into agentcomputer (AC/os's acdev-package.sh and publish.sh). docs/agents/release-distribution.md.
 on:
   workflow_call:
     inputs:

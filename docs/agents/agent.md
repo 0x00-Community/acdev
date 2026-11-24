@@ -4,8 +4,8 @@
 
 AC/acdev#115 的 S2 (总仓 `.scratch/acdev-debug-insight/issues/done/07-guest-integration.md`「拆法定稿」): 开发能力整个挪出 acdes 的管家,
 由 acdev 只装进自己起的客户机. 代理是客户机里以 root 运行的系统服务, 对宿主讲管家 `dev.sock` 那套行协议, 背后走管家的五个开发钩子
-(acdes `docs/manager.md`「开发钩子」) 和一条开发信任级 (`Trust::Dev`) 的合成器连接. 宿主一侧的 acdev 不用改: acdevd 的 `C` 隧道不带路径时先连
-`/run/acdev/agent.sock`, 连不上 (旧客户机没有代理) 再退回 `dev.sock` (见 `docs/devd.md`).
+(acdes `docs/agents/manager.md`「开发钩子」) 和一条开发信任级 (`Trust::Dev`) 的合成器连接. 宿主一侧的 acdev 不用改: acdevd 的 `C` 隧道不带路径时先连
+`/run/acdev/agent.sock`, 连不上 (旧客户机没有代理) 再退回 `dev.sock` (见 `docs/agents/devd.md`).
 
 `crates/agent` 是独立的 Cargo 工作区 (根工作区 `exclude` 掉, 有自己的 `Cargo.lock`), 以 path 依赖 libacde 的 `acde-wire` (管家控制通道的帧、
 acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (注入的节奏), 以及 `crates/devd` 的库部分 (`acdevd::key` 读密钥、
@@ -15,7 +15,7 @@ acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (�
   (缺省 `/run/acdev/agent.sock`, 0600) 上听, 每条宿主连接一个线程, 每个请求再一个线程, 慢的请求不挡别的.
 - `acdev-agent --version`.
 - systemd 单元 `acdev-agent.service` 的正文在 `npm/src/vm/guesttools/index.ts` (`AGENT_UNIT`): `ConditionPathExists` 是密钥文件, `Restart=always`, 日志进 journald, 标识 `acdev-agent`.
-- 怎样装进客户机: 随 `acdev-guest-tools` 包, 由 `acdev vm provision` 装 (见 `docs/vm.md`「客户机工具包 acdev-guest-tools」).
+- 怎样装进客户机: 随 `acdev-guest-tools` 包, 由 `acdev vm provision` 装 (见 `docs/agents/vm.md`「客户机工具包 acdev-guest-tools」).
 
 ## 连管家 (`src/link.rs`, `src/agent.rs`)
 
@@ -70,7 +70,7 @@ acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (�
 
 ## 08、09 的合成器一半 (`src/ops/probe.rs`, `src/screen/probe.rs`)
 
-- `render {web?}`: 先经 `dev.relay` 要页面一半 (libacde `docs/dev/dev-ipc.md` 的 `render`), 再在合成器连接上发 `render_state`, 答案的
+- `render {web?}`: 先经 `dev.relay` 要页面一半 (libacde `docs/agents/dev/dev-ipc.md` 的 `render`), 再在合成器连接上发 `render_state`, 答案的
   `result.compositor` 是 `{composer: "gpu" | "cpu", device, driver, areas: [{window, surface, rect, drawn}]}`; `areas` 只留这个页面那扇窗
   (N) 的, 桌面页留 `window` 为 0 的 (面板). `drawn` 是 `none`、`frost`、`gpu-glass`、`cpu-glass-frosted`, `rect` 是物理像素的全局坐标.
 - `hit {x, y}`: 先在合成器连接上发 `hit` (和页面问的时刻挨得最近), 再经 `dev.relay` 要页面一半, `result.compositor` 是

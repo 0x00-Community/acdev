@@ -2,7 +2,7 @@ name: tag
 
 # The only manual entry point of a release: build.yaml as a release build (its test.yaml must pass), the annotated tag
 # v<version> on this commit, then release.yaml uploads this run's release from the artifacts host (.127) to R2.
-# npm (not part of the R2 release) comes last, from the same files. docs/release-distribution.md.
+# npm (not part of the R2 release) comes last, from the same files. docs/agents/release-distribution.md.
 on:
   workflow_dispatch:
     inputs:

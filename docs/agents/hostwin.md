@@ -32,7 +32,7 @@
   这条路出的是预乘 alpha (`Page.straight` 为 false; 为 true 的非预乘页面合成器先在着色器里乘上 alpha).
   闲时放内存: 最后一次画出新内容 2 秒后 (`IDLE_TRIM`, `Presenter::trim`; `wait` 把这个时刻算进等待) 出帧线程放掉 `Composer` 的层画布和缓存的模糊纹理
   (`Composer::trim`) 和 vello 的中间缓冲 (`Vello::trim` 重建 renderer: vello 的每个 renderer 画过一次就一直留着约 165 MiB 的缓冲和图片图集,
-  见 libacde 的 `docs/graphics/render-gpu.md`「vello 的中间缓冲」), 设备丢了时不做. 草稿和页面纹理留着 (下一帧只重画损坏区, 合成器要读).
+  见 libacde 的 `docs/agents/graphics/render-gpu.md`「vello 的中间缓冲」), 设备丢了时不做. 草稿和页面纹理留着 (下一帧只重画损坏区, 合成器要读).
   之后的第一帧重新分配这些缓冲. 帧率面板自己的 Vello (`compose.rs` `Meter`, 只在调试时开) 和合成线程的离屏画布不放.
   「2 秒」从最后一次 **vello 画** 算起 (`trim_at`, `velloed`), 不是从最后一次出帧: 只有 WebGPU canvas 在变、DOM 没变的帧不经 vello (下一条), 所以
   canvas 一直在动 (比如选区的蚂蚁线每 100 ms 一帧) 时 vello 的中间缓冲照样在 2 秒后放掉. 最后一次出帧 2 秒后 (`idle_at`) 再放掉下一条留的上层纹理.
@@ -47,7 +47,7 @@
 - **窗口之间的毛玻璃**: 钉住的面板里 backdrop-filter 最大的那块 (同 window crate 的 `Panel::backdrops`) 和页面的 `acde.window.setBackdrop`
   (窗口本地物理像素, 加窗框高度) 记在 `Entry.backdrop`. 合成器先把各层画进一张离屏画布, 画到带 backdrop 的层之前调 `Composer::backdrop`
   模糊画布上已经画好的部分, 最后把画布贴到 surface; `screenshot` 读的也是这张画布.
-  页面图层里的磨砂按元素的 CSS 角形画 (`present.rs` `part` 交 `Backdrop::exponent()`, 超椭圆指数 `n`, 见 libacde `docs/graphics/render-gpu.md`);
+  页面图层里的磨砂按元素的 CSS 角形画 (`present.rs` `part` 交 `Backdrop::exponent()`, 超椭圆指数 `n`, 见 libacde `docs/agents/graphics/render-gpu.md`);
   窗口级的 `setBackdrop` 也带角形 (libacde issue 16: `SurfaceCommand::Backdrop` 的第 5 个数是指数, `Entry.backdrop` 照存, `compose.rs` 交给 `gpu::Backdrop`). 系统玻璃 (`Backdrop::glass()`) 也交给 `gpu::Backdrop`, 但 libacde 的进程内合成这一版仍按普通磨砂画. 桌面的 `setWindowLook` (窗口外圆角与阴影, 由 acdes 的合成器画) 宿主窗口不画, `SurfaceCommand::WindowLook` 直接忽略.
 - **窗口背景材质** (2026-11-23, libacde `acde.window.setMaterial`): `SurfaceCommand::Material(WindowMaterial)` 记在 `Entry.material` (`none` 即清掉), 合成时
   `compose.rs` 的 `material` 按名字查 acde-scene 的材质表 (`Material::resolve(..).with_overrides(role, preference(), overrides)`, 查不到按 none 不画),
@@ -86,7 +86,7 @@
   之后的移动和抬起都发给它 (隐式 grab); 按在 grab hint 上由 hostwin 自己拖动 / 改大小. 滚轮发 `wheel` 给指针下的窗口, 同时交给它的出帧线程
   (`Msg::Scroll` → `RenderHandle::scroll_at`) 做默认滚动, 和会话里 crates/window 一样; 指针的位置也交给它 (`Msg::Pointer` →
   `RenderHandle::pointer`, 离开是 -1, -1), CSS 的 `:hover` 和光标才跟着变. 每个 `CursorMoved` (和注入的 `move`) 都是一个 `pointermove`
-  排进那个窗口的队列 (libacde model `Inbox` 不合并), 页面按帧派发一次、其余的作为 `getCoalescedEvents()` 的样本 (libacde `docs/web/web-apps.md`「指针事件」);
+  排进那个窗口的队列 (libacde model `Inbox` 不合并), 页面按帧派发一次、其余的作为 `getCoalescedEvents()` 的样本 (libacde `docs/agents/web/web-apps.md`「指针事件」);
   winit 0.30 不给 NSEvent 的时间戳, 样本的 `timeStamp` 是主线程排队的时刻; AppKit 自己在主线程忙时合并鼠标事件 (`NSEvent.isMouseCoalescingEnabled`, winit 没关) 这一层没有动. 键先过快捷键表再发给焦点窗口; 宿主窗口失焦只发
   `deactivate`. 面板不单独拿焦点: 给面板焦点 (`State::focus_target`) 落到它的 owner, 面板每次放置时的重新显示也不抢焦点, 所以焦点在桌面页面和它的面板之间
   移动时桌面页面不收 `deactivate` (不发 `blur`). 输入法是 `imepreedit` / `imecommit` 事件 (Windows: `WM_IME_COMPOSITION`, 上屏只发 commit, 只有在组字时结束才发空预编辑表示取消);
@@ -99,7 +99,7 @@
   `dragend {button: 0}`), 指针移到别的 web 上发 `dndenter` (类型) / `dndmove`, 离开发 `dndleave`; 在别的窗口上松手发 `dnddrop` (数据) 再给源
   `dragend {button: 1}`, 不发 `pointerup`; 在源窗口里或没有窗口处松手照常发 `pointerup`. 数据来自页面, 没有 `files` (页面不能替用户担保
   文件). 没有拖动图标.
-- **指针锁定** (页面一侧见 libacde `docs/web/web-apps.md`「指针锁定」): 页面的 `SurfaceCommand::PointerLock(on)` 经 `Cmd::PointerLock` 到主线程
+- **指针锁定** (页面一侧见 libacde `docs/agents/web/web-apps.md`「指针锁定」): 页面的 `SurfaceCommand::PointerLock(on)` 经 `Cmd::PointerLock` 到主线程
   (`App::lock` / `unlock`). 给锁的条件: 宿主窗口有焦点、这个窗口是焦点窗口且显示着、没有在拖动窗口或数据、没有打开的窗框菜单; 再由平台层
   `Host::lock_pointer(true)` 真的锁住 (winit: `CursorGrabMode::Locked`, 不支持时退到 `Confined`, 再藏起光标; headless 只记状态, 算成功;
   Win32 还没有, `Surface::pointer_lock` 为假, 页面直接拒绝). 回答 `pointerlock {code, title: 'request'}`. 锁着时: 平台的
@@ -109,7 +109,7 @@
   `pointerlock {code: 0, title: 'lost'}`: Esc (这次按下和松开都不发给页面)、宿主窗口失焦 (选择器、批准对话框、⌘Tab 也是这一条)、焦点给了别的窗口
   (`Server::activate` / `focus_top` 发 `Cmd::FocusMoved`). 页面 `exitPointerLock` 或窗口没了 (`Surface` drop) 时不回答, 直接放开. 放开时还按着的按钮照旧有抬起: 那个窗口成为隐式 grab 的目标
   (`capture`), 抬起发给它.
-- **帧率面板** (调试用, 画法见 libacde `docs/graphics/render-gpu.md`「帧率面板」): `ACDE_HUD=1` 时起来就开着; 有 `ACDE_DEV` 时 Shift+F12
+- **帧率面板** (调试用, 画法见 libacde `docs/agents/graphics/render-gpu.md`「帧率面板」): `ACDE_HUD=1` 时起来就开着; 有 `ACDE_DEV` 时 Shift+F12
   开关 (`dev::DevtoolsKey`, 和 F12 一样按住的重复和松开都吞掉, 不给页面). 数在出帧线程记 (`output/hud.rs`): `Presenter::paint` 每画出页面的一帧新内容
   记一次时刻和这一帧的光栅化毫秒 (同 `perf::raster` 的 `surface ms`), 每个窗口留最近 120 个帧间隔; 关着时不记. FPS 是最近一秒里画出的帧数,
   平均是这些帧的间隔, 合成器重画不算帧, 所以静止的页面显示 idle. 合成线程 (`compose.rs` `meter`) 把它画成最上面一层: 焦点窗口 (没有时最上层的窗口)
@@ -134,7 +134,7 @@
   (src/model `Clicks`: 同一个窗口、平台双击时间内、平台双击矩形内; Windows 是 `GetDoubleClickTime` / `SM_CXDOUBLECLK`, headless 和 winit 是
   500 ms、4 × 4); 第二下按照桌面声明的动作 (`State.double_click`, model `DoubleClick`: `fill` 铺满 / 还原, `minimize`, `none`; 默认 `fill`)
   请求状态, 这一下不开始拖动, 计数归零. 只有 `free` 窗口照做, `fixed` 吃掉这一下不动, `pinned`、桌面、面板不算. 按住拖动照常移动.
-- **光标** (页面一侧见 libacde `docs/web/web-apps.md`「光标」): `Surface::claim` 给页面的 render 装 `RenderHandle::on_cursor`, 光标变了时
+- **光标** (页面一侧见 libacde `docs/agents/web/web-apps.md`「光标」): `Surface::claim` 给页面的 render 装 `RenderHandle::on_cursor`, 光标变了时
   (render 线程) 发 `Cmd::Cursor {window, cursor}` 到主线程, `App.cursors` 按窗口记下. 每个宿主事件处理完后 `App::show_cursor` 取指针下的窗口
   (`App.hover`) 的光标; 不在页面上 (窗框、标题栏、窗口外)、在拖窗口或开着窗框菜单时是 `default`; 变了才调 `Host::set_cursor`. winit
   (`host_winit.rs`): CSS 名字照 `CursorIcon::from_str` (cursor-icon 的名字就是 CSS 的, 认不出的用默认箭头), `none` 是 `set_cursor_visible(false)`;
@@ -188,9 +188,9 @@
   (0.5–4, 默认 1), 起来就算宿主窗口有焦点. 合成器没有 surface: 不出画面、不数 `frames`, 但页面照常出帧 (出帧线程的节奏不靠宿主窗口),
   `capture` / `screenshot` / `ACDE_HOST_DUMP` 照常读回. 注入和真窗口走同一段 (`App::inject`). 只在 headless 下不同的: 剪贴板是进程里的一份
   (不碰系统剪贴板), 选文件夹、打开和保存文件没有事先的答复 (`choose`) 时回错 (Linux 的 headless 也不问 portal), 系统通知只写一行 info 日志 (不弹出), 标题和输入法区域不做. 网页的画法和有窗口时一样 (libacde 的
-  `docs/graphics/render-gpu.md`「GPU 与性能」: 优先 GPU, 没有时回退 CPU 类型的设备 lavapipe, 排最后, 慢): 能在有 Metal 的 macOS 机器 (含 GitHub 的
+  `docs/agents/graphics/render-gpu.md`「GPU 与性能」: 优先 GPU, 没有时回退 CPU 类型的设备 lavapipe, 排最后, 慢): 能在有 Metal 的 macOS 机器 (含 GitHub 的
   macOS runner, 没验) 或有 GPU 的 Linux / Windows 上无人值守地跑; 没有 GPU 的 Linux CI 装了 lavapipe (Mesa 的 Vulkan 驱动包) 也能跑, 只是慢. Linux 上设了它就算「在别人的桌面里」, 不要 `WAYLAND_DISPLAY` / `DISPLAY`.
-- **剪贴板** (libacde 单子 11, 接口见 libacde `docs/web/web-apps.md`「剪贴板」): 宿主按网页 MIME 类型收发 (`platform.rs` 的 `clipboard_set` /
+- **剪贴板** (libacde 单子 11, 接口见 libacde `docs/agents/web/web-apps.md`「剪贴板」): 宿主按网页 MIME 类型收发 (`platform.rs` 的 `clipboard_set` /
   `clipboard_types` / `clipboard_read`, `output/surface.rs` 接 `SetClipboard` / `ClipboardTypes` / `ReadClipboard`).
   - Linux、macOS (`platform/host_winit.rs`, arboard 加 `image-data`): 认 `text/plain` 和 `image/png`; arboard 的图片是 RGBA, 和 PNG 之间由
     `clipimage.rs` (png crate) 换. **限制**: arboard 一次只能放一种类型, 写入时优先图片, 所以同时复制图片和文字时文字丢掉; `text/uri-list` 不写.
