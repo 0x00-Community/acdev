@@ -3,7 +3,7 @@
 > 路径相对 CLI 包根 `npm/`。
 
 对外的说明只有一份来源: `skills/acdev/`, 一个 [Agent Skills](https://agentskills.io/specification) 格式的 skill. 它随安装包发给用户的编码 agent
-(`acdev skills install`), docs.dopame.ai 的英文页也由它生成 (www 仓库 `docs/agents/scripts/skill-sync.ts`, 一个 reference 对一页:
+(`acdev skills install`), docs.dopame.ai 的英文页也由它生成 (www 仓库 `docs/scripts/skill-sync.ts`, 一个 reference 对一页:
 `references/guide/files.md` → `/guide/files/`; 中文页在 www 里照英文翻译). 所以:
 
 - 命令、参数、配置字段、清单、`acde:` 模块、测试 API、MCP 工具、对外可见的行为变了, **同一个提交里改 skill**. 不去改 www 里生成的英文页
