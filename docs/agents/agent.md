@@ -52,6 +52,7 @@ acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (�
 | `console` / `network` 带 `pages: true` | 按 `dev.webs()` 逐页 `dev.relay` (并行, 每页 1.5 s), 合成 `{pages: [{key, app, ...}]}`; `key` 是页面名, `since` 按它分给各页 |
 | `screen`、`pointer`、`clipboard`、`drop`、`shot`、`input`、`window` | 代理自己在合成器连接上做, 见下「驱动」 |
 | `render`、`hit` | 页面一半经 `dev.relay`, 再加合成器一半, 见下「08、09 的合成器一半」 |
+| `snapshot` | 经 `dev.relay`, 合成器有 `layers` (desktop v19) 时在文字末尾加一段 z 轴次序, `result.layers` 是原始行 |
 | 其余 (snapshot、act、query、run、eval …) | `dev.relay({request})`, 页面由请求里的 `web` 定, 缺省同 `dev.sock` |
 | `{type: "reload", app?, hot?}` | `dev.act({action: "reload", app, hot})`, 不回 |
 | `{type: "quit"}` | `dev.act({action: "end"})`, 不回 |
@@ -76,6 +77,9 @@ acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (�
 - `hit {x, y}`: 先在合成器连接上发 `hit` (和页面问的时刻挨得最近), 再经 `dev.relay` 要页面一半, `result.compositor` 是
   `{window, role, surface, local: [sx, sy], beneath: [N...]}`: 落在哪扇窗 (N, 什么都没有是 0)、`role` (`toplevel`、`popup`、`subsurface`、
   `layer`、`lock`、`none`)、表面内坐标、被它挡住的窗口由近到远.
+- `snapshot` (2026-11-24, 总仓 z 轴分段规范 5.4): 页面一半照旧经 `dev.relay`; 合成器连接按最高 v19 绑定 `acompositor_desktop_v1`, 发 `layers`,
+  从下往上收每个表面 `surface(window, role, layer, sub, parent, topmost)`, 窗口号经窗口表换成快照里的 ref (`w3`, 找不到写 `acompositor-N`),
+  在文字末尾加 `(z order, bottom up …)` 一段, 每行 `- <role> [band <段>[/<外壳子段>]] <是谁的> on <钉在哪个窗口> [topmost]`; 合成器低于 v19 时快照不变.
 - 合成器一半失败 (acdes 旧于 desktop v12、连接不上) 时 `compositor` 是 `{error}`, 页面一半照常.
 - 还没做: 09 的 `--expect` 落点断言.
 

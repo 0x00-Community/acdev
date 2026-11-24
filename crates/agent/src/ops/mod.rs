@@ -24,6 +24,7 @@ pub fn answer(agent: &Agent, request: &Value) -> Value {
         }
         "render" => probe::render(agent, request),
         "hit" => probe::hit(agent, request),
+        "snapshot" => probe::snapshot(agent, request),
         _ => relay(agent, request),
     };
     respond(&request["id"], line)

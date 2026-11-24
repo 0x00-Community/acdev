@@ -1,4 +1,5 @@
 use acde_wire::acompositor::desktop::acompositor_hit_v1::{self, AcompositorHitV1};
+use acde_wire::acompositor::desktop::acompositor_layers_v1::{self, AcompositorLayersV1};
 use acde_wire::acompositor::desktop::acompositor_render_state_v1::{self, AcompositorRenderStateV1, Composer, Drawn};
 use serde_json::{Value, json};
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum};
@@ -6,6 +7,7 @@ use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum};
 use super::{State, Worker};
 
 const PROBE_SINCE: u32 = 12;
+const LAYERS_SINCE: u32 = 19;
 
 #[derive(Default)]
 pub(super) struct Probe {
@@ -13,6 +15,7 @@ pub(super) struct Probe {
     areas: Vec<Value>,
     landed: Value,
     beneath: Vec<u32>,
+    surfaces: Vec<Value>,
     done: bool,
 }
 
@@ -37,6 +40,19 @@ impl Worker {
         let Probe { mut landed, beneath, .. } = std::mem::take(&mut self.state.probe);
         landed["beneath"] = json!(beneath);
         Ok(landed)
+    }
+
+    pub(super) fn layers(&mut self) -> Result<Value, String> {
+        let version = self.globals.desktop.version();
+        if version < LAYERS_SINCE {
+            return Err(format!("acompositor lists no layers (acompositor_desktop_v1 {version} below {LAYERS_SINCE})"));
+        }
+        self.state.probe = Probe::default();
+        let asked = self.globals.desktop.layers(&self.qh, ());
+        let waited = self.wait(|s| s.probe.done);
+        asked.destroy();
+        waited?;
+        Ok(Value::Array(std::mem::take(&mut self.state.probe.surfaces)))
     }
 
     fn probing(&mut self) -> Result<(), String> {
@@ -87,6 +103,20 @@ impl Dispatch<AcompositorHitV1, ()> for State {
         match event {
             E::Landed { window, role, surface, sx, sy } => probe.landed = json!({ "window": window, "role": role, "surface": surface, "local": [sx, sy] }),
             E::Beneath { window } => probe.beneath.push(window),
+            E::Done => probe.done = true,
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<AcompositorLayersV1, ()> for State {
+    fn event(state: &mut Self, _: &AcompositorLayersV1, event: acompositor_layers_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        use acompositor_layers_v1::Event as E;
+        let probe = &mut state.probe;
+        match event {
+            E::Surface { window, role, layer, sub, parent, topmost } => {
+                probe.surfaces.push(json!({ "window": window, "role": role, "layer": layer, "sub": sub, "parent": parent, "topmost": topmost == 1 }));
+            }
             E::Done => probe.done = true,
             _ => {}
         }

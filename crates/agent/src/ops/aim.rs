@@ -40,6 +40,10 @@ impl Shown {
         self.toplevel(id).map(Aim::Toplevel).ok_or_else(|| format!("no window {id}"))
     }
 
+    pub fn window_of(&self, toplevel: u64) -> Option<u64> {
+        self.windows.iter().find(|w| w["toplevel"].as_u64() == Some(toplevel))?["id"].as_u64()
+    }
+
     fn toplevel(&self, id: u64) -> Option<u64> {
         self.windows.iter().find(|w| w["id"].as_u64() == Some(id))?["toplevel"].as_u64()
     }

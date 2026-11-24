@@ -23,7 +23,7 @@ use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum
 use wayland_protocols::ext::data_control::v1::client::{ext_data_control_device_v1, ext_data_control_manager_v1};
 
 const DESKTOP_SINCE: u32 = 11;
-const DESKTOP_MOST: u32 = 12;
+const DESKTOP_MOST: u32 = 19;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Aim {
@@ -84,6 +84,7 @@ pub enum Job {
     Drop { aim: Aim, files: Vec<String>, at: Option<(f64, f64)> },
     RenderState,
     Hit { x: f64, y: f64 },
+    Layers,
 }
 
 type Reply = mpsc::Sender<Result<Value, String>>;
@@ -216,6 +217,7 @@ impl Worker {
             }
             Job::RenderState => self.render_state(),
             Job::Hit { x, y } => self.hit(x, y),
+            Job::Layers => self.layers(),
         }
     }
 
