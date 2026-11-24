@@ -431,16 +431,21 @@ describe('the release archive and the installed CLI', () => {
     expect(readFileSync(join(at, 'SHA256SUMS'), 'utf8')).toBe(files.map((file) => `${sha256(join(at, file))}  ${file}\n`).join(''))
   })
 
-  test('dist refuses an SDK that is not the pinned one, and a missing SDK', async () => {
-    const wrongArgs = ['--api', API, '--sdk', '9.9.9', '--version', '0.0.3', '--out', join(root, 'x')]
-    const wrong = await run([process.execPath, 'scripts/dist.ts', ...wrongArgs], {})
-    expect(wrong.code).toBe(1)
-    expect(wrong.out).toContain('not @acde/api 9.9.9')
+  test('--sdk is the version both SDK copies ship as; the SDK sources keep theirs; a missing SDK is refused', async () => {
+    const given = join(root, 'sdk as 9.9.9')
+    const made = await run([process.execPath, 'scripts/dist.ts', '--api', API, '--sdk', '9.9.9', '--version', '0.0.3', '--out', given], {})
+    expect(made.code, made.out).toBe(0)
+    const version = (tarball: string, member: string) =>
+      (JSON.parse(systemTar(['-xzOf', tarball, member]).stdout) as { version: string }).version
+    expect(version(join(given, '0.0.3', 'acde-api-9.9.9.tar.gz'), 'package/package.json')).toBe('9.9.9')
+    expect(version(join(given, '0.0.3', 'acdev-0.0.3.tar.gz'), 'acdev-0.0.3/lib/acde-api/package.json')).toBe('9.9.9')
+    expect(readdirSync(join(given, '0.0.3')).filter((file) => file.startsWith('acde-api-'))).toEqual(['acde-api-9.9.9.tar.gz'])
+    expect((JSON.parse(readFileSync(join(API, 'package.json'), 'utf8')) as { version: string }).version).toBe(SDK)
     const missingArgs = ['--api', join(root, 'nope'), '--version', '0.0.3', '--out', join(root, 'x')]
     const missing = await run([process.execPath, 'scripts/dist.ts', ...missingArgs], {})
     expect(missing.code).toBe(1)
     expect(missing.out).toContain('not the @acde/api package')
-  }, 60_000)
+  }, 300_000)
 
   test('Windows x64: install.ps1 and the installed CLI work in paths containing spaces', async () => {
     expect(built).toBe(true)

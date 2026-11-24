@@ -15,7 +15,7 @@ on:
         default: true
         type: boolean
       version:
-        description: 'x.y.z to build as; empty counts up from the highest released version'
+        description: 'x.y.z this commit must be (a check: the version is the committed one in Cargo.toml and npm/package.json)'
         required: false
         default: ''
         type: string
@@ -32,7 +32,7 @@ on:
         default: true
         type: boolean
       version:
-        description: 'x.y.z to release as; empty counts up from the highest released version'
+        description: 'x.y.z this commit must be (a check: the version is the committed one in Cargo.toml and npm/package.json)'
         required: false
         default: ''
         type: string
@@ -102,25 +102,33 @@ jobs:
             [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::a release is made from main only; this run is on $GITHUB_REF"; exit 1; }
             git merge-base --is-ancestor "$sha" origin/main || { echo "::error::$sha is neither origin/main nor one of its ancestors"; exit 1; }
           fi
-          tagged_as=$(git tag --points-at "$sha" --list 'v*' | sed 's/^v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)
-          if [ -n "${VERSION_INPUT:-}" ]; then
-            v=${VERSION_INPUT#v}
-          elif [ -n "$tagged_as" ]; then
-            # a commit tagged already builds as that version: a rerun of tag.yaml continues the same release
-            v=$tagged_as
-          else
-            # one patch past the highest version released anywhere: pkgs' latest.json, npm, and the v* tags
-            seen=$( {
-              curl -fsSL "$PKGS/$PREFIX/latest.json" 2>/dev/null | node -p 'JSON.parse(require("fs").readFileSync(0,"utf8")).version' 2>/dev/null || true
-              for pkg in @dopame/acdev @acde/api; do npm view "$pkg" versions --json 2>/dev/null | node -p 'const v=JSON.parse(require("fs").readFileSync(0,"utf8"));(Array.isArray(v)?v:[v]).join("\n")' 2>/dev/null || true; done
-              git tag --list 'v*' | sed 's/^v//'
-            } | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)
-            v=$(echo "${seen:-0.0.0}" | awk -F. '{ printf "%d.%d.%d", $1, $2, $3 + 1 }')
-          fi
-          case $v in [0-9]*.[0-9]*.[0-9]*) ;; *) echo "::error::version $v is not x.y.z"; exit 1 ;; esac
-          if [ "$RELEASE" = true ] && tagged=$(git rev-parse --verify --quiet "refs/tags/v$v^{commit}") && [ "$tagged" != "$sha" ]; then
-            echo "::error::v$v already exists and points at $tagged, not at $sha: bump the version"
+          # the version is the one committed: Cargo.toml's [workspace.package] and npm/package.json, which must agree;
+          # nothing in the checkouts is rewritten, so a tag builds exactly what it names
+          v=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' Cargo.toml)
+          npm=$(node -p 'require("./npm/package.json").version')
+          case $v in [0-9]*.[0-9]*.[0-9]*) ;; *) echo "::error::Cargo.toml's [workspace.package] version '$v' is not x.y.z"; exit 1 ;; esac
+          [ "$npm" = "$v" ] || { echo "::error::Cargo.toml is $v but npm/package.json is $npm: commit one version in both"; exit 1; }
+          if [ -n "${VERSION_INPUT:-}" ] && [ "${VERSION_INPUT#v}" != "$v" ]; then
+            echo "::error::asked for ${VERSION_INPUT#v}, but $sha is $v: commit the version (Cargo.toml, npm/package.json, Cargo.lock) first"
             exit 1
+          fi
+          if [ "$RELEASE" = true ]; then
+            if tagged=$(git rev-parse --verify --quiet "refs/tags/v$v^{commit}"); then
+              # a commit tagged already: a rerun of tag.yaml continues the same release
+              [ "$tagged" = "$sha" ] || { echo "::error::v$v already exists and points at $tagged, not at $sha: commit a higher version"; exit 1; }
+            else
+              # above every version released anywhere: pkgs' latest.json, npm, and the v* tags
+              seen=$( {
+                curl -fsSL "$PKGS/$PREFIX/latest.json" 2>/dev/null | node -p 'JSON.parse(require("fs").readFileSync(0,"utf8")).version' 2>/dev/null || true
+                for pkg in @dopame/acdev @acde/api; do npm view "$pkg" versions --json 2>/dev/null | node -p 'const v=JSON.parse(require("fs").readFileSync(0,"utf8"));(Array.isArray(v)?v:[v]).join("\n")' 2>/dev/null || true; done
+                git tag --list 'v*' | sed 's/^v//'
+              } | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)
+              top=$(printf '%s\n%s\n' "${seen:-0.0.0}" "$v" | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)
+              if [ "$top" != "$v" ] || [ "${seen:-0.0.0}" = "$v" ]; then
+                echo "::error::$v is not above $seen, the highest version released: commit a higher version"
+                exit 1
+              fi
+            fi
           fi
           # libacde's main, the one commit every job builds
           auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
@@ -228,7 +236,6 @@ jobs:
           CARGO_REGISTRIES_AC_TOKEN: Bearer ${{ secrets.ACKERNEL_TOKEN }}
         run: |
           bun install --frozen-lockfile --cwd ../libacde/js
-          sh scripts/set-version.sh "$V" .
           export ACDEV_BUN=$(command -v bun)
           RUSTFLAGS="--remap-path-prefix=$HOME/.cargo=/cargo --remap-path-prefix=$(rustc --print sysroot)=/rustc"
           export RUSTFLAGS="$RUSTFLAGS --remap-path-prefix=$PWD=/src --remap-path-prefix=$(cd ../libacde && pwd)=/libacde"
@@ -240,6 +247,11 @@ jobs:
           esac
           cargo ${{ matrix.cargo }} --locked --profile dist -p acdev --target $T
           (cd crates/tool && cargo ${{ matrix.cargo }} --locked --release --target $T)
+          # the one target the runner can start: the runtime says the version this run builds
+          if [ "$T" = x86_64-unknown-linux-gnu ]; then
+            said=$("target/$T/dist/acdev" --version)
+            case $said in "acdev $V "*) echo "$said" ;; *) echo "::error::acdev --version says '$said', not acdev $V"; exit 1 ;; esac
+          fi
       - name: the archives (one program each, fixed times and owner) and the split debug information, to the artifacts host
         if: steps.reuse.outputs.build == 'true'
         run: |
@@ -330,7 +342,6 @@ jobs:
           done
           cp "$w"/in/*/*.tar.* "$w/shipped/"
           bun install --frozen-lockfile
-          sh ../scripts/set-version.sh "$V" ..
           bun scripts/dist.ts --api "$w/libacde/acde-api" --sdk "$V" --version "$V" --out "$w/out" --runtime "$w/shipped"
           cd "$w/out"
           jq -n --arg version "$V" --arg commit "$SHA" --argjson files "$(ls "$V" | jq -R . | jq -sc .)" \

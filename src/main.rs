@@ -55,7 +55,7 @@ fn main() {
     let platform: acde::Shared = std::sync::Arc::new(platform::Host);
     let code = match args.get(1).map(String::as_str) {
         Some("--version" | "-V") => {
-            println!("{}", acde::version("acdev"));
+            println!("{}", acde::program_version("acdev", env!("CARGO_PKG_VERSION")));
             0
         }
         Some("--help" | "-h") | None => {

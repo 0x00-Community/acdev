@@ -178,15 +178,17 @@ describe('build.yaml', () => {
     expect(jobs['plan']!.outputs).toEqual(Object.fromEntries(outputs.map((name) => [name, `\${{ steps.version.outputs.${name} }}`])))
   })
 
-  test('the version: the input, else a v* tag on the commit (a rerun), else one patch past the highest released', () => {
+  test('the version is the committed one; an input only checks it; a release is above every released version unless tagged here', () => {
     const plan = runs(build, 'plan')
-    const input = indexIn(plan, 'v=${VERSION_INPUT#v}')
-    const tagged = indexIn(plan, 'v=$tagged_as')
-    expect(input).toBeLessThan(tagged)
-    expect(tagged).toBeLessThan(indexIn(plan, '$3 + 1'))
-    expect(plan).toContain("git tag --points-at \"$sha\" --list 'v*'")
-    expect(plan).toContain("git tag --list 'v*'")
-    expect(plan).toContain('already exists and points at $tagged, not at $sha: bump the version')
+    expect(plan).toContain(`v=$(sed -n '/^\\[workspace\\.package\\]/,/^\\[/s/^version = "\\(.*\\)"$/\\1/p' Cargo.toml)`)
+    expect(plan).toContain('[ "$npm" = "$v" ] || {')
+    expect(plan).toContain('[ "${VERSION_INPUT#v}" != "$v" ]')
+    expect(plan).not.toMatch(/v=\$\{VERSION_INPUT|\$3 \+ 1/)
+    const tagged = indexIn(plan, 'tagged=$(git rev-parse --verify --quiet "refs/tags/v$v^{commit}")')
+    expect(plan.lastIndexOf('if [ "$RELEASE" = true ]; then', tagged)).toBeGreaterThan(indexIn(plan, '[ "${VERSION_INPUT#v}" != "$v" ]'))
+    expect(plan).toContain('already exists and points at $tagged, not at $sha: commit a higher version')
+    expect(indexIn(plan, "git tag --list 'v*'")).toBeGreaterThan(tagged)
+    expect(plan).toContain('is not above $seen, the highest version released: commit a higher version')
   })
 
   test('build, guest and pkgs reuse what an earlier run built for the same inputs (built/ on .127), skipping steps, not the job', () => {
@@ -217,12 +219,22 @@ describe('build.yaml', () => {
     }
   })
 
-  test('one version: set into Cargo.toml, npm/package.json and the SDK before building and packing', () => {
-    expect(indexIn(runs(build, 'build'), 'sh scripts/set-version.sh "$V" .')).toBeLessThan(indexIn(runs(build, 'build'), '--profile dist'))
+  test('the committed version: Cargo.toml [workspace.package] and npm/package.json agree', () => {
+    const cargo = readFileSync(join(GITHUB, '..', 'Cargo.toml'), 'utf8')
+    const workspace = /^\[workspace\.package\]\n(?:.*\n)*?version = "(.*)"$/m.exec(cargo)?.[1]
+    const npm = (JSON.parse(readFileSync(join(GITHUB, '..', 'npm', 'package.json'), 'utf8')) as { version: string }).version
+    expect(workspace).toMatch(/^\d+\.\d+\.\d+$/)
+    expect(npm).toBe(workspace!)
+  })
+
+  test('one version, never written into the checkouts: the Linux runtime says it, the SDK copies ship as it', () => {
+    expect(ALL).not.toMatch(/set-version|sed -i|perl -pi/)
+    expect(existsSync(join(GITHUB, '..', 'scripts', 'set-version.sh'))).toBe(false)
     expect(jobs['build']!.env?.['V']).toBe('${{ needs.plan.outputs.version }}')
-    const pkgs = runs(build, 'pkgs')
-    expect(indexIn(pkgs, 'set-version.sh "$V" ..')).toBeLessThan(indexIn(pkgs, 'bun scripts/dist.ts'))
-    expect(pkgs).toContain('--api "$w/libacde/acde-api" --sdk "$V"')
+    const built = runs(build, 'build')
+    expect(indexIn(built, '"target/$T/dist/acdev" --version')).toBeGreaterThan(indexIn(built, '--profile dist'))
+    expect(built).toContain('case $said in "acdev $V "*)')
+    expect(runs(build, 'pkgs')).toContain('--api "$w/libacde/acde-api" --sdk "$V"')
   })
 
   test('each target builds acdev and acdevtool and packs acdevrt-<triple> and acdevtools-<triple>; the guest job acdevd', () => {

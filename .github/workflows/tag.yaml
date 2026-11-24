@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'x.y.z to release as; empty: the version a v* tag on this commit names, else one patch past the highest released'
+        description: 'x.y.z this commit must be (a check: a release is the version committed in Cargo.toml and npm/package.json, above every released one)'
         required: false
         default: ''
         type: string

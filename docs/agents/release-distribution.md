@@ -8,9 +8,14 @@ CI 是 `.github/workflows/` 里的四个工作流 (2026-11-22 起, 四个仓库�
 一次发布、一个版本号, 把四个平台的
 `acdevrt-<triple>` (运行时)、`acdevtools-<triple>` (宿主小工具 `acdevtool`)、客户机守护进程 `acdev-guest-<版本>.tar.gz` (两个架构的 acdevd)、SDK `acde-api-<版本>.tar.gz`、`acdev` 命令行和安装器一起放进
 `pkgs.dopame.ai/acdev/<版本>/`, 同一版本也发到 npm (`@dopame/acdev`、`@dopame/acdev-<os>-<cpu>`, 见「npm」; 不在 `release.yaml` 里, 是 `tag.yaml` 最后的作业 `npm`), 标签 `v<版本>`
-打在本仓库. 版本号不用先提交: 用输入 `version`, 没有时若这个提交已有 `v*` 标签就用它 (重跑 `tag.yaml` 接着发同一版), 否则取 pkgs 的 `latest.json`、npm 上两个包和 `v*` 标签里最高的版本加一个
-补丁号; 各作业用 `scripts/set-version.sh <版本> acdev` 把它写进本仓库和旁边 libacde 的 `Cargo.toml` 的 `[workspace.package]`
-(crates/hostwin 跟本仓库的走, 运行时库跟 libacde 的走)、`npm/package.json` 和 SDK 的 `libacde/acde-api/package.json` (不提交).
+打在本仓库. 版本号是提交在仓库里的那个: `Cargo.toml` 的 `[workspace.package]` (crates/hostwin 跟着走) 和 `npm/package.json`, 两处必须一样
+(`npm/test/release/workflow.test.ts` 和 `plan` 都查). CI 不改检出里的任何文件, 一个标签构建出的就是它指的源码; libacde 和它的 `acde-scene` 等
+小包保留自己的版本号 (blitz 要的是 `acde-scene` 0.1). 输入 `version` 只用来核对, 和提交的版本不同就失败. 发版 (`tag.yaml`) 时, 这个提交已有
+`v<版本>` 标签就接着发同一版 (重跑); 标签在别的提交上, 或版本不高于 pkgs 的 `latest.json`、npm 上两个包和 `v*` 标签里最高的那个, 就失败.
+所以发一版先单独提交新版本号 (`chore(release): <版本>`: 两处版本号, 加上 `cargo update -w` 后的 `Cargo.lock`), 推上去再跑 `tag.yaml`.
+`acdev --version` 打印的是这个版本号 (`acde::program_version`), `build` 在 Linux 那一格编完就查它. SDK 随 acdev 一起发, 版本号也是 acdev 的:
+`dist.ts --sdk <版本>` 把它写进两份 SDK 拷贝 (命令行包里的 `lib/acde-api` 和 `acde-api-<版本>.tar.gz`) 的 `package.json`, 源码里的 `libacde/acde-api` 不动;
+工程里的 SDK 拷贝和 acdev 带的版本号不同时 `acdev check` 提示更新, 靠的就是它每版都变.
 运行时库是并排检出的 libacde (`build.yaml` 里锚点 `&libacde` 那一步, `build` 和 `pkgs` 用: 经令牌克隆, 带子模块 `vendor/blitz`; `plan` 读一次 libacde 的 main, 输出 `libacde`,
 `build` 和 `pkgs` 都检出这一个提交; 这个提交记进 `run.json`, `test.yaml` 检出同一个),
 页面资源和启动器已嵌进 acdev 二进制, 不再有 `acde-host` 包和 `libexec/app` (2026-11-18 起; 原 AC/acdert 已归档).
@@ -73,7 +78,7 @@ lib/acde-api/       @acde/api 的构建产物 (压缩的 js、d.ts、package.jso
 
 - `bun scripts/dist.ts [--api <目录>] [--sdk <版本>] [--version] [--out .dist] [--runtime <目录>]` (`--api` 默认
   `../../libacde/acde-api` (并排检出的 libacde 的 SDK); 现在对不上: 新的 SDK 只有类型声明, 没有下面要求的 `src/index.js`, 见 libacde 的 `docs/agents/acde-api.md`; 没有 `package.json` 和 `src/index.js`, 或包名不是
-  `@acde/api`、给了 `--sdk` 而版本不等时报错). 它把 `--api` 打成 `acde-api-<SDK 版本>.tar.gz`, 把 `--runtime` 目录里的文件 (发布时是各平台的
+  `@acde/api` 时报错; `--sdk` 是 SDK 发出去的版本号, 写进两份拷贝的 `package.json`, 不给时用 `--api` 自己的). 它把 `--api` 打成 `acde-api-<SDK 版本>.tar.gz`, 把 `--runtime` 目录里的文件 (发布时是各平台的
   `acdevrt-<triple>`、`acdevtools-<triple>` 和 `acdev-guest-<版本>` 包) 拷进版本目录, 最后按版本目录里的全部文件写 `SHA256SUMS`. Windows 上打的归档
   没有 unix 的可执行位, 只供 Windows 和测试用 (`.gitattributes` 让 `skills/**`、`bin/acdev.sh` 和仓库根 `scripts/` 的 `install.sh`、`install.md` 在 Windows 检出里也是 LF); 发布在 Linux 上打. 归档前检查 (`scripts/shipped.ts` 的 `shipLeaks()`):
   不许有 `lib/acdev/src`、`lib/acdev/test`、`lib/acde-api/test`、`.map`、`sourcesContent`、任何 `.js`/`.mjs`/`.d.ts` 里的 `sourceMappingURL`、

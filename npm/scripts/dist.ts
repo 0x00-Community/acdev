@@ -66,9 +66,9 @@ if (!existsSync(join(api, 'package.json')) || !existsSync(join(api, 'src', 'inde
   throw new Error(`--api ${api}: not the @acde/api package (package.json and src/index.d.ts)`)
 }
 const sdk = JSON.parse(readFileSync(join(api, 'package.json'), 'utf8')) as { name?: string; version?: string }
-if (sdk.name !== '@acde/api' || (values.sdk !== undefined && sdk.version !== values.sdk)) {
-  throw new Error(`--api ${api} is ${sdk.name} ${sdk.version}, not @acde/api ${values.sdk}`)
-}
+if (sdk.name !== '@acde/api') throw new Error(`--api ${api} is ${sdk.name}, not @acde/api`)
+const sdkVersion = values.sdk ?? sdk.version ?? ''
+if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(sdkVersion)) throw new Error(`--sdk ${sdkVersion}: x.y.z`)
 const runtime = values.runtime === undefined ? null : resolve(values.runtime)
 if (runtime !== null && !existsSync(runtime)) throw new Error(`--runtime ${runtime}: no such directory`)
 
@@ -94,7 +94,7 @@ copyFileSync(join(ROOT, 'LICENSE'), join(top, 'LICENSE'))
 copyFileSync(join(ROOT, 'LICENSE'), join(lib, 'LICENSE'))
 const preload = {
   ACDEV_LISTEN_JSON: JSON.stringify(JSON.stringify(await Bundler.buildPreload())),
-  ACDEV_SDK_VERSION: JSON.stringify(sdk.version),
+  ACDEV_SDK_VERSION: JSON.stringify(sdkVersion),
   ACDEV_API_LEVEL: String(API_LEVEL),
   ACDEV_MIN_API_LEVEL: String(MIN_API_LEVEL),
 }
@@ -104,7 +104,12 @@ await bundle(['launcher.mjs'], lib, 'launcher.mjs', 'node')
 declarations(join(lib, 'dist', 'types'))
 writeFileSync(join(lib, 'package.json'), `${JSON.stringify(published(), null, 2)}\n`)
 const skipped = (from: string) => !/[\\/](node_modules|test)$/.test(from)
-cpSync(api, join(top, 'lib', 'acde-api'), { recursive: true, filter: skipped })
+const copySdk = (into: string) => {
+  cpSync(api, into, { recursive: true, filter: skipped })
+  const manifest = JSON.parse(readFileSync(join(into, 'package.json'), 'utf8')) as Record<string, unknown>
+  writeFileSync(join(into, 'package.json'), `${JSON.stringify({ ...manifest, version: sdkVersion }, null, 2)}\n`)
+}
+copySdk(join(top, 'lib', 'acde-api'))
 const license = [join(api, 'LICENSE'), join(api, '..', 'LICENSE')].find((file) => existsSync(file))
 if (!license) throw new Error(`dist: no LICENSE in ${api} or its parent, which projects get with their SDK copy (.acde-sdk)`)
 cpSync(license, join(top, 'lib', 'acde-api', 'LICENSE'))
@@ -133,15 +138,15 @@ rmSync(stage, { recursive: true, force: true })
 const sum = createHash('sha256').update(readFileSync(tarball)).digest('hex')
 const sdkStage = join(dir, '.sdk')
 rmSync(sdkStage, { recursive: true, force: true })
-cpSync(api, join(sdkStage, 'package'), { recursive: true, filter: skipped })
+copySdk(join(sdkStage, 'package'))
 pinTimes(sdkStage)
-const sdkPlain = join(dir, `acde-api-${sdk.version}.tar`)
+const sdkPlain = join(dir, `acde-api-${sdkVersion}.tar`)
 const sdkTar = spawnSync(tarExe, ['-cf', sdkPlain, ...tarFlags, '-C', sdkStage, 'package'], {
   stdio: 'inherit',
   env: { ...process.env, COPYFILE_DISABLE: '1' },
 })
 rmSync(sdkStage, { recursive: true, force: true })
-if (sdkTar.status !== 0) throw new Error(`tar for acde-api-${sdk.version}.tar.gz failed`)
+if (sdkTar.status !== 0) throw new Error(`tar for acde-api-${sdkVersion}.tar.gz failed`)
 writeFileSync(`${sdkPlain}.gz`, gzipSync(readFileSync(sdkPlain), { level: 9 }))
 rmSync(sdkPlain, { force: true })
 if (runtime !== null) for (const file of readdirSync(runtime)) copyFileSync(join(runtime, file), join(dir, file))
