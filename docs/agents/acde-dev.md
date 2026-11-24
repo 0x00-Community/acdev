@@ -51,8 +51,9 @@
 - **之后的构建失败** (`#rebuild` 的 catch, 有窗口和无头都一样): 终端打 `acdev: build failed: …` (原样带颜色), 窗口留着上一次好的构建, 并经 dev IPC
   告诉运行时 `{"type":"build","app"?,"ok":false,"error"}`: 对这个工程上一次好的构建里的每个应用一条, 显示的桌面在这个工程里时再加一条不带 app 的
   (`DevSession.buildTargets`); `error` 是去掉终端控制序列的整段错误 (`DevSession.buildError`, `stripVTControlCharacters`). 失败记在 `Unit.broken`
-  (目标和文字), 运行时重起后 `hello` 之后重发. 下一次构建成功时先对同样的目标发 `{"type":"build","app"?,"ok":true}` 再比较产物、决定重载: 修好后的产物常和
-  上次好的一样 (`reload === 'none'`), 那时不重载, 但横幅和状态也要清掉. 运行时一侧 (横幅、console 里的 `build` 条目) 见 `hostwin.md`「构建失败的横幅」
+  (目标和文字), 运行时重起后 `hello` 之后重发. 下一次构建成功时先对同样的目标发 `{"type":"build","app"?,"ok":true}` 再比较产物、决定重载: 手写的包修好后的产物常和
+  上次好的一样 (`reload === 'none'`), 那时不重载, 但横幅和状态也要清掉. 失败的构建不碰 `.acde` (见 `cli-overview.md` 的 `<out>.next`), 所以「窗口留着
+  上一次好的构建」对之后新开的窗口和重载也成立. 运行时一侧 (横幅、console 里的 `build` 条目) 见 `hostwin.md`「构建失败的横幅」
   和 libacde `docs/agents/dev/dev-ipc.md`. 宿主窗口的桌面会话里 `acdev console` 不带 `--web` 只读桌面的日志 (`PageLogs.read` 只在客户机里合并各页面),
   应用的 build 条目要 `--web <应用>` 看.
 - **后端的调试器** (`--inspect-backend[=PORT]`, `DevSession.inspectPort`): 运行时给后端的环境从零建 (libacde `docs/agents/web/backend.md`), 开发者终端里的

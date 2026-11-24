@@ -301,6 +301,37 @@ describe('acdev dev with a stand-in acdert', () => {
     }
   }, 60_000)
 
+  test('a build that fails in the bundler leaves the last good build in .acde and nothing beside it; the failure '
+    + 'does not set off another build', async () => {
+    const base = tmp()
+    const page = '<!doctype html><title>x</title><script type="module" src="./main.js"></script><p>x</p>'
+    const alpha = project(join(base, 'alpha'), { type: 'app', id: 'alpha' }, { 'main.js': 'console.log("good")' })
+    writeFileSync(join(alpha, 'index.html'), page)
+    const dev = start([], alpha)
+    const builds = () => dev.entries().filter((e) => e.got?.['type'] === 'build').map((e) => e.got!)
+    const out = join(alpha, '.acde')
+    try {
+      await until('the session file', () => existsSync(dev.file))
+      const good = readdirSync(join(out, 'web')).sort()
+      await Bun.sleep(200)
+      writeFileSync(join(alpha, 'main.js'), 'console.log("bad" +)')
+      await until('the failed build', () => builds().length >= 1)
+      expect(builds()[0]).toMatchObject({ type: 'build', app: 'alpha', ok: false })
+      expect(readdirSync(join(out, 'web')).sort()).toEqual(good)
+      expect(existsSync(join(out, 'package.json'))).toBe(true)
+      expect(existsSync(`${out}.next`)).toBe(false)
+      await Bun.sleep(1_000)
+      expect(builds()).toHaveLength(1)
+      writeFileSync(join(alpha, 'main.js'), 'console.log("fixed")')
+      await until('the good build', () => builds().length >= 2)
+      expect(builds()[1]).toEqual({ type: 'build', app: 'alpha', ok: true })
+      expect(existsSync(`${out}.next`)).toBe(false)
+    } finally {
+      await dev.stop()
+    }
+    expect((await dev.output).match(/build failed/g)).toHaveLength(1)
+  }, 60_000)
+
   test('--inspect-backend asks the runtime for backend debuggers and prints where to attach; without it an inherited '
     + 'ACDE_INSPECT_BACKEND does not reach the runtime', async () => {
     const base = tmp()

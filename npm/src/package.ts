@@ -231,8 +231,8 @@ export class AppPackage {
       return { dir: this.dir, id: this.name.replace(/^@[^/]*\//, ''), desktops, apps, level }
     }
     AppPackage.#throw({ ...this.imports(), warnings: [] })
-    const built = await this.project!.build(out, options)
-    AppPackage.#throw(AppPackage.check(out, built.acde))
+    const verify = (dir: string, acde: PackageManifest) => AppPackage.#throw(AppPackage.check(dir, acde))
+    const built = await this.project!.build(out, { ...options, verify })
     const desktops = (built.acde.desktops ?? []).map((d) => d.id)
     const apps = built.acde.apps.map((app) => app.id)
     return { dir: out, id: this.project!.id, desktops, apps, level: AppPackage.#level(built.acde) }

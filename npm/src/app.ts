@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import {
-  cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync,
+  cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
@@ -58,6 +58,7 @@ const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 export interface BuildOptions {
   readonly dev?: boolean
   readonly command?: string
+  readonly verify?: (dir: string, acde: BuiltPackage['acde']) => void
 }
 
 export class Project {
@@ -200,10 +201,27 @@ export class Project {
     const up = relative(out, this.dir)
     if (up === '' || (!up.startsWith('..') && !isAbsolute(up))) {
       throw CliOutput.option(options.command ?? (this.#dev ? 'dev' : 'build'), 'out', out,
-        'a directory that does not hold the project (acdev empties it before each build)')
+        'a directory that does not hold the project (acdev replaces it with each build)')
     }
-    rmSync(out, { recursive: true, force: true })
-    mkdirSync(out, { recursive: true })
+    const stage = Project.stage(out)
+    rmSync(stage, { recursive: true, force: true })
+    mkdirSync(stage, { recursive: true })
+    try {
+      const built = await this.#build(stage)
+      options.verify?.(stage, built.acde)
+      rmSync(out, { recursive: true, force: true })
+      renameSync(stage, out)
+      return built
+    } finally {
+      rmSync(stage, { recursive: true, force: true })
+    }
+  }
+
+  static stage(out: string): string {
+    return `${out}.next`
+  }
+
+  async #build(out: string): Promise<BuiltPackage> {
     const assets: Record<string, string[]> = {}
     const config = this.config
     const manifest: { apps: BuiltApp[]; desktops?: DesktopManifest[]; services?: ServiceManifest[] } = { apps: [] }

@@ -97,7 +97,7 @@ describe('option errors', () => {
     const dir = realpathSync(tmp())
     writeFileSync(join(dir, 'acde.config.jsonc'), JSON.stringify({ type: 'app', id: 'outs' }))
     writeFileSync(join(dir, 'index.html'), '<!doctype html><title>x</title><p>x</p>')
-    const holds = 'a directory that does not hold the project (acdev empties it before each build)'
+    const holds = 'a directory that does not hold the project (acdev replaces it with each build)'
     for (const command of ['build', 'install']) {
       const ran = await cli([command, '--out', '.'], dir)
       expect(ran.code).toBe(1)

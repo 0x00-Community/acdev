@@ -393,7 +393,7 @@ export class DevSession {
         }
         if (first) {
           for (const unit of this.#units) {
-            const skip = (dir: string) => DevSession.#skipped(unit, basename(dir), dir) || contains(unit.out, dir)
+            const skip = (dir: string) => DevSession.#skipped(unit, basename(dir), dir) || DevSession.output(unit.out, dir)
             unit.watcher = TreeWatch.start(unit.pkg.dir, skip, (file) => this.#changed(unit, file))
           }
           watchers.push(...this.#units.map((u) => u.watcher!))
@@ -484,11 +484,11 @@ export class DevSession {
       await new Promise<void>((done) => {
         let timer: ReturnType<typeof setTimeout> | undefined
         for (const unit of this.#units) {
-          const skip = (dir: string) => DevSession.#skipped(unit, basename(dir), dir) || contains(unit.out, dir)
+          const skip = (dir: string) => DevSession.#skipped(unit, basename(dir), dir) || DevSession.output(unit.out, dir)
           watchers.push(TreeWatch.start(unit.pkg.dir, skip, (file) => {
             const path = resolve(unit.pkg.dir, file)
             const skipped = file.split(/[\\/]/).some((part) => DevSession.#skipped(unit, part, path))
-            if (skipped || contains(unit.out, path)) return
+            if (skipped || DevSession.output(unit.out, path)) return
             clearTimeout(timer)
             timer = setTimeout(done, SETTLE_MS)
           }))
@@ -553,7 +553,7 @@ export class DevSession {
     const path = resolve(unit.pkg.dir, file)
     if (file.split(/[\\/]/).some((part) => DevSession.#skipped(unit, part, path)) || E2E_FILE.test(file)) return
     if (DevSession.#directory(path)) return
-    if (contains(unit.out, path)) return
+    if (DevSession.output(unit.out, path)) return
     const nested = (other: Unit) =>
       other !== unit && contains(unit.pkg.dir, other.pkg.dir) && contains(other.pkg.dir, path)
     if (this.#units.some(nested)) return
@@ -562,6 +562,10 @@ export class DevSession {
       this.#dirty.add(unit)
       void this.#drain()
     }, SETTLE_MS)
+  }
+
+  static output(out: string, path: string): boolean {
+    return contains(out, path) || contains(Project.stage(out), path)
   }
 
   static reload(pkg: AppPackage, before: Served | undefined, after: Served | undefined): Reload {
