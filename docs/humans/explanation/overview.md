@@ -6,9 +6,9 @@ acdev is where developers meet Dopame. It is heading towards a multi-platform em
 
 ## Three parts
 
-- **`acdev` CLI** (`npm/`): creates projects, builds packages, runs dev sessions and end-to-end tests, and offers the driver and MCP tools for agents. See [cli-overview.md](../agents/cli-overview.md).
-- **`acdev runtime`** (`src/`, `crates/hostwin`): runs a desktop or one app in a native window on Linux, Windows and macOS. `acdev dev` starts it. See [architecture.md](../agents/architecture.md) and [hostwin.md](../agents/hostwin.md).
-- **The guest** (`npm/src/vm/`, `crates/devd`, `crates/agent`, `crates/tool`): `acdev vm` boots Dopame OS under QEMU and installs the session from your checkouts. See [vm.md](../agents/vm.md).
+- **`acdev` CLI** (`npm/`): creates projects, builds packages, runs dev sessions and end-to-end tests, and offers the driver and MCP tools for agents. See [cli-overview.md](../../agents/cli-overview.md).
+- **`acdev runtime`** (`src/`, `crates/hostwin`): runs a desktop or one app in a native window on Linux, Windows and macOS. `acdev dev` starts it. See [architecture.md](../../agents/architecture.md) and [hostwin.md](../../agents/hostwin.md).
+- **The guest** (`npm/src/vm/`, `crates/devd`, `crates/agent`, `crates/tool`): `acdev vm` boots Dopame OS under QEMU and installs the session from your checkouts. See [vm.md](../../agents/vm.md).
 
 ## Where the runtime lives
 
@@ -16,5 +16,5 @@ The runtime itself (V8, DOM, rendering, the `acde:` modules) is the library liba
 
 ## Where to read next
 
-- Building from source: [runtime-build.md](../agents/runtime-build.md).
-- How releases are built and shipped: [release-distribution.md](../agents/release-distribution.md).
+- Building from source: [runtime-build.md](../../agents/runtime-build.md).
+- How releases are built and shipped: [release-distribution.md](../../agents/release-distribution.md).
