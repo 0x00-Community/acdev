@@ -34,6 +34,10 @@
   (`Changes.snapshot`: 相对路径 → SHA-256, HTML 先去掉 `<script>` / `<style>` / `<link rel=stylesheet>` 再算, 不看 `node_modules`、`.git`、`.acde`),
   和上一次比 (`Changes.reload`): 变了的全是 `.css` / `.js` / `.mjs` / `.map` 且不在后端目录或服务模块里 (`Served.fixed`) 时发
   `reload {app, hot: true}` (桌面 `reload {hot: true}`), 运行时能换的原地换、换不了自己整页重载; 别的变化照旧 `reload`.
+  后端目录和服务模块都没变 (`Changes.touches` 为假) 时应用的 `reload` 另带 `backend: false`, 宿主窗口 (`crates/hostwin/src/dev.rs`) 把它变成
+  `devreload` 事件的 `data.backend = "same"`, 启动器整页重载时不重启还在跑的后端 (libacde `js/launcher/src/main.ts` `#devReload`); 原地换失败后页面自己要的
+  重载 (`page.devreload`) 也不重启后端, 因为发 `hot` 时后端没变. 后端的构建要稳定: 包装入口 `acde-server.mjs` 是打包器里的虚拟模块
+  (`Bundler.ENTRY`, bun 的 `acde-server` 命名空间、Vite 的 `\0acde-server.mjs`), 不落到随机的临时目录, 否则产物里的路径注释每次都变, 每次保存都成了后端变更.
   工程拍整个产物目录 (`.acde`); 手写的包 (`package.json` 的 `acdev`, 产物由仓库自己的脚本构建, 如 Dopame 的 `dist/`) 拍清单点名的目录
   (`Changes.served`: 桌面入口、`assets`、后端、服务所在的顶层目录, 加 `package.json`; 有落在包根上的就拍整个包), 这些目录即使叫 `dist` /
   `build` 也照样监听. 手写的包快照没变 (改的是 `src/` 这类源码) 时不重载, 等它自己的构建写出产物再比; 工程快照没变时照旧整页重载.

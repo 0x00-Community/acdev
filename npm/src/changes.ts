@@ -63,9 +63,16 @@ export function changed(before: Snapshot, after: Snapshot): string[] {
 export function reload(before: Snapshot, after: Snapshot, fixed: readonly string[]): Reload {
   const paths = changed(before, after)
   if (paths.length === 0) return 'none'
-  const inFixed = (path: string) => fixed.some((place) => path === place || path.startsWith(`${place}/`))
-  const hot = (path: string) => HOT.has(extname(path).toLowerCase()) && !inFixed(path)
+  const hot = (path: string) => HOT.has(extname(path).toLowerCase()) && !within(path, fixed)
   return paths.every(hot) ? 'hot' : 'full'
+}
+
+export function touches(before: Snapshot, after: Snapshot, fixed: readonly string[]): boolean {
+  return changed(before, after).some((path) => within(path, fixed))
+}
+
+function within(path: string, places: readonly string[]): boolean {
+  return places.some((place) => path === place || path.startsWith(`${place}/`))
 }
 
 export function page(html: string): string {

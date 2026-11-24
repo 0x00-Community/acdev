@@ -312,9 +312,11 @@ fn handle(line: &str, writer: &Arc<Writer>, dev: &mut bool, proxy: &Proxy) {
         Some("reload") => {
             let app = message.get("app").and_then(|a| a.as_str()).map(str::to_owned);
             let hot = message.get("hot").and_then(|s| s.as_bool()).unwrap_or(false);
+            let backend = message.get("backend").and_then(|s| s.as_bool()).unwrap_or(true);
             log::info!("acdev dev: {} {}", if hot { "hot swap" } else { "reload" }, app.as_deref().unwrap_or("desktop"));
             if let Some(server) = server() {
-                server.broker.push(Event { kind: "devreload".into(), key: app, title: hot.then(|| "hot".into()), ..Default::default() });
+                let data = (!backend).then(|| std::collections::HashMap::from([("backend".to_owned(), "same".to_owned())]));
+                server.broker.push(Event { kind: "devreload".into(), key: app, title: hot.then(|| "hot".into()), data, ..Default::default() });
             }
         }
         Some("request") => request(message, writer),

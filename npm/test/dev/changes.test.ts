@@ -70,6 +70,19 @@ describe('Changes', () => {
     }
   })
 
+  test('touches: only a change under a backend or a service counts, the page alone does not', () => {
+    const dir = lay(tmp(), { 'web/index.html': PAGE, 'web/a.js': '1', 'backend/server.js': '1', 'services/clock.js': '1' })
+    const fixed = ['backend', 'services/clock.js']
+    const before = Changes.snapshot(dir, ['.'])
+    lay(dir, { 'web/a.js': '2', 'web/index.html': `${PAGE}<p>more</p>` })
+    const pageOnly = Changes.snapshot(dir, ['.'])
+    expect(Changes.touches(before, pageOnly, fixed)).toBe(false)
+    lay(dir, { 'backend/server.js': '2' })
+    expect(Changes.touches(pageOnly, Changes.snapshot(dir, ['.']), fixed)).toBe(true)
+    lay(dir, { 'services/clock.js': '2' })
+    expect(Changes.touches(before, Changes.snapshot(dir, ['.']), fixed)).toBe(true)
+  })
+
   test('page strips scripts, styles and stylesheet links, keeps the rest', () => {
     expect(Changes.page(PAGE)).toBe('<!doctype html><title>a</title><p>hi</p>')
     expect(Changes.page('<link rel="icon" href="i.png"><STYLE>p{}</STYLE>')).toBe('<link rel="icon" href="i.png">')

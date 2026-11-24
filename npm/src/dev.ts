@@ -534,6 +534,11 @@ export class DevSession {
     return reload === 'none' && !pkg.manifest ? 'full' : reload
   }
 
+  static backendChanged(before: Served | undefined, after: Served | undefined): boolean {
+    if (!before || !after) return true
+    return Changes.touches(before.snapshot, after.snapshot, [...before.fixed, ...after.fixed])
+  }
+
   static #served(pkg: AppPackage, built: Built): Served | undefined {
     try {
       const manifest = pkg.manifest
@@ -601,6 +606,7 @@ export class DevSession {
       unit.built = built
       const served = DevSession.#served(unit.pkg, built)
       const reload = DevSession.reload(unit.pkg, unit.served, served)
+      const backend = DevSession.backendChanged(unit.served, served)
       unit.served = served
       const took = `${who}rebuilt (${Math.round(performance.now() - started)} ms)`
       if (reload === 'none') {
@@ -610,7 +616,8 @@ export class DevSession {
       console.log(`acdev: ${took}, ${reload === 'hot' ? 'swapping its styles and scripts in place' : 'reloading'}`)
       this.#reloaded = (await this.#marks()) ?? this.#reloaded
       const hot = reload === 'hot' ? { hot: true } : {}
-      for (const app of built.apps) this.#link?.send({ type: 'reload', app, ...hot })
+      const kept = backend ? {} : { backend: false }
+      for (const app of built.apps) this.#link?.send({ type: 'reload', app, ...hot, ...kept })
       if (this.#shown !== null && built.desktops.includes(this.#shown)) this.#link?.send({ type: 'reload', ...hot })
       if (this.#link) this.#publish()
     } catch (error) {
