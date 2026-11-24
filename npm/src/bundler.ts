@@ -1,5 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import acdeVite from './vite-plugin.ts'
@@ -83,6 +82,7 @@ type Built = {
 
 export abstract class Bundler {
   static readonly SERVE = 'acde.serve'
+  static readonly ENTRY = 'acde-server.mjs'
 
   static for(dir: string, env: Readonly<Record<string, string | undefined>> = process.env): Bundler {
     const wanted = env['ACDEV_BUNDLER'] || (Runtime.bun ? 'bun' : 'vite')
@@ -115,16 +115,9 @@ export abstract class Bundler {
   }
 
   async backend(job: BackendJob): Promise<void> {
-    const scratch = mkdtempSync(join(tmpdir(), 'acde-backend-'))
-    try {
-      const wrapper = join(scratch, 'acde-server.mjs')
-      writeFileSync(wrapper, Bundler.wrapper(job.entry))
-      mkdirSync(job.out, { recursive: true })
-      await this.server(job, wrapper)
-      writeFileSync(join(job.out, 'package.json'), '{ "type": "module" }\n')
-    } finally {
-      rmSync(scratch, { recursive: true, force: true })
-    }
+    mkdirSync(job.out, { recursive: true })
+    await this.server(job, Bundler.wrapper(job.entry))
+    writeFileSync(join(job.out, 'package.json'), '{ "type": "module" }\n')
   }
 
   static wrapper(entry: string): string {
@@ -259,11 +252,18 @@ export class BunBundler extends Bundler {
       ...BunBundler.OPTIONS,
       target: job.dev && onBun ? 'bun' : 'node',
       external: ['bun', 'bun:*'],
-      entrypoints: [wrapper],
+      entrypoints: [Bundler.ENTRY],
       outdir: job.out,
       splitting: job.splitting,
       sourcemap: job.dev ? 'inline' : 'none',
       naming: { entry: 'server.[ext]', chunk: 'chunks/[name]-[hash].[ext]' },
+      plugins: [{
+        name: 'acde-server-entry',
+        setup: (build) => {
+          build.onResolve({ filter: /^acde-server\.mjs$/ }, () => ({ path: Bundler.ENTRY, namespace: 'acde-server' }))
+          build.onLoad({ filter: /.*/, namespace: 'acde-server' }, () => ({ contents: wrapper, loader: 'js' }))
+        },
+      }],
     })
     Bundler.check('backend', result)
   }
@@ -310,6 +310,7 @@ interface Loaded {
 }
 
 export class ViteBundler extends Bundler {
+  static readonly ENTRY_ID = `\0${Bundler.ENTRY}`
   static readonly CSS = new RegExp(
     String.raw`\.(css|less|sass|scss|styl|stylus|pcss|postcss|sss)(?:$|\?)` +
       String.raw`|[?&]lang\.(css|less|sass|scss|styl|stylus|pcss|postcss|sss)(?:$|&)`,
@@ -483,8 +484,14 @@ export class ViteBundler extends Bundler {
       ...ViteBundler.#common(job.dir),
       publicDir: false,
       ssr: { noExternal: true, target: 'node' },
+      plugins: [{
+        name: 'acde-server-entry',
+        enforce: 'pre',
+        resolveId: (id: string) => (id === Bundler.ENTRY ? ViteBundler.ENTRY_ID : null),
+        load: (id: string) => (id === ViteBundler.ENTRY_ID ? wrapper : null),
+      }],
       build: {
-        ssr: wrapper,
+        ssr: true,
         outDir: job.out,
         emptyOutDir: false,
         copyPublicDir: false,
@@ -492,6 +499,7 @@ export class ViteBundler extends Bundler {
         sourcemap: job.dev ? 'inline' : false,
         target: 'node22',
         [options]: {
+          input: Bundler.ENTRY,
           external: [/^bun(?::|$)/],
           output: {
             format: 'es',

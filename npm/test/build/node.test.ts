@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { Subprocess } from 'bun'
 import { which } from '../../launcher.mjs'
-import { BunBundler } from '../../src/bundler.ts'
+import { BunBundler, ViteBundler, type Bundler } from '../../src/bundler.ts'
 import { Runtime } from '../../src/runtime.ts'
 import { cleanup, collect, env, inetSockets, line, skipping, tmp, WINDOWS } from '../helpers.ts'
 
@@ -137,6 +137,20 @@ describe.skipIf(!NODE)('a built Unix-socket backend under node --import acde-lis
     expect((await ask('/nope')).status).toBe(404)
   })
 })
+
+test.each([['bun', false], ['bun', true], ['vite', false], ['vite', true]] as const)(
+  'the %s backend build is the same file every time (dev %p), so acdev dev keeps the backend running', async (name, dev) => {
+    const made = async (): Promise<string> => {
+      const out = join(tmp(), 'backend')
+      const bundler: Bundler = name === 'bun' ? new BunBundler() : new ViteBundler(FIXTURE)
+      await bundler.backend({ entry: join(FIXTURE, 'server.ts'), out, dir: FIXTURE, splitting: false, dev })
+      return readFileSync(join(out, 'server.js'), 'utf8')
+    }
+    const first = await made()
+    expect(first).toContain('acde-server.mjs')
+    expect(await made()).toBe(first)
+  },
+)
 
 test('a built backend under bun --preload answers HTTP over a fresh socket', async () => {
   const out = await build(join(FIXTURE, 'server.ts'))
