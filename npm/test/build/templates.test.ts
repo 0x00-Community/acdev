@@ -164,7 +164,7 @@ describe('templates at contract level 1', () => {
       Creator.adopt(dir, 'made-by-vite', 'Vite App', 'React')
       const read = (path: string) => readFileSync(join(dir, path), 'utf8')
       const files = readdirSync(dir, { recursive: true, encoding: 'utf8' })
-        .filter((f) => !f.startsWith('node_modules'))
+        .filter((f) => !f.startsWith('node_modules') && !f.startsWith('.acde-sdk'))
       for (const file of files.filter((f) => /\.(tsx|vue|svelte|ts|md)$/.test(f)))
         expect(read(file), file).not.toMatch(/hmr/i)
       const pages = files.filter((f) => /\.(tsx|vue|svelte|ts)$/.test(f))

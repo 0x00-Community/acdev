@@ -112,8 +112,8 @@ export class Help {
         args: '[update] [dir]',
         summary: 'Show or update the project\'s SDK',
         about: [
-          'Shows the project\'s @acde/api and the version this acdev pairs with. update points the '
-            + 'dependency at that version\'s tarball and reinstalls with the project\'s package manager.',
+          'Shows the project\'s @acde/api and the version this acdev pairs with. update copies this acdev\'s SDK into the '
+            + 'project\'s .acde-sdk/, points the dependency at it (file:./.acde-sdk) and reinstalls with the project\'s package manager.',
         ],
         options: [],
         examples: ['acdev sdk', 'acdev sdk update'],

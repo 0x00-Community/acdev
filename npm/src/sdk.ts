@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join, relative, resolve } from 'node:path'
+import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { installDir, installed } from 'acdev/launcher'
 import { up } from './paths.ts'
 import { Output } from './output.ts'
@@ -16,6 +16,8 @@ export interface SdkState {
 
 export class Sdk {
   static readonly NAME = '@acde/api'
+  static readonly LOCAL = '.acde-sdk'
+  static readonly LICENSE = 'LICENSE'
   static readonly SECTIONS = ['devDependencies', 'dependencies'] as const
   static readonly ROOT = realpathSync(join(import.meta.dirname, '..'))
   static readonly SIGNALS: readonly NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP']
@@ -30,7 +32,39 @@ export class Sdk {
   }
 
   static spec(): string {
-    return `file:${Sdk.dir()}`
+    return `file:./${Sdk.LOCAL}`
+  }
+
+  static local(dir: string): string {
+    return join(dir, Sdk.LOCAL)
+  }
+
+  static license(from = Sdk.dir()): string | null {
+    return [join(from, Sdk.LICENSE), join(dirname(from), Sdk.LICENSE)].find((file) => existsSync(file)) ?? null
+  }
+
+  static vendor(dir: string): void {
+    const from = Sdk.dir()
+    const to = Sdk.local(dir)
+    const pkg = JSON.parse(readFileSync(join(from, 'package.json'), 'utf8')) as { files?: unknown }
+    const files = Array.isArray(pkg.files) ? pkg.files.filter((f): f is string => typeof f === 'string') : []
+    const fresh = `${to}.new-${process.pid}`
+    rmSync(fresh, { recursive: true, force: true })
+    mkdirSync(fresh, { recursive: true })
+    try {
+      cpSync(join(from, 'package.json'), join(fresh, 'package.json'))
+      for (const name of files) {
+        const at = join(from, name)
+        if (existsSync(at)) cpSync(at, join(fresh, name), { recursive: true })
+      }
+      const license = Sdk.license(from)
+      if (license) cpSync(license, join(fresh, Sdk.LICENSE))
+      rmSync(to, { recursive: true, force: true })
+      renameSync(fresh, to)
+    } catch (error) {
+      rmSync(fresh, { recursive: true, force: true })
+      throw error
+    }
   }
 
   static dir(): string {
@@ -95,8 +129,14 @@ export class Sdk {
     if (state.spec === null) return null
     const path = Sdk.path(dir, state.spec)
     const mine = Sdk.dir()
-    if (path === null || path !== (existsSync(mine) ? realpathSync(mine) : mine)) {
-      return `package.json: ${Sdk.NAME} is ${state.spec}, but this acdev's SDK is ${Sdk.spec()}: run acdev sdk update`
+    const local = Sdk.path(dir, Sdk.spec())
+    const own = path !== null && path === (existsSync(mine) ? realpathSync(mine) : mine)
+    if (path === null || (path !== local && !own)) {
+      return `package.json: ${Sdk.NAME} is ${state.spec}, but this acdev keeps the SDK in the project (${Sdk.spec()}): run acdev sdk update`
+    }
+    if (own && isAbsolute(state.spec.slice('file:'.length))) {
+      return `package.json: ${Sdk.NAME} is ${state.spec}, a path on this machine only, so the project does not install elsewhere: `
+        + `run acdev sdk update to keep the SDK in the project (${Sdk.spec()})`
     }
     if (state.version !== state.paired) {
       const has = state.version === null ? state.spec : `${state.version} (${state.spec})`
@@ -112,7 +152,7 @@ export class Sdk {
     const warning = Sdk.warning(state, () => PackageManager.of(dir).name, dir)
     return [
       `project: ${project}`,
-      `this acdev: ${state.paired} (${Sdk.spec()})`,
+      `this acdev: ${state.paired} (${Sdk.dir()}, copied into the project as ${Sdk.spec()})`,
       ...(warning ? [warning] : state.spec === null ? ['run acdev sdk update to add it'] : ['up to date']),
     ]
   }
@@ -148,7 +188,16 @@ export class Sdk {
     for (const [name, stop] of stops) process.on(name, stop)
     let ran = false
     let failure: string | null = null
+    const copy = Sdk.local(dir)
+    const backup = `${copy}.old-${process.pid}`
+    let backedUp = false
     try {
+      if (existsSync(copy)) {
+        rmSync(backup, { recursive: true, force: true })
+        renameSync(copy, backup)
+        backedUp = true
+      }
+      Sdk.vendor(dir)
       writeFileSync(file, `${JSON.stringify(pkg, null, indent)}\n`)
       child = Runtime.spawn(install, { cwd: dir, stdio: 'inherit' })
       const code = await child.exited.catch((error: unknown) => {
@@ -163,9 +212,16 @@ export class Sdk {
       for (const [name, stop] of stops) process.off(name, stop)
     }
     if (signal === null && failure === null) {
-      return `acdev: ${Sdk.NAME} is ${state.paired} (${spec}), installed with ${pm.name}`
+      if (backedUp) rmSync(backup, { recursive: true, force: true })
+      return `acdev: ${Sdk.NAME} is ${state.paired} (${spec}, a copy of ${Sdk.dir()}), installed with ${pm.name}`
     }
     const failed = Sdk.#restore(kept)
+    try {
+      rmSync(copy, { recursive: true, force: true })
+      if (backedUp) renameSync(backup, copy)
+    } catch (error) {
+      failed.set(copy, Output.message(error))
+    }
     const was = state.spec === null ? `no ${Sdk.NAME}` : `${Sdk.NAME} ${state.version ?? state.spec}`
     const back = [...kept].filter(([path, text]) => text !== null && !failed.has(path)
       && (path === file || Sdk.LOCKS.includes(basename(path)))).map(([path]) => Sdk.#shown(dir, path))

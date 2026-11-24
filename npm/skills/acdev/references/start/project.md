@@ -61,7 +61,7 @@ On Node.js, acdev bundles with the project's own Vite (which is why the built-in
 
 ## SDK
 
-The project's dev dependencies include `@acde/api`, the SDK that comes with this acdev, by its path on this machine (`file:...`; the SDK is not on npm, and the project installs where acdev is). `acdev new` installs it. After upgrading acdev, `acdev check` and `acdev dev` say when the project's SDK is older; `acdev sdk update` brings it to the version this acdev pairs with. It provides:
+The project's dev dependencies include `@acde/api`, the SDK that comes with this acdev. `acdev new` copies it into the project as `.acde-sdk/` (type declarations and its AGPL-3.0 `LICENSE`, about 200 KB) and depends on it by that relative path (`file:./.acde-sdk`), so commit `.acde-sdk/`: the project then installs on any machine and in CI, with or without acdev. acdev's own scans skip that folder. After upgrading acdev, `acdev check` and `acdev dev` say when the project's SDK is older; `acdev sdk update` brings it to the version this acdev pairs with. It provides:
 
 - TypeScript types for all `acde:` modules and the manifest (declarations only: the SDK has no JavaScript)
 

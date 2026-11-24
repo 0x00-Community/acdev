@@ -369,6 +369,7 @@ export class Creator {
     }
     json.devDependencies = { ...json.devDependencies, [Sdk.NAME]: Sdk.spec(), ...extra }
     writeFileSync(file, `${JSON.stringify(json, null, 2)}\n`)
+    Sdk.vendor(dir)
   }
 
   static #schema(dir: string): void {

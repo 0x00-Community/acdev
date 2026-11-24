@@ -545,17 +545,18 @@ describe('a project made by acde from its checkout', () => {
     })
   }
 
-  test('the SDK is libacde/acde-api beside this acdev, by path; ACDEV_SDK names another', () => {
+  test('the SDK is libacde/acde-api beside this acdev, copied into the project; ACDEV_SDK names another', () => {
     expect(Creator.INSTALLED).toBe(false)
     const { version } = JSON.parse(readFileSync(join(API, 'package.json'), 'utf8')) as { version: string }
     expect(Sdk.paired()).toBe(version)
     const saved = process.env['ACDEV_SDK']
     delete process.env['ACDEV_SDK']
     try {
-      expect(Sdk.spec()).toBe(`file:${realpathSync(API)}`)
+      expect(Sdk.spec()).toBe('file:./.acde-sdk')
+      expect(Sdk.dir()).toBe(realpathSync(API))
       const other = tmp()
       process.env['ACDEV_SDK'] = other
-      expect(Sdk.spec()).toBe(`file:${realpathSync(other)}`)
+      expect(Sdk.dir()).toBe(realpathSync(other))
     } finally {
       if (saved === undefined) delete process.env['ACDEV_SDK']
       else process.env['ACDEV_SDK'] = saved
@@ -648,7 +649,7 @@ describe('a project made by acde from its checkout', () => {
 
   for (const pm of ['bun', 'npm', 'pnpm', 'yarn'] as const) {
     const skip = pm !== 'bun' && (!which(pm) || !which('node'))
-    test.skipIf(skip)(`${pm}: acdev new installs this acdev's SDK by path; run build`, async () => {
+    test.skipIf(skip)(`${pm}: acdev new copies this acdev's SDK into the project and installs it; run build`, async () => {
       {
         const dir = join(tmp(), `by-${pm}`)
         const path = tools(pm === 'bun' ? ['bun'] : [pm, 'node', 'bun'])
@@ -659,8 +660,10 @@ describe('a project made by acde from its checkout', () => {
         const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
         expect(pkg.packageManager).toStartWith(`${pm}@`)
         expect(pkg.devDependencies['@acde/api']).toBe(Sdk.spec())
-        expect(readFileSync(join(dir, LOCKS[pm]), 'utf8')).toContain('acde-api')
+        expect(readFileSync(join(dir, LOCKS[pm]), 'utf8')).toContain('.acde-sdk')
         expect(existsSync(join(dir, 'node_modules/@acde/api/package.json'))).toBe(true)
+        expect(existsSync(join(dir, '.acde-sdk', 'src', 'index.d.ts'))).toBe(true)
+        expect(readFileSync(join(dir, '.gitignore'), 'utf8')).not.toContain('.acde-sdk')
         const build = pm === 'bun' ? [process.execPath, 'run', 'build'] : [pm, 'run', 'build']
         const built = await run(build, dir, path)
         expect(built.out).toContain(`built app by-${pm}`)

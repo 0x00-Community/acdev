@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { which } from '../../launcher.mjs'
 import { Pkgs } from '../../src/pkgs.ts'
 import { Sdk } from '../../src/sdk.ts'
@@ -66,10 +66,16 @@ describe('acdev check on a project', () => {
       write(spec)
       const checked = await cli(['check'], dir)
       expect(checked.code).toBe(0)
-      expect(checked.stderr).toContain(`warning: package.json: @acde/api is ${spec}, but this acdev's SDK is `
-        + `${Sdk.spec()}: run acdev sdk update`)
+      expect(checked.stderr).toContain(`warning: package.json: @acde/api is ${spec}, but this acdev keeps the SDK in the project `
+        + `(${Sdk.spec()}): run acdev sdk update`)
     }
     expect((await cli(['sdk'], dir)).stdout).toContain(`project: 0.0.7 (`)
+    write(`file:${Sdk.dir()}`)
+    expect((await cli(['check'], dir)).stderr).toContain(`warning: package.json: @acde/api is file:${Sdk.dir()}, a path on this machine only, `
+      + `so the project does not install elsewhere: run acdev sdk update to keep the SDK in the project (${Sdk.spec()})`)
+    write(`file:${relative(realpathSync(dir), Sdk.dir())}`)
+    expect((await cli(['check'], dir)).stderr).toBe('')
+    Sdk.vendor(dir)
     write(Sdk.spec())
     expect((await cli(['check'], dir)).stderr).toBe('')
     expect((await cli(['sdk'], dir)).stdout.trim().split('\n').at(-1)).toBe('up to date')
@@ -83,6 +89,7 @@ describe('acdev check on a project', () => {
     writeFileSync(join(dir, 'package.json'), JSON.stringify({
       name: 'stale', devDependencies: { '@acde/api': Sdk.spec() },
     }))
+    Sdk.vendor(dir)
     writeFileSync(join(dir, 'package-lock.json'), '{}')
     const installed = join(dir, 'node_modules', '@acde', 'api')
     mkdirSync(installed, { recursive: true })
@@ -100,6 +107,7 @@ describe('acdev check on a project', () => {
     writeFileSync(join(dir, 'index.html'), '<!doctype html><title>x</title><p>x</p>')
     writeFileSync(join(dir, 'acde.config.jsonc'), JSON.stringify({ type: 'app', id: 'stale' }))
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'stale', devDependencies: { '@acde/api': Sdk.spec() } }))
+    Sdk.vendor(dir)
     writeFileSync(join(dir, 'bun.lock'), '{}')
     const installed = join(dir, 'node_modules', '@acde', 'api')
     mkdirSync(installed, { recursive: true })
@@ -227,8 +235,9 @@ describe('acdev check on a project', () => {
     const dir = oldProject(tmp(), { packageManager: 'npm@11.10.0' })
     const kept = await cli(['sdk', 'update'], dir, { PATH: npm })
     expect(kept.code, kept.out).toBe(0)
-    expect(kept.stdout).toBe(`acdev: @acde/api is ${Sdk.paired()} (${Sdk.spec()}), installed with npm\n`)
+    expect(kept.stdout).toBe(`acdev: @acde/api is ${Sdk.paired()} (${Sdk.spec()}, a copy of ${Sdk.dir()}), installed with npm\n`)
     expect(existsSync(join(dir, '.npmrc'))).toBe(false)
+    expect(JSON.parse(readFileSync(join(dir, Sdk.LOCAL, 'package.json'), 'utf8')).version).toBe(Sdk.paired())
   })
 
   test('acdev sdk update: a package manager that does not start leaves the project as it was', async () => {
@@ -288,10 +297,27 @@ describe('acdev check on a project', () => {
     }, null, 2))
     const updated = await cli(['sdk', 'update'], dir)
     expect(updated.code, updated.out).toBe(0)
-    expect(updated.stdout).toContain(`acdev: @acde/api is ${Sdk.paired()} (${Sdk.spec()}), installed with bun`)
+    expect(updated.stdout).toContain(`acdev: @acde/api is ${Sdk.paired()} (${Sdk.spec()}, a copy of ${Sdk.dir()}), installed with bun`)
     const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
     expect(pkg.devDependencies['@acde/api']).toBe(Sdk.spec())
     const installed = JSON.parse(readFileSync(join(dir, 'node_modules/@acde/api/package.json'), 'utf8'))
     expect(installed.version).toBe(Sdk.paired())
+    expect(existsSync(join(dir, Sdk.LOCAL, 'src', 'index.d.ts'))).toBe(true)
+    expect(existsSync(join(dir, Sdk.LOCAL, Sdk.LICENSE))).toBe(Sdk.license() !== null)
+    expect((await cli(['check'], dir)).stderr).toBe('')
   }, 120_000)
+
+  test('a failing acdev sdk update puts the project\'s SDK copy back as it was', async () => {
+    if (WINDOWS) return
+    const dir = oldProject()
+    mkdirSync(join(dir, Sdk.LOCAL), { recursive: true })
+    writeFileSync(join(dir, Sdk.LOCAL, 'package.json'), '{"name":"@acde/api","version":"0.0.7"}')
+    writeFileSync(join(dir, 'pnpm-lock.yaml'), 'the old lock\n')
+    const bin = tmp()
+    writeFileSync(join(bin, 'pnpm'), 'not a program', { mode: 0o644 })
+    const failed = await cli(['sdk', 'update'], dir, { PATH: bin })
+    expect(failed.code).toBe(1)
+    expect(readFileSync(join(dir, Sdk.LOCAL, 'package.json'), 'utf8')).toBe('{"name":"@acde/api","version":"0.0.7"}')
+    expect(existsSync(join(dir, Sdk.LOCAL, 'src'))).toBe(false)
+  })
 })
