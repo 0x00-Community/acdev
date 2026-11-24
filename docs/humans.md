@@ -25,6 +25,14 @@ What each part of acdev does, what you see, its options, defaults and limits. St
 - [humans/features/projects/new.md](humans/features/projects/new.md): `acdev new`, the templates, package managers, the SDK in the project and `acdev sdk`.
 - [humans/features/projects/build-and-install.md](humans/features/projects/build-and-install.md): `acdev check`, `build`, frameworks, backends, `install`, `uninstall`, `push` into the guest.
 
+### Developing
+
+- [humans/features/develop/dev-session.md](humans/features/develop/dev-session.md): `acdev dev`, the runtime window and headless mode, rebuild and hot reload, resilience, shared places, one session per project, the lock page preview.
+- [humans/features/develop/drive.md](humans/features/develop/drive.md): picking a session, `webs`, `inspect`, `query`, refs, `act`, `input`, `eval`, `open`, pickers, drops, camera and microphone prompts, appearance.
+- [humans/features/develop/observe.md](humans/features/develop/observe.md): `shot`, `screen`, `console`, `network`, `hit`, `render`, `wait`, `evidence`, `timeline`, `devtools`, and the guest-only `call`, `approvals`, `explain`.
+- [humans/features/develop/testing.md](humans/features/develop/testing.md): `acdev test`, writing tests, isolation, options, screenshots, failures, `--vm`, the driver alone.
+- [humans/features/develop/agents.md](humans/features/develop/agents.md): the acdev skill and `acdev skills`, the MCP server and its guard rails.
+
 ## Explanation
 
 - [humans/explanation/overview.md](humans/explanation/overview.md): the three parts of acdev and how they fit with libacde and acdes.

@@ -1,0 +1,74 @@
+# The dev session: acdev dev and the runtime window
+
+Synced with docs/agents on 2026-11-24
+
+`acdev dev` builds your project, runs it in **acdev runtime** (the debug runtime, with the same libacde as Dopame OS but in an ordinary window on Linux, Windows or macOS), and rebuilds and reloads what you change. Every inspection and test command then talks to this running session.
+
+## What runs
+
+```sh
+acdev dev                    # one project: its app, or its desktop
+acdev dev --headless         # no window (CI, a machine without a display)
+acdev dev ./app ./desk       # several projects, all in one desktop
+acdev dev --desktop dopame   # the projects inside that desktop
+acdev dev --lock             # the desktop project's lock page alone
+```
+
+- **One app project**: the app runs alone, in its own window. With several apps in one project, `--app ID` picks one.
+- **One desktop project**: the desktop runs, with its apps and services.
+- **Several projects, or `--desktop`**: everything is built and run inside one desktop: the one named by `--desktop` (an id, or a project folder), else the only desktop project among them, else `dopame`.
+
+Before starting, acdev asks the runtime for its **contract level**. If a project was built for a different level, it says `<name>: needs level N, runtime is level M` and stops, instead of starting something that would fail strangely.
+
+## The runtime window
+
+- **An app alone** uses the host's own window controls (title bar, buttons, minimize and maximize act on the real window), and the window carries the app's title in the Dock, ⌘Tab or the task bar.
+- **A desktop** is one host window that holds the whole desktop: the desktop page, the app windows inside it with their runtime title bars, panels such as a Dock or a menu bar, and frosted glass between windows. Its size is `ACDE_SIZE`, else 90% × 85% of the main display, at most 1440 × 900.
+- Frames follow the display's refresh (on macOS through the display link), and an idle window draws nothing.
+- **F12** (fn+F12 on a Mac keyboard) opens Chrome or Edge DevTools for the page in that window; **Shift+F12** toggles a frame-rate overlay.
+- An app alone, with no desktop to show its menus, shows them in its title bar.
+- File pickers, notifications, the clipboard and drag and drop go through the host system (portal on Linux, the native dialogs on macOS and Windows).
+- Some capabilities exist only on some hosts (for example the network and WebGPU modules only on Linux); `acdev check --platform` lists them.
+
+**Headless** (`--headless`) runs the same pages without a window: the screen is `ACDE_SIZE` (default 1440 × 900), screenshots and input work as usual, the clipboard is the session's own (your system clipboard is untouched), notifications only go to the log, and file pickers must be answered beforehand with `acdev choose`. On Linux without `WAYLAND_DISPLAY` or `DISPLAY`, `acdev dev` refuses to start without `--headless` and says so.
+
+## Rebuild and reload
+
+acdev watches every project. When a file changes (saves are merged for 150 ms), it rebuilds only that project and reloads its apps (and the desktop, if it is the running one):
+
+- If only CSS or JS that the page loads changed (not the backend, not a service), the reload is **hot**: the runtime swaps what it can in place and reloads the page only when it cannot.
+- Otherwise the page reloads. Form values, scroll positions, focus and selection are restored by the runtime; component state is lost (there is no module hot replacement).
+- A failed build prints one line; the window keeps the last good build.
+- Hand-written packages (built by their own scripts, like Dopame's) reload when their built output changes, not when their sources do.
+
+Watching works with editors that save atomically (write a temporary file, then rename), with `git checkout` and coding agents. Dependency folders, `.acde`, e2e test files and screenshot baselines are not watched, so `acdev test` writing a baseline does not reload your app.
+
+## When things go wrong
+
+- **With a window**, the session is resilient: if the runtime crashes it says so and starts it again after a second (giving up after the fourth exit in 60 seconds); if the first build fails it waits for a change and builds again.
+- **Headless and test sessions** end when the runtime ends, so scripts, agents and `acdev test` see the failure.
+- Ctrl+C (or SIGINT/SIGTERM from a task runner) stops the runtime; a second one kills it.
+
+## What the log shows
+
+By default `acdev dev` prints what your code prints (the pages' `console.*`, the backend's and services' output), what happens to your app (backend started or stopped, waiting for a camera prompt, an `alert`), and every warning and error. `--verbose` adds the runtime's own info log.
+
+## Your files stay out of it
+
+Each session gets its own temporary folders that stand in for Desktop, Documents, Downloads, Music, Pictures and Videos, so an app that asks for them does not touch your real ones. They are deleted when the session ends; `--keep` keeps them and prints where. The app's private folder is the runtime's usual one.
+
+Two sessions share some state under your user folders (web storage, window positions, folder grants, camera/microphone decisions). An agent's headless session can be separated the way `acdev test` does it (`ACDE_STORAGE=` keeps storage in memory).
+
+## One session per project
+
+A second `acdev dev` on the same project refuses (`acdev dev <pid> already runs <folder>; stop it first …`); `--force` starts another anyway. Sessions started at the same moment cannot both claim a project. A window session and a headless one can run side by side on different folders (for example your checkout and an agent's worktree), each with its own socket and DevTools port.
+
+`acdev stop` ends a session started in the background, the same as closing its last window.
+
+## Lock page preview
+
+`acdev dev --lock` opens a desktop project's lock page alone, with a stand-in `acde:lock`: the password `right-password` unlocks, `wrong-password` is refused, `busy-password` reports a password still being checked, `throttled-password` asks to wait 3 seconds. Good for designing a lock page without a real session.
+
+## For developers
+
+[acde-dev.md](../../../agents/acde-dev.md) (watching, reload, sessions, the dev connection), [hostwin.md](../../../agents/hostwin.md) (the host window), [runtime-build.md](../../../agents/runtime-build.md) (building the runtime yourself).
