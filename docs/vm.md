@@ -119,7 +119,7 @@ WSLg 上的窗口 (2026-11-24 batch23): 带 3D 的 GTK 窗口 (`gtk,gl=on`) 在 
 QEMU 日志里是 `GtkGLArea console lacks DMABUF support`, 画面交不出去, 窗口在 WSLg 上根本不出现. 所以在 WSL 里 (有 `WSL_DISTRO_NAME`
 和 `DISPLAY`) 起带 3D 的 GTK 窗口时, acdev 给 QEMU 设 `GDK_BACKEND=x11`, 走 XWayland 和 QEMU 的 gtk-egl 那条路; 已经设了 `GDK_BACKEND` 时照用户的.
 让人亲眼看到客户机窗口的起法: 在 WSL 的终端里 (要有 `DISPLAY`, `echo $DISPLAY` 应为 `:0`)
-`acdev vm start --gtk --outputs 2` (单屏可省 `--outputs`); 窗口里每个显示器一个标签页. 用户自己用的虚拟机照总仓规则另起一台, 状态目录分开.
+`acdev vm start --gtk --outputs 2` (单屏可省 `--outputs`); 窗口里每个显示器一个标签页.
 
 ## macOS (HVF)
 
