@@ -219,6 +219,7 @@ struct Thread {
     fault_due: Option<Instant>,
     draws: u64,
     meter: Option<Meter>,
+    geometry: HashMap<u32, [f64; 4]>,
 }
 
 fn configuration(gpu: &Gpu, surface: &wgpu::Surface<'static>, size: (u32, u32)) -> Result<wgpu::SurfaceConfiguration, String> {
@@ -273,6 +274,7 @@ pub(crate) fn start(gpu: Arc<Gpu>, surface: Option<wgpu::Surface<'static>>, size
         fault_due,
         draws: 0,
         meter: None,
+        geometry: HashMap::new(),
     };
     let run = move || guarded(|| thread.run(&rx));
     let handle = std::thread::Builder::new().name("acde-compose".into()).spawn(run).map_err(|e| format!("compose thread: {e}"))?;
@@ -428,14 +430,15 @@ impl Thread {
 
     fn prepare(&mut self) -> Option<Vec<(u32, Vec<acde::gpu::Backdrop>)>> {
         let server = server()?;
-        let (layers, scale, done, moving) = {
+        let (layers, scale, done, moving, windows) = {
             let mut state = server.state();
             let done = state.advance(crate::shell::now_ms());
-            (state.layers(), state.screen[2], done, !state.transitions.is_empty())
+            (state.layers(), state.screen[2], done, !state.transitions.is_empty(), state.window_rects())
         };
         for window in done {
             server.broker.push(acde::model::Event { kind: "windowanimated".into(), window: Some(window), ..Default::default() });
         }
+        self.report_geometry(server, windows);
         if moving {
             self.retry_at = Some(Instant::now() + MOTION_TICK);
         }
@@ -468,6 +471,25 @@ impl Thread {
         };
         let material = |layer: &Layer| Self::material(layer, self.pages[&layer.id].page.size, scale);
         Some(shown.iter().map(|l| (l.id, material(l).into_iter().chain(backdrop(l)).collect())).collect())
+    }
+
+    fn report_geometry(&mut self, server: &crate::app::Server, windows: Vec<(u32, [f64; 4])>) {
+        self.geometry.retain(|id, _| windows.iter().any(|(w, _)| w == id));
+        for (window, rect) in windows {
+            if self.geometry.insert(window, rect) == Some(rect) {
+                continue;
+            }
+            let [x, y, width, height] = rect;
+            server.broker.push(acde::model::Event {
+                kind: "windowgeometry".into(),
+                window: Some(window),
+                x: Some(x),
+                y: Some(y),
+                width: Some(width),
+                height: Some(height),
+                ..Default::default()
+            });
+        }
     }
 
     fn material(layer: &Layer, (w, h): (u32, u32), scale: f64) -> Option<acde::gpu::Backdrop> {

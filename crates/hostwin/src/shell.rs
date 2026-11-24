@@ -370,6 +370,10 @@ impl State {
             .collect()
     }
 
+    pub fn window_rects(&self) -> Vec<(u32, [f64; 4])> {
+        self.entries.iter().filter(|(_, e)| e.opened && !e.desktop && !e.panel).map(|(&id, e)| (id, e.rect)).collect()
+    }
+
     pub fn host_entry(&self) -> Option<u32> {
         self.entries.iter().find(|(_, e)| e.host).map(|(&id, _)| id)
     }
