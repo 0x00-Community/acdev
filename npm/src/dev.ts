@@ -713,7 +713,10 @@ export class Debuggers {
     if (app === undefined) return null
     const text = said.trim()
     const node = Debuggers.NODE.exec(text)?.[1]
-    if (node) return `acdev: ${app} backend: debugger at ${node} (Node, Chrome DevTools protocol; chrome://inspect finds it)`
+    if (node) {
+      const at = new URL(node).host
+      return `acdev: ${app} backend: debugger at ${node} (Node, Chrome DevTools protocol; in chrome://inspect, Configure ${at})`
+    }
     if (Debuggers.SOCKET.test(text)) this.#sockets.set(app, text)
     if (!Debuggers.BUN.test(text)) return null
     const socket = this.#sockets.get(app)

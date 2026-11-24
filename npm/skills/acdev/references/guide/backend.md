@@ -105,10 +105,11 @@ Each backend then starts with `--inspect=127.0.0.1:<port>` (Bun and Node.js take
 
 ```text
 acdev: shelf backend: debugger at https://debug.bun.sh/#127.0.0.1:65143/ec96… (Bun, WebKit inspector protocol at ws://127.0.0.1:65143/ec96…)
+acdev: shelf backend: debugger at ws://127.0.0.1:54640/94cb… (Node, Chrome DevTools protocol; in chrome://inspect, Configure 127.0.0.1:54640)
 ```
 
-- **Bun** speaks the WebKit inspector protocol, not the Chrome DevTools protocol: open the `debug.bun.sh` link, or attach a client that speaks it (the Bun extension for VS Code) to the `ws://` address. Chrome's DevTools cannot attach to it.
-- **Node.js** speaks the Chrome DevTools protocol, and the line names its `ws://` address: `chrome://inspect` in Chrome or Edge lists the backend (add the port under Configure when it is not 9229), and VS Code attaches to the `ws://` address.
+- **Bun** speaks the WebKit inspector protocol, not the Chrome DevTools protocol: open the `debug.bun.sh` link, or attach a client that speaks it to the `ws://` address. Chrome's DevTools cannot attach to it.
+- **Node.js** speaks the Chrome DevTools protocol, and its line names the `ws://` address: attach a CDP client to it, or in `chrome://inspect` add the `host:port` the line names under Configure.
 - Breakpoints stop the backend; a request from the page waits until you resume.
 - `=PORT` is only for a session of one app (`acdev dev` of an app project, or with `--app`); in a session with a desktop, every app with a backend needs its own port, so `acdev dev` refuses `=PORT` there before it starts. Without `=PORT` each backend gets a free port from the system.
 - When the port is taken, the backend starts without its debugger and says why in its output (Bun: `Failed to start inspector`, Node.js: `Starting inspector on 127.0.0.1:9229 failed: address already in use`).
