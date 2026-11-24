@@ -44,6 +44,8 @@ pub(crate) enum HostEvent {
     #[cfg_attr(windows, allow(dead_code))]
     Motion(f64, f64),
     PointerLeave,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    Pen(Option<acde::model::Pen>),
     Button(u32, bool),
     Wheel(f64, f64),
     Key {

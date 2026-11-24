@@ -215,12 +215,22 @@ struct Loop {
     host: Option<Host>,
     code: i32,
     error: Option<String>,
+    #[cfg(target_os = "macos")]
+    tablet: Option<crate::system::tablet::Tablet>,
 }
 
 pub(crate) fn run(handler: Box<dyn Handler>) -> Result<i32, String> {
     let event_loop = EventLoop::<Cmd>::with_user_event().build().map_err(|e| e.to_string())?;
     let proxy = event_loop.create_proxy();
-    let mut state = Loop { handler, proxy, host: None, code: 0, error: None };
+    let mut state = Loop {
+        handler,
+        proxy,
+        host: None,
+        code: 0,
+        error: None,
+        #[cfg(target_os = "macos")]
+        tablet: None,
+    };
     event_loop.run_app(&mut state).map_err(|e| e.to_string())?;
     match state.error {
         Some(error) => Err(error),
@@ -233,6 +243,16 @@ impl Loop {
         if let Some(state) = self.host.as_ref().and_then(Host::state_changed) {
             self.emit(el, HostEvent::State(state));
         }
+    }
+
+    fn pen(&mut self, el: &ActiveEventLoop) {
+        #[cfg(target_os = "macos")]
+        if let Some(tablet) = &self.tablet {
+            let pen = tablet.pen();
+            self.emit(el, HostEvent::Pen(pen));
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = el;
     }
 
     fn emit(&mut self, el: &ActiveEventLoop, event: HostEvent) {
@@ -275,6 +295,10 @@ impl ApplicationHandler<Cmd> for Loop {
             el.exit();
         }
         self.host = Some(host);
+        #[cfg(target_os = "macos")]
+        {
+            self.tablet = Some(crate::system::tablet::Tablet::watch());
+        }
     }
 
     fn user_event(&mut self, el: &ActiveEventLoop, cmd: Cmd) {
@@ -327,6 +351,9 @@ impl ApplicationHandler<Cmd> for Loop {
             _ => return,
         };
         let placed = matches!(event, HostEvent::Resized { .. } | HostEvent::Focused(_) | HostEvent::Redraw);
+        if matches!(event, HostEvent::PointerMove(..) | HostEvent::Button(..)) {
+            self.pen(el);
+        }
         self.emit(el, event);
         if placed {
             self.follow_state(el);

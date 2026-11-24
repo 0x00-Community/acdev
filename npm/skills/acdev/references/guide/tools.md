@@ -198,6 +198,12 @@ The whole argument is checked before anything is pressed: an unknown key fails w
 acdev input desktop '[{"type":"down","x":300,"y":12},{"type":"move","x":340,"y":40},{"type":"move","x":420,"y":90},{"type":"up","x":420,"y":90}]' --session vm
 ```
 
+A `move`, `down` or `up` with `pen` comes from a tablet pen instead of the mouse: the page gets `pointerType` `"pen"` with the given `pressure` (0 to 1), `tiltX` / `tiltY` (-90 to 90), `twist` (0 to 359) and `tangentialPressure` (-1 to 1); what is left out is 0. With `"eraser": true` the pen is pressed with its eraser end (`button` 5, `buttons` 32). The pen stays until an event without `pen`, and the run ends as a mouse again. A host window runtime only; a guest session takes no pen yet.
+
+```sh
+acdev input paint '[{"type":"down","x":10,"y":10,"pen":{"pressure":0.2}},{"type":"move","x":60,"y":40,"pen":{"pressure":0.7,"tiltX":30}},{"type":"up","x":60,"y":40,"pen":{}}]'
+```
+
 The runtime paces the events by one rule, the same for this command, `act drag` and the host and guest sessions, as a hand would: a `move` right after a `down` waits 150 ms first, moves in a row are a frame (16 ms) apart, and an `up` waits a frame. The reason is the title-bar drag: the window asks the compositor to move only after it got the press, and the compositor takes that request only while the button is still down. Sent in one burst, the release comes first and the window stays where it is. A `wait` you put in those places yourself is kept as it is, nothing is added on top; keys, wheel and text are sent unchanged. To put a window at an exact place, `act w1 move X,Y` is simpler.
 
 ### query

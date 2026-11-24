@@ -6,3 +6,5 @@ pub(crate) mod assoc;
 pub(crate) mod chooser;
 pub(crate) mod handoff;
 pub(crate) mod notify;
+#[cfg(target_os = "macos")]
+pub(crate) mod tablet;

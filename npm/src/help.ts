@@ -234,6 +234,8 @@ export class Help {
         'Sends a JSON array of events to a web (a web name, an app id or desktop), in its CSS pixels; - reads it from '
           + 'stdin. Events: {"type":"move","x":..,"y":..}, down / up (x, y, button: left | right | middle), wheel (x, y, '
           + 'dx, dy), keydown / keyup (key: "ArrowLeft", "Shift", "a"…), text (text), wait (ms, up to 10000).',
+        'move, down and up take pen: {pressure 0..1, tiltX / tiltY -90..90, twist 0..359, tangentialPressure -1..1, eraser} '
+          + 'for a tablet pen (pointerType "pen"; the eraser end presses button 5); left out is 0. The run ends as a mouse again.',
         'Moves are a frame apart, so a run of moves with the button down draws a path; keydown, wait, keyup holds a key.',
         'The runtime paces it like a hand: a move right after a down waits 150 ms and an up waits a frame, since '
           + 'a window follows a title-bar drag only while the button is still down when its move request reaches the '

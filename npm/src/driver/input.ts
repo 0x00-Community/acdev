@@ -4,9 +4,18 @@ export type Modifier = 'Shift' | 'Control' | 'Alt' | 'Meta' | 'ControlOrMeta'
 
 export type MouseButton = 'left' | 'right' | 'middle'
 
+export interface PenInput {
+  readonly pressure?: number
+  readonly tangentialPressure?: number
+  readonly tiltX?: number
+  readonly tiltY?: number
+  readonly twist?: number
+  readonly eraser?: boolean
+}
+
 export type InputEvent =
-  | { readonly type: 'move'; readonly x: number; readonly y: number }
-  | { readonly type: 'down' | 'up'; readonly x: number; readonly y: number; readonly button?: MouseButton }
+  | { readonly type: 'move'; readonly x: number; readonly y: number; readonly pen?: PenInput }
+  | { readonly type: 'down' | 'up'; readonly x: number; readonly y: number; readonly button?: MouseButton; readonly pen?: PenInput }
   | { readonly type: 'wheel'; readonly x: number; readonly y: number; readonly dx?: number; readonly dy?: number }
   | { readonly type: 'keydown' | 'keyup'; readonly key: string }
   | { readonly type: 'text'; readonly text: string }

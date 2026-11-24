@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
-use acde::model::{Combo, Event, Inbox, Injected, Mode, Rect, ScreenEdge, WindowState};
+use acde::model::{Combo, Event, Inbox, Injected, Mode, Pen, Rect, ScreenEdge, WindowState};
 use acde::render::FrameButton;
 
 use crate::keys;
@@ -231,6 +231,7 @@ struct App {
     lock: Option<Lock>,
     cursors: HashMap<u32, &'static str>,
     cursor: Option<&'static str>,
+    pen: Option<Pen>,
 }
 
 enum MenuHit {
@@ -374,6 +375,7 @@ impl App {
             HostEvent::PointerMove(..) if self.lock.is_some() => {}
             HostEvent::PointerMove(x, y) => self.moved(server, x, y),
             HostEvent::Motion(dx, dy) => self.locked_motion(server, dx, dy),
+            HostEvent::Pen(pen) => self.pen = pen,
             HostEvent::PointerLeave if self.lock.is_some() => {}
             HostEvent::PointerLeave => {
                 self.edges(server, 0);
@@ -539,7 +541,8 @@ impl App {
             return;
         }
         let [x, y] = lock.at;
-        server.event(lock.window, Event { kind: "pointermove".into(), x: Some(x), y: Some(y), delta_x: Some(dx), delta_y: Some(dy), ..Default::default() });
+        let event = Event { kind: "pointermove".into(), x: Some(x), y: Some(y), delta_x: Some(dx), delta_y: Some(dy), pen: self.pen, ..Default::default() };
+        server.event(lock.window, event);
     }
 
     fn locked_button(&mut self, server: &Server, button: u32, pressed: bool) {
@@ -553,7 +556,7 @@ impl App {
         }
         let [x, y] = lock.at;
         let kind = if pressed { "pointerdown" } else { "pointerup" };
-        server.event(lock.window, Event { kind: kind.into(), x: Some(x), y: Some(y), button: Some(button), ..Default::default() });
+        server.event(lock.window, Event { kind: kind.into(), x: Some(x), y: Some(y), button: Some(button), pen: self.pen, ..Default::default() });
     }
 
     fn inject(&mut self, server: &Server, event: Injected) {
@@ -569,6 +572,7 @@ impl App {
             Injected::Motion(dx, dy) => self.moved(server, self.pointer.0 + dx, self.pointer.1 + dy),
             Injected::Button { button, pressed } => self.button(server, button, pressed),
             Injected::Wheel { dx, dy, .. } => self.wheel(server, dx, dy),
+            Injected::Pen(pen) => self.pen = pen,
             Injected::Key { code, pressed } => {
                 let bit = keys::combo_bit(code);
                 if pressed {
@@ -651,7 +655,7 @@ impl App {
             server.event(hover, Event::named("pointerleave"));
         }
         Self::hover(server, target, Some((x - ox, y - oy)));
-        server.event(target, Event { kind: "pointermove".into(), x: Some(x - ox), y: Some(y - oy), ..Default::default() });
+        server.event(target, Event { kind: "pointermove".into(), x: Some(x - ox), y: Some(y - oy), pen: self.pen, ..Default::default() });
         self.data_drag_over(server);
     }
 
@@ -928,6 +932,7 @@ impl App {
                 x: Some(x - ox),
                 y: Some(y - oy),
                 button: Some(button),
+                pen: self.pen,
                 ..Default::default()
             },
         );

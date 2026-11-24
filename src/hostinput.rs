@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use acde::model::{BTN_LEFT, Injected, WheelSource};
+use acde::model::{BTN_LEFT, Injected, Pen, WheelSource};
 use acde::v8;
 use acde_hostwin::Shell;
 use acde_scene::input::{Event, pace};
@@ -11,8 +11,8 @@ const WAIT_MAX_MS: f64 = 10_000.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Step {
-    Move(f64, f64),
-    Button { at: (f64, f64), button: u32, pressed: bool },
+    Move(f64, f64, Option<Pen>),
+    Button { at: (f64, f64), button: u32, pressed: bool, pen: Option<Pen> },
     Wheel { at: (f64, f64), dx: f64, dy: f64 },
     Key { code: u32, pressed: bool },
 }
@@ -41,11 +41,11 @@ fn event(scope: &mut v8::PinScope, value: v8::Local<v8::Value>) -> Result<Event<
     Ok(match kind.as_str() {
         "move" => {
             let (x, y) = point(scope)?;
-            Event::Move(Step::Move(x, y))
+            Event::Move(Step::Move(x, y, pen(scope, object)?))
         }
         "down" | "up" => {
             let pressed = kind == "down";
-            let step = Step::Button { at: point(scope)?, button: button(&text(scope, "button"))?, pressed };
+            let step = Step::Button { at: point(scope)?, button: button(&text(scope, "button"))?, pressed, pen: pen(scope, object)? };
             if pressed { Event::Down(step) } else { Event::Up(step) }
         }
         "wheel" => Event::Other(Step::Wheel { at: point(scope)?, dx: number(scope, "dx").unwrap_or(0.0), dy: number(scope, "dy").unwrap_or(0.0) }),
@@ -56,6 +56,23 @@ fn event(scope: &mut v8::PinScope, value: v8::Local<v8::Value>) -> Result<Event<
         }
         other => return Err(format!("no input event {other:?} (move, down, up, wheel, keydown, keyup or wait)")),
     })
+}
+
+fn pen(scope: &mut v8::PinScope, object: v8::Local<v8::Object>) -> Result<Option<Pen>, String> {
+    let Some(value) = acde::get(scope, object, "pen").filter(|v| !v.is_null_or_undefined()) else { return Ok(None) };
+    let pen = v8::Local::<v8::Object>::try_from(value).map_err(|_| "pen is an object".to_owned())?;
+    let mut number = |name: &str, low: f64, high: f64| {
+        let Some(value) = acde::get(scope, pen, name).filter(|v| !v.is_undefined()) else { return Ok(0.0) };
+        value.number_value(scope).filter(|n| (low..=high).contains(n)).ok_or_else(|| format!("pen {name} is a number from {low} to {high}"))
+    };
+    Ok(Some(Pen {
+        pressure: number("pressure", 0.0, 1.0)?,
+        tangential_pressure: number("tangentialPressure", -1.0, 1.0)?,
+        tilt_x: number("tiltX", -90.0, 90.0)?,
+        tilt_y: number("tiltY", -90.0, 90.0)?,
+        twist: number("twist", 0.0, 359.0)?,
+        eraser: acde::get(scope, pen, "eraser").is_some_and(|v| v.is_true()),
+    }))
 }
 
 fn button(name: &str) -> Result<u32, String> {
@@ -69,7 +86,7 @@ fn button(name: &str) -> Result<u32, String> {
 
 pub fn play(events: Vec<Event<Step>>) -> Result<(), String> {
     let shell = Shell::open().ok_or("Shell: not open")?;
-    let mut pointer = None;
+    let mut pointer = Pointer::default();
     for event in pace(events) {
         match event {
             Event::Wait(gap) => std::thread::sleep(gap),
@@ -80,22 +97,38 @@ pub fn play(events: Vec<Event<Step>>) -> Result<(), String> {
             }
         }
     }
+    if pointer.pen.flatten().is_some() {
+        shell.inject(Injected::Pen(None));
+    }
     Ok(())
 }
 
-fn injections(step: Step, pointer: &mut Option<(f64, f64)>) -> Vec<Injected> {
-    let mut to = |at: (f64, f64)| {
-        let moved = *pointer != Some(at);
-        *pointer = Some(at);
-        moved.then_some(Injected::Move(at.0, at.1))
-    };
+#[derive(Default)]
+struct Pointer {
+    at: Option<(f64, f64)>,
+    pen: Option<Option<Pen>>,
+}
+
+impl Pointer {
+    fn held(&mut self, pen: Option<Pen>) -> Option<Injected> {
+        (self.pen.replace(pen) != Some(pen)).then_some(Injected::Pen(pen))
+    }
+
+    fn to(&mut self, at: (f64, f64)) -> Option<Injected> {
+        (self.at.replace(at) != Some(at)).then_some(Injected::Move(at.0, at.1))
+    }
+}
+
+fn injections(step: Step, pointer: &mut Pointer) -> Vec<Injected> {
     match step {
-        Step::Move(x, y) => {
-            *pointer = Some((x, y));
-            vec![Injected::Move(x, y)]
+        Step::Move(x, y, pen) => {
+            pointer.at = Some((x, y));
+            pointer.held(pen).into_iter().chain([Injected::Move(x, y)]).collect()
         }
-        Step::Button { at, button, pressed } => to(at).into_iter().chain([Injected::Button { button, pressed }]).collect(),
-        Step::Wheel { at, dx, dy } => to(at).into_iter().chain([Injected::Wheel { dx, dy, source: WheelSource::Wheel }]).collect(),
+        Step::Button { at, button, pressed, pen } => {
+            pointer.held(pen).into_iter().chain(pointer.to(at)).chain([Injected::Button { button, pressed }]).collect()
+        }
+        Step::Wheel { at, dx, dy } => pointer.to(at).into_iter().chain([Injected::Wheel { dx, dy, source: WheelSource::Wheel }]).collect(),
         Step::Key { code, pressed } => vec![Injected::Key { code, pressed }],
     }
 }
@@ -106,13 +139,26 @@ mod tests {
 
     #[test]
     fn a_press_moves_the_pointer_there_first_only_when_it_is_elsewhere() {
-        let mut pointer = None;
-        let press = Step::Button { at: (5.0, 5.0), button: BTN_LEFT, pressed: true };
-        assert_eq!(injections(press, &mut pointer), [Injected::Move(5.0, 5.0), Injected::Button { button: BTN_LEFT, pressed: true }]);
-        let release = Step::Button { at: (5.0, 5.0), button: BTN_LEFT, pressed: false };
+        let mut pointer = Pointer::default();
+        let press = Step::Button { at: (5.0, 5.0), button: BTN_LEFT, pressed: true, pen: None };
+        let pressed = Injected::Button { button: BTN_LEFT, pressed: true };
+        assert_eq!(injections(press, &mut pointer), [Injected::Pen(None), Injected::Move(5.0, 5.0), pressed]);
+        let release = Step::Button { at: (5.0, 5.0), button: BTN_LEFT, pressed: false, pen: None };
         assert_eq!(injections(release, &mut pointer), [Injected::Button { button: BTN_LEFT, pressed: false }]);
-        assert_eq!(injections(Step::Move(9.0, 1.0), &mut pointer), [Injected::Move(9.0, 1.0)]);
-        assert_eq!(pointer, Some((9.0, 1.0)));
+        assert_eq!(injections(Step::Move(9.0, 1.0, None), &mut pointer), [Injected::Move(9.0, 1.0)]);
+        assert_eq!(pointer.at, Some((9.0, 1.0)));
+    }
+
+    #[test]
+    fn a_pen_is_set_before_the_first_pointer_event_and_again_whenever_it_changes() {
+        let mut pointer = Pointer::default();
+        let light = Pen { pressure: 0.2, ..Pen::default() };
+        let firm = Pen { pressure: 0.8, tilt_x: 30.0, ..Pen::default() };
+        assert_eq!(injections(Step::Move(1.0, 1.0, Some(light)), &mut pointer), [Injected::Pen(Some(light)), Injected::Move(1.0, 1.0)]);
+        let press = Step::Button { at: (1.0, 1.0), button: BTN_LEFT, pressed: true, pen: Some(light) };
+        assert_eq!(injections(press, &mut pointer), [Injected::Button { button: BTN_LEFT, pressed: true }]);
+        assert_eq!(injections(Step::Move(2.0, 1.0, Some(firm)), &mut pointer), [Injected::Pen(Some(firm)), Injected::Move(2.0, 1.0)]);
+        assert_eq!(injections(Step::Move(3.0, 1.0, None), &mut pointer), [Injected::Pen(None), Injected::Move(3.0, 1.0)]);
     }
 
     #[test]

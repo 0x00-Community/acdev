@@ -141,14 +141,24 @@
   指针锁着时只记下, 放开时按记下的恢复 (`none` 仍然藏着). macOS 上 winit 把 `move` / `cell` 映射到 HIServices 里 WebKit 的光标,
   `help` / `zoom-in` / `zoom-out` / 斜向改大小映射到 AppKit 的私有光标, `wait` / `progress` 是 `busyButClickableCursor`. debug 日志
   `host window: cursor <名字>` (`RUST_LOG=acde_hostwin=debug`). headless 和 Win32 (`Host::set_cursor` 缺省什么都不做) 还没有, Win32 一直是箭头.
-- **数位板** (2026-11-21 查): 还没有. winit 0.30.13 (`Cargo.lock`) 的 macOS 后端 (`platform_impl/macos/view.rs`) 把笔当鼠标, `CursorMoved` 只有位置,
-  不读 NSEvent 的 `pressure` / `tilt` / `subtype` (`NSEventSubtypeTabletPoint`), 也不处理 `tabletPoint:` / `tabletProximity:`; 有压力的只有
-  `WindowEvent::TouchpadPressure` (Force Touch 触控板的按压力度和档位, 不是指针的压力, 不拿来顶替) 和 `Touch.force` (Windows / iOS / Android / Web
-  的触摸, macOS 不发). 要做得自己在 `NSView` 上接 tablet 事件, 或等 winit 的新指针事件接口.
+- **数位板** (macOS, `system/tablet.rs`): winit 0.30.13 (`Cargo.lock`) 的 macOS 后端 (`platform_impl/macos/view.rs`) 把笔当鼠标, `CursorMoved` 只有位置,
+  不读 NSEvent 的 `pressure` / `tilt` / `subtype`, 也不处理 `tabletPoint:` / `tabletProximity:`; 有压力的只有 `WindowEvent::TouchpadPressure`
+  (Force Touch 触控板的按压, 不是指针的压力, 不拿来顶替). 所以宿主自己读: `Tablet::watch` (窗口建好后) 装一个 AppKit 本地事件监视器
+  (`NSEvent addLocalMonitorForEventsMatchingMask:handler:`, 鼠标的移动 / 按下 / 拖动 / 抬起和 `TabletProximity`), 在 `-[NSApplication sendEvent:]`
+  把事件交给窗口之前看一眼, 原样放行. 子类型是 `NSEventSubtypeTabletPoint` 的鼠标事件就是笔: 压力取 CGEvent 的 `kCGTabletEventPointPressure`
+  (16 位精度; NSEvent 的 `pressure` 来自 `kCGMouseEventPressure`, 只有 1/255 一档, 读不到前者时才用它), `tilt` × 90 四舍五入成度, `rotation`
+  截成整数度再折到 0–359 当 `twist`, `tangentialPressure` 照取 (和 Chromium 的 `web_input_event_builders_mac` 一样). 橡皮端从接近事件来:
+  进入时 `pointingDeviceType` 是 `Eraser` 就记下, 离开时清掉. 别的子类型 (鼠标、触控板) 清成鼠标; 单独的 `NSEventTypeTabletPoint` 事件
+  (位置不变只变压力时驱动可能发) 不管. winit 的 `CursorMoved` / `MouseInput` 是在同一次 `sendEvent:` 里同步回调的, 所以 `host_winit.rs` 在把
+  它们转成 `PointerMove` / `Button` 前先发 `HostEvent::Pen(当前的笔)`, `App.pen` 记下, `moved` / `button` (含指针锁定时的) 发给页面的
+  `Event` 带上 `pen`. 每个移动都发一次, 真输入和注入交替时不会留下旧的笔. 页面一侧见 libacde `docs/agents/web/web-apps.md`「指针事件」.
+  验证: 单元测试用 `CGEventCreateMouseEvent` + tablet 字段做出真的 NSEvent (`eventWithCGEvent:`) 喂 `tablet::read`; 端到端是往运行时进程里
+  `postEvent:atStart:` 这样的 NSEvent (不需要辅助功能权限). 没有真数位板验过; Linux (winit 0.30 不给笔) 和 Win32 (要 `WM_POINTER`) 还没有.
 - **注入** (`Shell.inject`): `Cmd::Inject` 到主线程, 和真输入走同一段代码 (命中、拖动、快捷键); 注入的修饰键和真的合起来匹配; 按键带 US 布局
 - **整组注入** (`Shell.injectSequence(events)`, `src/hostinput.rs`): 启动器的 act drag 和 inspect input 把一整组屏幕坐标的事件 (`move`、`down` / `up` 带按钮名、`wheel`、
   `keydown` / `keyup` 带 `code`、`wait`) 一次交来; 先过 acde-scene 的 `input::pace` (按下后到第一次移动停 150 ms, 两次移动隔一帧, 松开前停一帧, 脚本写了 wait 的不叠加, 节奏只在那里定一份),
-  再在 `acde-input` 线程上逐个 `Cmd::Inject`, 遇到 wait 就睡; 按下、松开、滚轮的位置和指针当前位置不同时先补一次移动. 返回 Promise, 全部发完才兑现; 有写错的事件时整组不发, 同步抛 `TypeError`.
+  再在 `acde-input` 线程上逐个 `Cmd::Inject`, 遇到 wait 就睡; 按下、松开、滚轮的位置和指针当前位置不同时先补一次移动. move / down / up 可带
+  `pen` (数位笔, 已由启动器补全并查过范围): 第一个指针事件前和笔变了时先注入 `Injected::Pen`, 一组发完时笔不是鼠标就再注入 `Injected::Pen(None)`. 返回 Promise, 全部发完才兑现; 有写错的事件时整组不发, 同步抛 `TypeError`.
   的字符 (`keys::us_text`). 中文等走 `acde:inspect` 的 `type`, 不经注入.
 - **别的**: `capture(window)` (出帧线程读回这个窗口的页面纹理编 PNG; 还没画出第一帧时等到画出, 最多 10 秒; 桌面窗口读回合成后的整屏, 同 acdes 里 `shot desktop` 是整屏: 钉住的面板 (菜单栏、Dock) 画在自己的窗口里, 桌面页的纹理里没有它们), `screenshot(path)` (合成线程按窗口表把所有页面
   画进一张离屏的 `Rgba8Unorm` 纹理, 读回编 PNG 写到 path, 回 `{width, height}`, 和会话的 `Shell.screenshot` 同一个接口; 最多等 10 秒),
