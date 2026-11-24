@@ -56,7 +56,7 @@ export interface ConsoleEntry {
   readonly at?: number
   readonly web: string
   readonly app: string | null
-  readonly kind: 'console' | 'error' | 'rejection' | 'dialog'
+  readonly kind: 'console' | 'error' | 'rejection' | 'dialog' | 'build'
   readonly level: ConsoleLevel
   readonly text: string
   readonly dialog?: Dialog

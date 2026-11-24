@@ -297,6 +297,22 @@ fn request(mut message: serde_json::Value, writer: &Arc<Writer>) {
     server.broker.push(Event { kind: "devrequest".into(), key: Some(message.to_string()), ..Default::default() });
 }
 
+fn build(message: &serde_json::Value) {
+    let app = message.get("app").and_then(serde_json::Value::as_str).map(str::to_owned);
+    let ok = message.get("ok").and_then(serde_json::Value::as_bool).unwrap_or(false);
+    let error = (!ok).then(|| message.get("error").and_then(serde_json::Value::as_str).unwrap_or("the build failed").to_owned());
+    let what = app.as_deref().unwrap_or("desktop");
+    log::info!("acdev dev: {what} {}", if ok { "built again" } else { "failed to build" });
+    let Some(server) = server() else { return };
+    if crate::output::banner::set(app.clone(), error.clone())
+        && let Some(compositor) = server.compositor()
+    {
+        compositor.dirty();
+    }
+    let data = error.map(|error| HashMap::from([("error".to_owned(), error)]));
+    server.broker.push(Event { kind: "devbuild".into(), key: app, data, ..Default::default() });
+}
+
 fn handle(line: &str, writer: &Arc<Writer>, dev: &mut bool, proxy: &Proxy) {
     let Ok(message) = serde_json::from_str::<serde_json::Value>(line) else {
         log::warn!("acdev dev: unreadable message {line}");
@@ -319,6 +335,7 @@ fn handle(line: &str, writer: &Arc<Writer>, dev: &mut bool, proxy: &Proxy) {
                 server.broker.push(Event { kind: "devreload".into(), key: app, title: hot.then(|| "hot".into()), data, ..Default::default() });
             }
         }
+        Some("build") => build(&message),
         Some("request") => request(message, writer),
         Some("quit") => quit(proxy),
         other => log::warn!("acdev dev: unknown message type {other:?}"),

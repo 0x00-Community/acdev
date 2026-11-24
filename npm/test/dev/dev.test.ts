@@ -300,6 +300,14 @@ Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20_000)
     expect(Sessions.list(dir).map((s) => [s.pid, s.test === true])).toEqual([[process.pid, true], [process.ppid, false]])
   })
 
+  test('tools: a console line says what it is: the level of a console line or dialog, ERROR, REJECT or BUILD', () => {
+    const entry = { seq: 7, time: 1, web: 'notes#1', app: 'notes', text: 't' } as const
+    expect(Format.console({ ...entry, kind: 'console', level: 'warn' })).toBe('   7 warn   notes#1  t')
+    expect(Format.console({ ...entry, kind: 'dialog', level: 'info' })).toBe('   7 info   notes#1  t')
+    expect(Format.console({ ...entry, kind: 'rejection', level: 'error' })).toBe('   7 REJECT notes#1  t')
+    expect(Format.console({ ...entry, kind: 'build', level: 'error' })).toBe('   7 BUILD  notes#1  t')
+  })
+
   test('tools: the webs table and the default PNG name', () => {
     expect(Format.webs([
       { name: 'desktop', app: null, kind: 'desktop', window: 0, title: 'Dopame' },

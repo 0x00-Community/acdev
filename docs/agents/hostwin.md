@@ -116,6 +116,17 @@
   内容区右上角, 离边 8 px, 预算按 `State.refresh` (不知道时 60 Hz); 场景最多 100 ms 重画一次 (自己的 Vello, 纹理按缩放建, 换 GPU 设备时扔掉),
   页面不出帧时每 500 ms 合成一次, 让数字落到 idle
   (`Meter.idle_at`: 画过面板才排下一次; 合成提前返回 (headless 没有 surface、取不到 surface 纹理) 时不排, 不空转). `screen` 截图里也有它.
+- **构建失败的横幅** (`output/banner.rs`, 画法见 libacde `docs/agents/graphics/render.md`「构建失败的横幅」):
+  - 状态: dev IPC 的 `build` 消息 (`dev.rs` `build`, 形状见 `acde-dev.md`「之后的构建失败」) 按 app (桌面是 None) 记下或清掉错误, 变了就让合成器重画,
+    再推 Broker 事件 `devbuild` (`key` 是 app, 失败时 `data.error`) 给启动器记进 console.
+  - 摆放 (`compose.rs` `banners`, 每次合成): 应用的每个在屏幕上的窗口 (`Entry.app`, 不算面板和桌面) 内容区顶上, 离边 8 px, 宽同窗口 (窄于 120 px 不画),
+    紧跟在那个窗口的图层后面 (被上面的窗口盖住); 应用没有窗口时和桌面的失败一样画在屏幕顶上、所有窗口之上, 几条往下排.
+  - 文字: 标题 `Build failed: <app> still runs its last good build` (桌面是 `the desktop`) 和错误里前两行带字母或数字的行, 跳过以 build failed 开头的行
+    (工具自己的 `Build failed with N error(s):`), 每行最多 400 字. 每条横幅一张纹理, 标题、行和像素尺寸不变就复用, 共用一个 Vello; 没有失败或换 GPU 设备时扔掉.
+  - 横幅不在页面里: 页面的 DOM 和 `acde:` 都不知道它.
+  - 截图: `screen` 和桌面的 `shot` 本来就经合成器, 带着横幅. 应用窗口的 `shot` 读页面纹理, 有横幅时 (`banner::covers`) 改经合成器的 `capture_window`:
+    这个窗口的页面纹理和它的横幅画进一张页面大小的离屏纹理, 读回后反预乘 (和页面纹理一样是直通 alpha), 尺寸和不带横幅时一样.
+  - headless 也有合成器 (只是没有 surface), 所以无头会话的截图同样带横幅; 它不出帧, 横幅只在截图时画.
 - **窗框在页面外**: 应用窗口 (清单 `frame` 不是 false) 的 rect 含窗框, 页面拿到 rect 减去窗框的高 (`State::content`). 出帧线程
   (`present.rs` `framed`) 把 render 的 `Decoration` 场景和下移了窗框高度的页面画进同一张纹理, 合成器只看到一层. 命中在窗框上
   (`Hit.bar`) 时页面收不到指针 (收 `pointerleave`); 三个按钮按下和松开在同一个上时发 `framebutton`; 标题栏 (按钮区外) 移动、四边 4 px /

@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import {
-  existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync,
+  existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync,
 } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { API_LEVEL } from '../../src/manifest/index.ts'
@@ -272,6 +272,33 @@ describe('acdev dev with a stand-in acdert', () => {
       await dev.stop()
     }
     expect(await dev.output).toContain('acdev: waiting for a change to build again')
+  }, 60_000)
+
+  test('a failed rebuild tells the runtime, again after it restarts; the next build clears it before reloading', async () => {
+    const base = tmp()
+    const page = '<!doctype html><title>x</title><p>x</p>'
+    const alpha = project(join(base, 'alpha'), { type: 'app', id: 'alpha', entry: 'main.html' }, { 'main.html': page })
+    const dev = start([], alpha, { FAKE_ACDERT_DIES_ON: 'focus' })
+    const builds = () => dev.entries().filter((e) => e.got?.['type'] === 'build').map((e) => e.got!)
+    try {
+      await until('the session file', () => existsSync(dev.file))
+      await Bun.sleep(200)
+      rmSync(join(alpha, 'main.html'))
+      await until('the failed build', () => builds().length >= 1)
+      expect(builds()[0]).toMatchObject({ type: 'build', app: 'alpha', ok: false })
+      expect(String(builds()[0]!['error'])).toContain('main.html')
+      expect(String(builds()[0]!['error'])).not.toContain('\u001b[')
+      await dev.tool(['act', 'w1', 'focus'], alpha)
+      await until('the failure told the second runtime', () => builds().length >= 2)
+      expect(builds()[1]).toEqual(builds()[0]!)
+      writeFileSync(join(alpha, 'main.html'), page)
+      await until('the good build', () => builds().length >= 3)
+      expect(builds()[2]).toEqual({ type: 'build', app: 'alpha', ok: true })
+      const told = dev.entries().map((e) => e.got?.['type']).filter((type) => type === 'build' || type === 'reload')
+      expect(told.slice(2)).toEqual(told.includes('reload') ? ['build', 'reload'] : ['build'])
+    } finally {
+      await dev.stop()
+    }
   }, 60_000)
 
   test('a window session outlives a runtime crash: acdev dev starts acdev runtime again; headless ones end', async () => {

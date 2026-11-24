@@ -54,6 +54,8 @@ const OFFSCREEN: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const METER_EVERY: Duration = Duration::from_millis(100);
 const METER_IDLE: Duration = Duration::from_millis(500);
 const METER_MARGIN: f64 = 8.0;
+const BANNER_MARGIN: f64 = 8.0;
+const BANNER_MIN_WIDTH: f64 = 120.0;
 const BACKGROUND: wgpu::Color = wgpu::Color { r: 0.12, g: 0.12, b: 0.13, a: 1.0 };
 
 pub(crate) struct Page {
@@ -90,6 +92,7 @@ enum Msg {
     Resized(u32, u32),
     Screenshot(PathBuf, ShotReply),
     Capture(mpsc::SyncSender<Result<crate::output::surface::Shot, String>>),
+    CaptureWindow(u32, mpsc::SyncSender<Result<crate::output::surface::Shot, String>>),
     Release(mpsc::SyncSender<()>),
     Device(Arc<Gpu>, Option<wgpu::Surface<'static>>),
     Stop,
@@ -127,6 +130,12 @@ impl Compositor {
         got.recv_timeout(SCREENSHOT_WAIT).map_err(|_| "the compositor did not answer".to_owned())?
     }
 
+    pub fn capture_window(&self, window: u32) -> Result<crate::output::surface::Shot, String> {
+        let (reply, got) = mpsc::sync_channel(1);
+        self.0.send(Msg::CaptureWindow(window, reply)).map_err(|_| "the compositor has stopped".to_owned())?;
+        got.recv_timeout(SCREENSHOT_WAIT).map_err(|_| "the compositor did not answer".to_owned())?
+    }
+
     pub fn release(&self) {
         let (reply, got) = mpsc::sync_channel(1);
         if self.0.send(Msg::Release(reply)).is_ok() {
@@ -151,6 +160,28 @@ struct Meter {
     scale: f64,
     drawn: Option<Instant>,
     idle_at: Option<Instant>,
+}
+
+struct Banners {
+    hud: acde::render::Hud,
+    vello: acde::vello::Vello,
+    overrides: acde::vello::Overrides,
+    shown: Vec<Banner>,
+}
+
+struct Banner {
+    above: Option<u32>,
+    key: (String, Vec<String>, (u32, u32)),
+    offset: [f64; 2],
+    layer: Bound,
+}
+
+struct Wanted {
+    above: Option<u32>,
+    failure: crate::output::banner::Failure,
+    origin: [f64; 2],
+    at: [f64; 2],
+    width: f64,
 }
 
 struct Bound {
@@ -234,6 +265,7 @@ struct Thread {
     fault_due: Option<Instant>,
     draws: u64,
     meter: Option<Meter>,
+    banners: Option<Banners>,
     geometry: HashMap<u32, [f64; 4]>,
     wide: bool,
 }
@@ -290,6 +322,7 @@ pub(crate) fn start(gpu: Arc<Gpu>, surface: Option<wgpu::Surface<'static>>, size
         fault_due,
         draws: 0,
         meter: None,
+        banners: None,
         geometry: HashMap::new(),
         wide: false,
     };
@@ -399,6 +432,7 @@ impl Thread {
                     }
                     Msg::Screenshot(path, reply) => _ = reply.send(self.screenshot(&path)),
                     Msg::Capture(reply) => _ = reply.send(self.png().map(|(width, height, png, _)| crate::output::surface::Shot { width, height, png })),
+                    Msg::CaptureWindow(window, reply) => _ = reply.send(self.window_png(window)),
                     Msg::Release(reply) => {
                         self.output = None;
                         let _ = reply.send(());
@@ -423,6 +457,7 @@ impl Thread {
                 self.canvas = None;
                 self.retry_at = None;
                 self.meter = None;
+                self.banners = None;
             }
             Err(e) => crate::output::gpu::give_up(&format!("composing on the new GPU device: {e}")),
         }
@@ -586,25 +621,196 @@ impl Thread {
 
     fn compose(&mut self, encoder: &mut wgpu::CommandEncoder, layers: &[(u32, Vec<acde::gpu::Backdrop>)]) -> wgpu::TextureView {
         let shown = self.meter();
+        self.banners();
         let canvas = self.canvas();
         let mut from = 0;
         let mut clear = true;
         let background = if self.wide { crate::output::wide::color_to_p3(BACKGROUND) } else { BACKGROUND };
+        let (pages, banners, composer, offscreen) = (&self.pages, &self.banners, &mut self.composer, &self.offscreen);
+        let over = |above: Option<u32>| banners.iter().flat_map(|b| &b.shown).filter(move |b| b.above == above).map(|b| &b.layer.bind);
+        let binds = |range: std::ops::Range<usize>| layers[range].iter().flat_map(move |(id, _)| std::iter::once(&pages[id].bind).chain(over(Some(*id))));
         for (at, (_, backdrops)) in layers.iter().enumerate() {
             if backdrops.is_empty() {
                 continue;
             }
-            Self::pass(encoder, &canvas, &self.offscreen, clear.then_some(background), layers[from..at].iter().map(|(id, _)| &self.pages[id].bind));
+            Self::pass(encoder, &canvas, offscreen, clear.then_some(background), binds(from..at));
             clear = false;
             from = at;
             for backdrop in backdrops {
-                self.composer.backdrop(encoder, &canvas, backdrop);
+                composer.backdrop(encoder, &canvas, backdrop);
             }
         }
         let meter = self.meter.as_ref().filter(|_| shown).map(|m| &m.layer.bind);
-        Self::pass(encoder, &canvas, &self.offscreen, clear.then_some(background), layers[from..].iter().map(|(id, _)| &self.pages[id].bind).chain(meter));
-        self.composer.flush();
+        Self::pass(encoder, &canvas, offscreen, clear.then_some(background), binds(from..layers.len()).chain(over(None)).chain(meter));
+        composer.flush();
         canvas
+    }
+
+    fn wanted(&self) -> Vec<Wanted> {
+        let failures = crate::output::banner::failures();
+        if failures.is_empty() {
+            return Vec::new();
+        }
+        let Some(server) = server() else { return Vec::new() };
+        let state = server.state();
+        let scale = state.screen[2];
+        let physical = |[x, y]: [f64; 2]| [(x * scale).round(), (y * scale).round()];
+        let mut wanted = Vec::new();
+        let mut top = BANNER_MARGIN;
+        for failure in failures {
+            let height = acde::render::Hud::banner_height(failure.lines.len());
+            let windows: Vec<(u32, [f64; 4], f64)> = match failure.app.as_deref() {
+                Some(app) => state
+                    .entries
+                    .iter()
+                    .filter(|(_, e)| e.shown() && !e.panel && !e.desktop && e.app.as_deref() == Some(app))
+                    .map(|(&id, e)| (id, e.rect, e.frame))
+                    .collect(),
+                None => Vec::new(),
+            };
+            if windows.is_empty() {
+                let width = state.screen[0] - 2.0 * BANNER_MARGIN;
+                if width >= BANNER_MIN_WIDTH {
+                    wanted.push(Wanted { above: None, origin: [0.0, 0.0], at: physical([BANNER_MARGIN, top]), width, failure });
+                    top += height + BANNER_MARGIN;
+                }
+                continue;
+            }
+            for (id, [x, y, w, _], frame) in windows {
+                let width = w - 2.0 * BANNER_MARGIN;
+                if width < BANNER_MIN_WIDTH {
+                    continue;
+                }
+                let at = physical([x + BANNER_MARGIN, y + frame + BANNER_MARGIN]);
+                wanted.push(Wanted { above: Some(id), origin: physical([x, y]), at, width, failure: failure.clone() });
+            }
+        }
+        wanted
+    }
+
+    fn banners(&mut self) {
+        let wanted = self.wanted();
+        if wanted.is_empty() {
+            self.banners = None;
+            return;
+        }
+        if self.banners.is_none() {
+            let device = &self.gpu.shared.device;
+            match acde::vello::Vello::new(device, &self.gpu.shared.queue) {
+                Ok(vello) => {
+                    let overrides = acde::vello::Overrides::from(self.gpu.shared.images.clone());
+                    self.banners = Some(Banners { hud: acde::render::Hud::new(), vello, overrides, shown: Vec::new() });
+                }
+                Err(e) => return log::warn!("host window: build banner: {e}"),
+            }
+        }
+        let scale = server().map_or(1.0, |s| s.state().screen[2]);
+        let mut old = std::mem::take(&mut self.banners.as_mut().expect("made just above").shown);
+        let mut shown = Vec::with_capacity(wanted.len());
+        for want in wanted {
+            let height = acde::render::Hud::banner_height(want.failure.lines.len());
+            let size = ((want.width * scale).ceil().max(1.0) as u32, (height * scale).ceil().max(1.0) as u32);
+            let key = (want.failure.title.clone(), want.failure.lines.clone(), size);
+            let offset = [want.at[0] - want.origin[0], want.at[1] - want.origin[1]];
+            let layer = match old.iter().position(|b| b.above == want.above && b.key == key) {
+                Some(at) => old.swap_remove(at).layer,
+                None => match self.new_banner(&want, size, scale) {
+                    Ok(layer) => layer,
+                    Err(e) => {
+                        log::warn!("host window: build banner: {e}");
+                        continue;
+                    }
+                },
+            };
+            let values = [
+                self.size.0 as f32,
+                self.size.1 as f32,
+                want.at[0] as f32,
+                want.at[1] as f32,
+                size.0 as f32,
+                size.1 as f32,
+                0.0,
+                f32::from(u8::from(self.wide)),
+                1.0,
+                1.0,
+                0.0,
+                0.0,
+            ];
+            let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_ne_bytes()).collect();
+            self.gpu.shared.queue.write_buffer(&layer.place, 0, &bytes);
+            shown.push(Banner { above: want.above, key, offset, layer });
+        }
+        if let Some(banners) = self.banners.as_mut() {
+            banners.shown = shown;
+        }
+    }
+
+    fn new_banner(&mut self, want: &Wanted, size: (u32, u32), scale: f64) -> Result<Bound, String> {
+        let device = &self.gpu.shared.device;
+        let usage = wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC;
+        let texture = acde::gpu::texture(device, size, usage, "acde build banner");
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let page = Arc::new(Page { size, view: view.clone(), texture, straight: false.into(), p3: false.into(), owner: self.gpu.shared.clone() });
+        let layer = self.bind(page);
+        let gpu = self.gpu.clone();
+        let banners = self.banners.as_mut().ok_or("no banners")?;
+        let lines: Vec<&str> = want.failure.lines.iter().map(String::as_str).collect();
+        let scene = banners.hud.banner(&want.failure.title, &lines, want.width, scale);
+        banners.vello.render(
+            [(scene, acde::vello::vello::kurbo::Affine::IDENTITY)],
+            &mut banners.overrides,
+            &view,
+            size,
+            acde::vello::vello::peniko::Color::TRANSPARENT,
+            Some(&gpu.shared),
+        )?;
+        Ok(layer)
+    }
+
+    fn window_png(&mut self, window: u32) -> Result<crate::output::surface::Shot, String> {
+        self.banners();
+        let page = self.pages.get(&window).ok_or("the window has not drawn a frame yet")?.page.clone();
+        let relaxed = std::sync::atomic::Ordering::Relaxed;
+        let (w, h) = page.size;
+        let p3 = page.p3.load(relaxed);
+        let whole = self.bind(page.clone());
+        let place = |bound: &Bound, [x, y]: [f64; 2], (bw, bh): (u32, u32), straight: bool, convert: bool| {
+            let values =
+                [w as f32, h as f32, x as f32, y as f32, bw as f32, bh as f32, f32::from(u8::from(straight)), f32::from(u8::from(convert)), 1.0, 1.0, 0.0, 0.0];
+            let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_ne_bytes()).collect();
+            self.gpu.shared.queue.write_buffer(&bound.place, 0, &bytes);
+        };
+        place(&whole, [0.0, 0.0], (w, h), page.straight.load(relaxed), false);
+        let over: Vec<Bound> = self
+            .banners
+            .iter()
+            .flat_map(|b| &b.shown)
+            .filter(|b| b.above == Some(window))
+            .map(|b| {
+                let bound = self.bind(b.layer.page.clone());
+                place(&bound, b.offset, b.layer.page.size, false, p3);
+                bound
+            })
+            .collect();
+        let gpu = self.gpu.clone();
+        let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC;
+        let texture = acde::gpu::texture(&gpu.shared.device, (w, h), usage, "acde window capture");
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let mut encoder = gpu.shared.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("acde window capture") });
+        Self::pass(&mut encoder, &view, &self.offscreen, Some(wgpu::Color::TRANSPARENT), std::iter::once(&whole.bind).chain(over.iter().map(|b| &b.bind)));
+        gpu.shared.submit([encoder.finish()]);
+        let mut rgba = gpu.shared.read(&texture, [0, 0, w, h])?;
+        for pixel in rgba.chunks_exact_mut(4) {
+            let alpha = u16::from(pixel[3]);
+            if alpha != 0 && alpha != 255 {
+                for channel in &mut pixel[..3] {
+                    *channel = ((u16::from(*channel) * 255 + alpha / 2) / alpha).min(255) as u8;
+                }
+            }
+        }
+        let png = acde::render::encode_png(w, h, &rgba).ok_or("png encoding failed")?;
+        let png = if p3 { crate::output::wide::tag_png_p3(png) } else { png };
+        Ok(crate::output::surface::Shot { width: w, height: h, png })
     }
 
     fn meter(&mut self) -> bool {

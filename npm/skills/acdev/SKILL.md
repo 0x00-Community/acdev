@@ -54,7 +54,7 @@ acdev network --failed             # requests that failed
 acdev eval my-app 'document.title' # run code in the page, print JSON
 ```
 
-After a change, wait for the rebuild line in the `acdev dev` output, then check `acdev console --level errors` and look at the page (`acdev inspect` or `acdev shot`) before saying it works. A failed build prints one error line and the window keeps the last good build, so a page that did not change may mean the build failed.
+After a change, wait for the rebuild line in the `acdev dev` output, then check `acdev console --level errors` and look at the page (`acdev inspect` or `acdev shot`) before saying it works. A failed build keeps the window on the last good build, puts a red banner over it, and adds a `BUILD` error entry to `acdev console --level errors`; the next good build clears both.
 
 Write end-to-end tests in `*.e2e.ts` with the Playwright-like API from `acdev/test`, and run them with `acdev test`: each test gets its own isolated headless session. See [Testing](references/guide/testing.md).
 

@@ -4,8 +4,12 @@ import type { ConsoleEntry, Permissions, QueryResult, RequestEntry, Snapshot, We
 import { Locator } from './locator.ts'
 
 export class Format {
+  static readonly KINDS: Readonly<Record<ConsoleEntry['kind'], string | null>> = {
+    console: null, dialog: null, error: 'ERROR', rejection: 'REJECT', build: 'BUILD',
+  }
+
   static console(e: ConsoleEntry): string {
-    const kind = e.kind === 'console' ? e.level : e.kind === 'error' ? 'ERROR' : 'REJECT'
+    const kind = Format.KINDS[e.kind] ?? e.level
     return `${String(e.seq).padStart(4)} ${kind.padEnd(6)} ${e.web}  ${e.text}`
   }
 

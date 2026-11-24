@@ -5,6 +5,7 @@ import type { PackageManifest } from './manifest/index.ts'
 import type { StdioOptions } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import type { Readable, Writable } from 'node:stream'
+import { stripVTControlCharacters } from 'node:util'
 import { Devtools } from './devtools.ts'
 import * as Changes from './changes.ts'
 import type { Reload, Snapshot } from './changes.ts'
@@ -45,6 +46,12 @@ interface Unit {
   served?: Served
   timer?: ReturnType<typeof setTimeout>
   watcher?: Watching
+  broken?: Broken
+}
+
+interface Broken {
+  readonly targets: readonly (string | null)[]
+  readonly error: string
 }
 
 interface Running {
@@ -354,6 +361,9 @@ export class DevSession {
         if (this.#link) {
           this.#link.onEvent = (message) => this.#event(message)
           this.#link.send({ type: 'hello', role: 'dev' })
+          for (const unit of this.#units) {
+            if (unit.broken) this.#tell(DevSession.buildMessages(unit.broken.targets, unit.broken.error))
+          }
           this.#publish()
         }
         if (first) {
@@ -595,6 +605,37 @@ export class DevSession {
     return unit
   }
 
+  static buildTargets(built: Built | null, shown: string | null): (string | null)[] {
+    if (!built) return []
+    return [...built.apps, ...(shown !== null && built.desktops.includes(shown) ? [null] : [])]
+  }
+
+  static buildMessages(targets: readonly (string | null)[], error: string | null): Message[] {
+    const result = error === null ? { ok: true } : { ok: false, error }
+    return targets.map((app) => ({ type: 'build', ...(app !== null && { app }), ...result }))
+  }
+
+  static buildError(error: unknown): string {
+    return stripVTControlCharacters(error instanceof Error ? error.message : String(error))
+  }
+
+  #tell(messages: readonly Message[]): void {
+    for (const message of messages) this.#link?.send(message)
+  }
+
+  #fixed(unit: Unit): void {
+    const broken = unit.broken
+    if (!broken) return
+    unit.broken = undefined
+    this.#tell(DevSession.buildMessages(broken.targets, null))
+  }
+
+  #broke(unit: Unit, error: string): void {
+    const targets = unit.broken?.targets ?? DevSession.buildTargets(unit.built, this.#shown)
+    unit.broken = { targets, error }
+    this.#tell(DevSession.buildMessages(targets, error))
+  }
+
   async #rebuild(unit: Unit): Promise<void> {
     const started = performance.now()
     const who = this.#units.length > 1 ? `${unit.pkg.name}: ` : ''
@@ -604,6 +645,7 @@ export class DevSession {
       const refused = this.#level === null ? null : DevSession.refusal({ pkg: unit.pkg, built }, this.#level)
       if (refused) throw new Error(refused)
       unit.built = built
+      this.#fixed(unit)
       const served = DevSession.#served(unit.pkg, built)
       const reload = DevSession.reload(unit.pkg, unit.served, served)
       const backend = DevSession.backendChanged(unit.served, served)
@@ -622,6 +664,7 @@ export class DevSession {
       if (this.#link) this.#publish()
     } catch (error) {
       console.error(`acdev: ${who}build failed: ${error instanceof Error ? error.message : String(error)}`)
+      this.#broke(unit, DevSession.buildError(error))
     }
   }
 }

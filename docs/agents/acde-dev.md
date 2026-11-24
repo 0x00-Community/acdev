@@ -47,8 +47,14 @@
   acdev dev 自己转发信号让它停的, 就打 `acdev: acdev runtime exited (<码>); starting it again …`, 等 `REVIVE_MS` (1 s) 后删掉旧 socket 重新起它, 连上后照常
   `hello`、写会话文件; 已有的构建和监听沿用. 60 s 内第 4 次退出就放弃, 照旧以它的退出码结束 (`#revives`). 第一次起就没连上 (GPU、宿主文件、动态库) 不重起,
   照旧报 `exited (<码>) before it was ready`. 第一次构建失败时打 `acdev: build failed: …` 和 `acdev: waiting for a change to build again`, 监听工程, 有改动再构建,
-  成功后照常起运行时 (`#firstBuild`). 页面报错、未捕获异常本来就只进日志; 之后的构建失败本来就只打一行、窗口留着上一次好的构建. 无头会话和测试会话照旧:
-  运行时退出 acdev dev 跟着退出, 第一次构建失败直接退出, 给脚本、agent 和 `acdev test` 看到失败.
+  成功后照常起运行时 (`#firstBuild`). 无头会话和测试会话照旧: 运行时退出 acdev dev 跟着退出, 第一次构建失败直接退出, 给脚本、agent 和 `acdev test` 看到失败.
+- **之后的构建失败** (`#rebuild` 的 catch, 有窗口和无头都一样): 终端打 `acdev: build failed: …` (原样带颜色), 窗口留着上一次好的构建, 并经 dev IPC
+  告诉运行时 `{"type":"build","app"?,"ok":false,"error"}`: 对这个工程上一次好的构建里的每个应用一条, 显示的桌面在这个工程里时再加一条不带 app 的
+  (`DevSession.buildTargets`); `error` 是去掉终端控制序列的整段错误 (`DevSession.buildError`, `stripVTControlCharacters`). 失败记在 `Unit.broken`
+  (目标和文字), 运行时重起后 `hello` 之后重发. 下一次构建成功时先对同样的目标发 `{"type":"build","app"?,"ok":true}` 再比较产物、决定重载: 修好后的产物常和
+  上次好的一样 (`reload === 'none'`), 那时不重载, 但横幅和状态也要清掉. 运行时一侧 (横幅、console 里的 `build` 条目) 见 `hostwin.md`「构建失败的横幅」
+  和 libacde `docs/agents/dev/dev-ipc.md`. 宿主窗口的桌面会话里 `acdev console` 不带 `--web` 只读桌面的日志 (`PageLogs.read` 只在客户机里合并各页面),
+  应用的 build 条目要 `--web <应用>` 看.
 - **同时开有窗口和无头的两个会话**: dev socket (`<会话目录>/<pid>.sock`)、会话文件、后端的 socket 目录 (运行时按自己的 pid 分) 和 DevTools 端口
   (`127.0.0.1` 上系统挑的) 各自独立; 截图、调试工具、热重载在无头会话里走同一条 dev IPC, 和有窗口的一样. 同一个工程目录第二个 `acdev dev` 要
   `--force` (一个工程一个会话, 见下). 两个运行时共用的是用户目录下的状态: 网页存储 `$XDG_DATA_HOME/acde/storage` (`ACDE_STORAGE` 改根目录)、

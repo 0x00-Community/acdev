@@ -321,11 +321,12 @@ export class PageTools {
       'console',
       {
         description: "The pages' console.* lines and uncaught errors / unhandled rejections, oldest first, with the "
-          + "page each came from. next is what to pass as since to read only newer ones.",
+          + "page each came from, and acdev dev's builds of that page's project (kind build: error when a rebuild failed and "
+          + "the window still runs the last good build, info when it builds again). next is what to pass as since to read only newer ones.",
         inputSchema: z.object({
           web: z.string().optional().describe('only this page: a web name, an app id, or desktop'),
           level: z.enum(['log', 'info', 'warn', 'error', 'debug', 'errors']).optional().describe('errors: '
-            + 'console.error and uncaught errors'),
+            + 'console.error, uncaught errors and failed builds'),
           since: SINCE,
           limit: z.number().int().min(1).max(5000).optional().describe('the newest this many (default 500)'),
         }),

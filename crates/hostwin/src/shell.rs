@@ -616,13 +616,16 @@ impl Shell {
     }
 
     pub fn capture(&self, window: u32) -> Result<Shot, String> {
-        let (desktop, link) = {
+        let (desktop, link, app) = {
             let state = self.state();
             let entry = state.entries.get(&window).ok_or_else(|| format!("no window {window}"))?;
-            (entry.desktop, entry.link.clone())
+            (entry.desktop, entry.link.clone(), entry.app.clone())
         };
         if desktop {
             return server().expect("hostwin").compositor().ok_or("the compositor has not started")?.capture();
+        }
+        if crate::output::banner::covers(app.as_deref()) {
+            return server().expect("hostwin").compositor().ok_or("the compositor has not started")?.capture_window(window);
         }
         link.ok_or_else(|| format!("window {window} has no page"))?.capture(CAPTURE_WAIT)
     }

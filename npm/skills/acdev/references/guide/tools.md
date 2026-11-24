@@ -32,7 +32,7 @@ These commands find an `acdev dev` session in this order: `--session <pid>`; oth
 | `acdev inspect [--window W] [--find TEXT] [--all] [--offscreen]` | Turns the screen into text: the window list and the element tree of the focused window (`--all`: every window that is not marked `[minimized]`, and elements hidden by `opacity: 0` or `visibility`) |
 | `acdev query <selector> [--window W] [--ref REF] [--limit N]` | Finds elements by CSS selector, including ones `inspect` leaves out, and prints a ref for each |
 | `acdev act <ref> <action> [arg]` | Clicks, types, presses keys, and more on a ref from `inspect` or `query` |
-| `acdev console [--web W] [--level L] [--since S] [--follow]` | The pages' `console.*` output and uncaught errors |
+| `acdev console [--web W] [--level L] [--since S] [--follow]` | The pages' `console.*` output, uncaught errors and failed builds |
 | `acdev network [--web W] [--failed] [--since S] [--follow]` | The pages' fetch / XHR / WebSocket / EventSource requests and their image, stylesheet and font loads; the kind column says which |
 | `acdev permissions` | Lists the camera and microphone prompts that wait and the decisions made; see [Camera and microphone](#camera-and-microphone) |
 | `acdev allow` / `acdev deny` `[<prompt id> \| <app> <capability>] [--all]` | Answers a waiting camera or microphone prompt |
@@ -254,7 +254,7 @@ acdev console --level errors --follow
 acdev network --failed
 ```
 
-`--level` is `log`, `info`, `warn`, `error`, `debug`, or `errors` (`console.error` plus uncaught errors). `--follow` keeps printing new entries.
+`--level` is `log`, `info`, `warn`, `error`, `debug`, or `errors` (`console.error`, uncaught errors and failed builds). `--follow` keeps printing new entries. The second column is the level of a `console.*` line, or `ERROR` (an uncaught error), `REJECT` (an unhandled rejection) or `BUILD` (`acdev dev` rebuilt the page's project: level error when the build failed and the window still runs the last good build, info when it builds again).
 
 When a `fetch` in the page rejects with `TypeError: Failed to fetch`, the line of that request in `acdev network --failed` says why (a CORS rule, a name that does not resolve, a refused connection):
 
