@@ -12,7 +12,7 @@ virtio-fs, 以及 Windows (WHPX)、macOS (Hypervisor.framework).
 ## 要什么
 
 - `qemu-system-x86_64`、`qemu-img` 和 UEFI 固件. 找 QEMU 的顺序 (`src/vm/host.ts` `qemuDirs`): `ACDEV_QEMU_DIR`、`PATH`, 再按平台:
-  - Linux: 只看 `PATH` (Debian / Ubuntu: `qemu-system-x86 qemu-utils`; Arch: `qemu-full` 或 `qemu-base`); 固件 OVMF (`ovmf` / `edk2-ovmf`),
+  - Linux: 只看 `PATH` (Debian / Ubuntu: `qemu-system-x86 qemu-utils`; Arch: `qemu-full`, 或 `qemu-base` 加 `qemu-hw-display-virtio-vga`、`qemu-hw-display-virtio-gpu` (只有 `qemu-base` 时 `vm start` 报 `'virtio-vga' is not a valid device model name`, 2026-11-24 在 .243 上遇到)); 固件 OVMF (`ovmf` / `edk2-ovmf`),
     没有时用 QEMU 自带的 `share/qemu/edk2-x86_64-code.fd`;
   - Windows: 注册表 `HKLM\SOFTWARE\QEMU` 的 `Install_Dir` (QEMU 官方安装包 `qemu.nsi` 写的)、`%ProgramFiles%\qemu` (安装包的默认目录,
     `InstallDir $PROGRAMFILES64\qemu`)、MSYS2 的 `C:\msys64\ucrt64\bin`、`mingw64\bin`; 固件用安装目录下的 `share\edk2-x86_64-code.fd` 和
