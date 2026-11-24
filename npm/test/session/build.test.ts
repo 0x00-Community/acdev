@@ -153,6 +153,9 @@ describe('acdev dev with a stand-in acdert', () => {
       const wrong = await dev.tool(['network', '--since', 'later'], alpha)
       expect(wrong.code).toBe(1)
       expect(wrong.stderr).toContain('network: --since later: reload, the number of an entry, or the next a merged answer printed')
+      const recent = await dev.tool(['timeline', '--since', '30s'], alpha)
+      expect(recent.stderr).not.toContain('--since 30s')
+      expect(recent.code).toBe(0)
     } finally {
       await dev.stop()
     }

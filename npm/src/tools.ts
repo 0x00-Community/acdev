@@ -244,7 +244,7 @@ export class Tools {
     if (command === 'console' && level !== undefined && !Tools.LEVELS.has(level))
       throw Output.option('console', 'level', level, `one of ${[...Tools.LEVELS].join(', ')}`)
     const start = flags.get('since')
-    if (start !== undefined && start !== 'reload' && !/^[1-9]\d*$/.test(start) && !PageLogs.cursor(start))
+    if (command !== 'timeline' && start !== undefined && start !== 'reload' && !/^[1-9]\d*$/.test(start) && !PageLogs.cursor(start))
       throw Output.option(command, 'since', start, 'reload, the number of an entry, or the next a merged answer printed (key=seq,...)')
     const limit = command === 'query' ? Tools.#limit(flags.get('limit')) : undefined
     const wanted = command === 'allow' || command === 'deny' ? Tools.wanted(command, args, flags) : {}
