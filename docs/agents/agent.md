@@ -56,6 +56,7 @@ acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (�
 | 其余 (snapshot、act、query、run、eval …) | `dev.relay({request})`, 页面由请求里的 `web` 定, 缺省同 `dev.sock` |
 | `{type: "reload", app?, hot?}` | `dev.act({action: "reload", app, hot})`, 不回 |
 | `{type: "quit"}` | `dev.act({action: "end"})`, 不回 |
+| `{type: "build", app?, ok, error?}` | 不转, 忽略: 客户机里还没有构建失败的横幅和 console 的 build 条目 (宿主窗口的见 `hostwin.md`「构建失败的横幅」) |
 
 ## 驱动 (`src/screen/`)
 
