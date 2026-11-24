@@ -178,7 +178,7 @@ describe('mistakes', () => {
     expect(ACTIONS).toEqual(expect.arrayContaining(['fill', 'fullscreen', 'move', 'resize', 'raise']))
     const actHelp = (await cli(['act', '--help'], APP)).stdout.replace(/\s+/g, ' ')
     expect(actHelp)
-      .toContain('A window ref (w1) also takes close, minimize, restore, fill, fullscreen, move, resize, raise.')
+      .toContain('A window ref (w1) also takes close, minimize, restore, fill, fullscreen, move, resize, raise, topmost.')
     expect(actHelp).toContain('acdev act w1 move 100,80')
     expect(actHelp).toContain('to put a window at an exact place use move')
     expect(lines((await cli(['act', 'w1', 'move'], APP)).stderr))

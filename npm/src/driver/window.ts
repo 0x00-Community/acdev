@@ -272,6 +272,10 @@ export class AppWindow implements Scope {
     return this.#act('raise')
   }
 
+  topmost(on = true): Promise<ActResult> {
+    return this.#act('topmost', on ? 'on' : 'off')
+  }
+
   async close(): Promise<ActResult> {
     const window = await this.info()
     const result = await this.#act('close')

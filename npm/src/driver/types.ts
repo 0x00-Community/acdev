@@ -161,7 +161,7 @@ export interface ActResult {
 
 export const ACTIONS: readonly InspectAction[] = [
   'click', 'double', 'right', 'hover', 'drag', 'type', 'settext', 'select', 'key', 'scroll', 'focus', 'close',
-  'minimize', 'restore', 'fill', 'fullscreen', 'move', 'resize', 'raise',
+  'minimize', 'restore', 'fill', 'fullscreen', 'move', 'resize', 'raise', 'topmost',
 ]
 
 export interface Step {
