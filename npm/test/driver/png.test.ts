@@ -82,6 +82,14 @@ describe('Screenshots.within', () => {
     expect(Screenshots.within(picture, [0, 0, 8, 6], [0, 0, 8, 6], 'all').data).toEqual(picture.data)
   })
 
+  test('the whole screen is the desktop window, or the picture itself where the desktop has no size (a guest session)', () => {
+    expect(Screenshots.screenFrame([0, 0, 4, 3], picture)).toEqual([0, 0, 4, 3])
+    expect(Screenshots.screenFrame([0, 0, 0, 0], picture)).toEqual([0, 0, 8, 6])
+    expect(Screenshots.screenFrame(undefined, picture)).toEqual([0, 0, 8, 6])
+    const cut = Screenshots.within(picture, Screenshots.screenFrame([0, 0, 0, 0], picture), [2, 1, 2, 2], '--rect 2,1,2,2')
+    expect([cut.width, cut.height, ...cut.data.slice(0, 4)]).toEqual([2, 2, 20, 10, 0, 255])
+  })
+
   test('a rect off the picture or reaching past its edge is an error that says where both are', () => {
     expect(() => Screenshots.within(picture, [0, 0, 8, 6], [20, 20, 2, 2], 'w1.4')).toThrow('w1.4 (20,20,2,2) is outside the picture (0,0,8,6)')
     expect(() => Screenshots.within(picture, [0, 0, 8, 6], [6, 4, 4, 4], '--rect 6,4,4,4')).toThrow('reaches past the picture')

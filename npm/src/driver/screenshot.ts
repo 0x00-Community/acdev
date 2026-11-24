@@ -57,6 +57,10 @@ export class Screenshots {
     return parts as unknown as Box
   }
 
+  static screenFrame(desktop: Box | undefined, image: Image): Box {
+    return desktop && desktop[2] > 0 && desktop[3] > 0 ? desktop : [0, 0, image.width, image.height]
+  }
+
   static within(image: Image, frame: Box, rect: Box, what: string): Image {
     const [fx, fy, fw, fh] = frame
     const [x, y, w, h] = rect

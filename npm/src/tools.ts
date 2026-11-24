@@ -123,7 +123,7 @@ export class Tools {
     const within = web === null ? null : Tools.#windowOf(windows, (await acde.webs()).find((w) => w.name === web)?.window, web)
     const shot = within ? await acde.screenshot(web!) : await acde.screen()
     const image = Png.decode(shot.png)
-    const frame = within?.rect ?? windows.find((w) => w.kind === 'desktop')?.rect ?? ([0, 0, image.width, image.height] as const)
+    const frame = within?.rect ?? Screenshots.screenFrame(windows.find((w) => w.kind === 'desktop')?.rect, image)
     const [fx, fy] = within ? frame : [0, 0]
     const target = 'rect' in region
       ? ([region.rect[0] + fx, region.rect[1] + fy, region.rect[2], region.rect[3]] as const)
