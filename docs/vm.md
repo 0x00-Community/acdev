@@ -229,6 +229,8 @@ acdes 的 PKGBUILD 也装 `system-agent` (从 acdes Akira/system-agent b93072d �
 acdes 装好后 (`--acdes` 和 `--pkgs` 两条路一样, `ACDES_SERVICES`), provision 启用并 (重新) 启动系统总管 `acdes-system-agent` (以系统用户 `acdes-agent` 运行)
 和系统代理 `acdes-proxy`: acdes 的包把它们装好但不启用, 留给 os 打开 (PKGBUILD 的注释), 而 dopameos-20261114 镜像不打开; 不开时总管的风险审查和
 `network: proxy` 的 Agent 联网都用不了. 单元文件不在 (旧的 acdes) 就跳过; 启用或启动失败记一条 warning (provision 最后退出 4).
+在那之前, 正在跑的其余 `acdes-*` 系统服务 (如 `acdes-system-keeper`, 它随系统总管拉起, 重启总管并不会重启它) 一律重启一次,
+免得还跑着被换掉的旧二进制 (batch24).
 acdevd 由 `vm start` 自己装. 不给 `--acdes` 时只做用户、greetd 和 Dopame 那几步, 这时客户机里要已经有 `/usr/bin/acdes`.
 
 ## 客户机工具包 acdev-guest-tools (`src/vm/guesttools/index.ts`, AC/acdev#115 S2)
