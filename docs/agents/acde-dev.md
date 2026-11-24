@@ -61,8 +61,8 @@
 - 一个工程一个会话 (acde#91): 另一个活着的 acdev dev 跑着本次的某个工程 (含 `--desktop <目录>` 那个) 时报
   `acdev dev <pid> already runs <目录>; stop it first (acdev stop --session <pid>), or pass --force to start another` 退出 1, `--force` 照样起
   (不认领、不查). 判断在 `run()` 开头、构建之前 (`DevSession.#claim`): 先认领, 再看会话文件.
-  - **认领** (`Claims`, `src/sessions.ts`): 以前只在开头列会话, 而会话文件要等构建、起 acdev runtime、连上之后才写, 同时起的两个都看不见对方, 都跑了.
-    现在每个工程 (真实路径, Windows 小写) 在会话目录里有一个认领文件 `<sha256 前 16 位>.claim` `{pid, dir, beacon}`: 先写
+  - **认领** (`Claims`, `src/sessions.ts`): 让同时起的两个会话互相看见.
+    每个工程 (真实路径, Windows 小写) 在会话目录里有一个认领文件 `<sha256 前 16 位>.claim` `{pid, dir, beacon}`: 先写
     `<名>.claim.<pid>.tmp` 再 `link` 过去 (已存在就 `EEXIST`, 原子的排他创建, 内容一出现就是完整的), 几个工程按文件名排序逐个认领 (同时起的两个
     不会各占一半), 有一个被占就放掉已认领的并报占着它的 pid 和目录. 退出时 (`run()` 的 `finally`, 包住构建) 只删内容还是自己那份的.
   - **谁还活着**: 认领者先在 `beacon` 上听 (`Claims.beacon`: unix 上 `<会话目录>/<pid>.<开始时间 36 进制>.sock`, Windows 上

@@ -65,7 +65,7 @@
   照常退出 (丢失退 1, panic 退 101), 5 秒内没退完直接 `process::exit`. 取 surface 纹理时 Outdated / Lost 重新 configure 后当场再取一次,
   还不行或 Timeout / Occluded 时 50 ms 后再合成一次, 静止的页面不用等下一次输入. `ACDE_HOST_FAULT=outdated|lost|panic` (调试用) 让合成线程
   在第 3 次合成时把这一帧的 surface 当成过期、`acde_gpu::Gpu::destroy` 或 panic. 设备丢失后 (丢失回调或 `destroy`, `Gpu::gone`) wgpu 报的未捕获错误
-  只记 debug, 不再 panic (以前出帧线程会在丢失之后多 panic 一次, 无界面时可能挂住不退出, #97).
+  只记 debug, 不再 panic.
   wgpu 在出错调用所在的线程上回调未捕获错误: 设了 `acde_gpu::set_error_sink` 的线程 (WebGPU 所在的 web) 交给当前设备的错误作用域或
   `uncapturederror`; 没设的线程 (合成、出帧、光栅化、轮询) 只记一条带线程名的 error, 不 panic (#213).
 - **刷新率**: 出帧节奏跟宿主窗口所在的显示器. Win32 (`platform/win32/refresh.rs`) 在窗口挪到另一台显示器 (`WM_MOVE` / `WM_SIZE` /

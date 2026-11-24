@@ -34,7 +34,7 @@ CI 是 `.github/workflows/` 里的四个工作流 (2026-11-22 起, 四个仓库�
 两种装法: 安装器 (下面说的这一种) 把 acdev 和同一次发布的调试运行时 acdev runtime 一起装, 不经 npm, 不要 root, 不带也不下载 bun / Node. 下载地址 `ACDEV_DIST`
 (默认 `Pkgs.ACDEV`), 两个脚本开头各一处, 末尾的 `/` 去掉. 地址只有一处: `src/pkgs.ts` 的 `Pkgs.BASE`
 (`https://pkgs.dopame.ai`: Cloudflare R2 的桶 `pkgs`, 由一个 Worker 只读地提供, 路径就是对象的键, 照各对象存的 Content-Type / Cache-Control 回, 支持 Range 和 If-None-Match; 没有 CloudFront, 不用失效, 但 Cloudflare 边缘会照对象的 Cache-Control 缓存. 2026-11-22 起, 之前是 S3 `dopame-pkgs` 经 CloudFront, 旧内容已原样拷进 R2 的 `acdev/`), `Doctor.DIST`、`Sdk.DIST`、测试都引用它; 脚本不能 import,
-`scripts/dist.ts` 打包前用 `Pkgs.scriptProblems` 对两个脚本的默认值, 不一致就失败 (`test/release/pkgs.test.ts` 也查). 前缀 `acdev/` (以前 S3 桶里只有它和 `iso/`; 以前的 `acde/`、`acdert/`、`acde-dopame/` 连同旧版本 2026-11-18 删掉, 用户定): `acdev/install.sh`、
+`scripts/dist.ts` 打包前用 `Pkgs.scriptProblems` 对两个脚本的默认值, 不一致就失败 (`test/release/pkgs.test.ts` 也查). 前缀 `acdev/`: `acdev/install.sh`、
 `acdev/install.ps1`、`acdev/install.md` (给 agent 读的安装步骤, 见 `skills.md`)、`acdev/latest`、`acdev/latest.json`, 和版本目录 `acdev/<版本>/`:
 `SHA256SUMS` (下面每个文件一行)、`acdev-<版本>.tar.gz` (命令行, 一个通用包)、`acde-api-<版本>.tar.gz` (SDK, `package/` 布局, 只有类型
 声明, 工程的 `@acde/api` 指向它)、`acdevrt-<triple>.tar.zst` (Linux, `zstd -3`; macOS `.tar.xz`, Windows `.tar.gz`, 见下文「压缩格式」; 里面只有 `acdev[.exe]`)、
@@ -84,11 +84,11 @@ lib/acde-api/       @acde/api 的构建产物 (压缩的 js、d.ts、package.jso
   `src/listen-bundle.ts` 用 `JSON.parse` 还原, 让它在 bundle 里是普通字符串字面量, `reservedStrings` 留下 `getBuiltinModule`. 预加载的源码
   是压缩后的普通 JS, 写进每个用户应用的后端目录 (混淆它没有保护价值, 它就跑在用户的应用里).
 - **构建、测试与发布** (`.github/workflows/` 的 `build.yaml`、`test.yaml`、`tag.yaml`、`release.yaml`): 版本由 `build.yaml` 的 `plan` 定 (见上文开头), 不以提交里的 `package.json` 为准; 标签 `v<版本>` 是注释标签, 由 `tag.yaml` 打在它运行的提交上. 命令行、四个平台的 acdev runtime、页面资源和 SDK 一起发 (见「运行时」); Dopame 桌面不随 acdev 发布.
-  - `build.yaml`: 每次推 `main` (没有 `paths` 过滤) 和手动 (`workflow_dispatch`, 输入 `test` 默认勾上、`version`、`skip_targets`) 都跑, 是预演: 只构建、打包、跑 guard, 不打标签、不上传; 被 `tag.yaml` 调用 (`workflow_call`, 输入 `test`、`version`) 时是发版构建. 区分只看事件: 被调用的工作流里 `github.event_name` 是 `workflow_call`, `plan` 据此输出 `release` (`true` / `false`); 发版构建不认 `skip_targets` (四个平台都编), 只允许在 `main` 上 (`GITHUB_REF` 是 `refs/heads/main`, 提交是 origin/main 的祖先), `v<版本>` (plan 的检出带全部历史和标签, 用 `git rev-parse` 查, 不调 forge 的 API) 不存在或指向这个提交才继续, 指向别处时失败 (「bump the version」). 一律构建 `github.sha` (以前的 `commit` 输入去掉了: 要发哪个提交, 就在哪个提交上跑 `tag.yaml`). 输出 `version` (`plan` 的版本). 最后的作业 `test` (`needs: pkgs`) 用 `uses: ./.github/workflows/test.yaml` 测这次运行 (`run: ${{ github.run_number }}`, `secrets: inherit`): 推送时总跑, 手动时除非不勾 `test`, 被调用时看输入 `test`. 手动输入从 `github.event.inputs.<名字>` 读 (这台 Gitea 手动运行时 `inputs.*` 停在默认值), 被调用时读 `inputs.*`.
+  - `build.yaml`: 每次推 `main` (没有 `paths` 过滤) 和手动 (`workflow_dispatch`, 输入 `test` 默认勾上、`version`、`skip_targets`) 都跑, 是预演: 只构建、打包、跑 guard, 不打标签、不上传; 被 `tag.yaml` 调用 (`workflow_call`, 输入 `test`、`version`) 时是发版构建. 区分只看事件: 被调用的工作流里 `github.event_name` 是 `workflow_call`, `plan` 据此输出 `release` (`true` / `false`); 发版构建不认 `skip_targets` (四个平台都编), 只允许在 `main` 上 (`GITHUB_REF` 是 `refs/heads/main`, 提交是 origin/main 的祖先), `v<版本>` (plan 的检出带全部历史和标签, 用 `git rev-parse` 查, 不调 forge 的 API) 不存在或指向这个提交才继续, 指向别处时失败 (「bump the version」). 一律构建 `github.sha`. 输出 `version` (`plan` 的版本). 最后的作业 `test` (`needs: pkgs`) 用 `uses: ./.github/workflows/test.yaml` 测这次运行 (`run: ${{ github.run_number }}`, `secrets: inherit`): 推送时总跑, 手动时除非不勾 `test`, 被调用时看输入 `test`. 手动输入从 `github.event.inputs.<名字>` 读 (这台 Gitea 手动运行时 `inputs.*` 停在默认值), 被调用时读 `inputs.*`.
   - `test.yaml`: 手动 (输入 `run`, 空的时候取 .127 的 `acdev/latest`, 即最近一次过了 guard 的构建; `wpt` 选 `gate` / `full` / `baseline`; `workers`) 或被 `build.yaml` 调用 (输入 `run`, 只跑 `gate`). 作业 `pick` 定下运行号, 读 .127 上那次的 `run.json` (提交、libacde、版本), 其余作业都 `needs` 它. 不编: 运行时是那次 `build-x86_64-unknown-linux-gnu/acdevrt-x86_64-unknown-linux-gnu.tar.zst` 解出的 `acdev` (dist 配置, `ACDEV_RUNTIME`); acdev 检出到那次的提交, 只为 `npm/` 的命令行和 `acdev/driver` (`bun link`, WPT 脚本和 acde-demo 用它, TS 源码, 不是构建产物); libacde 检出到那次的提交, 只为 `scripts/wpt` 和命令行引用的 SDK、清单规则 (不拉 `vendor/blitz`). 跳过了 Linux 那格的构建没法测, `pick` 之后的作业报错. `demo` 克隆的 acde-demo 是它的 main, 不随运行固定. 旧的 `run.json` 没有 `libacde`, 那样的运行要重编才能测.
   - `tag.yaml` (发版的唯一手动入口, 只有可选输入 `version`): `build` 调 `build.yaml` (`test: true`, 所以测试必须过), `tag` 打标签并推 (只有它有 `contents: write`; 标签已指向同一提交是重跑, 继续; 指向别处则失败), `release` 调 `release.yaml` (`run` 是本次运行号, `version`, `tag`), 最后 `npm` (见下). 被调用的工作流和调用方是同一次运行 (同一个 `github.run_number`), 所以 .127 上的 `<run 号>/` 对 build、test、release 是同一个目录. 用作业令牌推的标签不触发别的工作流, 发布由 `tag.yaml` 直接调.
   - `release.yaml` (只有 `workflow_call`, 不能手动跑): 只把运行 `run` 的产物从 .127 传到 R2, 不打标签、不发 npm、不写别的主机.
-  发版: 在 Gitea 上手动跑 `tag.yaml` (要发的提交是运行分支 main 的头; 可填 `version`). 预演: 推 main 或手动跑 `build.yaml`. 推标签 `v*` 不再触发任何工作流 (以前的 `cicd.yaml` 把它当正式发布).
+  发版: 在 Gitea 上手动跑 `tag.yaml` (要发的提交是运行分支 main 的头; 可填 `version`). 预演: 推 main 或手动跑 `build.yaml`. 推标签 `v*` 不再触发任何工作流.
   所有作业都直接跑在执行机上, 不用容器 (2026-11-18 起: ci-debian 执行机没有 Docker; 执行机自带的 node 20、npm 9 够 `node -p` 和 npm 那几步用, CLI 的冒烟测试走 bun; 工具链都由 `scripts/runner-setup.sh` 预装, 作业什么都不装, 见「执行机的工具链」), 不用 Ubuntu 的环境; `runs-on` 一律 `x86_64-debian` (`build` 的 Apple silicon 那一格除外, 在 `aarch64-debian`: aarch64 的 ci-debian 执行机共有的标签, 现在只有 .210; `release.yaml` 的 `pacman` 在 `x86_64-arch`) (三台 ci-debian 执行机 .110、.234、.243 共有的标签, 谁空谁接; 2026-11-18 起, 之前的 `debian12` 已不存在), GitHub 上也是: 不用任何 Ubuntu runner (用户定);
   `build.yaml` 的作业: `plan` 之后所有作业都 checkout `github.sha`. `skip_targets` 定下要编的平台, 跳过的平台的 `build` 那一格在作业级 `if` 上跳过.
   `build` (每个平台一格: Linux 原生, Windows 用 cargo-xwin, macOS 用 cargo-zigbuild 和 MacOSX15.5 SDK; 都在 x86_64-debian 执行机上, 只有 `aarch64-apple-darwin` 在 `aarch64-debian` 执行机上 (现在只有 .210; 以后加的 aarch64 ci-debian 执行机自动纳入; 用户定), 那里 cargo-zigbuild 取 aarch64 gnu 版、zig 取 aarch64-linux 版, 按 `uname -m` 选) 拉 libacde 和它的 `vendor/blitz`, `cargo build --profile dist -p acdev` (ac 源用 `ACKERNEL_TOKEN`), 再在 `crates/tool` 里用同一套交叉工具 `cargo build --release` 编 `acdevtool`, 打成各只有一个文件的 `acdevrt-<triple>` 和 `acdevtools-<triple>` (固定时间和属主), 分离的调试信息放在同一个产物的 `symbols/` 里 (都传到 .127 的 `<run 号>/build-<triple>/`, 不发布). `guest` 和 `build` 并行, 拉 libacde (同 `build`, 代理以 path 依赖它的 `acde-wire`、`acde-scene`), 在 `crates/devd` 和 `crates/agent` 里编两个架构的 acdevd 与 acdev-agent (静态 musl, 各自 `.cargo/config.toml` 的 rust-lld) 打成 `acdev-guest-<版本>.tar.gz` (传到 `<run 号>/guest/`). `pkgs` 用 nc + tar 从 .127 取回这次要发的 `build-*` 和 `guest`, 只取其中的归档 (不要调试信息), 用 libacde 的 `acde-api` 作 SDK 跑 `dist.ts --runtime` 把它们放进版本目录, 写 `latest.json`, 解开 CLI 归档检查 `bin/acdev` 能起 (`--help`) 并对一个最小的手写应用跑通 `acdev check` (`--help` 不加载清单规则那部分代码; 858bcef0 之前漏定义 `ACDEV_MIN_API_LEVEL`, 归档里的命令一跑就找 `lib/acdev/acde-api/min-api-level`, 只跑 `--help` 看不出), 把整个发布目录传到 `<run 号>/acdev-release/` (加 `run.json`: 版本、提交、libacde、`release`、运行号), 再用仓库根的 `scripts/release-guard.ts` 核对产物恰好是允许清单 (每个平台的 `acdevrt` 和 `acdevtools` 都在、各只有那一个程序) 并重新做泄漏检查, 过了才把 .127 上的 `latest` 指到这次运行. 之后是 `test`.
@@ -150,7 +150,7 @@ lib/acde-api/       @acde/api 的构建产物 (压缩的 js、d.ts、package.jso
   `libexec/acdev[.exe]` (旧装法是 `bin/acdert[.exe]`; `runtimeBeside` (旧名 `acdertBeside` 留一版), 同一版本目录), 最后 PATH; 检出跑的 acdev 只认 `ACDEV_RUNTIME` 和 PATH. 都没有时报错, 说出安装器该放的位置.
 - musl 的 libacde 在 Alpine 上编 (`-C target-feature=-crt-static`, 动态链接 Alpine 的库).
 
-## 执行机的工具链 
+## 执行机的工具链
 
 ci-debian 执行机是 gitea-runner 6.0.0 (原名 act_runner, 2026-11-19 从 0.6.1 升上来) 的宿主模式 (不在容器里), capacity 2 (用户定): 同一台上的两个作业共用 cicd 的家目录.
 所以作业不装任何东西 (run 2562 里一格的 rust-cache 收尾清掉共用的 `~/.cargo`, 另一格的 cargo 就没了, 退出码 127), 工具链由 root 在 ci-debian 里跑
@@ -177,7 +177,7 @@ ci-debian 执行机是 gitea-runner 6.0.0 (原名 act_runner, 2026-11-19 从 0.6
 runner 上正在跑的另一个作业目录还在, 不碰. 两个 WPT 作业同时落在一台机器上仍会争这些端口 (同一运行里 gate 和 wpt 二选一; 发版的测试和推送的预演的测试,
 或手动的测试和别的测试同时跑时才会: 工作流都没有并发组).
 
-## 产物机 .127 
+## 产物机 .127
 
 产物只放 .127, runner 上长期只留工具链 (用户定). .127 不是 CI 机: 没有 cicd 用户、没有工具链, 只有用户 `artifacts`
 (`/etc/nixos/artifacts.nix`, 家目录 `/srv/artifacts`), 每个仓库一个目录 (`ackernel`、`acinstaller`、`acdev`).
