@@ -32,7 +32,7 @@
   这条路出的是预乘 alpha (`Page.straight` 为 false; 为 true 的非预乘页面合成器先在着色器里乘上 alpha).
   闲时放内存: 最后一次画出新内容 2 秒后 (`IDLE_TRIM`, `Presenter::trim`; `wait` 把这个时刻算进等待) 出帧线程放掉 `Composer` 的层画布和缓存的模糊纹理
   (`Composer::trim`) 和 vello 的中间缓冲 (`Vello::trim` 重建 renderer: vello 的每个 renderer 画过一次就一直留着约 165 MiB 的缓冲和图片图集,
-  见 libacde 的 `docs/agents/graphics/render-gpu.md`「vello 的中间缓冲」), 设备丢了时不做. 草稿和页面纹理留着 (下一帧只重画损坏区, 合成器要读).
+  见 libacde 的 `docs/agents/graphics/gpu.md`「vello 的中间缓冲」), 设备丢了时不做. 草稿和页面纹理留着 (下一帧只重画损坏区, 合成器要读).
   之后的第一帧重新分配这些缓冲. 帧率面板自己的 Vello (`compose.rs` `Meter`, 只在调试时开) 和合成线程的离屏画布不放.
   「2 秒」从最后一次 **vello 画** 算起 (`trim_at`, `velloed`), 不是从最后一次出帧: 只有 WebGPU canvas 在变、DOM 没变的帧不经 vello (下一条), 所以
   canvas 一直在动 (比如选区的蚂蚁线每 100 ms 一帧) 时 vello 的中间缓冲照样在 2 秒后放掉. 最后一次出帧 2 秒后 (`idle_at`) 再放掉下一条留的上层纹理.
@@ -109,7 +109,7 @@
   `pointerlock {code: 0, title: 'lost'}`: Esc (这次按下和松开都不发给页面)、宿主窗口失焦 (选择器、批准对话框、⌘Tab 也是这一条)、焦点给了别的窗口
   (`Server::activate` / `focus_top` 发 `Cmd::FocusMoved`). 页面 `exitPointerLock` 或窗口没了 (`Surface` drop) 时不回答, 直接放开. 放开时还按着的按钮照旧有抬起: 那个窗口成为隐式 grab 的目标
   (`capture`), 抬起发给它.
-- **帧率面板** (调试用, 画法见 libacde `docs/agents/graphics/render-gpu.md`「帧率面板」): `ACDE_HUD=1` 时起来就开着; 有 `ACDE_DEV` 时 Shift+F12
+- **帧率面板** (调试用, 画法见 libacde `docs/agents/graphics/render.md`「帧率面板」): `ACDE_HUD=1` 时起来就开着; 有 `ACDE_DEV` 时 Shift+F12
   开关 (`dev::DevtoolsKey`, 和 F12 一样按住的重复和松开都吞掉, 不给页面). 数在出帧线程记 (`output/hud.rs`): `Presenter::paint` 每画出页面的一帧新内容
   记一次时刻和这一帧的光栅化毫秒 (同 `perf::raster` 的 `surface ms`), 每个窗口留最近 120 个帧间隔; 关着时不记. FPS 是最近一秒里画出的帧数,
   平均是这些帧的间隔, 合成器重画不算帧, 所以静止的页面显示 idle. 合成线程 (`compose.rs` `meter`) 把它画成最上面一层: 焦点窗口 (没有时最上层的窗口)
@@ -188,7 +188,7 @@
   (0.5–4, 默认 1), 起来就算宿主窗口有焦点. 合成器没有 surface: 不出画面、不数 `frames`, 但页面照常出帧 (出帧线程的节奏不靠宿主窗口),
   `capture` / `screenshot` / `ACDE_HOST_DUMP` 照常读回. 注入和真窗口走同一段 (`App::inject`). 只在 headless 下不同的: 剪贴板是进程里的一份
   (不碰系统剪贴板), 选文件夹、打开和保存文件没有事先的答复 (`choose`) 时回错 (Linux 的 headless 也不问 portal), 系统通知只写一行 info 日志 (不弹出), 标题和输入法区域不做. 网页的画法和有窗口时一样 (libacde 的
-  `docs/agents/graphics/render-gpu.md`「GPU 与性能」: 优先 GPU, 没有时回退 CPU 类型的设备 lavapipe, 排最后, 慢): 能在有 Metal 的 macOS 机器 (含 GitHub 的
+  `docs/agents/graphics/gpu.md`「GPU 与性能」: 优先 GPU, 没有时回退 CPU 类型的设备 lavapipe, 排最后, 慢): 能在有 Metal 的 macOS 机器 (含 GitHub 的
   macOS runner, 没验) 或有 GPU 的 Linux / Windows 上无人值守地跑; 没有 GPU 的 Linux CI 装了 lavapipe (Mesa 的 Vulkan 驱动包) 也能跑, 只是慢. Linux 上设了它就算「在别人的桌面里」, 不要 `WAYLAND_DISPLAY` / `DISPLAY`.
 - **剪贴板** (libacde 单子 11, 接口见 libacde `docs/agents/web/web-apps.md`「剪贴板」): 宿主按网页 MIME 类型收发 (`platform.rs` 的 `clipboard_set` /
   `clipboard_types` / `clipboard_read`, `output/surface.rs` 接 `SetClipboard` / `ClipboardTypes` / `ReadClipboard`).
