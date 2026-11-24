@@ -85,6 +85,25 @@ describe('acdev vm smoke', () => {
     expect(result.steps.filter((s) => s.ok === null).map((s) => s.name)).toEqual(['login page', 'login'])
   })
 
+  test('the pages step waits for pages that come up after the desktop, such as the wallpaper backends', async () => {
+    const { deps } = fake({ before: GREETER, after: SESSION })
+    let reads = 0
+    const attach = deps.attach
+    deps.attach = async () => {
+      const scene = await attach()
+      return { ...scene, webList: async () => ({ webs: ++reads > 6 ? [...SESSION, { name: 'backend:wallpaper#1' }] : SESSION }) }
+    }
+    const result = await smoke(deps)
+    expect(result.steps.at(-1)!.text).toContain('backend:wallpaper#1')
+  })
+
+  test('each skipped step has a line of its own', async () => {
+    const lines: string[] = []
+    const { deps } = fake({ before: SESSION, after: SESSION })
+    await smoke({ ...deps, say: (l) => void lines.push(l) })
+    expect(lines.filter((l) => l.startsWith('skip')).map((l) => l.split(' (')[0])).toEqual(['skip login page', 'skip login'])
+  })
+
   test('no login page at all fails at the login page', async () => {
     const { deps } = fake({ before: [], after: SESSION })
     const result = await smoke(deps)

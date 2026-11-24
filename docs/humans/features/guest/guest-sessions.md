@@ -38,7 +38,7 @@ No key presses: the password goes into the guest as a file only root can read, t
 acdev vm smoke
 ```
 
-A check of a few minutes after a build or a push: acdevd answers, the login page answers, tester logs in, the desktop page has loaded, and every page answers. One line per step (`ok`, `FAIL` or `skip`). A first login turned down and a second that goes in passes, noted as the known first login after a guest restart. When someone is already logged in, the login page and the login are skipped. The first failing step ends the check, keeps evidence (as `acdev evidence`, with the guest journal and the timeline) and exits 1.
+A check of a few minutes after a build or a push: acdevd answers, the login page answers, tester logs in, the desktop page has loaded, and every page answers. One line per step (`ok`, `FAIL` or `skip`), and last the total time. Before the pages step it waits until the list of pages has stayed the same for 3 seconds (at most 20), so pages that come up after the desktop, such as the wallpaper backends, are checked too. A first login turned down and a second that goes in passes, noted as the known first login after a guest restart. When someone is already logged in, the login page and the login are skipped. The first failing step ends the check, keeps evidence (as `acdev evidence`, with the guest journal, the timeline and the process state of pages that do not answer) and exits 1. A wrong password counts in pam_faillock; `acdev vm login` clears the count after every failed try, so a smoke run does not lock the account.
 
 You can also log in by hand from the command line: the login page itself is reachable (below), so `act` on the account, `settext` the password field and press Enter.
 

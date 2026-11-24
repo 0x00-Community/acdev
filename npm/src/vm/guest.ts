@@ -58,6 +58,7 @@ const LOGIN = [
   'code=0',
   'acdes greeter login "$1" < "$2" || code=$?',
   'rm -f "$2"',
+  '[ "$code" = 0 ] || faillock --user "$1" --reset 2>/dev/null || true',
   'exit $code',
 ].join('\n')
 

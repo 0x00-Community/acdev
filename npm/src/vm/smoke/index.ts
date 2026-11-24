@@ -34,7 +34,9 @@ export interface SmokeResult {
   readonly evidence: string | null
 }
 
-export const LIMITS = { guestS: 60, greeterMs: 45_000, desktopMs: 60_000, pageMs: 5_000, pollMs: 1_000, retryMs: 3_000 } as const
+export const LIMITS = {
+  guestS: 60, greeterMs: 45_000, desktopMs: 60_000, pageMs: 5_000, pollMs: 1_000, retryMs: 3_000, quietMs: 3_000, pagesMs: 20_000,
+} as const
 export const GREETER = 'greeter'
 export const DESKTOP = 'desktop'
 const TURNED_DOWN = 1
@@ -64,9 +66,12 @@ export async function smoke(deps: SmokeDeps): Promise<SmokeResult> {
       return null
     })
     if (before === 'session') {
-      const skipped = 'skipped: someone is already logged in (restart the guest to check the login page and logging in)'
-      steps.push({ name: 'login page', ok: null, ms: 0, text: skipped }, { name: 'login', ok: null, ms: 0, text: skipped })
-      deps.say(`login page, login: ${skipped}`)
+      const skipped = 'someone is already logged in (restart the guest to check the login page and logging in)'
+      for (const name of ['login page', 'login']) {
+        const left = { name, ok: null, ms: 0, text: skipped }
+        steps.push(left)
+        deps.say(line(left))
+      }
     } else {
       await step('login page', async () => before === 'greeter'
         ? { ok: true, text: 'the greeter page answers' }
@@ -109,7 +114,27 @@ async function login(deps: SmokeDeps): Promise<{ ok: boolean; text: string }> {
   }
 }
 
+async function settled(deps: SmokeDeps): Promise<readonly SmokeWeb[]> {
+  const end = deps.now() + LIMITS.pagesMs
+  let names = ''
+  let since = deps.now()
+  let webs: readonly SmokeWeb[] = []
+  for (;;) {
+    const scene = await deps.attach().catch(() => null)
+    const listed = scene ? await scene.webList().catch(() => null) : null
+    await scene?.close().catch(() => undefined)
+    if (listed) {
+      const now = listed.webs.map((w) => w.name).sort().join('\n')
+      if (now !== names) [names, since] = [now, deps.now()]
+      webs = listed.webs
+    }
+    if (deps.now() - since >= LIMITS.quietMs || deps.now() >= end) return webs
+    await deps.sleep(LIMITS.pollMs)
+  }
+}
+
 async function pages(deps: SmokeDeps): Promise<{ ok: boolean; text: string }> {
+  await settled(deps)
   const scene = await deps.attach()
   try {
     const { webs } = await scene.webList()

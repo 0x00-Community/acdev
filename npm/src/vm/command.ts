@@ -12,7 +12,7 @@ import { guestPassword, LOGIN_USER, LoginRefused, loginGuest } from './guest.ts'
 import * as Smoke from './smoke/index.ts'
 import { Acde } from '../driver/acde.ts'
 import * as Evidence from '../evidence/index.ts'
-import { guestJournal } from '../evidence/guest.ts'
+import { guestJournal, guestStuck } from '../evidence/guest.ts'
 import * as Timeline from '../timeline/index.ts'
 
 type Flags = ReadonlyMap<string, string>
@@ -245,7 +245,7 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
       evidence: async (label, error) => {
         const acde = await Acde.attachGuest().catch(() => null)
         try {
-          const capture = { root, label, since, error, journal: guestJournal, timeline: acde ? Timeline.since(acde) : null }
+          const capture = { root, label, since, error, journal: guestJournal, stuck: guestStuck, timeline: acde ? Timeline.since(acde) : null }
           return Evidence.summary(await Evidence.keep(acde, capture))
         } finally {
           await acde?.close()
@@ -257,7 +257,7 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
     })
     const taken = ((Date.now() - since.getTime()) / 1000).toFixed(1)
     if (result.evidence) say(result.evidence)
-    say(result.ok ? `smoke passed in ${taken} s` : `smoke failed after ${taken} s`)
+    console.log(result.ok ? `smoke passed in ${taken} s` : `smoke failed after ${taken} s`)
     return result.ok ? 0 : 1
   },
   async run(machine, rest, flags) {
