@@ -143,6 +143,8 @@ item; `acdev doctor --fix` fixes what it can.
 🗺️ The plan from here (Windows WHPX and macOS Hypervisor.framework guests, virtio-fs, a device daemon over vsock) is in
 [docs/agents/roadmap.md](docs/agents/roadmap.md) and [docs/agents/vm.md](docs/agents/vm.md).
 
+📖 New to the code? Start with [docs/humans.md](docs/humans.md); the authoritative notes are listed in [docs/agents.md](docs/agents.md).
+
 ## 📄⚖️ License
 
 ⚖️ [AGPL-3.0-only](LICENSE).

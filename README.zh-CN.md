@@ -141,6 +141,8 @@ acdev install
 🗺️ 接下来的计划 (Windows WHPX 和 macOS Hypervisor.framework 客户机、virtio-fs、vsock 上的设备守护进程) 见
 [docs/agents/roadmap.md](docs/agents/roadmap.md) 和 [docs/agents/vm.md](docs/agents/vm.md).
 
+📖 第一次看代码先读 [docs/humans.md](docs/humans.md); 和代码同步的权威说明列在 [docs/agents.md](docs/agents.md).
+
 ## 📄⚖️ 许可证
 
 ⚖️ [AGPL-3.0-only](LICENSE).
