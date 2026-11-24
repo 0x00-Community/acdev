@@ -84,8 +84,14 @@ const SUDO = [
   '',
 ].join('\n')
 
+export const NEEDS = ['gdb'] as const
+
 export const TOOLS_SCRIPT = [
   `step "${TOOLS} $(cat "$here/tools/version"): acdevd, acdev-agent, the simulated hardware, the test sudo rules"`,
+  `for pkg in ${NEEDS.join(' ')}; do`,
+  '  pacman -Q "$pkg" >/dev/null 2>&1 || pacman -S --noconfirm --needed "$pkg" >/dev/null \\',
+  '    || warn "could not install $pkg (acdev evidence --stuck then has no user stacks)"',
+  'done',
   `had=$(pacman -Q ${TOOLS} 2>/dev/null | cut -d" " -f2 || true)`,
   'if [ -n "$had" ] && [ "$had" != "$(cat "$here/tools/version")-1" ]; then step "it replaces $had"; fi',
   `for old in ${LEGACY.join(' ')}; do`,
@@ -129,6 +135,7 @@ export function pkginfo({ version, arch, builddate }: ToolsBuild, size: number):
     `size = ${size}`,
     `arch = ${arch}`,
     'license = AGPL-3.0-only',
+    ...NEEDS.map((pkg) => `optdepend = ${pkg}: user stacks for acdev evidence --stuck`),
     '',
   ].join('\n')
 }

@@ -112,3 +112,16 @@ acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (�
 - `acdev-agent overlay reset [NAME]`: 卸下 (`MNT_DETACH`), 自己建的挂载点删掉, 叠加目录删掉; 不给名字时全部. 宿主 `acdev push --reset` 跑它;
   `acdev vm provision` 在装任何包之前也跑一次, 免得旧的叠加盖住新装的包.
 - 还没做: 打包安装 (`--install`) 之前调 `overlay reset`; `acdev evidence` 与 `acdev test` 的留证附上 `push.json`; 只重启后台服务.
+
+## 卡住时取证 (`src/stuck/`; 宿主一侧 `npm/src/evidence/`)
+
+总仓 `.scratch/acdev-debug-insight/status.md`「三-a」, 用户 2026-11-24 定的第 2 项. 页面“不回答”时, 以前要手动装 gdb、读 `/proc`、跑 `ss -xp` 才能定位 (壁纸卡死、文件页挂起).
+
+- `acdev-agent stuck [--stalled] [--within 秒] [名字|pid]...` (root, 经 acdevd 跑, 不经代理的套接字和管家会话: 会话卡住时照样能用), 也可经行协议 `{op: "stuck", targets, stalled, within}` 调.
+  打印 `{targets: [{name, pid, text} | {name, error}]}`.
+- 名字换 pid: 数字就是 pid; 否则问一次 `dev.webs()` (3 s), 按名字、再按应用编号找 `webs` 行, 行里的 `window` 在 `windows` 表里取 `pid`, 没有窗口的页面再查 `ports` (开了 DevTools 端口的页面). `--stalled` 另加 `webs` 里 `stalled: true` (宿主显示 not answering) 的全部页面. 管家不回答时名字都报原因, pid 照采.
+- 每个 pid 采 (`text`): `comm`、`cmdline`、`status` 的 `State`; 每个线程的 `comm`、`wchan`、`syscall`、`stack` (读不到写原因); `/proc/<pid>/fd` 每个链接的目标; `ss -xp` 里属于它的行 (`pid=<pid>,`), 按对端 inode 找到另一端那一行, 写出持有它的进程; 有 gdb 时 `gdb -batch -p <pid> -ex 'info threads' -ex 'thread apply all bt'`.
+- 时限: `--within` (缺省 60 s) 是整体的; `ss` 最多 5 s, gdb 每次最多 20 s 且不超过剩下的时间, 剩不到 2 s 就不起; 超时的子进程被杀掉, 写明“没在时限内回答”和它已经说的话; 没有 gdb 也只写一句, 不报错.
+- 宿主: `Evidence.write` 有 `capture.stuck` 时先采 `stuck/` (自己的 45 s, `STUCK_MS`, 不占其余各项的 20 s), 每个页面一个 `stuck/<名字>-<pid>.txt`, 另有 `index.txt`; 整项失败写 `stuck.error.txt`, 进 `manifest.json` 一项 `stuck/`. 客户机会话的 `acdev evidence`、`acdev wait` 超时、`acdev test` 失败和 MCP 的 `evidence` 都带它 (`--stalled`), `acdev evidence --stuck a,b` (MCP 的 `stuck` 参数) 再点名.
+- 形状取舍: 做成 `acdev evidence --stuck` 而不是单独的 `acdev stuck`, 因为卡住时要的是同一时刻的截图、日志、时间线加上进程状态, 放在同一个留证目录里对照.
+- gdb 由 acdev-guest-tools 装 (provision 先 `pacman -S --needed gdb`, 装不上只警告; 包里写 `optdepend`, 不写硬依赖, 免得没网时整个包装不上).

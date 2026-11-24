@@ -25,9 +25,19 @@ pub fn answer(agent: &Agent, request: &Value) -> Value {
         "render" => probe::render(agent, request),
         "hit" => probe::hit(agent, request),
         "snapshot" => probe::snapshot(agent, request),
+        "stuck" => Ok(json!({ "ok": true, "result": stuck(agent, request) })),
         _ => relay(agent, request),
     };
     respond(&request["id"], line)
+}
+
+fn stuck(agent: &Agent, request: &Value) -> Value {
+    let wanted: Vec<String> = request["targets"]
+        .as_array()
+        .map(|t| t.iter().filter_map(|v| v.as_str().map(String::from).or_else(|| v.as_u64().map(|n| n.to_string()))).collect())
+        .unwrap_or_default();
+    let within = std::time::Duration::from_secs(request["within"].as_u64().unwrap_or(60));
+    crate::stuck::report(Some(agent), &wanted, request["stalled"] == true, within)
 }
 
 fn respond(asked: &Value, line: Line) -> Value {

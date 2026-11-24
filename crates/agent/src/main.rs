@@ -5,6 +5,7 @@ mod link;
 mod ops;
 mod overlay;
 mod screen;
+mod stuck;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -15,6 +16,7 @@ use serde_json::{Value, json};
 const USAGE: &str = "usage: acdev-agent serve [--socket PATH]   (in a guest acdev started: the dev socket's line protocol, default /run/acdev/agent.sock)
        acdev-agent overlay mount NAME [--reload APP]... [--desktop]   (acdev push: bind /var/lib/acdev/overlay/NAME on the package, reload)
        acdev-agent overlay reset [NAME]   (unbind and delete the overlays, or the one of NAME)
+       acdev-agent stuck [--stalled] [--within SECONDS] [NAME|PID]...   (threads, kernel and user stacks, fds and sockets of stuck pages, as JSON)
        acdev-agent --version";
 
 fn agent() -> Result<std::sync::Arc<agent::Agent>, String> {
@@ -40,6 +42,7 @@ fn main() -> ExitCode {
     let done = match args.first().map(String::as_str) {
         Some("serve") => serve(&args[1..]),
         Some("overlay") => overlay(&args[1..]),
+        Some("stuck") => stuck(&args[1..]),
         Some("--version") => {
             println!("acdev-agent {}", env!("CARGO_PKG_VERSION"));
             Ok(())
@@ -82,5 +85,21 @@ fn overlay(args: &[String]) -> Result<(), String> {
         _ => return Err(USAGE.into()),
     };
     println!("{done}");
+    Ok(())
+}
+
+fn stuck(args: &[String]) -> Result<(), String> {
+    let mut within = std::time::Duration::from_secs(60);
+    let (mut stalled, mut wanted) = (false, Vec::new());
+    let mut rest = args.iter();
+    while let Some(arg) = rest.next() {
+        match arg.as_str() {
+            "--stalled" => stalled = true,
+            "--within" => within = rest.next().and_then(|s| s.parse().ok()).map(std::time::Duration::from_secs).ok_or_else(|| USAGE.to_string())?,
+            _ => wanted.push(arg.clone()),
+        }
+    }
+    let agent = agent().ok();
+    println!("{}", stuck::report(agent.as_deref(), &wanted, stalled, within));
     Ok(())
 }
