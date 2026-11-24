@@ -35,7 +35,11 @@ class Cli {
     install: { args: [0, 1], flags: ['out'] },
     uninstall: { args: [0, 1], switches: ['yes', 'data', 'keep-data'] },
     sdk: { args: [0, 2] },
-    dev: { args: [0, Infinity], flags: ['out', 'app', 'desktop'], switches: ['headless', 'verbose', 'force', 'keep', 'lock'] },
+    dev: {
+      args: [0, Infinity],
+      flags: ['out', 'app', 'desktop', 'inspect-backend'],
+      switches: ['headless', 'verbose', 'force', 'keep', 'lock', 'inspect-backend'],
+    },
     doctor: { args: [0, 1], switches: ['json', 'online', 'fix', 'yes'] },
     webs: { args: [0, 0], flags: ['session'] },
     eval: { args: [2, 2], flags: ['session'] },
@@ -244,6 +248,7 @@ class Cli {
         ...(flags.has('force') && { force: true }),
         ...(flags.has('keep') && { keep: true }),
         ...(flags.has('lock') && { lock: true }),
+        ...(flags.has('inspect-backend') && { inspectBackend: DevSession.inspectPort(flags.get('inspect-backend')!) }),
         ...(process.env[Sessions.TEST_ENV] === '1' && { test: true }),
         acdert: await requireRuntime(),
       })

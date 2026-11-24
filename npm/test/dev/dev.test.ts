@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { DevClient, Lines, type Message } from '../../src/ipc.ts'
 import { Claims, Sessions, type Session } from '../../src/sessions.ts'
 import { Format } from '../../src/driver/format.ts'
+import { Debuggers, DevSession } from '../../src/dev.ts'
 import { slug } from '../../src/paths.ts'
 import { cleanup, line, skipping, testEndpoint, tmp, until, WINDOWS } from '../helpers.ts'
 
@@ -298,6 +299,29 @@ Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20_000)
     Sessions.write({ ...tested, pid: process.pid, started: 1 }, dir)
     Sessions.write({ ...a, pid: process.ppid, started: 2 }, dir)
     expect(Sessions.list(dir).map((s) => [s.pid, s.test === true])).toEqual([[process.pid, true], [process.ppid, false]])
+  })
+
+  test('--inspect-backend: a port from 1 to 65535 or none (0: a free one); a fixed port only for one app', () => {
+    expect(DevSession.inspectPort('')).toBe(0)
+    expect(DevSession.inspectPort('9229')).toBe(9229)
+    for (const bad of ['0', '65536', 'yes', '127.0.0.1:9229']) expect(() => DevSession.inspectPort(bad)).toThrow(/1 to 65535/)
+    expect(DevSession.inspectRefusal(undefined, { kind: 'desktop', id: 'dopame' })).toBeNull()
+    expect(DevSession.inspectRefusal(0, { kind: 'desktop', id: 'dopame' })).toBeNull()
+    expect(DevSession.inspectRefusal(9229, { kind: 'app', id: 'notes' })).toBeNull()
+    expect(DevSession.inspectRefusal(9229, { kind: 'desktop', id: 'dopame' })).toMatch(/^--inspect-backend=9229: one port is for a session of one app/)
+  })
+
+  test('the debugger a backend announces: Bun\'s page with its socket, Node\'s socket; other lines say nothing', () => {
+    const heard = new Debuggers()
+    const line = (text: string, target = 'acde::host::child') => `9.000 I acde-child-err ${target}: ${text}`
+    expect(heard.heard(line('[notes#backend]   ws://127.0.0.1:50000/abc'))).toBeNull()
+    expect(heard.heard(line('[notes#backend]   https://debug.bun.sh/#127.0.0.1:50000/abc')))
+      .toBe('acdev: notes backend: debugger at https://debug.bun.sh/#127.0.0.1:50000/abc (Bun, WebKit inspector protocol at ws://127.0.0.1:50000/abc)')
+    expect(heard.heard(line('[desk#backend] Debugger listening on ws://127.0.0.1:9229/u-u', 'acde::host::backends')))
+      .toBe('acdev: desk backend: debugger at ws://127.0.0.1:9229/u-u (Node, Chrome DevTools protocol; chrome://inspect finds it)')
+    expect(heard.heard(line('[notes#1] page error: see https://debug.bun.sh/#x'))).toBeNull()
+    expect(heard.heard('9.000 I acde js: https://debug.bun.sh/#127.0.0.1:1/x')).toBeNull()
+    expect(heard.heard(line('[notes#backend] Started server: http://localhost:3000'))).toBeNull()
   })
 
   test('tools: a console line says what it is: the level of a console line or dialog, ERROR, REJECT or BUILD', () => {

@@ -17,7 +17,7 @@
   to allow "camera"` 这类待答的批准、`color scheme: …`), 但不含每次都有的生命周期行 (`DevSession.LIFECYCLE`: `startup: …`、`broker started (…)`、
   `ended (…), exit N` / `session <kind>, exit N`). 其余目标的 `I` (GPU、监听地址、`acdev dev: reload <id>`, acdev dev 自己打 `rebuilt …, reloading`)
   和各目标的 `D` / `T` 都丢. 宿主的行不带统一标记, 所以是按 libacde `js/` 里 `Log.write(Level.Info, 'acde_host', …)` 写的行逐条定的;
-  那边加了每次启动都打的行, 要加进 `LIFECYCLE`. `--verbose` 时 stderr 直接继承, 什么都不丢. driver (`Acde.launch`, MCP 的 `start`、`acdev test`)
+  那边加了每次启动都打的行, 要加进 `LIFECYCLE`. `--verbose` 时 stderr 直接继承, 什么都不丢 (带 `--inspect-backend` 时仍经管道, 全部照转, 只为认出调试地址). driver (`Acde.launch`, MCP 的 `start`、`acdev test`)
   总带 `--verbose`, 日志照旧完整.
 - 环境: `ACDE_PATH` (所有构建结果加继承的; 不装)、`ACDE_DEV` (acdev runtime 要听的地址)、`--headless` 时 `ACDE_HEADLESS=1`.
 - 锁屏页预览 (`--lock`): 对一个桌面工程起 `<运行时> lock <桌面 id>`, 单应用启动器单独打开清单 `lock` 写的页面, 页面拿到的 `acde:lock` 是
@@ -55,6 +55,15 @@
   上次好的一样 (`reload === 'none'`), 那时不重载, 但横幅和状态也要清掉. 运行时一侧 (横幅、console 里的 `build` 条目) 见 `hostwin.md`「构建失败的横幅」
   和 libacde `docs/agents/dev/dev-ipc.md`. 宿主窗口的桌面会话里 `acdev console` 不带 `--web` 只读桌面的日志 (`PageLogs.read` 只在客户机里合并各页面),
   应用的 build 条目要 `--web <应用>` 看.
+- **后端的调试器** (`--inspect-backend[=PORT]`, `DevSession.inspectPort`): 运行时给后端的环境从零建 (libacde `docs/agents/web/backend.md`), 开发者终端里的
+  `BUN_INSPECT` / `NODE_OPTIONS` 到不了后端, 所以由 acdev dev 显式要: 给运行时设 `ACDE_INSPECT_BACKEND=<端口>` (不带端口是 0, 系统挑空闲端口), 没给这个选项时
+  删掉继承来的同名变量, 打开它的只有这个选项; 运行时的启动器在后端的 bun / node 后面加 `--inspect=127.0.0.1:<端口>` (两边同一个写法).
+  - 端口: 给定端口只能用在单应用会话 (`target.kind === 'app'`, 一个窗口一个实例, 只有一个后端); 有桌面的会话里应用各有后端, 装着的应用也会被打开,
+    acdev 数不清有几个, 所以 `DevSession.inspectRefusal` 在起运行时之前拒绝, 退出 1, 叫人去掉端口. 端口被占时 bun / node 照样起后端, 只是没有调试器, 自己打一行原因.
+  - 地址: 后端自己宣布 (Bun 是 `Listening:` 下的 `ws://…` 和 `Inspect in browser:` 下的 `https://debug.bun.sh/#…`, Node 是 `Debugger listening on ws://…`),
+    运行时照常把这些行带 `[<app>#backend]` 前缀转出; `DevSession.quiet` 里的 `Debuggers` 认出它们, 另打一行 `acdev: <app> backend: debugger at …`
+    (Bun 给 debug.bun.sh 链接并注明 WebKit inspector 协议和 ws 地址, Node 给 ws 地址并注明 Chrome DevTools 协议). 后端每次重起都重新宣布, 所以每次都打.
+  - 不变量的例外: 后端平时没有 TCP 监听; 这个调试端口是唯一的例外, 只在 `127.0.0.1`, 只在带这个选项的 acdev dev 会话里 (运行时只在开发模式下认这个变量).
 - **同时开有窗口和无头的两个会话**: dev socket (`<会话目录>/<pid>.sock`)、会话文件、后端的 socket 目录 (运行时按自己的 pid 分) 和 DevTools 端口
   (`127.0.0.1` 上系统挑的) 各自独立; 截图、调试工具、热重载在无头会话里走同一条 dev IPC, 和有窗口的一样. 同一个工程目录第二个 `acdev dev` 要
   `--force` (一个工程一个会话, 见下). 两个运行时共用的是用户目录下的状态: 网页存储 `$XDG_DATA_HOME/acde/storage` (`ACDE_STORAGE` 改根目录)、

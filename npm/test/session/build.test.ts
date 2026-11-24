@@ -301,6 +301,40 @@ describe('acdev dev with a stand-in acdert', () => {
     }
   }, 60_000)
 
+  test('--inspect-backend asks the runtime for backend debuggers and prints where to attach; without it an inherited '
+    + 'ACDE_INSPECT_BACKEND does not reach the runtime', async () => {
+    const base = tmp()
+    const alpha = project(join(base, 'alpha'), { type: 'app', id: 'alpha' })
+    const dev = start(['--inspect-backend'], alpha)
+    try {
+      const started = await until('the runtime', () => dev.entries().find((e) => e.argv)) as { env: Record<string, unknown> }
+      expect(started.env['ACDE_INSPECT_BACKEND']).toBe('0')
+      await until('the session file', () => existsSync(dev.file))
+    } finally {
+      await dev.stop()
+    }
+    expect(await dev.output).toContain('acdev: alpha backend: debugger at https://debug.bun.sh/#127.0.0.1:6499/fake '
+      + '(Bun, WebKit inspector protocol at ws://127.0.0.1:6499/fake)\n')
+    const plain = start([], alpha, { ACDE_INSPECT_BACKEND: '9229' })
+    try {
+      const started = await until('the runtime', () => plain.entries().find((e) => e.argv)) as { env: Record<string, unknown> }
+      expect(started.env['ACDE_INSPECT_BACKEND']).toBeNull()
+    } finally {
+      await plain.stop()
+    }
+    expect(await plain.output).not.toContain('debugger at')
+  }, 60_000)
+
+  test('--inspect-backend=PORT is for one app: a desktop session refuses it before it starts', async () => {
+    const base = tmp()
+    const alpha = project(join(base, 'alpha'), { type: 'app', id: 'alpha' })
+    const dev = start(['--inspect-backend=9229', '--desktop', 'dopame'], alpha)
+    expect(await dev.child.exited).toBe(1)
+    expect(await dev.output).toContain('acdev: --inspect-backend=9229: one port is for a session of one app; '
+      + 'this one runs desktop dopame')
+    expect(dev.entries().filter((e) => e.argv)).toEqual([])
+  }, 60_000)
+
   test('a window session outlives a runtime crash: acdev dev starts acdev runtime again; headless ones end', async () => {
     const base = tmp()
     const alpha = project(join(base, 'alpha'), { type: 'app', id: 'alpha' })

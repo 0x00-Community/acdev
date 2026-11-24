@@ -139,6 +139,11 @@ export class Help {
           { flag: '--desktop ID|DIR', about: 'Run the projects in that desktop' },
           { flag: '--out DIR', about: 'Where to build (default: .acde; one project only)' },
           { flag: '--force', about: 'Start even when another acdev dev runs the same project' },
+          {
+            flag: '--inspect-backend[=PORT]',
+            about: 'Start app backends with their debugger on 127.0.0.1 (Bun: WebKit inspector, Node: Chrome DevTools '
+              + 'protocol) and print where to attach; each backend gets a free port, or PORT in a session of one app',
+          },
           { flag: '--lock', about: 'Open the lock page of the desktop project alone, with a stand-in acde:lock (see the lock page checks)' },
           {
             flag: '--keep',
@@ -146,7 +151,7 @@ export class Help {
               + '(by default they are removed)',
           },
         ],
-        examples: ['acdev dev', 'acdev dev --headless', 'acdev dev ./app ./desk'],
+        examples: ['acdev dev', 'acdev dev --headless', 'acdev dev ./app ./desk', 'acdev dev --inspect-backend=9229'],
       },
       {
         name: 'test',

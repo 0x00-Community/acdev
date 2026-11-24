@@ -383,7 +383,7 @@ if (process.env['FAKE_ACDERT_FAILS']) {
 
 const ISOLATION = [
   'HOME', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME',
-  'ACDE_STORAGE', 'ACDE_SIZE', 'ACDE_COLOR_SCHEME', 'ACDE_AUTOSTART', 'ACDEV_TEST_SESSION',
+  'ACDE_STORAGE', 'ACDE_SIZE', 'ACDE_COLOR_SCHEME', 'ACDE_AUTOSTART', 'ACDEV_TEST_SESSION', 'ACDE_INSPECT_BACKEND',
 ]
 record({
   argv: process.argv.slice(2),
@@ -392,6 +392,15 @@ record({
   env: Object.fromEntries(ISOLATION.map((k) => [k, process.env[k] ?? null])),
 })
 console.error('12.345 I acde js: fake acdert is up')
+if (process.env['ACDE_INSPECT_BACKEND'] !== undefined) {
+  console.error([
+    '12.400 I acde-child-err acde::host::child: [alpha#backend] --------------------- Bun Inspector ---------------------',
+    '12.401 I acde-child-err acde::host::child: [alpha#backend] Listening:',
+    '12.402 I acde-child-err acde::host::child: [alpha#backend]   ws://127.0.0.1:6499/fake',
+    '12.403 I acde-child-err acde::host::child: [alpha#backend] Inspect in browser:',
+    '12.404 I acde-child-err acde::host::child: [alpha#backend]   https://debug.bun.sh/#127.0.0.1:6499/fake',
+  ].join('\n'))
+}
 if (process.env['FAKE_ACDERT_LOGS']) {
   console.error([
     '14.382 I main acde_hostwin::output::gpu: fake adapter',

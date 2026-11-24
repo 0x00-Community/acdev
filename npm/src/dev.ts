@@ -36,6 +36,7 @@ export interface DevOptions {
   readonly keep?: boolean
   readonly lock?: boolean
   readonly test?: boolean
+  readonly inspectBackend?: number
   readonly acdert: string
 }
 
@@ -88,10 +89,28 @@ export class DevSession {
     return DevSession.PROCESSES.has(target) && message.startsWith('[')
   }
 
-  static quiet(from: Readable, to: Writable): void {
+  static quiet(from: Readable, to: Writable, all = false): void {
+    const debuggers = new Debuggers()
     createInterface({ input: from, crlfDelay: Infinity }).on('line', (line) => {
-      if (DevSession.keeps(line)) to.write(`${line}\n`)
+      if (all || DevSession.keeps(line)) to.write(`${line}\n`)
+      const told = debuggers.heard(line)
+      if (told !== null) to.write(`${told}\n`)
     })
+  }
+
+  static readonly INSPECT_ENV = 'ACDE_INSPECT_BACKEND'
+
+  static inspectPort(given: string): number {
+    if (given === '') return 0
+    const port = /^\d{1,5}$/.test(given) ? Number(given) : NaN
+    if (port >= 1 && port <= 65535) return port
+    throw new Error(`--inspect-backend=${given}: the port is a number from 1 to 65535 (leave it out for a free port per backend)`)
+  }
+
+  static inspectRefusal(port: number | undefined, target: Target): string | null {
+    if (port === undefined || port === 0 || target.kind === 'app') return null
+    return `--inspect-backend=${port}: one port is for a session of one app; this one runs ${target.kind} ${target.id}, `
+      + 'where every app with a backend needs its own: leave out the port (acdev dev --inspect-backend) and each backend gets a free one'
   }
 
   readonly #units: Unit[]
@@ -104,6 +123,7 @@ export class DevSession {
   readonly #keep: boolean
   readonly #lock: boolean
   readonly #test: boolean
+  readonly #inspectBackend: number | undefined
   readonly #endpoint = DevClient.endpoint()
   #link: DevClient | null = null
   readonly #dirty = new Set<Unit>()
@@ -140,6 +160,7 @@ export class DevSession {
       throw new Error('--lock opens the lock page of one desktop project; leave out --app and other projects')
     }
     this.#test = options.test === true
+    this.#inspectBackend = options.inspectBackend
   }
 
   get multiple(): boolean {
@@ -293,6 +314,8 @@ export class DevSession {
     }
     await this.#firstBuild()
     const target = this.#plan()
+    const refused = DevSession.inspectRefusal(this.#inspectBackend, target)
+    if (refused) throw new Error(refused)
     await this.#checkLevels()
     this.#shown = target.kind === 'app' ? null : target.id
     DevClient.prepare(this.#endpoint)
@@ -317,6 +340,8 @@ export class DevSession {
         ...DevSession.placesEnv(places),
       }
       delete env[Sessions.TEST_ENV]
+      delete env[DevSession.INSPECT_ENV]
+      if (this.#inspectBackend !== undefined) env[DevSession.INSPECT_ENV] = String(this.#inspectBackend)
       let interrupted = 0
       let counted = -Infinity
       signals.push(['SIGINT', () => {
@@ -413,9 +438,10 @@ export class DevSession {
   }
 
   #spawn(target: Target, env: NodeJS.ProcessEnv, runtime: Running): Child {
-    const stdio: StdioOptions = this.#verbose ? 'inherit' : ['inherit', 'inherit', 'pipe']
+    const piped = !this.#verbose || this.#inspectBackend !== undefined
+    const stdio: StdioOptions = piped ? ['inherit', 'inherit', 'pipe'] : 'inherit'
     const started = Runtime.spawn([this.#acdert, target.kind, target.id], { env, stdio })
-    if (!this.#verbose) DevSession.quiet(started.process.stderr!, process.stderr)
+    if (piped) DevSession.quiet(started.process.stderr!, process.stderr, this.#verbose)
     runtime.child = started
     runtime.running = true
     void started.exited.finally(() => {
@@ -666,5 +692,28 @@ export class DevSession {
       console.error(`acdev: ${who}build failed: ${error instanceof Error ? error.message : String(error)}`)
       this.#broke(unit, DevSession.buildError(error))
     }
+  }
+}
+
+export class Debuggers {
+  static readonly BACKEND = /^\[(.+)#backend\] (.*)$/
+  static readonly NODE = /^Debugger listening on (ws:\/\/\S+)$/
+  static readonly SOCKET = /^ws:\/\/\S+$/
+  static readonly BUN = /^https:\/\/debug\.bun\.sh\/#\S+$/
+  readonly #sockets = new Map<string, string>()
+
+  heard(line: string): string | null {
+    const [, , target = '', message = ''] = DevSession.RECORD.exec(line) ?? []
+    if (!DevSession.PROCESSES.has(target)) return null
+    const [, app, said = ''] = Debuggers.BACKEND.exec(message) ?? []
+    if (app === undefined) return null
+    const text = said.trim()
+    const node = Debuggers.NODE.exec(text)?.[1]
+    if (node) return `acdev: ${app} backend: debugger at ${node} (Node, Chrome DevTools protocol; chrome://inspect finds it)`
+    if (Debuggers.SOCKET.test(text)) this.#sockets.set(app, text)
+    if (!Debuggers.BUN.test(text)) return null
+    const socket = this.#sockets.get(app)
+    const at = socket ? ` (Bun, WebKit inspector protocol at ${socket})` : ' (Bun, WebKit inspector protocol)'
+    return `acdev: ${app} backend: debugger at ${text}${at}`
   }
 }

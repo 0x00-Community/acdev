@@ -92,6 +92,29 @@ To stop a backend on Windows the runtime asks it to shut down: it takes no new c
 - On macOS and Linux the sockets are in a directory of the session's runtime (`ACDE_APP_SOCKETS`). Each session has its own, `<runtime pid>/<id>` in acdev's runtime directory, removed when the backend stops: `$TMPDIR/acde-<uid>` on macOS, and `acde/` in `XDG_RUNTIME_DIR` (`/run/user/<uid>` on Linux when it is not set). A socket path longer than the system allows (104 bytes on macOS, 108 on Linux) is not started; the log says so.
 - Backend output goes to the runtime's log, prefixed with `[<id>#backend]`. `acdev dev` prints it in your terminal.
 
+## Debugging it
+
+The backend's environment is built from scratch, so `BUN_INSPECT`, `NODE_OPTIONS` or `--inspect` in your terminal do not reach it. Ask `acdev dev` for its debugger instead:
+
+```sh
+acdev dev --inspect-backend          # each backend on a free port
+acdev dev --inspect-backend=9229     # a session of one app: on this port
+```
+
+Each backend then starts with `--inspect=127.0.0.1:<port>` (Bun and Node.js take the same flag), and `acdev dev` prints where to attach, again whenever the backend restarts:
+
+```text
+acdev: shelf backend: debugger at https://debug.bun.sh/#127.0.0.1:65143/ec96… (Bun, WebKit inspector protocol at ws://127.0.0.1:65143/ec96…)
+```
+
+- **Bun** speaks the WebKit inspector protocol, not the Chrome DevTools protocol: open the `debug.bun.sh` link, or attach a client that speaks it (the Bun extension for VS Code) to the `ws://` address. Chrome's DevTools cannot attach to it.
+- **Node.js** speaks the Chrome DevTools protocol, and the line names its `ws://` address: `chrome://inspect` in Chrome or Edge lists the backend (add the port under Configure when it is not 9229), and VS Code attaches to the `ws://` address.
+- Breakpoints stop the backend; a request from the page waits until you resume.
+- `=PORT` is only for a session of one app (`acdev dev` of an app project, or with `--app`); in a session with a desktop, every app with a backend needs its own port, so `acdev dev` refuses `=PORT` there before it starts. Without `=PORT` each backend gets a free port from the system.
+- When the port is taken, the backend starts without its debugger and says why in its output (Bun: `Failed to start inspector`, Node.js: `Starting inspector on 127.0.0.1:9229 failed: address already in use`).
+- The debugger listens on `127.0.0.1` only, and only in `acdev dev` sessions started with this option: it is the one TCP port a backend has, for programs on your machine. Without the option, and in `acdev test` and installed apps, the backend has none.
+- The port after `--inspect-backend` is given with `=`; `--inspect-backend 9229` would take `9229` as a project directory.
+
 ## Running it directly
 
 To debug the built backend on its own, without the runtime, give it a socket directory and load the preload that `acdev build` put next to it (the commands are for macOS and Linux):
