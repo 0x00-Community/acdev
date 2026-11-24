@@ -3,7 +3,7 @@
 > 路径相对 CLI 包根 `npm/`。
 
 - 一个工程、没有 `--desktop`: 桌面工程起 `acdev runtime desktop <id>`, 应用起 `acdev runtime app <id>` (`--app` 挑). 几个工程或给了 `--desktop`: 都构建进
-  各自的 `.acde` (不许 `--out` / `--app`), 起 `acdev runtime desktop <D>`: `--desktop` 的值, 否则其中唯一的桌面工程, 否则 `dopame` (全局装的带着).
+  各自的 `.acde` (不许 `--out` / `--app`), 起 `acdev runtime desktop <D>`: `--desktop` 的值, 否则其中唯一的桌面工程, 否则 `dopame`: acdev 安装时不带 Dopame 桌面包 (release-distribution.md), 要先装进本机的包目录 (在 dopame 仓里 `acdev install`, 装到 `~/.local/share/acde/packages`), 没装就起不来.
   `--desktop` 的值像路径 (含 `/`、`.` / `..`) 或当前目录下有同名工程时当作又一个工程 (要恰好一个桌面). 两个工程有同一 id 报错.
 - 契约级别: 构建后、起 acdev runtime 之前跑 `acdev runtime --version`, 从 `(contract level N)` 取运行时级别 (没有这段的旧 acdert 算第 0 级;
   10 s 不退出就结束它, 同样算第 0 级). 有工程的 `apiLevel` 与它不同时报 `<名字>: needs level N, runtime is level M` 并退出 1,
