@@ -141,7 +141,7 @@ describe('acdev dev with a stand-in acdert', () => {
       await until('a reload of alpha', () => dev.entries().some((e) => e.got?.['type'] === 'reload'))
       await Bun.sleep(400)
       const reloads = dev.entries().filter((e) => e.got?.['type'] === 'reload').map((e) => e.got)
-      expect(reloads).toEqual([{ type: 'reload', app: 'alpha' }])
+      expect(reloads).toEqual([{ type: 'reload', app: 'alpha', backend: false }])
       expect(readFileSync(join(alpha, '.acde/web/index.html'), 'utf8')).toContain('changed')
       const marked = await until('the reload mark', () =>
         (JSON.parse(readFileSync(file, 'utf8')) as Session).reloaded)
@@ -210,9 +210,9 @@ describe('acdev dev with a stand-in acdert', () => {
       writeFileSync(join(alpha, 'index.html'), page('y'))
       await until('the full reload', () => reloads().length >= 3)
       expect(reloads()).toEqual([
-        { type: 'reload', app: 'alpha', hot: true },
-        { type: 'reload', app: 'alpha', hot: true },
-        { type: 'reload', app: 'alpha' },
+        { type: 'reload', app: 'alpha', hot: true, backend: false },
+        { type: 'reload', app: 'alpha', hot: true, backend: false },
+        { type: 'reload', app: 'alpha', backend: false },
       ])
     } finally {
       await dev.stop()
@@ -248,7 +248,10 @@ describe('acdev dev with a stand-in acdert', () => {
       await until('the hot reload', () => reloads().length >= 1)
       writeFileSync(join(hand, 'dist', 'index.html'), page('y'))
       await until('the full reload', () => reloads().length >= 2)
-      expect(reloads()).toEqual([{ type: 'reload', app: 'hand', hot: true }, { type: 'reload', app: 'hand' }])
+      expect(reloads()).toEqual([
+        { type: 'reload', app: 'hand', hot: true, backend: false },
+        { type: 'reload', app: 'hand', backend: false },
+      ])
     } finally {
       await dev.stop()
     }
@@ -306,7 +309,7 @@ describe('acdev dev with a stand-in acdert', () => {
       await until('two reloads', () => dev.entries().filter((e) => e.got?.['type'] === 'reload').length >= 2)
       await Bun.sleep(400)
       expect(dev.entries().filter((e) => e.got?.['type'] === 'reload').map((e) => e.got))
-        .toEqual([{ type: 'reload', app: 'clock' }, { type: 'reload' }])
+        .toEqual([{ type: 'reload', app: 'clock', backend: false }, { type: 'reload' }])
     } finally {
       await dev.stop()
     }
