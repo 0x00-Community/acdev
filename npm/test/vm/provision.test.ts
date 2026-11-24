@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readlinkSync, rmSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { cleanup, tmp } from '../helpers.ts'
 import {
@@ -109,6 +109,29 @@ describe('acdev vm provision', () => {
     expect(PROVISION_SCRIPT).not.toContain('ln -sf acdes /usr/bin/acdert')
     const checked = Bun.spawnSync(['bash', '-n'], { stdin: new TextEncoder().encode(PROVISION_SCRIPT) })
     expect(checked.exitCode, checked.stderr.toString()).toBe(0)
+  })
+
+  test('the sockets package() lays out are enabled and restarted, so a second provision listens without a reboot', () => {
+    const laid = PROVISION_SCRIPT.indexOf("sockets=$(find \"$laid/usr/lib/systemd/system\" -maxdepth 1 -name '*.socket'")
+    expect(laid).toBeGreaterThan(-1)
+    expect(laid).toBeLessThan(PROVISION_SCRIPT.indexOf('  rm -rf "$laid"\n  systemd-sysusers'))
+    const loop = PROVISION_SCRIPT.indexOf('for unit in $sockets; do')
+    expect(loop).toBeGreaterThan(PROVISION_SCRIPT.indexOf('systemctl daemon-reload'))
+    expect(PROVISION_SCRIPT.slice(loop)).toContain('systemctl restart "$unit" || warn "$unit did not start"')
+    expect(PROVISION_SCRIPT.slice(loop)).toContain('systemctl is-active --quiet "$unit" || warn "$unit is not listening"')
+  })
+
+  test('laying out twice from scratch: the links package() makes replace the ones the last run left', () => {
+    const root = tmp()
+    const lay = (target: string) => {
+      const laid = join(root, `laid-${target.length}`)
+      mkdirSync(join(laid, 'wants'), { recursive: true })
+      symlinkSync(target, join(laid, 'wants', 'acdes-greeter-look.socket'))
+      const tar = `tar -C "${laid}" -cf - . | tar -C "${join(root, 'slash')}" -xpf - --no-overwrite-dir`
+      return Bun.spawnSync(['bash', '-c', `set -euo pipefail; mkdir -p "${join(root, 'slash')}"; ${tar}`]).exitCode
+    }
+    expect([lay('../old.socket'), lay('../acdes-greeter-look.socket')]).toEqual([0, 0])
+    expect(readlinkSync(join(root, 'slash', 'wants', 'acdes-greeter-look.socket'))).toBe('../acdes-greeter-look.socket')
   })
 
   test('--dopame is gone: it stops with the way to install the dopame package instead', () => {
