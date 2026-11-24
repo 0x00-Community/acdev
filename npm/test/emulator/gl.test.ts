@@ -28,6 +28,9 @@ describe('acdev vm start: 3D (virgl) by default', () => {
       expect(choice.note).toContain('the guest runs without 3D')
     }
     off({ platform: 'darwin' }, 'only on Linux hosts so far')
+    off({ wslg: true, display: 'gtk' }, 'does not redraw what a resize adds')
+    expect(glChoice({ ...LINUX, wslg: true, display: 'gtk', asked: true }).gl).toBe(true)
+    expect(glChoice({ ...LINUX, wslg: true, display: 'sdl' }).gl).toBe(true)
     off({ platform: 'win32' }, 'only on Linux hosts so far')
     off({ display: 'vnc' }, '--vnc')
     off({ display: 'viewer' }, '--viewer')

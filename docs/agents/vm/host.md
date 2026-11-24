@@ -108,10 +108,13 @@ https://learn.microsoft.com/en-us/windows/wsl/wsl-config ). 在 WSL2 的 Linux �
 (KVM、vsock、9p 都有); 窗口经 WSLg 显示. 本机 2026-11-17 起就是这样跑的. 只是要装 WSL, Windows 10 上没有嵌套虚拟化.
 
 WSLg 上的窗口 (2026-11-24): 带 3D 的 GTK 窗口 (`gtk,gl=on`) 在 Wayland 上走 GtkGLArea, WSLg 的 EGL (d3d12) 没有 DMABUF,
-QEMU 日志里是 `GtkGLArea console lacks DMABUF support`, 画面交不出去, 窗口在 WSLg 上根本不出现. 所以在 WSL 里 (有 `WSL_DISTRO_NAME`
-和 `DISPLAY`) 起带 3D 的 GTK 窗口时, acdev 给 QEMU 设 `GDK_BACKEND=x11`, 走 XWayland 和 QEMU 的 gtk-egl 那条路; 已经设了 `GDK_BACKEND` 时照用户的.
-让人亲眼看到客户机窗口的起法: 在 WSL 的终端里 (要有 `DISPLAY`, `echo $DISPLAY` 应为 `:0`)
-`acdev vm start --gtk --outputs 2` (单屏可省 `--outputs`); 窗口里每个显示器一个标签页.
+QEMU 日志里是 `GtkGLArea console lacks DMABUF support`, 画面交不出去, 窗口在 WSLg 上根本不出现. 改走 X11 (gtk-egl) 后窗口出来了,
+可拉大窗口后多出来的那块一直是黑的: 客户机已经按新尺寸画好 (客户机里截图完整), 是 gtk-egl 没把新尺寸的画面画上去 (2026-11-24 `logs/resize-black/`,
+不带 3D 加 X11 就不黑). 所以在 WSL 里 (有 `WSL_DISTRO_NAME` 和 `DISPLAY`): GTK 窗口默认不带 3D (`glChoice` 说一句; 明说 `--gl` 仍然开, 自己承担发黑),
+并且 GTK 窗口不论带不带 3D 都给 QEMU 设 `GDK_BACKEND=x11` (在 Wayland 上不带 3D 的窗口 xdotool 找不到, 也拉不动); 已经设了 `GDK_BACKEND` 时照用户的.
+单屏的默认窗口是 SDL, 带 3D, 不受影响.
+让人亲眼看到客户机窗口的起法: 在 WSL 的终端里 (要有 `DISPLAY`, `echo $DISPLAY` 应为 `:0`): 单屏 `acdev vm start` (SDL 加 3D);
+两个显示器 `acdev vm start --gtk --outputs 2` (GTK, 不带 3D), 窗口里每个显示器一个标签页.
 
 ## macOS (HVF)
 

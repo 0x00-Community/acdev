@@ -394,7 +394,7 @@ export class Machine {
     const devices = guestDevices(this.guest, 'kvm')
     const choice = glChoice({
       asked: given.gl, platform: this.host.platform, vga: given.vga ?? 'virtio', display, outputs: given.outputs ?? 1, device: devices.gpuGl,
-      devices: () => qemuDevices(system), renderNode: () => renderNode(),
+      devices: () => qemuDevices(system), renderNode: () => renderNode(), wslg: Machine.wslg(this.env),
     })
     if (choice.note) say(choice.note)
     return choice.gl
@@ -408,9 +408,12 @@ export class Machine {
     return log.split(/\r?\n/).find((line) => new RegExp(word, 'i').test(line))?.trim() ?? log.trim()
   }
 
+  static wslg(env: NodeJS.ProcessEnv): boolean {
+    return Boolean(env['WSL_DISTRO_NAME']) && Boolean(env['DISPLAY'])
+  }
+
   static qemuEnv(env: NodeJS.ProcessEnv, display: string): NodeJS.ProcessEnv {
-    const wslg = Boolean(env['WSL_DISTRO_NAME']) && Boolean(env['DISPLAY'])
-    if (!wslg || env['GDK_BACKEND'] || !display.startsWith('gtk') || !display.includes('gl=on')) return env
+    if (!Machine.wslg(env) || env['GDK_BACKEND'] || !display.startsWith('gtk')) return env
     return { ...env, GDK_BACKEND: 'x11' }
   }
 

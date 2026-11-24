@@ -10,6 +10,7 @@ export interface GlFacts {
   readonly device: string
   readonly devices: () => readonly string[]
   readonly renderNode: () => boolean
+  readonly wslg?: boolean
 }
 
 export interface GlChoice {
@@ -28,6 +29,9 @@ export function glChoice(facts: GlFacts): GlChoice {
   if (facts.platform !== 'linux') return OFF(`acdev turns 3D on only on Linux hosts so far (QEMU's GL displays on ${facts.platform} are not wired up or tried)`)
   if (facts.display === 'vnc') return OFF('--vnc has no GL display')
   if (facts.display === 'viewer') return OFF('--viewer (acdevtool view) shows no GL scanouts')
+  if (facts.wslg && facts.display === 'gtk' && facts.asked !== true) {
+    return OFF('on WSLg the GTK window with GL does not redraw what a resize adds (it stays black); --gl turns 3D on anyway')
+  }
   if (facts.display === 'none' && facts.outputs > 1) return OFF(`--headless with --outputs ${facts.outputs} uses the D-Bus display, without GL`)
   if (!facts.devices().includes(facts.device)) return OFF(`this QEMU has no ${facts.device} device (qemu-system -device help)`)
   if (!facts.renderNode()) return OFF('no GPU render node here (/dev/dri/renderD*)')
