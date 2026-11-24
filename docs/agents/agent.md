@@ -2,7 +2,7 @@
 
 > 路径相对仓库根。
 
-AC/acdev#115 的 S2 (总仓 `.scratch/acdev-debug-insight/issues/done/07-guest-integration.md`「拆法定稿」): 开发能力整个挪出 acdes 的管家,
+AC/acdev#115 的 S2: 开发能力整个挪出 acdes 的管家,
 由 acdev 只装进自己起的客户机. 代理是客户机里以 root 运行的系统服务, 对宿主讲管家 `dev.sock` 那套行协议, 背后走管家的五个开发钩子
 (acdes `docs/agents/manager.md`「开发钩子」) 和一条开发信任级 (`Trust::Dev`) 的合成器连接. 宿主一侧的 acdev 不用改: acdevd 的 `C` 隧道不带路径时先连
 `/run/acdev/agent.sock`, 连不上 (旧客户机没有代理) 再退回 `dev.sock` (见 `docs/agents/devd.md`).
@@ -93,7 +93,7 @@ acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (�
 
 ## acdev push 的叠加 (`src/overlay.rs`; 宿主一侧 `npm/src/push/index.ts`)
 
-总仓 `.scratch/acdev-debug-insight/issues/11-hot-swap.md` 的热替换: 只改 JS 时不重新打包装机. 管家不知道有叠加, 叠加由代理在客户机里挂.
+ 的热替换: 只改 JS 时不重新打包装机. 管家不知道有叠加, 叠加由代理在客户机里挂.
 
 - 宿主 `acdev push [dir] --session vm`: 照 `acdev build` 构建出包目录, 读客户机叠加目录 `/var/lib/acdev/overlay/<包名>/push.json` 里上次的文件表
   (每个文件 `[大小, 修改时间毫秒]`, 不算哈希), 只推变了的, 删掉本地已没有的, 再写新的 `push.json` (`commit`、`dirty`、`at`、`files`); 都经 acdevd.
@@ -106,4 +106,4 @@ acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (�
 - 记账: `/run/acdev/overlay.json` 记每个挂上的包 `{target, created, acde}` (`acde` 是挂之前装着的清单, 挂上后原包被盖住, 读不到了). 重启后挂载和这份记录一起没有.
 - `acdev-agent overlay reset [NAME]`: 卸下 (`MNT_DETACH`), 自己建的挂载点删掉, 叠加目录删掉; 不给名字时全部. 宿主 `acdev push --reset` 跑它;
   `acdev vm provision` 在装任何包之前也跑一次, 免得旧的叠加盖住新装的包.
-- 还没做: 总仓 `scripts/build/pkg.sh --install` 之前调 `overlay reset`; `acdev evidence` 与 `acdev test` 的留证附上 `push.json`; 只重启后台服务.
+- 还没做: 之前调 `overlay reset`; `acdev evidence` 与 `acdev test` 的留证附上 `push.json`; 只重启后台服务.

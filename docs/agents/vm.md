@@ -2,11 +2,11 @@
 
 > 命令行的路径相对 `npm/`, 其余相对仓库根。
 
-模拟器的第一块 (用户 2026-11-17: 虚拟机启动配置放在 acdev, 原型用 QEMU; 第一个里程碑只做 Linux KVM, 规范 gitea `AC/acde#103`):
+模拟器的第一块 (用户定: 虚拟机启动配置放在 acdev, 原型用 QEMU; 第一个里程碑只做 Linux KVM, 规范 gitea `AC/acde#103`):
 在 Linux 宿主上用 KVM 起一台 x86_64 的 Dopame OS 客户机, virtio-gpu 显示、virtio 键盘和平板、串口日志, 再把宿主上的文件
 (acompositor 和测试客户端的二进制) 送进去跑. 实现在命令行 `src/vm/`: `machine.ts` (目录、镜像、覆盖盘、QEMU 命令行、起停)、`channel.ts`
 (QMP 和 QEMU guest agent 的按行 JSON 协议)、`command.ts` (`acdev vm` 的子命令). 仓库根的 `scripts/vm.sh` 只是从检出跑 `acdev vm` 的入口
-(`scripts/vm.sh logs` 跟着看串口日志; 目录默认是仓库里的 `.vm/`). 以后加 vsock 上的设备守护进程 (工作项 02)、
+(`scripts/vm.sh logs` 跟着看串口日志; 目录默认是仓库里的 `.vm/`). 以后加 vsock 上的设备守护进程、
 virtio-fs, 以及 Windows (WHPX)、macOS (Hypervisor.framework).
 
 ## 要什么
@@ -26,7 +26,7 @@ virtio-fs, 以及 Windows (WHPX)、macOS (Hypervisor.framework).
 - QEMU 进程用分离的子进程起 (Node 的 `detached`: POSIX 上是新会话, Windows 上不挂在当前控制台), 不随 `acdev` 退出, 不再要 `setsid`.
   Windows 上 `windowsHide` 只在没有窗口时打开 (`--headless`、`--vnc`、`--viewer`, `Machine.windowed`): 它让 libuv 在 `STARTUPINFO` 里写
   `SW_HIDE`, 而一个进程第一次 `ShowWindow` 时 Windows 用的是这个值, 不管程序自己要什么, 所以原来 QEMU 的 gtk 窗口一建出来就是隐藏的
-  (2026-11-22 acdev-test 在用户的 Windows 上看到: qemu 在用户的交互会话里, 可 `MainWindowHandle` 是 0, 桌面上找不到窗口). 不加它也不会多出
+  (qemu 在交互会话里, 可 `MainWindowHandle` 是 0, 桌面上找不到窗口). 不加它也不会多出
   控制台窗口: `detached` 在 Windows 上是 `DETACHED_PROCESS`, 控制台程序 `qemu-system-x86_64.exe` 不分配控制台. 不论从 PowerShell、
   cmd 还是 WSL 里的 `powershell.exe` 起, 窗口都在用户桌面上〔修复后未在 Windows 上复测〕.
 - 窗口: Linux 上默认用 QEMU 的 SDL 窗口 (`-display sdl`; 默认带 3D, 即 `sdl,gl=on`, 见下面「3D」), `--gtk` 换成 gtk 窗口; macOS 是 cocoa, Windows 是 gtk, 不变.
@@ -41,7 +41,7 @@ virtio-fs, 以及 Windows (WHPX)、macOS (Hypervisor.framework).
 - QEMU 没给 `-parallel` 时会给图形显示配一个默认并口, 接到一个文字控制台 (`system/vl.c` 的 `qemu_create_default_devices`: 图形显示时
   `add_device_config(DEV_PARALLEL, vc)`); gtk 把它放进标签页, SDL 给每个控制台开一个窗口, 就多出一个 640×384 的 `QEMU (acdev-1)`. 所以总是加
   `-parallel none`. 默认监视器不会出来: 给了 `-qmp` 就不再配 (`default_monitor = 0`); 串口已经接到 `serial.log`.
-- 3D (virgl, 用户 2026-11-20 定为窗口里默认, `src/vm/gl.ts`): 有窗口时默认用带 GL 的 virtio 显卡 (`virtio-vga-gl`, aarch64 是 `virtio-gpu-gl-pci`),
+- 3D (virgl, 用户定为窗口里默认, `src/vm/gl.ts`): 有窗口时默认用带 GL 的 virtio 显卡 (`virtio-vga-gl`, aarch64 是 `virtio-gpu-gl-pci`),
   窗口是 `sdl,gl=on` / `gtk,gl=on`; `--no-gl` 关掉. `--headless` 默认不带 3D (原因见下一条), `--headless --gl` 才带, 用 `egl-headless`
   (在宿主的渲染节点上离屏画), 起的时候说一句截图用不了. 起之前判断宿主行不行, 不行就说一句并退回不带 GL (不报错): 不是 Linux 宿主
   (acdev 只在 Linux 上接了 GL; 不是 QEMU 做不到, 见下一条); `--vnc`; `--viewer` 和 `--headless --outputs N` (N ≥ 2): 这两种用 D-Bus 显示 (acdevtool view
@@ -50,7 +50,7 @@ virtio-fs, 以及 Windows (WHPX)、macOS (Hypervisor.framework).
   EGL / OpenGL / virgl / 渲染节点 / gbm / epoxy 的, 说一句后不带 GL 再起一次. 核对 (本机 QEMU 8.2.2, 只查没起): `-display help` 有
   `egl-headless`、`dbus`、`sdl`、`gtk`; `-device help` 有 `virtio-vga-gl`、`virtio-gpu-gl-pci`; Ubuntu 的包里 `-device virtio-vga-gl,help`
   单独跑会因为 GL 模块的符号 (`qemu_egl_display`) 没载入而报错, 所以只看 `-device help` 的列表.
-- Windows 宿主上的 3D (2026-11-22 调研, 总仓 `.scratch/acdev/windows-3d.md`): QEMU 11.1.0 的 Windows 安装包 (Stefan Weil) 带着 `virtio-vga-gl`、
+- Windows 宿主上的 3D (2026-11-22 调研): QEMU 11.1.0 的 Windows 安装包 (Stefan Weil) 带着 `virtio-vga-gl`、
   `-display sdl,gl=on|core|es`、`gtk,gl=on`、virglrenderer 和 ANGLE 的 `libEGL.dll` / `libGLESv2.dll` (把 OpenGL ES 翻成 D3D11), 社区报告 WHPX 下
   `-device virtio-vga-gl -display sdl,gl=es` 能跑; acdev 在 Windows 上用 gtk、不带 GL, 还没接这条路, 也没验证, 所以起的时候说一句并不带 3D.
   接了也只有 OpenGL / OpenGL ES (virgl): 客户机里的 Vulkan 要 venus, 它要宿主的 blob 内存共享, QEMU 文档只列了 Linux 宿主的条件; 页面的 WebGPU
@@ -59,7 +59,7 @@ virtio-fs, 以及 Windows (WHPX)、macOS (Hypervisor.framework).
 - 带 3D 时 `acdev vm screenshot` 截不出图, 窗口和 `egl-headless` 都一样: QMP `screendump` 读的是控制台的显示表面 (`ui/ui-qmp-cmds.c` 的
   `qmp_screendump` → `ui/console.c` 的 `qemu_console_surface`), 而 `qemu_console_surface` 在扫描输出是 GL 纹理 (virgl) 时返回空, 只在
   `SCANOUT_SURFACE` 时才有表面. `egl-headless` 把 GL 画面读回到它自己的表面 (`ui/egl-headless.c` 的 `egl_fb_read` 写进 `edpy->ds`,
-  再 `dpy_gfx_update`), 不是控制台的, `screendump` 读不到. 实测 (2026-11-20, 证据在总仓 `logs/system-test/wgpu-gl/`): `--headless`
+  再 `dpy_gfx_update`), 不是控制台的, `screendump` 读不到. 实测 (证据): `--headless`
   带 `egl-headless` 时第一次截出近乎全黑的图 (客户机还在用帧缓冲时的旧表面), 客户机切到 virgl 之后报 `no surface`. QEMU 里没有能让
   `screendump` 读 GL 扫描输出的开关, 所以 `--headless` 默认不带 3D, 保住截图. 带 3D 时 `vm screenshot` 直接报错并指路: 登录着的会话里用
   `acdev screen --session vm -o FILE.png` (管家经 acompositor 截, 和 GL 无关), 或者 `--no-gl` / 不加 `--gl` 的 `--headless` 起.
@@ -67,14 +67,13 @@ virtio-fs, 以及 Windows (WHPX)、macOS (Hypervisor.framework).
 - SDL 窗口 (`ui/sdl2.c`、`sdl2-2d.c`): 窗口按客户机画面的大小开, 画面变了就跟着改窗口; 只在用户拉动窗口 (`SDL_WINDOWEVENT_RESIZED`) 时
   才把窗口尺寸报给显卡, 开窗时不报, 所以显卡的首选分辨率 1280×800 留着, 客户机直接用它. `--sdl`、`--gtk`、`--headless`、`--vnc`、`--viewer` 只能给一个.
 - 先开"Windows 虚拟机监控程序平台": `DISM /online /Enable-Feature /FeatureName:HypervisorPlatform /All` (管理员), 再重启;
-  x86_64 宿主要 Windows 10 2004 以上 (QEMU 文档 `docs/agents/system/whpx.rst`).
+  x86_64 宿主要 Windows 10 2004 以上 (QEMU 文档 `docs/system/whpx.rst`).
 - 调试通道走 `127.0.0.1` 上的 TCP 端口转发加密钥 (见上面「调试通道」).
-- 套接字路径的长度 (所有平台, 2026-11-22): AF_UNIX 的路径上限是 107 字节 (macOS 103), `run/` 下的 `devd.sock` 超过 100 字节时 (目录放得深, 如 `vm fetch` 装 ISO 用的
-  `images/.install-<ISO 名>/`, acdev-test 实测在默认目录下正好 108 字节, QEMU 起不来), 套接字改放 `$XDG_RUNTIME_DIR` (没有就是系统临时目录) 下的
+- 套接字路径的长度 (所有平台): AF_UNIX 的路径上限是 107 字节 (macOS 103), `run/` 下的 `devd.sock` 超过 100 字节时 (目录放得深, 如 `vm fetch` 装 ISO 用的
+  `images/.install-<ISO 名>/`, 在默认目录下正好 108 字节, QEMU 起不来), 套接字改放 `$XDG_RUNTIME_DIR` (没有就是系统临时目录) 下的
   `acdev-<目录哈希 12 位>/` (`Machine.sockets`, `SOCKET_PATH_MOST`), 和 Windows 一样.
 - QMP 和 guest agent 和别的平台一样是 Unix 套接字, 但 Windows 上不放在 `run/` 下, 而放在 `%TEMP%\acdev-<目录哈希 12 位>\` (`qmp.sock`、
-  `qga.sock`, 端口转发选 unix 时还有 `devd.sock`; `Machine.sockets`), 镜像、覆盖盘等大文件仍在 `ACDEV_VM_DIR`. 原因: 2026-11-18
-  acdev-test 实测, 默认目录 `%LOCALAPPDATA%\acdev\vm` 下 QEMU 能建套接字, 但 connect 报 10022 (WSAEINVAL); `%TEMP%`、`C:\acdev-test` 等处
+  `qga.sock`, 端口转发选 unix 时还有 `devd.sock`; `Machine.sockets`), 镜像、覆盖盘等大文件仍在 `ACDEV_VM_DIR`. 原因: 实测默认目录 `%LOCALAPPDATA%\acdev\vm` 下 QEMU 能建套接字, 但 connect 报 10022 (WSAEINVAL); `%TEMP%`、`C:\acdev-test` 等处
   正常, `%LOCALAPPDATA%` 下任何新建的子目录都不行. 别人也撞上过, 都没查到根因: try-omarchy-windows 的 QMP 套接字同样在 `%LOCALAPPDATA%` 下报
   WSAEINVAL, 改放 `os.TempDir()` 解决 (https://github.com/omacom/try-omarchy-windows/issues/140 ); zed-industries/delta-claude 的
   `%LOCALAPPDATA%\Delta` 下也是 10022 (https://github.com/zed-industries/delta-claude/issues/37 ). 原因〔未核实〕; 路径长度不是 (sun_path 上限
@@ -87,7 +86,7 @@ virtio-fs, 以及 Windows (WHPX)、macOS (Hypervisor.framework).
   - 不用 TCP: QMP 能关机、截屏、注入按键, guest agent 能以 root 在客户机里跑任何命令, 开在本机端口上等于给本机所有进程客户机的 root;
     不用 QEMU 的命名管道 (`-chardev pipe`): 8.2.2 的 `chardev/char-pipe.c` 只开一个实例, 初始化时阻塞到第一个客户端连上
     (`GetOverlappedResult(…, TRUE)`), 断开后不再接新连接; 不用 TLS 预共享密钥: Bun 1.4.4 的 `tls.connect` 不支持 `pskCallback`
-    (2026-11-18 acdev-test 实测, TLS 1.2、1.3 都失败).
+    (实测 TLS 1.2、1.3 都失败).
   - 别的用户连不上靠的是 `%TEMP%` (在用户自己的 `AppData\Local\Temp` 下) 的访问控制 (默认只有本人、SYSTEM 和管理员), 套接字文件继承它〔未核实〕.
 - acdevd 要的是客户机 (Linux x86_64) 的程序, Windows、macOS 上既跑不了也编不出它: 不是 Linux 的宿主必须设 `ACDEV_DEVD` 指向一个在 Linux
   上编好的 acdevd (`crates/devd` 里 `cargo build --release`, 或 `--target x86_64-unknown-linux-musl`), 否则 `start` 一开始就报错. 宿主上
@@ -115,7 +114,7 @@ Windows 11 上 WSL2 默认开嵌套虚拟化 (`.wslconfig` 的 `nestedVirtualiza
 https://learn.microsoft.com/en-us/windows/wsl/wsl-config ). 在 WSL2 的 Linux 发行版里装 Linux 版的 acdev 和 QEMU, 就是 Linux 路径
 (KVM、vsock、9p 都有); 窗口经 WSLg 显示. 本机 2026-11-17 起就是这样跑的. 只是要装 WSL, Windows 10 上没有嵌套虚拟化.
 
-WSLg 上的窗口 (2026-11-24 batch23): 带 3D 的 GTK 窗口 (`gtk,gl=on`) 在 Wayland 上走 GtkGLArea, WSLg 的 EGL (d3d12) 没有 DMABUF,
+WSLg 上的窗口 (2026-11-24): 带 3D 的 GTK 窗口 (`gtk,gl=on`) 在 Wayland 上走 GtkGLArea, WSLg 的 EGL (d3d12) 没有 DMABUF,
 QEMU 日志里是 `GtkGLArea console lacks DMABUF support`, 画面交不出去, 窗口在 WSLg 上根本不出现. 所以在 WSL 里 (有 `WSL_DISTRO_NAME`
 和 `DISPLAY`) 起带 3D 的 GTK 窗口时, acdev 给 QEMU 设 `GDK_BACKEND=x11`, 走 XWayland 和 QEMU 的 gtk-egl 那条路; 已经设了 `GDK_BACKEND` 时照用户的.
 让人亲眼看到客户机窗口的起法: 在 WSL 的终端里 (要有 `DISPLAY`, `echo $DISPLAY` 应为 `:0`)
@@ -123,8 +122,8 @@ QEMU 日志里是 `GtkGLArea console lacks DMABUF support`, 画面交不出去, 
 
 ## macOS (HVF)
 
-工作项 03 (三平台模拟器里程碑). Intel Mac 跑 x86_64 客户机 (和 Linux、Windows 同一份镜像); Apple 芯片只能跑 aarch64 客户机, 见下面
-「aarch64 客户机」(工作项 04).
+Intel Mac 跑 x86_64 客户机 (和 Linux、Windows 同一份镜像); Apple 芯片只能跑 aarch64 客户机, 见下面
+「aarch64 客户机」.
 
 - QEMU: `brew install qemu` (Homebrew 在 Apple 芯片上装到 `/opt/homebrew`, 在 Intel 上装到 `/usr/local`, `qemuDirs` 两处都找), 或 MacPorts.
   Homebrew 的配方 (`Formula/q/qemu.rb`) 开了 `--enable-cocoa`、`--enable-virtfs`, 关了 GTK 和 SDL; Apple 芯片上的 HVF 要 macOS 15 的 SDK
@@ -140,7 +139,7 @@ QEMU 日志里是 `GtkGLArea console lacks DMABUF support`, 画面交不出去, 
 
 ## aarch64 客户机
 
-工作项 04. 宿主是 arm64 (Apple 芯片的 Mac、arm64 的 Linux 或 Windows) 时客户机是 aarch64, 也可以用 `ACDEV_VM_ARCH=x86_64|aarch64` 指定
+宿主是 arm64 (Apple 芯片的 Mac、arm64 的 Linux 或 Windows) 时客户机是 aarch64, 也可以用 `ACDEV_VM_ARCH=x86_64|aarch64` 指定
 (比如在 x86 Linux 上用 TCG 慢速跑 aarch64 镜像来验证镜像本身). 和 x86_64 的差别都在 `src/vm/host.ts` (`guestArch`、`guestDevices`、
 `SYSTEM_FIRMWARE`):
 
@@ -168,14 +167,14 @@ QEMU 日志里是 `GtkGLArea console lacks DMABUF support`, 画面交不出去, 
 一切在 `$ACDEV_VM_DIR` (默认 `$XDG_DATA_HOME/acdev/vm`, 即 `~/.local/share/acdev/vm`; Windows 上没设 `XDG_DATA_HOME` 时是 `%LOCALAPPDATA%\acdev\vm`): `images/` (镜像和指向最新的 `latest.qcow2`)、
 `disk.qcow2` (以基础镜像为底的覆盖盘) 和 `disk.base`、`vars.fd` (UEFI 变量)、`run/` (`qemu.pid`、`qmp.sock`、`qga.sock`、`share`)、
 `logs/` (`serial.log` 串口、`qemu.log` QEMU 自己的输出、`qemu.cmd` 实际的命令行). 一个目录一台客户机, `start` 前看 `qemu.pid`,
-已有在跑的就报错. 本机总仓约定共用 `logs/acdev-vm` (和 acompositor-lead 共用, 起之前先 `acdev vm status`).
+已有在跑的就报错. 同一目录同时只能有一台客户机, 起之前先 `acdev vm status`.
 
 `fetch` 取 os 仓 CI 最新的系统 (`Machine.DIST` = `https://pkgs.dopame.ai/iso`, `ACDEV_VM_DIST` 可换; 2026-11-22 起是 Cloudflare R2, 之前在腾讯 COS (已弃用)):
 磁盘镜像是 `latest-qcow2` 指的那个 (约 1.7 GB), 下载站上没有或比 ISO 旧时从 ISO 装出来 (见下「从 ISO 装出镜像」). 边下边算 SHA-256, 和 `.sha256` 对不上就删掉报错. 镜像是 acinstall 整盘装好的系统 (UEFI、systemd-boot、
 根在 acfs、内核 `linux-ackernel`), 装了 qemu-guest-agent, 启动后 greetd 在 tty1 起 acdes 的登录页. 用户 `dopame` 的密码是
 os CI 的 secret, 用不着: 所有操作经 guest agent 以 root 跑.
 
-**从 ISO 装出镜像** (`src/vm/image/install.ts`, `image/fetch.ts`, 2026-11-22): os 的 `scripts/publish-iso.sh` 只往下载站发 ISO 并更新 `iso/latest`, 不发 qcow2 和 `latest-qcow2` (没有这个指针时当作没有镜像).
+**从 ISO 装出镜像** (`src/vm/image/install.ts`, `image/fetch.ts`): os 的 `scripts/publish-iso.sh` 只往下载站发 ISO 并更新 `iso/latest`, 不发 qcow2 和 `latest-qcow2` (没有这个指针时当作没有镜像).
 `fetch` 先比两个指针里文件名的时间戳 (`dopameos-<YYYYMMDDTHHMMSSZ>-<架构>`): 镜像不比 ISO 旧就照旧下载镜像; ISO 更新时下载 ISO (同样核对
 `.sha256`), 在一台自己的虚拟机里把它装成 `images/<ISO 名>.from-iso.qcow2`, 同一个 ISO 只装一次 (文件在就直接用), 装好后删掉 ISO. `--from-iso` /
 `--qcow2` 强制走其中一条. 做法照 os 仓 `image/from-iso.sh` (那里是 CI 出云镜像用的), 收进 acdev, 运行时不依赖 os 仓、python3 或 dash:
@@ -188,7 +187,7 @@ os CI 的 secret, 用不着: 所有操作经 guest agent 以 root 跑.
 5. 挂上装好的盘, 去掉 initramfs 的 `autodetect`、内核参数加串口, `arch-chroot` 里 `mkinitcpio -P && sdboot-manage gen` (同 from-iso.sh), 关机;
 6. 换新的 UEFI 变量、`-snapshot` 再启动一次, 查根是 acfs (`findmnt`), 关机;
 7. `qemu-img convert -c -O qcow2 -o compression_type=zstd` 写出镜像.
-全程写 `logs/install-<名>.log`. 对着的安装器格式: os `f866410` (2026-11-22) 时的 `acinstall probe` (`{disks: [{path, busy, partitions}]}`)、上面的计划、
+全程写 `logs/install-<名>.log`. 对着的安装器格式: os `f866410`  时的 `acinstall probe` (`{disks: [{path, busy, partitions}]}`)、上面的计划、
 `status.json`; 回来的形状对不上时 (不是 JSON、缺字段) 报「the installer's format changed」(`InstallerChanged`), 和装机本身失败分开, 那时要更新 acdev.
 aarch64 (Apple 芯片) 没有 ISO 也没有镜像: 直接说没有本架构的 ISO, 让用 `start --image FILE` 给一个已有的镜像.
 未核实: WHPX、HVF 下 live ISO 能不能起、装机多久 (Linux KVM 上 from-iso.sh 约 10 到 20 分钟). `start` 不改基础镜像; `--fresh` 丢掉覆盖盘和 UEFI 变量重来, 换了 `--image`
@@ -206,26 +205,26 @@ acdev vm provision \
 
 它把这些推到 `/opt/acdev/provision`, 以 root 跑 `provision.sh`: `pacman -Sy` 补回同步数据库 (失败重试 3 次), 补装 greetd、xdg-user-dirs 和 acdes 依赖里的 fcitx5、fcitx5-rime、rime-pinyin-simp、foot、xdg-desktop-portal-gtk, 以及 dopame 的 check:grants 要用的 git (装不上的只提示, greetd 必须有);
 acdes (合成器 acompositor 在 acdes 里) 按 acdes 仓自己的 `packaging/arch/PKGBUILD` 的 `package()` 装到根; 因为不走 pacman, 先用 `pacman -T` 查出 PKGBUILD 的
-`depends` 里还没满足的 (认 provides 和版本, 如 `vulkan-driver`), 只装这些 (第七轮: 客户机缺 acdes 6bbcc46 新加的 `udisks2`, U 盘没人挂载), 装不上只提示 (二进制在 `/usr/lib/acdes`, `/usr/bin/acdes` 包装脚本、
-`/etc/pam.d/acdes`、登录页和锁屏页、tmpfiles 等, 与正式包同一份布局), `/usr/bin/acdert` 指向 `acdes` (先删旧包留下的, 否则 `package()` 最后的 `ln -s` 会失败), 绕开 pacman 所以手动跑一次 `systemd-sysusers` (包里的 sysusers.d 把 greeter 加进 input、video 组, 建系统总管的 `acdes-agent` 用户)、对包装进来的每个 `/usr/lib/tmpfiles.d/acde*.conf` 跑 `systemd-tmpfiles --create` (如系统总管的 `/var/lib/acdes/system-agent`、`/run/acdes-system-agent`, 在启动它之前) 和 `glib-compile-schemas`; `--harness` 给的 `dopame-harness` 装到 `/usr/lib/dopame/dopame-harness`. Dopame 本身不再由 provision 摆放 (2026-11-23 起, 总仓构建流程 ebc22af): 原来的 `--dopame DIR` 只摆了 dopame 包的一部分 (`package.json`、`mcp.json`、`dist/`、后台服务、systemd 补充配置和 `depends`), 漏了 dist-share (壁纸包、光标、声音)、图标主题、pi 和登录项, batch16 锁屏缺壁纸包就是这么来的; 现在 dopame 用它自己完整的 `package()` 出包, 经下面的 `--pkgs` 装进客户机. `--dopame` 参数还认, 但一给就报错退出 (退出码 1, 在碰客户机之前), 提示改用 `acdev vm provision --pkgs DIR`, 不会悄悄失效. 建用户 `tester`
+`depends` 里还没满足的 (认 provides 和版本, 如 `vulkan-driver`), 只装这些, 装不上只提示 (二进制在 `/usr/lib/acdes`, `/usr/bin/acdes` 包装脚本、
+`/etc/pam.d/acdes`、登录页和锁屏页、tmpfiles 等, 与正式包同一份布局), `/usr/bin/acdert` 指向 `acdes` (先删旧包留下的, 否则 `package()` 最后的 `ln -s` 会失败), 绕开 pacman 所以手动跑一次 `systemd-sysusers` (包里的 sysusers.d 把 greeter 加进 input、video 组, 建系统总管的 `acdes-agent` 用户)、对包装进来的每个 `/usr/lib/tmpfiles.d/acde*.conf` 跑 `systemd-tmpfiles --create` (如系统总管的 `/var/lib/acdes/system-agent`、`/run/acdes-system-agent`, 在启动它之前) 和 `glib-compile-schemas`; `--harness` 给的 `dopame-harness` 装到 `/usr/lib/dopame/dopame-harness`. Dopame 本身不再由 provision 摆放 (2026-11-23 起构建流程 ebc22af): 原来的 `--dopame DIR` 只摆了 dopame 包的一部分 (`package.json`、`mcp.json`、`dist/`、后台服务、systemd 补充配置和 `depends`), 漏了 dist-share (壁纸包、光标、声音)、图标主题、pi 和登录项,锁屏缺壁纸包就是这么来的; 现在 dopame 用它自己完整的 `package()` 出包, 经下面的 `--pkgs` 装进客户机. `--dopame` 参数还认, 但一给就报错退出 (退出码 1, 在碰客户机之前), 提示改用 `acdev vm provision --pkgs DIR`, 不会悄悄失效. 建用户 `tester`
 (`--user` 可换; 有 wheel、video、input、audio、render、seat 组时加进去), 密码 `ACDEV_VM_PASSWORD` (默认 `dopame-dev`), 重置 faillock, 建 XDG 用户目录 (固定用英文名 `Desktop`、`Documents`、`Videos` 等, 和以前的客户机一样, 不随客户机语言变成中文名, 免得测试脚本依赖的目录名对不上);
 装好 acdev-guest-tools (见下「客户机工具包 acdev-guest-tools」) 后, 用包里的 `/usr/lib/acdev/acdev-dev-sudo <用户>` 给这个用户写 `/etc/sudoers.d/acdev-dev` (root:root, 0440, `DEV_SUDOERS`, `src/vm/guesttools/index.ts`): dopame 的客户机检查要临时替换桌面后台服务单元 (`acdes-session-agent@<UID>.service`) 的环境,
 所以只放行五条命令, `<UID>` 是这个用户的实际 UID, 不给别的 root 权限: `install -D -m 644 * <目录>/zz-dopame-check.conf`、`rm -f` 这个文件、`rmdir --ignore-fail-on-non-empty <目录>`
 (目录是 `/run/systemd/system/acdes-session-agent@<UID>.service.d`)、`systemctl daemon-reload`、`systemctl restart acdes-session-agent@<UID>.service`, 都是 NOPASSWD
-(主会话 2026-11-22 定, acdev 与 dopame 之间). 先写成 `acdev-dev.tmp` (名字带 `.`, sudo 不读), `visudo -cf` 过了才改名, 不过就删掉并记一条 warning;
+(acdev 与 dopame 商定). 先写成 `acdev-dev.tmp` (名字带 `.`, sudo 不读), `visudo -cf` 过了才改名, 不过就删掉并记一条 warning;
 客户机里没有 sudo (`/etc/sudoers.d`、`visudo`) 时也只记 warning. 只有 acdev 起、provision 过的开发客户机有这个文件, 正式系统没有;
 把 `greeter` 用户加进 video、input 组 (登录页的合成器直接开 `/dev/input/event*`), `/var/lib/acde/greeter` 整个归 `greeter`; 写 `/etc/greetd/config.toml` 让 greetd 在 tty1 以 `greeter` 用户跑 `/usr/bin/acdes --greeter`, 最后重启 greetd (`--no-restart` 不重启).
 `--pkgs <宿主目录>` (`stagePkgs`/`PKGS_SCRIPT`, `src/vm/kernelpkgs.ts`, #111): 目录里所有 `*.pkg.tar.zst` (制品站的 acdes、dopame 包) 暂存进 `pkgs/`, 客户机里在 `pacman -Sy` 之后先 `pacman -Rdd`
-掉旧包 `acdebin-system`、`acde-dopame` (`LEGACY_PACKAGES`, 文件和新包冲突; 只在 `pacman -Qq` 回的正是这个名字时才卸: 新的 acdes、dopame 包 `provides` 了旧名, `pacman -Q acdebin-system` 在装过新包后也成功, 回的却是 `acdes`, 原来照样去卸, pacman 报找不到目标、provision 不能重复跑), 再装 (2026-11-23 起, 这套处理只针对 acdev 起的开发客户机): 先从每个包的 `.PKGINFO` 读出 `depend`, 用 `pacman -T` 挑出还没满足的, 去掉版本条件, 去掉 `acdes` 开头的 (provision 按 PKGBUILD 摆放的 acdes 不归 pacman 管, 不去软件源找) 和这批包自己, 剩下的 `pacman -S --needed` 补装 (装不上只记 warning); 再一次 `pacman -U --nodeps --nodeps --overwrite '*'` (不因 acdes 不在 pacman 数据库里判依赖缺失, 覆盖早先摆放留下的文件); 失败退出 3, pacman 自己的报错照常输出. 总仓 `scripts/build/pkg.sh --install` 也走这里, 客户机里装包的逻辑只有这一份. 镜像 dopameos-20261114 里还是旧包, 测新包走这条.
-provision 里没停下的失败 (装不上包、单元起不来、`pacman -Sy` 一直失败) 都经 `warn` 打 `acdev provision: warning: …` 并记进暂存目录的 `warnings`, 最后有一条就列出来、退出 4 (#111: 原来只打一行, 退出 0, QA 看不出蓝牙没装上). 例外是 btvirt 编不过 (主会话 2026-11-22 定): 经 `note` 打一行 `acdev provision: note: btvirt could not be built …`, 说明模拟蓝牙关着、可以用 `--btvirt FILE` 给编好的, 不计入 `warnings`, 不让 provision 退出 4. 起因是基底镜像 dopameos-20261114 的包数据库比镜像站旧, 装 `base-devel` 时 gcc 下载 404; provision 不为它做 `pacman -Syu` 那样的部分升级.
+掉旧包 `acdebin-system`、`acde-dopame` (`LEGACY_PACKAGES`, 文件和新包冲突; 只在 `pacman -Qq` 回的正是这个名字时才卸: 新的 acdes、dopame 包 `provides` 了旧名, `pacman -Q acdebin-system` 在装过新包后也成功, 回的却是 `acdes`, 原来照样去卸, pacman 报找不到目标、provision 不能重复跑), 再装 (2026-11-23 起, 这套处理只针对 acdev 起的开发客户机): 先从每个包的 `.PKGINFO` 读出 `depend`, 用 `pacman -T` 挑出还没满足的, 去掉版本条件, 去掉 `acdes` 开头的 (provision 按 PKGBUILD 摆放的 acdes 不归 pacman 管, 不去软件源找) 和这批包自己, 剩下的 `pacman -S --needed` 补装 (装不上只记 warning); 再一次 `pacman -U --nodeps --nodeps --overwrite '*'` (不因 acdes 不在 pacman 数据库里判依赖缺失, 覆盖早先摆放留下的文件); 失败退出 3, pacman 自己的报错照常输出. 也走这里, 客户机里装包的逻辑只有这一份. 镜像 dopameos-20261114 里还是旧包, 测新包走这条.
+provision 里没停下的失败 (装不上包、单元起不来、`pacman -Sy` 一直失败) 都经 `warn` 打 `acdev provision: warning: …` 并记进暂存目录的 `warnings`, 最后有一条就列出来、退出 4. 例外是 btvirt 编不过: 经 `note` 打一行 `acdev provision: note: btvirt could not be built …`, 说明模拟蓝牙关着、可以用 `--btvirt FILE` 给编好的, 不计入 `warnings`, 不让 provision 退出 4. 起因是基底镜像 dopameos-20261114 的包数据库比镜像站旧, 装 `base-devel` 时 gcc 下载 404; provision 不为它做 `pacman -Syu` 那样的部分升级.
 `push` 一个文件时, 目标以 `/` 结尾或在客户机里是目录 (经 acdevd 跑 `test -d`) 就放进去 (`<目标>/<文件名>`), 和 `cp` 一样.
 acdes 的源码只暂存 `packaging/` 和 PKGBUILD 里用 `${srcdir}/acdes/<路径>` 点到的文件或目录 (带 `*` 的取它所在的目录; 点到的不存在时在宿主上报错), acdes 以后在 `package()` 里多装文件也不用改 provision.
-acdes 的 PKGBUILD 也装 `system-agent` (从 acdes Akira/system-agent b93072d 起, `cargo build --release --locked -p acde-system-agent`) 时要给 `--system-agent-bin FILE`, 它和 acdes 一起放进 `src/target/release/`; PKGBUILD 用到它而没给时 provision 先报错 (不让 `package()` 失败在客户机里). PKGBUILD 里没有它时照旧. 同样的规矩用于管家的 Node-API 模块: acdes 的 PKGBUILD 装
-`libacdes_manager_node.so` (到 `/usr/lib/acdes/manager.node`, 桌面后台服务经它连管家; acdes Akira/supervisor-broker 起) 时要给
+acdes 的 PKGBUILD 也装 `system-agent` (`cargo build --release --locked -p acde-system-agent`) 时要给 `--system-agent-bin FILE`, 它和 acdes 一起放进 `src/target/release/`; PKGBUILD 用到它而没给时 provision 先报错 (不让 `package()` 失败在客户机里). PKGBUILD 里没有它时照旧. 同样的规矩用于管家的 Node-API 模块: acdes 的 PKGBUILD 装
+`libacdes_manager_node.so` (到 `/usr/lib/acdes/manager.node`, 桌面后台服务经它连管家) 时要给
 `--manager-node FILE` (`cargo build -p acdes-manager-node` 的产物), 放进 `src/target/release/libacdes_manager_node.so`, 没给时 provision 先报错.
-系统代理同样: acdes 的 PKGBUILD 装 `release/proxy` (到 `/usr/lib/acdes/proxy`, acdes-proxy; acdes Akira/restricted-run 起) 时要给 `--proxy-bin FILE`
+系统代理同样: acdes 的 PKGBUILD 装 `release/proxy` (到 `/usr/lib/acdes/proxy`, acdes-proxy) 时要给 `--proxy-bin FILE`
 (`cargo build -p acde-proxy` 的产物). 这三项在 `src/vm/provision.ts` 的 `ACDES_BUILDS` 里列着, acdes 再多一个这样的产物只加一行.
-现在一般给 `--acdes-bins DIR` (2026-11-24, batch25 acdes e42c5f5 新加 `greeter-look` 时卡住才改): 目录里的全部程序原样放进 `src/target/release/`, 再按 PKGBUILD 里出现的
+现在一般给 `--acdes-bins DIR`: 目录里的全部程序原样放进 `src/target/release/`, 再按 PKGBUILD 里出现的
 `$(_target)/release/<名字>` (`pkgbuildReleases`) 逐个核对, 缺哪个就在宿主上报错, 列出名字. acdes 以后再加程序, acdev 不用改, 只要构建方把它放进那个目录.
 `--acdes-bin` 和上面三个单项选项仍然认 (给了就盖掉目录里的同名文件), 留给旧的调用方.
 这些选项只配 `--acdes` (按检出里的 PKGBUILD 摆放) 用; 用 `--pkgs` 装制品站的 acdes 包时, 包里已经有这些文件, 不用给.
@@ -233,7 +232,7 @@ acdes 装好后 (`--acdes` 和 `--pkgs` 两条路一样, `ACDES_SERVICES`), prov
 和系统代理 `acdes-proxy`: acdes 的包把它们装好但不启用, 留给 os 打开 (PKGBUILD 的注释), 而 dopameos-20261114 镜像不打开; 不开时总管的风险审查和
 `network: proxy` 的 Agent 联网都用不了. 单元文件不在 (旧的 acdes) 就跳过; 启用或启动失败记一条 warning (provision 最后退出 4).
 在那之前, 正在跑的其余 `acdes-*` 系统服务 (如 `acdes-system-keeper`, 它随系统总管拉起, 重启总管并不会重启它) 一律重启一次,
-免得还跑着被换掉的旧二进制 (batch24).
+免得还跑着被换掉的旧二进制.
 acdevd 由 `vm start` 自己装. 不给 `--acdes` 时只做用户、greetd 和 Dopame 那几步, 这时客户机里要已经有 `/usr/bin/acdes`.
 
 ## 客户机工具包 acdev-guest-tools (`src/vm/guesttools/index.ts`, AC/acdev#115 S2)
@@ -286,7 +285,7 @@ acdev vm login                                  # 在登录页登录 tester (密
 acdev vm stop                                   # 让客户机自己关机 (acdevd → guest agent → ACPI), 都不行才杀掉 QEMU
 ```
 
-- `login [USER]` (`src/vm/guest.ts` `loginGuest`, 2026-11-22): 不按键登录. 密码 (`ACDEV_VM_PASSWORD`, 缺省 `dopame-dev`) 经 acdevd 推成 `/run/acdev-login-<随机>`
+- `login [USER]` (`src/vm/guest.ts` `loginGuest`): 不按键登录. 密码 (`ACDEV_VM_PASSWORD`, 缺省 `dopame-dev`) 经 acdevd 推成 `/run/acdev-login-<随机>`
   (0600, 不上命令行), 以 root 跑 `faillock --user USER --reset` 和 `acdes greeter login USER < 文件`, 再删文件. acdes 那条命令只在 acdev 起的客户机里可用,
   交给正等着的登录页, 最多等 30 s 到 logind 里有这个用户的会话 (acdes `docs/agents/packaging.md`「开发登录」). 退出码: 0 已登录 (本来就登录着也是 0), 1 密码错或没等到会话,
   2 用法错或不是开发客户机 (旧 acdes 没有这条命令也落在 2 或 127), 3 没有正等着的登录页; acdev 把它们换成一句说明. `acdev test --vm` 开头先登录一次: 1 照旧报错,
@@ -302,7 +301,7 @@ acdev vm stop                                   # 让客户机自己关机 (acde
   3. 再不行发 QMP `system_powerdown` (ACPI 电源键), 等 10 s.
   4. 最后给 QEMU 发 SIGTERM.
 
-- 设备: q35、virtio-blk 系统盘、`virtio-vga` (客户机用 CPU 软件渲染, 不用 Mesa; 以后由 detour 做虚拟显卡转发, 用户 2026-11-17 定.
+- 设备: q35、virtio-blk 系统盘、`virtio-vga` (客户机用 CPU 软件渲染, 不用 Mesa; 以后由 detour 做虚拟显卡转发, 用户定.
   默认是带 GL 的 `virtio-vga-gl` 即 virgl, 见上面「3D」; `--no-gl` 换回 `virtio-vga`)、`virtio-keyboard-pci`、`virtio-tablet-pci`
   (绝对坐标, 指针跟着宿主鼠标)、virtio-net (用户态网络)、guest agent 的 virtio-serial 通道、`-virtfs` (有 `--share` 时).
   CPU 和内存用 `ACDEV_VM_CPUS` (4)、`ACDEV_VM_MEMORY` (8G). QEMU 经 `setsid` 起在后台, 不随 `acdev` 退出.
@@ -325,9 +324,9 @@ acdev vm stop                                   # 让客户机自己关机 (acde
   这次启动和之后的命令都从那里找; 下次 `start` 先忘掉这条记录, 再试默认目录. 上次的 QEMU 已经不在时不会因此失败.
 - 串口里默认只有固件和 systemd-boot 的输出: 装好的系统是静默启动 (`quiet loglevel=3`, 没有 `console=ttyS0`). `console` 在客户机启动项命令行
   末尾加 `console=tty0 console=ttyS0,115200 loglevel=6` (写在覆盖盘里, 重复跑不叠加).
-- 调试通道 (用户 2026-11-18 定): `start` 按平台选传输, 记在 `run/link.json`, 之后的命令照它连. Linux 用 vsock (`vhost-vsock-pci`);
+- 调试通道 (用户定): `start` 按平台选传输, 记在 `run/link.json`, 之后的命令照它连. Linux 用 vsock (`vhost-vsock-pci`);
   Windows、macOS 的 QEMU 没有 vsock, 改用用户态网络的端口转发 (`hostfwd=tcp:…`), 把 `127.0.0.1` 上一个空闲端口转到客户机 acdevd 的
-  TCP 端口 5252, 靠握手密钥挡住本机别的进程 (acdev-lead 2026-11-18 定: macOS 和 Windows 一样默认走 TCP). 转发时不加 vsock 设备.
+  TCP 端口 5252, 靠握手密钥挡住本机别的进程 (macOS 和 Windows 一样默认走 TCP). 转发时不加 vsock 设备.
   `ACDEV_VM_TRANSPORT=vsock|unix|tcp` 强制选一种 (Linux 上用来验证转发). 每次 `start` 生成一个密钥写到
   `run/key` (只有自己能读), 经 `-fw_cfg name=opt/acdev/key,file=run/key` 交给客户机; 每条连接先发它 (见 `docs/agents/devd.md`「传输与密钥」).
 - `unix` 只在显式设了时用: 转到 `run/devd.sock` (`hostfwd=unix:…`, 文件权限另挡一层), 条件是
@@ -437,7 +436,7 @@ acdev vm run --detach systemctl suspend    # 后台跑, 不等它; 睡下后再 
 
 ### Wi-Fi、蓝牙、电池共同的做法 (客户机里, `src/vm/guesthw.ts`)
 
-QEMU 没有无线网卡、蓝牙和电池, 这三样在客户机里用内核的模拟模块造, 默认都带 (用户 2026-11-19): `acdev vm provision` 把要的包
+QEMU 没有无线网卡、蓝牙和电池, 这三样在客户机里用内核的模拟模块造, 默认都带 (用户定): `acdev vm provision` 把要的包
 (`hw/packages`)、要开的单元 (`hw/on`) 和要关的单元 (`hw/off`) 写进暂存目录; 脚本 (`acdev-wifi`、`acdev-bt`、`acdev-battery`、`acdev-btvirt-build`, 在 `/usr/lib/acdev`)
 和 systemd 单元 (`acdev-wifi.service`、`acdev-bt.service`、`acdev-battery.service`, 在 `/usr/lib/systemd/system`) 三样都随 acdev-guest-tools 装进去. provision 脚本装包
 (装不上打一行 warning, provision 最后退出 4), `daemon-reload` 后对 `hw/on` 里的单元 `enable` 并立即 `restart` 一次, 再把单元日志里脚本自己的那两行 (`acdev-…: …`) 转到 provision 的输出. 以后每次开机由单元启用.
@@ -451,7 +450,7 @@ QEMU 没有无线网卡、蓝牙和电池, 这三样在客户机里用内核的�
   开机不会被标成 degraded), 只在 journal (`journalctl -u acdev-wifi`) 和 provision 输出里留一条说明. 注意 hostapd、btvirt 自己起不来
   也是 4, 同样只留日志. 手动跑脚本时退出码照旧是 4.
 - 手动起停: `acdev vm run -- systemctl stop|start acdev-wifi` (单元), 或直接 `acdev vm run -- acdev-wifi up|down` (脚本要 root, acdevd 是 root).
-- 被 `agentos-drivers prune` 卸掉的模块 (第六轮查清, 之前这里的推断是错的): `mac80211_hwsim` 只有 virtio 的设备别名, 而 virtio 是固定总线,
+- 被 `agentos-drivers prune` 卸掉的模块: `mac80211_hwsim` 只有 virtio 的设备别名, 而 virtio 是固定总线,
   按 ackernel 的拆包规则 (`packaging/arch/split.awk`、`module-groups`) 它进了组包 `linux-ackernel-wifi-other`; 装机时 os 仓的
   `agentos-drivers prune` 把这台机器用不上的组包整个卸掉, 客户机里就没有它了. `bochs` (`--vga std` 用) 在 `linux-ackernel-gpu-other`
   里, 一般因为 virtio-gpu 也在这个组包而被留下, 但同样可能被卸. 所以 provision 装完基本的包后先查 `modinfo bochs`, 不在就
@@ -460,7 +459,7 @@ QEMU 没有无线网卡、蓝牙和电池, 这三样在客户机里用内核的�
   就能载入: 模块依赖表由装包时的 depmod 钩子更新〔推断: kmod 的 pacman 钩子〕, 装完仍查不到模块时 provision 再跑一次 `depmod -a`.
   装不上 (拿不到包、找不到包名) 只打一行 warning, provision 照常往下走, Wi-Fi 一项照旧按缺模块只记日志.
   之后如果在模块没载入时 (例如关掉了 `acdev-wifi.service`) 再跑 prune, 又会把组包卸掉; 重新 `acdev vm provision` 就能装回.
-  组包从哪来 (第七轮查, 只读): 没有能给客户机配的仓库. ackernel 的 CI (`.gitea/workflows/cicd.yaml` 的 publish 步骤) 只把每次构建的产物
+  组包从哪来: 没有能给客户机配的仓库. ackernel 的 CI (`.gitea/workflows/cicd.yaml` 的 publish 步骤) 只把每次构建的产物
   rsync 到内网构建产物目录的 `stable/<编号>/` (另有指向最新一批的 `stable/latest`), 不是 pacman 仓库; os 的说法是模块组包和元包
   `linux-ackernel-drivers`「不是组件」, 只经 `AGENTOS_ACKERNEL_MODULE_PACKAGES` 进 live ISO 的本地仓库, 不进 `/opt/agentos`, 所以装好的
   系统里没有它们的来源; acinstaller 也写 `linux-ackernel` 不在 pacman 仓库里. os 的 `agentos` 仓库有没有组包没核实, 客户机也没配这个源.
@@ -472,7 +471,7 @@ QEMU 没有无线网卡、蓝牙和电池, 这三样在客户机里用内核的�
   (装完基本的包、查 `bochs` 之前): `pacman -Q linux-ackernel` 的版本和这批不同就退出 3, 说出两边的版本和该取哪一批; 相同就按
   `pacman -Qqp` 取包名, 只 `pacman -U --needed --noconfirm` 客户机还没有的组包 (已装的组包和主包不动), 装不上也退出 3. 之后照常查
   `bochs` 和 `mac80211_hwsim`, 这时它们已经在了.
-- `test_power` 和 `hci_vhci` 第六轮里客户机都有.
+- 客户机内核带 `test_power` 和 `hci_vhci`.
 
 ### Wi-Fi
 
@@ -480,8 +479,8 @@ QEMU 没有无线网卡、蓝牙和电池, 这三样在客户机里用内核的�
 一个 hostapd 在 6 信道起两个接入点 (第二个用 `bss=<口>_1`, BSSID 是第一个口的 MAC 末字节加 1).
 起 hostapd 之前先写 `/run/NetworkManager/conf.d/90-acdev-wifi.conf` (`[keyfile] unmanaged-devices` 列出 `<口>` 和 `<口>_1`) 并让 NetworkManager 重读配置:
 只对第一个口 `managed no` 不够, hostapd 新建的 `<口>_1` 会被 NetworkManager 接管成普通网卡 (随机 MAC、类型 managed), `acdev-wpa2` 就没了,
-它在同一块无线电上扫描还会搅乱 `acdev-open` (batch21、batch22). NetworkManager 放手是异步的, 放手时会把口改回 station: 脚本等它报 unmanaged 再起 hostapd,
-起完核对两个口都是 AP, 有一个退回 station 就重起一次 hostapd, 还不行就报出 hostapd 日志 (batch22 重跑时 `<口>` 就这样掉回了 managed).
+它在同一块无线电上扫描还会搅乱 `acdev-open`. NetworkManager 放手是异步的, 放手时会把口改回 station: 脚本等它报 unmanaged 再起 hostapd,
+起完核对两个口都是 AP, 有一个退回 station 就重起一次 hostapd, 还不行就报出 hostapd 日志 (重跑时 `<口>` 就这样掉回了 managed).
 两个口各配一个地址, dnsmasq 在上面发 DHCP (不给网关, 不抢有线的默认路由), 连上就能拿到地址:
 
 | SSID | 安全 | 密码 | 地址段 |
@@ -500,9 +499,9 @@ NetworkManager 不会自己连上它们, 包括开放的那个: NetworkManager �
 `acdev-bt up|down`. `up`: `modprobe hci_vhci`, 用 BlueZ 测试工具 `btvirt -C 5.2 -l2` 造两个虚拟控制器 (经 `/dev/vhci`, 它们之间能互相看见),
 起 `bluetoothd`; 编号最大的那个当“对面的设备”: `btmgmt` 开电、改名 `acdev-peer`、可连接、可被发现, 在另一个上扫描就能找到它.
 `bluetoothd` 两个控制器都管, 设置里会出现两个适配器 (没有办法只让它管一个). `down` 停 btvirt、卸掉模块.
-- 按路径找 btvirt (`/usr/local/bin`、`/usr/lib/bluez`、`/usr/libexec/bluetooth`、`/usr/bin`, 最后 `type -P`): 第七轮里脚本的函数也叫
+- 按路径找 btvirt (`/usr/local/bin`、`/usr/lib/bluez`、`/usr/libexec/bluetooth`、`/usr/bin`, 最后 `type -P`): 脚本的函数曾经也叫
   `btvirt`, `command -v btvirt` 返回的是函数名, 装好的 `/usr/local/bin/btvirt` 也被当成没有; 函数已改名 `find_btvirt`.
-- `-C 5.2` (第七轮查清): btvirt 默认造 Core 6.2 的双模控制器 (bluez 5.88 `emulator/main.c` 的 `BTDEV_TYPE_BREDRLE62`), 它在 LE
+- `-C 5.2`: btvirt 默认造 Core 6.2 的双模控制器 (bluez 5.88 `emulator/main.c` 的 `BTDEV_TYPE_BREDRLE62`), 它在 LE
   特性里报 Shorter Connection Intervals (`emulator/btdev.c` 的 `le_features[9]`), 内核 (客户机 7.3) 于是在初始化时发 LE Read Connection
   Interval (0x20a3); btdev 回一组区间, 内核报 `Invalid response length for 0x20a3`、`Opcode 0x20a3 failed: -38`, 控制器初始化失败,
   不报给管理接口, `btmgmt info` 是 0 个、设置里“蓝牙不可用”. `-C 5.2` 的控制器不报这个特性, 也没有 6.x 的 LE 命令, 内核就不发它
@@ -512,7 +511,7 @@ NetworkManager 不会自己连上它们, 包括开放的那个: NetworkManager �
 - `up` 起 bluetoothd 后等最多 6 秒, 要管理接口 (`btmgmt info`) 看到两个控制器才算起来; 看不到时以 4 退出, 并带上 dmesg 里最后两行
   `Bluetooth: hci…`, 下次一眼就能看出是哪条命令卡住.
 `btvirt` 从哪来 (2026-11-19 查): Arch 官方仓库里没有它, 已核实 `bluez-utils` 和 `bluez-deprecated-tools` 的文件列表 (archlinux.org
-的包页面) 都没有; 第六轮客户机里也找不到. 它是 BlueZ 源码 `emulator/btvirt`, 只在 `--enable-testing` 时编. AUR 有没有现成的包没查到
+的包页面) 都没有; 客户机里也找不到. 它是 BlueZ 源码 `emulator/btvirt`, 只在 `--enable-testing` 时编. AUR 有没有现成的包没查到
 (网页被拦), 也不想让 provision 依赖 AUR 助手. 所以 provision 按顺序:
 1. 给了 `acdev vm provision --btvirt FILE` (在别处编好的 btvirt) 就装到 `/usr/local/bin/btvirt`;
 2. 客户机里已有 `btvirt` 就用它;
@@ -535,15 +534,15 @@ libacde 读电池走 UPower 的 D-Bus (`src/runtime/power/bus.rs`: `EnumerateDev
 默认 (单元 `acdev-battery.service`): 接着电源、100%、充电中, 一开机不会碰到低电量的处理. 手动切电量:
 `acdev vm run -- acdev-battery <百分比> [charging|discharging]` (不给状态时是 discharging), 回到默认用 `acdev-battery 100 charging`
 或 `systemctl restart acdev-battery`. 脚本载入模块, 写 `battery_capacity`、`battery_status` 和两路电源: 充电时 `ac_online=on`、`usb_online=off`, 放电时两路都 off
-(`test_power` 的 `usb_online` 默认是 on, 不关掉的话 UPower 认为接着电源 (`OnBattery` 为 false), 第六轮里放电到 5% 也不触发严重电量倒计时);
-有 `battery_current` 参数时一并写成充电 +1600、放电 -1600 (默认 -1600, 第六轮里内核报 Charging、UPower 却判成放电). 再起 `upower`.
+(`test_power` 的 `usb_online` 默认是 on, 不关掉的话 UPower 认为接着电源 (`OnBattery` 为 false), 放电到 5% 也不触发严重电量倒计时);
+有 `battery_current` 参数时一并写成充电 +1600、放电 -1600 (默认 -1600, 内核报 Charging、UPower 却判成放电). 再起 `upower`.
 `acdev-battery off` 把两路电源恢复成模块的默认值 (都 on) 再卸掉模块. 放电且百分比不高于 UPower 的 `PercentageAction` (`/etc/UPower/UPower.conf`,
 默认 2) 时拒绝: UPower 到这条线会执行 `CriticalPowerAction` (关机或休眠), 客户机就没了; 要试“严重线”倒计时, 用比它高的值 (Dopame
 的严重线在它上面). 包: `upower` (镜像里没有).
 
 ## 把合成器 (acdes acompositor) 和测试客户端放进去跑
 
-合成器在 acdes 里 (`crates/acompositor`, 以 `acdes acompositor` 运行, 2026-11-20), 测试客户端 `acompositor-test-client` 也在那里.
+合成器在 acdes 里 (`crates/acompositor`, 以 `acdes acompositor` 运行), 测试客户端 `acompositor-test-client` 也在那里.
 一条命令 (改了 acdes 的源码就自动重编、推送、重启):
 
 ```sh
@@ -568,7 +567,7 @@ acdev vm screenshot acompositor.png
 acdev vm kill "$pid"
 ```
 
-guest agent 以 root 跑命令, 不在任何 logind 会话里, 对应 acompositor 调研 (总仓 `.scratch/winman/issues/04-session-start.md`) 的做法 A.
+guest agent 以 root 跑命令, 不在任何 logind 会话里, 对应 acompositor 调研 的做法 A.
 显卡是 virtio-gpu, 内核先用 simpledrm, `virtio_gpu` 载入后换成真驱动 (`/dev/dri/card1`). 宿主上编的二进制一般能直接跑 (客户机 Arch 的
 glibc 较新); 不放心就静态链接 (musl).
 
@@ -588,7 +587,7 @@ glibc 较新); 不放心就静态链接 (musl).
 设 `ACDEV_VM_TRANSPORT=tcp` 再跑一遍就是端口转发 (2026-11-18 在本机 vsock、tcp 两遍都过; `unix` 要满足上面的条件, 本机 QEMU 8.2.2 不行). 守护进程自己的进程内测试在
 `crates/devd` (`cargo test`).
 
-## 验证过的 (2026-11-17, Ubuntu 24.04 的 WSL2, QEMU 8.2.2, OVMF 4M)
+## 验证过的 (Ubuntu 24.04 的 WSL2, QEMU 8.2.2, OVMF 4M)
 
 - `acdev vm start --headless --share` 用 KVM 约 20 s 就绪 (登录页截图 1280×800); `run`、`mount`、`push` (文件和目录)、`screenshot`、`stop` 都通.
 - acompositor (`--card /dev/dri/card1`, virtio_gpu) 和 `acompositor-test-client` 在客户机里跑起来, 认出 virtio 键盘和平板, 测试窗口画在屏幕中间

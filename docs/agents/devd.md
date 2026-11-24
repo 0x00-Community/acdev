@@ -2,15 +2,15 @@
 
 > 路径相对仓库根。
 
-acdev 第一个里程碑工作项 02 (总仓 `.scratch/acdev/issues/02-device-daemon.md`; 用户 2026-11-17 定: 原型阶段在 acdev 里做一个只用 std、
-和 acdes 无关的独立小程序, 经 vsock 与 acdev 通信, 以后并入 acdes). 作用类似安卓的 adbd. `crates/devd` 是独立的 Cargo
+acdevd 是 acdev 里一个只用 std、
+和 acdes 无关的独立小程序, 经 vsock 与 acdev 通信, 以后并入 acdes. 作用类似安卓的 adbd. `crates/devd` 是独立的 Cargo
 工作区 (根工作区把它 `exclude` 掉): 不依赖任何库, 编一下不到一秒, 客户机和宿主用同一个二进制. 库部分 (`src/guest/`: `key` 读与比对密钥, `seat` 问 logind 的活动用户) 也给客户机代理 acdev-agent 用 (见 `docs/agents/agent.md`), 两个程序共用一份.
 
 - `acdevd serve [--port PORT] [--allow-socket PATTERN]...`: 在客户机里以 root 运行, 在 vsock 端口 (默认 5252, 任意 CID) 上听, 每条连接一个线程, 一条连接做一件事.
   有密钥时 (见下面「传输与密钥」) 同时在 TCP `0.0.0.0:PORT` 上听; 两个都听不了才退出.
 - 宿主上找 acdevd 的顺序 (`npm/src/vm/binary.ts`): `ACDEV_DEVD`; 安装目录的 `libexec/acdevd-<x86_64|aarch64>` (按客户机架构, 发版的
   `acdev-guest` 包, 见 `docs/agents/release-distribution.md`); `CARGO_TARGET_DIR` 下的 `release/acdevd`; 约定的共用产物目录
-  `logs/cargo-target/acdev-devd/release/acdevd` (从检出往上逐级找 `logs/`, 即总仓的 `logs/`; devd 是独立工作区, 不和根工作区共用产物目录);
+  `logs/cargo-target/acdev-devd/release/acdevd` (从检出往上逐级找 `logs/`, 即的 `logs/`; devd 是独立工作区, 不和根工作区共用产物目录);
   `crates/devd/target/release/acdevd`; 都没有就 `cargo build --release`. 装进客户机之前先跑 `acdevd --version`, 和 `crates/devd/Cargo.toml`
   的版本比, 对不上就报错 (哪个文件、什么版本、要什么版本、怎么重编), 不装旧的进去 (旧的会在第一帧报 `unknown request 'A'`).
   报错里给出处理办法 (`Devd.rebuild`): `cd crates/devd && cargo build --release` (设了 `CARGO_TARGET_DIR` 时产物在那里, acdev 先找它, 所以让它
@@ -18,7 +18,7 @@ acdev 第一个里程碑工作项 02 (总仓 `.scratch/acdev/issues/02-device-da
   而测试机上留着旧的 acdevd 时就会碰到; 客户机里装着的版本不对 (`ACDEV_DEVD` 给了旧的) 也报同样的办法, 重编后 `acdev vm start` 会再装进去.
   注意: `CARGO_TARGET_DIR` 排在约定目录前面. 它若指着 acdev 根工作区的产物目录 (如 `logs/cargo-target/acdev`), 那里留着的旧 acdevd
   会先被找到、被版本检查拦下报错, 不会再往下找. devd 是独立的 Cargo 工作区: 编它时用它自己的约定目录
-  (`CARGO_TARGET_DIR=<总仓>/logs/cargo-target/acdev-devd`), 或者用 `ACDEV_DEVD` 明确指定.
+  (`CARGO_TARGET_DIR=<产物目录>`), 或者用 `ACDEV_DEVD` 明确指定.
 - 不是 Linux 的宿主上 (Windows、macOS) 不找也不编: 用 `ACDEV_DEVD` 给的, 否则安装目录的 `libexec/acdevd-<客户机架构>`, 版本在装进客户机后比 (见 `docs/agents/vm.md`
   「Windows」).
 - `acdevd connect CID [PORT]`: 在宿主上把标准输入输出接到客户机 `CID` 的 acdevd. 宿主的 bun 和 Node.js 都开不了 vsock 套接字,
@@ -49,8 +49,8 @@ cargo build --release --target aarch64-unknown-linux-musl
 
 ## 传输与密钥 (`src/main.rs`、`src/guest/key.rs`)
 
-用户 2026-11-18 定 (三平台模拟器规范): 协议不变, 只换传输. Linux 宿主用 vsock; Windows、macOS 上的 QEMU 没有 vsock (Windows 编不出 vhost,
-macOS 的 Homebrew 没开 vhost-user, 见总仓 `.scratch/roadmap/research/05-emulator.md`), 改走 QEMU 用户态网络的端口转发 (`hostfwd`)
+用户定 (三平台模拟器规范): 协议不变, 只换传输. Linux 宿主用 vsock; Windows、macOS 上的 QEMU 没有 vsock (Windows 编不出 vhost,
+macOS 的 Homebrew 没开 vhost-user), 改走 QEMU 用户态网络的端口转发 (`hostfwd`)
 到客户机的 TCP 端口 (宿主一侧默认是 `127.0.0.1` 上的端口; 转到 Unix 套接字要较新的 QEMU 和 libslirp, 条件见 `docs/agents/vm.md`「调试通道」).
 选哪种由宿主一侧的 `acdev vm start` 决定, 守护进程两种都听.
 
@@ -81,7 +81,7 @@ macOS 的 Homebrew 没开 vhost-user, 见总仓 `.scratch/roadmap/research/05-em
 任何一步出错, 守护进程回 `X` 加原因, 然后关闭连接.
 
 - 推送先写到同目录的 `.acdevd-part` 临时文件, 写完同步、设权限、改名, 缺的父目录会建好.
-- 拉取 (工作项 05, 截图回传、产物取回): 目录按名字排序递归, 只送普通文件 (符号链接、设备等跳过, 不跟进子目录的符号链接), 相对路径相对拉的那个
+- 拉取 (截图回传、产物取回): 目录按名字排序递归, 只送普通文件 (符号链接、设备等跳过, 不跟进子目录的符号链接), 相对路径相对拉的那个
   目录; 拉的路径本身是符号链接时跟过去. 每块 1 MiB. 宿主一侧写到 `.acdev-part` 再改名, 权限只留读写执行位 (去掉 setuid、setgid、粘滞位), 中途出错时删掉半截文件,
   拒绝带 `..` 或绝对路径的相对路径.
 - 运行的程序各自开一个进程组, 标准输入是空的. 前台运行时宿主一侧断开 (比如在宿主上按 Ctrl+C) 会给整个进程组发 SIGTERM,
@@ -91,8 +91,7 @@ macOS 的 Homebrew 没开 vhost-user, 见总仓 `.scratch/roadmap/research/05-em
   给它的进程组发 SIGHUP, 回退出码并关闭连接; 宿主先断开时给进程组发 SIGHUP, 3 s 后还没结束就发 SIGKILL.
   子进程在 `exec` 前把 SIGHUP 恢复成默认处理: 忽略的信号处理会跨 `exec` 继承 (Rust 标准库只重置 SIGPIPE), 启动 acdevd 的环境若忽略了 SIGHUP
   (如经 `nohup` 起), 外壳就收不到挂断.
-  `a_hangup_ends_the_shell` 曾偶发等满 120 s (挂断没结束外壳), 根因是继承来的 SIGHUP 忽略状态 (acdev-test 后测, 总仓
-  `logs/acdev-test/devd-hangup/after.md`): 经 `nohup` 起测试时进程的 `SigIgn` 是 `0x1007` (SIGHUP 被忽略), 修之前 2 次全失败、都是 120 s,
+  `a_hangup_ends_the_shell` 曾偶发等满 120 s (挂断没结束外壳), 根因是继承来的 SIGHUP 忽略状态: 经 `nohup` 起测试时进程的 `SigIgn` 是 `0x1007` (SIGHUP 被忽略), 修之前 2 次全失败、都是 120 s,
   修之后 3 次全过 (0.057 s); 普通启动时 `SigIgn` 是 `0x1006`, 修之前也能过. 「挂断早于子进程的 `setsid()`」那个猜测已排除
   (`spawn` 等 `exec` 成功才返回, 测试又等到 `ready` 才挂断). 除了在 `exec` 前恢复 SIGHUP, `end_group` 3 s 后对进程组补发 SIGKILL,
   别的原因让组不退时也兜得住.
@@ -100,7 +99,7 @@ macOS 的 Homebrew 没开 vhost-user, 见总仓 `.scratch/roadmap/research/05-em
 - 隧道 (`C`、`T`, `src/tunnel.rs`; 客户机调试通道 A1): 只在密钥验证过的连接上可用, 守护进程没有密钥或第一帧不是 `A` 时回
   `a tunnel needs a key`. 回 `O` 之后连接上不再有帧, 守护进程两边各一个线程拷贝字节, 任一方读到结束或出错就把两边都关掉.
   - `C` 的路径先解析符号链接, 再和放行规则比: 规则是绝对路径, `*` 只匹配一段 (不跨 `/`); 默认只有管家的调试套接字
-    `/run/user/*/acde/dev.sock`, `serve` 的 `--allow-socket` (可重复) 给了就取代默认. 路径为空时先连 acdev 的客户机代理 `/run/acdev/agent.sock` (`Sockets::AGENT`, 2026-11-23, AC/acdev#115 的 S2: 代理讲同一套行协议, 背后走管家的开发钩子), 连不上 (旧客户机没有代理) 再找活动会话的管家套接字: 先问 logind
+    `/run/user/*/acde/dev.sock`, `serve` 的 `--allow-socket` (可重复) 给了就取代默认. 路径为空时先连 acdev 的客户机代理 `/run/acdev/agent.sock` (`Sockets::AGENT`, AC/acdev#115 的 S2: 代理讲同一套行协议, 背后走管家的开发钩子), 连不上 (旧客户机没有代理) 再找活动会话的管家套接字: 先问 logind
     (`loginctl show-seat seat0` 的 `ActiveSession`, 再取它的 `User`), 用 `/run/user/<uid>/acde/dev.sock`; 问不到时 `/run/user/*/acde/dev.sock`
     只有一个就用它, 没有或有好几个就回错误. 这个套接字只在开发客户机里有 (有 fw_cfg 密钥才算), 和隧道要密钥是同一个条件.
   - `T` 连客户机的 `127.0.0.1:<端口>`, 关掉 Nagle.

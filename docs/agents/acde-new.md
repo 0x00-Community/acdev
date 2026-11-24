@@ -21,7 +21,7 @@
   `with HMR and` 改成 `with`、`HMR and ` 删掉 (react、svelte 的介绍句). acdev dev 每次保存跑同一种生产构建再整页重载, 没有 HMR, 组件状态会丢
   (表单值、滚动、焦点、选区由运行时恢复). 测试用 `test/fixtures/create-vite/<模板>/` 里 create-vite 9.3.4 原样的文件 (提到 HMR 的那些; 源码加了
   `.txt` 后缀, 免得被类型检查和格式检查当成本仓源码), 换新版 create-vite 时照着更新.
-- `@acde/api` 的依赖写法 (用户 2026-11-24 定, 取代 11-17 的「本机绝对路径」, AC/acdev#109): `acdev new` 和 `acdev sdk update` 把这个 acdev 自己那份 SDK
+- `@acde/api` 的依赖写法 (用户定, 取代 11-17 的「本机绝对路径」, AC/acdev#109): `acdev new` 和 `acdev sdk update` 把这个 acdev 自己那份 SDK
   (`Sdk.dir()`: 检出跑的是 acdev 自己 `file:` 依赖的 SDK, 即并排检出的 `libacde/acde-api`; 全局装的是安装目录的 `current/lib/acde-api`; 设了 `ACDEV_SDK`
   时用它) 拷进工程的 `.acde-sdk/` (`Sdk.vendor`: SDK `package.json` 和它 `files` 列的项, 再加 `LICENSE` (SDK 目录或它上一层的, AGPL-3.0), 先拷到旁边的临时目录再换上),
   依赖写成相对路径 `file:./.acde-sdk` (`Sdk.spec()`). SDK 只有类型声明 (约 200 KB), 不发 npm; 工程连同 `.acde-sdk/` 进 git 就能在别的机器、CI 里装, 不要 acdev.
@@ -47,7 +47,7 @@
   `… was undone: package.json and <锁文件> are as before`. 收到信号时先停包管理器 (SIGINT 发 SIGTERM, SIGTERM / SIGHUP 原样转; Windows 上
   Ctrl+C 本来就到它, 不转), 等它退出再写回 (不然它还会写锁文件), 第二个信号 SIGKILL; 被打断退出码 3 (`Exit.DECLINED`), 别的失败 1.
   `node_modules` 不回滚; 安装真跑过时才提示重跑安装.
-- 配置的 JSON Schema (`templates/config.schema.json`, 原 SDK 的 `config.schema.json`, 用户 2026-11-17 定随模板走): `lay` 和 `adopt` 把它拷进工程,
+- 配置的 JSON Schema (`templates/config.schema.json`, 原 SDK 的 `config.schema.json`, 用户定随模板走): `lay` 和 `adopt` 把它拷进工程,
   名为 `acde.config.schema.json`, 模板配置的 `$schema` 指向它. 升级 acdev 后工程里的这份不会自己更新. 说明文字是英文 (同下「模板的注释」).
 - 模板 (`STARTERS`): `html` (`templates/app`, `--backend` 再叠 `templates/backend`)、`desktop` (`templates/desktop`)、`react` / `vue` / `svelte` /
   `solid` / `preact` / `vanilla` (create-vite)、`next` / `nuxt` / `sveltekit` / `astro` (官方脚手架). 框架模板照 `npm create cloudflare`: 经工程的包管理器
@@ -64,7 +64,7 @@
   类型引用分层: 应用写 `@acde/api/app`, 桌面页写 `@acde/api/shell`; 桌面页经 `apps.open(id)` 打开应用 (第 1 级的 `acde:apps`
   没有 `launch`); 不用 `copyIn` (第 1 级由 `fs.copy` 取代).
 - 模板的注释和默认文字用英文, 与 skill 一致 (acde#38); 有界面的模板 (`templates/app`、`templates/desktop`) 带最小的 i18n: 文案在 `src/locales/<语言>.js` (至少 en、zh, 键相同), `src/i18n.js` (两份相同) 按 `navigator.language` 精确标签→`Intl.Locale` 的基础语言→`en` 选表, 缺的键回落英文, 设 `<html lang>` 并填 `data-i18n`; 不用第三方库. `templates/` 里除 `locales/zh.js` 外不出现中日韩文字, 不写死 `lang="zh"` (测试检查). 框架模板的界面由各自脚手架生成, 不改.
-- **`bun create acde`** (`create-acde/`, 2026-11-22): `bun create acde` / `npm create acde` / `pnpm create acde` / `yarn create acde` 都去 npm 取
+- **`bun create acde`** (`create-acde/`): `bun create acde` / `npm create acde` / `pnpm create acde` / `yarn create acde` 都去 npm 取
   `create-acde` 跑它的 bin, 所以发了一个公开的 npm 包 `create-acde` (只有 `index.mjs`, 不压缩不混淆, 没有依赖; Node ≥ 18 或 bun 都跑). 它不带 acdev:
   先找 acdev (PATH, 再 `$ACDEV_INSTALL/bin`, 默认 `~/.acdev/bin`; Windows 认 `acdev.cmd` / `.exe` / `.bat`), 找到就原样跑 `acdev new <参数…>`,
   退出码照传, 信号转给子进程. 不依赖 npm 上的 `@dopame/acdev`: 工程的 `@acde/api` 写成 acdev 自己那份 SDK 的 `file:` 路径, 从 bunx / npx 的缓存跑

@@ -12,10 +12,9 @@ cargo build -p acdev                              # target/debug/acdev
 target/debug/acdev doctor
 ```
 
-## 编译配置与产物目录 (总仓 `.scratch/acdev/build-time.md`, 2026-11-17)
+## 编译配置与产物目录 
 
-- 产物目录: 本机按仓共用一个, 检出和所有工作树都设 `CARGO_TARGET_DIR=<总仓>/logs/cargo-target/acdev` (system 用
-  `logs/cargo-target/system`, 总仓约定). 新工作树第一次编只重编改过的路径包, 依赖全部复用; 同一目录上
+- 产物目录: 本机按仓共用一个, 检出和所有工作树都设同一个 `CARGO_TARGET_DIR`. 新工作树第一次编只重编改过的路径包, 依赖全部复用; 同一目录上
   Cargo 加锁, 同一仓的两次编译自动排队. 产物目录不在工作树里, 删工作树不会删它.
 - `dev` (日常调试版): 只留行号级调试信息, 依赖包不带调试信息 (调试版二进制原来约 1.2 GB, 链接和推送都慢).
 - `guest` (进客户机的日常编译, `cargo build --profile guest`, 产物在 `<产物目录>/guest/`): 以 `release` 为底, 不做链接时
@@ -29,20 +28,20 @@ target/debug/acdev doctor
 构建运行时库要有 bun: libacde 的 `build.rs` 把它的 `js/` 的页面包打进二进制 (`ACDEV_BUN` 指定 bun 的路径). 管理中枢 (broker.js) 随
 `web/` 删除 (acdert 91e7dd1e) 后没有取回, 原来进它的入口现在是单应用启动器 (`target/debug/acdev app <目录>`), 桌面起不来. 用 `acdev` (`npm/`): `ACDEV_RUNTIME=<本仓库>/target/debug/acdev acdev dev`.
 
-## Windows 的 N-API 导出 (2026-11-22)
+## Windows 的 N-API 导出 
 
 napi-rs 在 MSVC 上经 `GetProcAddress` 在本进程里找 `napi_*`, 所以 `acdev.exe` 要导出它们, 否则启动即 panic (`napi-sys` 的
 `LoadLibraryExW failed`, 接着 `panic in a function that cannot unwind`). 名单由 libacde 的 `build.rs` 生成 (`napi.def`, 见它的 `docs/agents/runtime/ffi.md`),
 经 `links = "acde"` 的元数据 `DEP_ACDE_NAPI_DEF` 交过来, 本仓库的 `build.rs` 给 bin 加 `/DEF:`. 别的平台没有这个变量, 什么也不做.
 
-## macOS 的 Info.plist (2026-11-22)
+## macOS 的 Info.plist 
 
 `acdev` 可执行文件的 `__TEXT,__info_plist` 段带 `NSCameraUsageDescription` / `NSMicrophoneUsageDescription` (macOS 没有它们时拒绝或结束要摄像头、
 麦克风的进程), 内容在 `src/Info.plist`, `src/main.rs` 用 `#[used]` + `#[unsafe(link_section = "__TEXT,__info_plist")]` 的静态数组
 `include_bytes!` 进去. 不用链接参数 `-sectcreate`: CI 用 cargo-zigbuild 编 macOS, zig 的链接器不认它 (2026-11-23 build 3202
 两个 macOS 目标因此链接失败). 原来在 libacde 的 `crates/host/build.rs`, 9605b20 并成一个包时随之丢了, 2026-11-22 搬回本仓库.
 
-## DXC 钉版本 (2026-11-18)
+## DXC 钉版本 
 
 Windows 目标经 wgpu-hal 的 `static-dxc` 依赖 `mach-dxcompiler-rs`, 它的 build.rs 在编译时从 GitHub 下预编译的 DXC.
 0.1.6 和 0.1.7 下载前先不带认证查 GitHub 的 releases API, 确认那个发布是「不可变发布」, 查不到 `"immutable": true` 就 panic,
@@ -55,7 +54,7 @@ SHA-256 校验, 所以根包在 Windows MSVC (x86_64) 上直接依赖 `mach-dxco
 (也合「构建不从外网取东西」); 解除时删掉根 `Cargo.toml` 里这一项和本节. 现在 `Cargo.lock` 已进 git, 锁文件本身就把它定在 0.1.4; `Cargo.toml` 里的 `=0.1.4` 仍留着,
 是为了定期 `cargo update` 时不被顺手升到 0.1.7.
 
-## 依赖与 Cargo.lock (用户定 2026-11-18)
+## 依赖与 Cargo.lock (用户定)
 
 - `Cargo.lock` 进 git: 根工作区 (acdev、crates/hostwin, 加上并排 `../libacde` 及其 `vendor/blitz` 的全部依赖) 一份, 另编的 `crates/devd`、
   `crates/tool`、`crates/tool` 各一份. CI 不再 `cargo update`, 取包和构建都带 `--locked` (`build.yaml` 的 `build` 和 `guest`;
@@ -65,7 +64,7 @@ SHA-256 校验, 所以根包在 Windows MSVC (x86_64) 上直接依赖 `mach-dxco
   `acde-scene` 钉成 `version = "=0.1.0"`, 工作区版本号一改, 不跟着改就选不到版本 (cicd run 31 两格 build 都败在
   `failed to select a version for the requirement acde-scene = "=0.1.0"`).
 - 更新依赖: 定期在工作树里 `cargo update` (三个小程序各在自己目录里跑), 只提交锁文件的变化, 单独一个提交
-  (`build: cargo update ...`, 正文写升了哪些要紧的包); 交测试 Agent 编过并跑过测试再推. 只升某一个包用 `cargo update -p <包>`.
+  (`build: cargo update ...`, 正文写升了哪些要紧的包); 编过并跑过测试再推. 只升某一个包用 `cargo update -p <包>`.
 - libacde 改了依赖 (Cargo.toml 增删或改版本要求) 时, acdev 的锁文件要跟着更新, 否则 CI 的 `--locked` 失败: 在 acdev 里
   `cargo update -p libacde` (必要时加上新依赖的名字), 和 libacde 的那次改动一起排进同一个测试点.
 

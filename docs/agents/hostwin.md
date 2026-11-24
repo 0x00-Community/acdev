@@ -49,7 +49,7 @@
   模糊画布上已经画好的部分, 最后把画布贴到 surface; `screenshot` 读的也是这张画布.
   页面图层里的磨砂按元素的 CSS 角形画 (`present.rs` `part` 交 `Backdrop::exponent()`, 超椭圆指数 `n`, 见 libacde `docs/agents/graphics/render-gpu.md`);
   窗口级的 `setBackdrop` 也带角形 (libacde issue 16: `SurfaceCommand::Backdrop` 的第 5 个数是指数, `Entry.backdrop` 照存, `compose.rs` 交给 `gpu::Backdrop`). 系统玻璃 (`Backdrop::glass()`) 也交给 `gpu::Backdrop`, 但 libacde 的进程内合成这一版仍按普通磨砂画. 桌面的 `setWindowLook` (窗口外圆角与阴影, 由 acdes 的合成器画) 宿主窗口不画, `SurfaceCommand::WindowLook` 直接忽略.
-- **窗口背景材质** (2026-11-23, libacde `acde.window.setMaterial`): `SurfaceCommand::Material(WindowMaterial)` 记在 `Entry.material` (`none` 即清掉), 合成时
+- **窗口背景材质** (libacde `acde.window.setMaterial`): `SurfaceCommand::Material(WindowMaterial)` 记在 `Entry.material` (`none` 即清掉), 合成时
   `compose.rs` 的 `material` 按名字查 acde-scene 的材质表 (`Material::resolve(..).with_overrides(role, preference(), overrides)`, 查不到按 none 不画),
   得到的 `Glass` 乘缩放后作为这一层的第一块 `gpu::Backdrop` 画在窗口内容之下: 铺满整扇窗口 (页面纹理大小, 含窗框), `titlebar` 时只铺窗框高度. `glass` 和 `blur` 都走玻璃管线
   (blur 的参数没有透镜和高光). 跨窗口融合 (`group` / `spacing`) 宿主窗口这一版不做, 各窗口各画各的; 材质按直角铺满, 还不跟窗口外形走.
@@ -146,7 +146,7 @@
   `WindowEvent::TouchpadPressure` (Force Touch 触控板的按压力度和档位, 不是指针的压力, 不拿来顶替) 和 `Touch.force` (Windows / iOS / Android / Web
   的触摸, macOS 不发). 要做得自己在 `NSView` 上接 tablet 事件, 或等 winit 的新指针事件接口.
 - **注入** (`Shell.inject`): `Cmd::Inject` 到主线程, 和真输入走同一段代码 (命中、拖动、快捷键); 注入的修饰键和真的合起来匹配; 按键带 US 布局
-- **整组注入** (`Shell.injectSequence(events)`, 2026-11-23, `src/hostinput.rs`): 启动器的 act drag 和 inspect input 把一整组屏幕坐标的事件 (`move`、`down` / `up` 带按钮名、`wheel`、
+- **整组注入** (`Shell.injectSequence(events)`, `src/hostinput.rs`): 启动器的 act drag 和 inspect input 把一整组屏幕坐标的事件 (`move`、`down` / `up` 带按钮名、`wheel`、
   `keydown` / `keyup` 带 `code`、`wait`) 一次交来; 先过 acde-scene 的 `input::pace` (按下后到第一次移动停 150 ms, 两次移动隔一帧, 松开前停一帧, 脚本写了 wait 的不叠加, 节奏只在那里定一份),
   再在 `acde-input` 线程上逐个 `Cmd::Inject`, 遇到 wait 就睡; 按下、松开、滚轮的位置和指针当前位置不同时先补一次移动. 返回 Promise, 全部发完才兑现; 有写错的事件时整组不发, 同步抛 `TypeError`.
   的字符 (`keys::us_text`). 中文等走 `acde:inspect` 的 `type`, 不经注入.
@@ -200,7 +200,7 @@
   - headless (`platform/headless.rs`): 进程里一张条目表, 读和列类型直接查它; 开发通道的 `clipboard` (`acde_hostwin::clipboard_text` /
     `set_clipboard_text`) 用的是同一张表 (只看 `text/plain`), 没有第二份.
 - **系统能力**: fs、选文件夹、声音、剪贴板到处都有; 打开 / 保存文件在 Linux (portal)、macOS (`NSOpenPanel` / `NSSavePanel`) 和 Windows (Common Item Dialog, `platform/win32/dialog.rs`) 有; 应用后端的 unix socket 只在 unix; network、office、runtime 的 IME、语音、
-  WebGPU 只在 Linux (WebGL 到处都有, 见「WebGL」). TLS 用 rustls (加密底层 ring, 三个平台一样; 2026-11-18 先定 aws-lc-rs (总仓 `.scratch/system/issues/14-openssl.md`), 同日为省掉 Windows 的 NASM 和 aws-lc 的 C 构建改成 ring, 用户定; ring 没有后量子混合密钥交换),
+  WebGPU 只在 Linux (WebGL 到处都有, 见「WebGL」). TLS 用 rustls (加密底层 ring, 三个平台一样; 2026-11-18 先定 aws-lc-rs, 同日为省掉 Windows 的 NASM 和 aws-lc 的 C 构建改成 ring, 用户定; ring 没有后量子混合密钥交换),
   证书校验交给 rustls-platform-verifier (runtime `http.rs` 的 `tls()`): Linux 读系统证书库 (发行版的 ca-certificates), macOS 用
   Security.framework, Windows 用系统的证书链校验 (`CertGetCertificateChain`, 会按需下载缺的根证书, 认组策略下发的证书). 不用内置的
   Mozilla 根证书列表. 二进制不再链接系统的 libssl.

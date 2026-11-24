@@ -2,9 +2,9 @@
 
 > 路径相对仓库根。
 
-三平台模拟器里程碑工作项 11 (总仓 `.scratch/acdev-m2/issues/11-dbus-display.md`): 客户机画面显示在 acdev 自己的窗口里, 键鼠转发进去,
-不再用 QEMU 自带的 GTK 窗口. 依据总仓 `.scratch/roadmap/research/05-emulator.md` 第四节 (推荐 D-Bus 显示, VNC 作退路). 先做 Linux;
-Windows (`Listener.Win32.Map`、`get-win32-socket`) 和 macOS (按键码表) 随工作项 02、03.
+客户机画面显示在 acdev 自己的窗口里, 键鼠转发进去,
+不再用 QEMU 自带的 GTK 窗口. 选 QEMU 的 D-Bus 显示, VNC 作退路. 先做 Linux;
+Windows (`Listener.Win32.Map`、`get-win32-socket`) 和 macOS (按键码表) 待做.
 
 `crates/tool` 是独立的 Cargo 工作区 (根工作区 `exclude` 掉, 同 `crates/devd`), 出一个程序 `acdevtool`, 窗口是它的子命令 `view` (`src/view/`; 另一个子命令 `relay` 见 `vm.md`). `view` 只在 unix 上编进去. 不依赖运行时库:
 窗口用 winit, 画面用 softbuffer (CPU 拷贝到窗口, 不要 GPU), D-Bus 用 zbus, 传描述符用 rustix. 没有用 `qemu-display` crate: 它连带
@@ -55,7 +55,7 @@ usbredir (C 库)、qapi 等我们用不到的东西, 而我们只要五六个方
 
 ## 已知问题
 
-- WSLg 的 Wayland 合成器会崩 (2026-11-18): acdev-test 复测时 `acdev vm view` 重开失败 (`Io error: Connection reset by peer`、winit 的
+- WSLg 的 Wayland 合成器会崩: 复测时 `acdev vm view` 重开失败 (`Io error: Connection reset by peer`、winit 的
   `Exit Failure: 1`), 走 X11 (`env -u WAYLAND_DISPLAY`) 两次都正常. 原因不在 QEMU, 也不在窗框配色: WSLg 的 `/mnt/wslg/stderr.log` 里,
   每次都是 weston 本身段错误 (`pid … terminated with signal 11, /usr/bin/weston --backend=rdp-backend.so … --shell=rdprail-shell.so`),
   时间紧跟在当时 acdev-viewer 的窗口出现之后 (`/mnt/wslg/weston.log` 的 `ClientGetAppidReq: … appId:acdev-viewer` 后 8～70 秒: 01:54:51 →
@@ -70,9 +70,9 @@ usbredir (C 库)、qapi 等我们用不到的东西, 而我们只要五六个方
 ## 测试
 
 `cargo test` (在 `crates/tool`, 含 relay 的套接字往返): 键号换算、`Scanout` / `Update` 落到像素、缩放. 命令行一侧 `test/vm/qemu.test.ts`: `--viewer` 的 QEMU 参数、
-`ACDEVTOOL`、`view` 和参数冲突的报错. 窗口本身要在有图形环境的机器上起一台客户机看 (见总仓工作项 11 的验收).
+`ACDEVTOOL`、`view` 和参数冲突的报错. 窗口本身要在有图形环境的机器上起一台客户机看 ( 的验收).
 
 ## 构建依赖的代价
 
 新增 winit、softbuffer、zbus (带 `p2p`、`serde_bytes`)、rustix、serde_bytes、log. winit 和 zbus 在根工作区已有 (hostwin), 但这是独立工作区,
-要另编一份. 发布版二进制 5.4 MB (2026-11-18 acdev-test 实测); 冷编时间未单独量. 不进 `acdev` 主程序的依赖图.
+要另编一份. 发布版二进制 5.4 MB; 冷编时间未单独量. 不进 `acdev` 主程序的依赖图.

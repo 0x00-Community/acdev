@@ -4,10 +4,12 @@
 
 ## 是什么
 
-acdev 分三个仓库 (测试期间的架构, 用户定 2026-11-13): libacde (通用运行时 lib)、acdev runtime (本仓库, 跨平台调试运行时)、acdes
-(Dopame OS 特化运行时), 开发者 CLI `acdev` 在本仓库的 `npm/` (bun, 说明见 `docs/agents/cli-overview.md`). acdev runtime 产出二进制 `acdev runtime`: 在 Linux / Windows / macOS 的别人桌面里开宿主原生窗口,
-跑一个应用 (`acdev runtime app <id>`) 或一个桌面 (`acdev runtime desktop <id|包目录>`); `acdev dev` 拉起的就是它 (`acdev` 先找 `ACDEV_RUNTIME`,
-再找装在旁边的、PATH 上的 `acdev runtime`, 最后才是旧的 `libacde`).
+acdev 是 Dopame 的开发仓库, 方向是多平台模拟器. 本仓库有三块: 跨平台调试运行时 `acdev runtime` (仓库根的 `src/` 和 `crates/hostwin`)、
+在 QEMU 里跑 Dopame OS 的客户机工具 (`npm/src/vm/`、`crates/devd`、`crates/agent`、`crates/tool`) 和开发者命令行 `acdev` (`npm/`, 见 `docs/agents/cli-overview.md`).
+运行时库在并排检出的 libacde, Dopame OS 上的系统态运行时是 acdes.
+
+`acdev runtime` 在 Linux / Windows / macOS 的别人桌面里开宿主原生窗口, 跑一个应用 (`acdev runtime app <id>`) 或一个桌面
+(`acdev runtime desktop <id|包目录>`); `acdev dev` 拉起的就是它. `acdev` 找运行时的顺序: `ACDEV_RUNTIME`, 装在 acdev 旁边的, PATH 上的 (`npm/src/cli.ts`).
 
 ## 仓库结构
 
@@ -18,7 +20,7 @@ acdev 分三个仓库 (测试期间的架构, 用户定 2026-11-13): libacde (�
   (`acde::Portal`), 否则用宿主窗口的原生对话框; `doctor.rs` 是 `acdev runtime doctor [--json]`.
 - `crates/hostwin`: 宿主窗口和合成 (见 `docs/agents/hostwin.md`).
 - 合成器: 现在直接用 libacde 的 acde-gpu (wgpu: Vulkan / OpenGL / Metal / DX12); libacde 抽出合成器接口后, wgpu (vello) 实现搬到本仓库,
-  另加 detour 实现 (acgpu 已废弃, 由 detour 取代, 用户定 2026-11-19).
+  另加 detour 实现 (acgpu 已废弃, 由 detour 取代, 用户定).
 
 目录: `src/` 是 acdev runtime 本体 (Rust, 仓库根的包); `crates/hostwin` 宿主窗口; `npm/` 是开发者 CLI `acdev` 这个 JS 包 (连同它自己的构建脚本 `npm/scripts/`); `scripts/` 是不随包发的安装器
 (`install.sh` / `install.ps1` / `install.md`, 发版时传到 pkgs) 和发版检查 `release-guard.ts`.
