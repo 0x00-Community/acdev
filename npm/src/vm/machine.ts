@@ -591,7 +591,7 @@ export class Machine {
 
   static readonly GL_SCREENSHOT = 'vm screenshot: the guest runs with 3D (virgl), where QMP screendump has no display surface to read '
     + '(the picture lives in a GL texture), so it gives no picture; take it inside the guest instead: acdev screen --session vm -o FILE.png '
-    + '(the logged-in session, through acompositor), or start with --no-gl (or --headless, which is without 3D unless --gl)'
+    + '(the session on the screen, through acompositor), or start with --no-gl (or --headless, which is without 3D unless --gl)'
 
   async wake(): Promise<void> {
     this.running()

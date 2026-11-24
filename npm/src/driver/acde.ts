@@ -104,7 +104,7 @@ export class Acde {
       return await new Machine().devd().socket()
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error)
-      throw new Error(`--session vm: no session in the guest of acdev vm answers (${why}); acdev vm start, then log in`)
+      throw new Error(`--session vm: no session in the guest of acdev vm answers (${why}); acdev vm start first`)
     }
   }
 

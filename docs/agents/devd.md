@@ -102,6 +102,9 @@ macOS 的 Homebrew 没开 vhost-user), 改走 QEMU 用户态网络的端口转�
     `/run/user/*/acde/dev.sock`, `serve` 的 `--allow-socket` (可重复) 给了就取代默认. 路径为空时先连 acdev 的客户机代理 `/run/acdev/agent.sock` (`Sockets::AGENT`, AC/acdev#115 的 S2: 代理讲同一套行协议, 背后走管家的开发钩子), 连不上 (旧客户机没有代理) 再找活动会话的管家套接字: 先问 logind
     (`loginctl show-seat seat0` 的 `ActiveSession`, 再取它的 `User`), 用 `/run/user/<uid>/acde/dev.sock`; 问不到时 `/run/user/*/acde/dev.sock`
     只有一个就用它, 没有或有好几个就回错误. 这个套接字只在开发客户机里有 (有 fw_cfg 密钥才算), 和隧道要密钥是同一个条件.
+    选会话的规则就是「屏幕上的那个」(代理 `crates/agent/src/link.rs` 找管家控制套接字用同一个 `acdevd::seat::active_uid`): 没人登录时 seat0 的活动会话是 greetd 的登录页会话
+    (用户 greeter, acdes 在开发客户机里给它也开 `dev.sock`), 登录后 greetd 结束登录页, 活动会话是用户的; 锁屏页在用户会话里, 不另算会话;
+    切换用户时前台是备用终端上的登录页, 后台锁着的会话要先切回前台才连得到. 几个会话的套接字同时在 `/run/user/*` 里时也照活动会话选, 不另给选择会话的参数.
   - `T` 连客户机的 `127.0.0.1:<端口>`, 关掉 Nagle.
 
 ## 测试

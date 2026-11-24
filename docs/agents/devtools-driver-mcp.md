@@ -6,8 +6,8 @@
 连不上 (`ECONNREFUSED` / `ENOENT`) 时删掉会话文件, 报 `acdev dev <pid> is gone`.
 
 **客户机里的会话** (`--session vm`, 工单 19 / A2; 命令、MCP 的 `acdev mcp --session vm`、driver 的 `Acde.attach({session: 'vm'})`): 不读会话文件,
-经 `acdev vm` 那台客户机的 acdevd 开 `C` 隧道 (`Devd.socket()`, 内容为空: acdevd 找 logind 活动会话的管家调试套接字
-`/run/user/<uid>/acde/dev.sock`, 见 `docs/agents/devd.md`), 在隧道上建 `DevClient` (`DevClient.over`, 收任何 `Duplex`), 先发
+经 `acdev vm` 那台客户机的 acdevd 开 `C` 隧道 (`Devd.socket()`, 内容为空: acdevd 先连客户机代理, 再找 logind 活动会话的管家调试套接字
+`/run/user/<uid>/acde/dev.sock`, 见 `docs/agents/devd.md`; 活动会话就是屏幕上的会话, 没人登录时是登录页会话, 页面名 `greeter`, 见 `docs/agents/vm.md`), 在隧道上建 `DevClient` (`DevClient.over`, 收任何 `Duplex`), 先发
 `{type: 'hello', role: 'dev'}`, 之后和宿主同样一行一个 JSON. 会话记录是 `Sessions.guest()` (`endpoint` 为 `vm`, `pid` 0, `desktop` 为 `vm`);
 `Sessions.pins` 判断钉住的是不是它. `acdev stop --session vm` 报错 (会话随用户注销结束, `acdev vm stop` 停客户机).
 `webs` 在客户机里的回答多一个顶层 `locked` (有没有锁屏进程), 锁屏页那一行带 `lock: true` (`Acde.webList` 都留着, `webs()` 只给列表);

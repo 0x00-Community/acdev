@@ -290,6 +290,12 @@ acdev vm stop                                   # 让客户机自己关机 (acde
   交给正等着的登录页, 最多等 30 s 到 logind 里有这个用户的会话 (acdes `docs/agents/packaging.md`「开发登录」). 退出码: 0 已登录 (本来就登录着也是 0), 1 密码错或没等到会话,
   2 用法错或不是开发客户机 (旧 acdes 没有这条命令也落在 2 或 127), 3 没有正等着的登录页; acdev 把它们换成一句说明. `acdev test --vm` 开头先登录一次: 1 照旧报错,
   2、3、127 只说一句、接着按原来的办法找会话.
+- 登录页和锁屏页也能调试 (AC/acdev#111 第 5 点): `--session vm` 连的是客户机屏幕上正显示的那个会话 (seat0 的活动会话, 规则见 `docs/agents/devd.md` 的隧道),
+  没人登录时就是 greetd 起的登录页会话 (用户 greeter). acdes 在开发客户机的登录页会话里也开调试通道, 登录页的页面名是 `greeter` (也认 `desktop`),
+  所以登录之前 `acdev webs / inspect / act / screen --session vm` 照常可用: `act` 点账户、给密码框 `settext`、按 Enter 就登录了, 那一步回
+  `key on w0.N: the page closed` (登录页会话随即结束, acdes 把还在等的 act 当作页面已关回答), 之后的命令自动连到新登录的用户会话.
+  锁屏页在用户会话里, 页面名 `lock`: 锁着时不带 `--window` 的 `inspect` 看的就是锁屏页 (acdes 修好之前打出 `[native] (empty)`), 在密码框 `settext` 再按 Enter 解锁.
+  不按键、直接登录照旧用 `acdev vm login`. 要连的会话不在屏幕上时 (例如切换用户后留在后台的会话) 先把它切到前台 (`loginctl activate`), 没有另给选择会话的参数.
 - `acdev vm stop` (`Machine.stop` / `Machine.shutdown`) 按四级依次退, 输出写明是哪一级关掉的, 一眼看出是不是退到了强杀:
   1. acdevd 在场 (先 `version` 探一下) 时经它以 root 跑 `systemctl poweroff --check-inhibitors=no`: 不让会话里的抑制锁拦住, 也不经桌面
      (Dopame 的电源键默认是「问我要做什么」, 只按 ACPI 电源键时客户机只弹出询问, 原来要等满 60 s 再杀). 关机会把 acdevd 自己停掉,

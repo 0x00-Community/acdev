@@ -19,8 +19,8 @@ const WINDOW_ACTIONS: readonly string[] = ['close', 'minimize', 'restore', 'fill
 
 const SESSION: HelpOption = {
   flag: '--session PID|vm',
-  about: 'The acdev dev to use (default: the one whose projects hold this directory); vm: the logged-in session in the '
-    + 'guest of acdev vm',
+  about: 'The acdev dev to use (default: the one whose projects hold this directory); vm: the session on the screen of '
+    + 'the acdev vm guest (the login page until someone logs in)',
 }
 
 export class Help {

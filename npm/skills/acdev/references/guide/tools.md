@@ -50,7 +50,7 @@ These commands find an `acdev dev` session in this order: `--session <pid>`; oth
 
 In a guest session (`--session vm`) `console` and `network` without `--web` ask every page process: the desktop, its panels, the lock page, the confirm page and every app, sandboxed apps too. The entries come merged in time order, each with its page. Each process numbers its own entries, so the output ends with `acdev: next: desktop:812=40,notes:901=7` on stderr, the cursor `--since` takes to read only newer ones; `--follow` keeps one per process by itself. A process that does not answer is named on stderr and the rest still print. With `--web` one page answers, as before; in a host session there is one process, as before.
 
-A **web** is one page: the desktop page, or the page in one app window (each window has one). `<web>` is a web name from `acdev webs` (`notes#1048576`), an app id (that app's first window), or `desktop`. In a Dopame OS guest, a page that does not answer within 1.5 s (its process is stopped or busy) is still listed, with the title `(not answering)`; the other pages are listed as usual.
+A **web** is one page: the desktop page, or the page in one app window (each window has one). `<web>` is a web name from `acdev webs` (`notes#1048576`), an app id (that app's first window), or `desktop`. In a guest, `--session vm` reaches the session on the screen: before anyone logs in that is the login page, web `greeter` (also `desktop`), so `inspect`, `act` and `screen` work there too, and typing the password with `act` and pressing Enter logs in (that `act` prints `key on w0.8: the page closed`, and the next command reaches the new session); when the session is locked, `inspect` shows the lock page (web `lock`), and the password and Enter there unlock it. `acdev vm login` logs in without the page. In a Dopame OS guest, a page that does not answer within 1.5 s (its process is stopped or busy) is still listed, with the title `(not answering)`; the other pages are listed as usual.
 
 ### eval
 
@@ -267,7 +267,7 @@ The most recent 5000 entries of each kind are kept.
 
 ### call
 
-`acdev call` reaches what a page cannot: the session manager (`manager`) and the Dopame backend (`desktop`) of the logged-in session in the guest. It works only there, with `--session vm`; a session on this machine has neither and is refused.
+`acdev call` reaches what a page cannot: the session manager (`manager`) and the Dopame backend (`desktop`) of the session in the guest. It works only there, with `--session vm`; a session on this machine has neither and is refused.
 
 ```sh
 acdev call manager approvals.pending --session vm
