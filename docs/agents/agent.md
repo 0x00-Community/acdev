@@ -15,7 +15,7 @@ acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (�
   (缺省 `/run/acdev/agent.sock`, 0600) 上听, 每条宿主连接一个线程, 每个请求再一个线程, 慢的请求不挡别的.
 - `acdev-agent --version`.
 - systemd 单元 `acdev-agent.service` 的正文在 `npm/src/vm/guesttools/index.ts` (`AGENT_UNIT`): `ConditionPathExists` 是密钥文件, `Restart=always`, 日志进 journald, 标识 `acdev-agent`.
-- 怎样装进客户机: 随 `acdev-guest-tools` 包, 由 `acdev vm provision` 装 (见 `docs/agents/vm.md`「客户机工具包 acdev-guest-tools」).
+- 怎样装进客户机: 随 `acdev-guest-tools` 包, 由 `acdev vm provision` 装 (见 `docs/agents/vm/guest-tools.md`「客户机工具包 acdev-guest-tools」).
 
 ## 连管家 (`src/link.rs`, `src/agent.rs`)
 

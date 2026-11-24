@@ -10,6 +10,11 @@
 | 改客户机代理 acdev-agent (`crates/agent`): 管家开发钩子、合成器驱动、时间线进 journald | [agents/agent.md](agents/agent.md) |
 | 改 acdev 自己的客户机窗口 `acdevtool view` (`crates/tool`): QEMU 的 D-Bus 显示、画面、键鼠 | [agents/viewer.md](agents/viewer.md) |
 | 改 `acdev vm` (`npm/src/vm/`): 在 QEMU 里起 Dopame OS 客户机 (KVM)、把文件送进客户机、串口日志、截图 | [agents/vm.md](agents/vm.md) |
+| 起客户机缺 QEMU、固件或加速, 或改 Windows (WHPX)、macOS (HVF)、aarch64、WSL2 上的差别 | [agents/vm/host.md](agents/vm/host.md) |
+| 改客户机目录、镜像的取得与装出、`--fresh`、`acdev vm provision` | [agents/vm/image.md](agents/vm/image.md) |
+| 改客户机工具包 acdev-guest-tools | [agents/vm/guest-tools.md](agents/vm/guest-tools.md) |
+| 改模拟硬件: 声音、U 盘、睡眠、双屏、Wi-Fi、蓝牙、电池 | [agents/vm/hardware.md](agents/vm/hardware.md) |
+| 不走登录页, 直接把合成器和测试客户端放进客户机跑 | [agents/vm/compositor.md](agents/vm/compositor.md) |
 | 弄清调试运行时在各仓架构里的位置、`src/` 各文件做什么、`acdev` 怎么找运行时 | [agents/architecture.md](agents/architecture.md) |
 | 在本地编译、运行 `acdev runtime`, 或让源码跑的 `acdev dev` 用上它; 选编译配置 (`dev` / `guest` / `release`)、产物目录 `CARGO_TARGET_DIR` | [agents/runtime-build.md](agents/runtime-build.md) |
 | 改宿主窗口、合成、出帧、GPU、输入、窗框、菜单、headless 或系统能力 (`crates/hostwin`) | [agents/hostwin.md](agents/hostwin.md) |

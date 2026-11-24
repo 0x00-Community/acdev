@@ -686,7 +686,7 @@ export class Machine {
     const missing = missingFeatures(cpuinfo.stdout.toString())
     if (missing.length > 0) {
       throw new Error(`vm: the guest CPU lacks ${missing.join(', ')}, which the guest kernel (x86-64-v3) needs; `
-        + 'see docs/agents/vm.md "CPU features" (WHPX: QEMU 8.2 cannot set CPUID leaf 7, so these come from the host CPU)')
+        + 'see docs/agents/vm/host.md "CPU features" (WHPX: QEMU 8.2 cannot set CPUID leaf 7, so these come from the host CPU)')
     }
   }
 

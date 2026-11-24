@@ -28,7 +28,7 @@ acdevd 是 acdev 里一个只用 std、
 
 ## 给客户机编 (交叉编译)
 
-acdevd 跑在 Linux 客户机里. 宿主不是 Linux、或客户机架构和宿主不同时 (Apple 芯片的 Mac 要 aarch64 版, 见 `docs/agents/vm.md`「aarch64 客户机」),
+acdevd 跑在 Linux 客户机里. 宿主不是 Linux、或客户机架构和宿主不同时 (Apple 芯片的 Mac 要 aarch64 版, 见 `docs/agents/vm/host.md`「aarch64 客户机」),
 在宿主上交叉编成静态的 musl 程序, 不要 C 工具链:
 
 ```sh
