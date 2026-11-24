@@ -92,7 +92,7 @@ enum Msg {
     Resized(u32, u32),
     Screenshot(PathBuf, ShotReply),
     Capture(mpsc::SyncSender<Result<crate::output::surface::Shot, String>>),
-    CaptureWindow(u32, mpsc::SyncSender<Result<crate::output::surface::Shot, String>>),
+    CaptureWindow(u32, mpsc::SyncSender<Result<Option<crate::output::surface::Shot>, String>>),
     Release(mpsc::SyncSender<()>),
     Device(Arc<Gpu>, Option<wgpu::Surface<'static>>),
     Stop,
@@ -130,7 +130,7 @@ impl Compositor {
         got.recv_timeout(SCREENSHOT_WAIT).map_err(|_| "the compositor did not answer".to_owned())?
     }
 
-    pub fn capture_window(&self, window: u32) -> Result<crate::output::surface::Shot, String> {
+    pub fn capture_window(&self, window: u32) -> Result<Option<crate::output::surface::Shot>, String> {
         let (reply, got) = mpsc::sync_channel(1);
         self.0.send(Msg::CaptureWindow(window, reply)).map_err(|_| "the compositor has stopped".to_owned())?;
         got.recv_timeout(SCREENSHOT_WAIT).map_err(|_| "the compositor did not answer".to_owned())?
@@ -767,9 +767,9 @@ impl Thread {
         Ok(layer)
     }
 
-    fn window_png(&mut self, window: u32) -> Result<crate::output::surface::Shot, String> {
+    fn window_png(&mut self, window: u32) -> Result<Option<crate::output::surface::Shot>, String> {
         self.banners();
-        let page = self.pages.get(&window).ok_or("the window has not drawn a frame yet")?.page.clone();
+        let Some(page) = self.pages.get(&window).map(|bound| bound.page.clone()) else { return Ok(None) };
         let relaxed = std::sync::atomic::Ordering::Relaxed;
         let (w, h) = page.size;
         let p3 = page.p3.load(relaxed);
@@ -810,7 +810,7 @@ impl Thread {
         }
         let png = acde::render::encode_png(w, h, &rgba).ok_or("png encoding failed")?;
         let png = if p3 { crate::output::wide::tag_png_p3(png) } else { png };
-        Ok(crate::output::surface::Shot { width: w, height: h, png })
+        Ok(Some(crate::output::surface::Shot { width: w, height: h, png }))
     }
 
     fn meter(&mut self) -> bool {

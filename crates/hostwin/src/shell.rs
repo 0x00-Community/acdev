@@ -624,8 +624,10 @@ impl Shell {
         if desktop {
             return server().expect("hostwin").compositor().ok_or("the compositor has not started")?.capture();
         }
-        if crate::output::banner::covers(app.as_deref()) {
-            return server().expect("hostwin").compositor().ok_or("the compositor has not started")?.capture_window(window);
+        if crate::output::banner::covers(app.as_deref())
+            && let Some(shot) = server().expect("hostwin").compositor().ok_or("the compositor has not started")?.capture_window(window)?
+        {
+            return Ok(shot);
         }
         link.ok_or_else(|| format!("window {window} has no page"))?.capture(CAPTURE_WAIT)
     }
