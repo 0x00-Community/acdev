@@ -25,18 +25,25 @@ pub fn named(name: &str) -> Result<&str, String> {
     if fine { Ok(name) } else { Err(format!("{name:?} is not a package name")) }
 }
 
-fn manifest(dir: &Path) -> Option<Value> {
-    let bytes = fs::read(dir.join("package.json")).ok()?;
-    serde_json::from_slice::<Value>(&bytes).ok().map(|package| package["acde"].clone())
+fn package(dir: &Path) -> Option<Value> {
+    serde_json::from_slice::<Value>(&fs::read(dir.join("package.json")).ok()?).ok()
 }
 
-fn installed(name: &str) -> Option<PathBuf> {
-    ROOTS.iter().map(|root| Path::new(root).join(name)).find(|dir| dir.join("package.json").is_file())
+fn manifest(dir: &Path) -> Option<Value> {
+    package(dir).map(|package| package["acde"].clone())
+}
+
+fn installed(name: &str, pushed: &Value) -> Option<PathBuf> {
+    let same = |dir: &PathBuf| package(dir).is_some_and(|installed| installed["name"].is_string() && installed["name"] == pushed["name"]);
+    let by_name = ROOTS.iter().map(|root| Path::new(root).join(name)).find(|dir| dir.join("package.json").is_file());
+    let dirs = ROOTS.iter().flat_map(|root| fs::read_dir(root).into_iter().flatten().flatten().map(|entry| entry.path()));
+    dirs.into_iter().find(same).or(by_name)
 }
 
 pub fn mount(name: &str) -> Result<Value, String> {
     let source = Path::new(OVERLAYS).join(named(name)?);
-    let pushed = manifest(&source).ok_or_else(|| format!("{}: no package.json pushed", source.display()))?;
+    let whole = package(&source).ok_or_else(|| format!("{}: no package.json pushed", source.display()))?;
+    let pushed = whole["acde"].clone();
     for (path, mode) in [(source.clone(), 0o755), (source.join("package.json"), 0o644)] {
         fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(mode)).map_err(|e| format!("{}: {e}", path.display()))?;
     }
@@ -47,7 +54,7 @@ pub fn mount(name: &str) -> Result<Value, String> {
         }
         return Ok(json!({ "target": held["target"], "mounted": false }));
     }
-    let (target, created, acde) = match installed(name) {
+    let (target, created, acde) = match installed(name, &whole) {
         Some(dir) => {
             let acde = manifest(&dir).unwrap_or(Value::Null);
             if acde != pushed {
