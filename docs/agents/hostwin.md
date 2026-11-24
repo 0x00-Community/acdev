@@ -150,7 +150,7 @@
   `keydown` / `keyup` 带 `code`、`wait`) 一次交来; 先过 acde-scene 的 `input::pace` (按下后到第一次移动停 150 ms, 两次移动隔一帧, 松开前停一帧, 脚本写了 wait 的不叠加, 节奏只在那里定一份),
   再在 `acde-input` 线程上逐个 `Cmd::Inject`, 遇到 wait 就睡; 按下、松开、滚轮的位置和指针当前位置不同时先补一次移动. 返回 Promise, 全部发完才兑现; 有写错的事件时整组不发, 同步抛 `TypeError`.
   的字符 (`keys::us_text`). 中文等走 `acde:inspect` 的 `type`, 不经注入.
-- **别的**: `capture(window)` (出帧线程读回这个窗口的页面纹理编 PNG; 还没画出第一帧时等到画出, 最多 10 秒), `screenshot(path)` (合成线程按窗口表把所有页面
+- **别的**: `capture(window)` (出帧线程读回这个窗口的页面纹理编 PNG; 还没画出第一帧时等到画出, 最多 10 秒; 桌面窗口读回合成后的整屏, 同 acdes 里 `shot desktop` 是整屏: 钉住的面板 (菜单栏、Dock) 画在自己的窗口里, 桌面页的纹理里没有它们), `screenshot(path)` (合成线程按窗口表把所有页面
   画进一张离屏的 `Rgba8Unorm` 纹理, 读回编 PNG 写到 path, 回 `{width, height}`, 和会话的 `Shell.screenshot` 同一个接口; 最多等 10 秒),
   `approve` / `dismissApproval` (批准对话框, 见「批准」), `notify` (`notify.rs`: macOS osascript, Linux `org.freedesktop.Notifications`; Windows 不绑定, 见「通知」), `openDefault` (`handoff.rs`, 只在 macOS / Windows,
   见「默认应用」), `devRespond`, `screen`, `shortcut`, `windows`,

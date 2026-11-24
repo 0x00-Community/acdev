@@ -616,15 +616,15 @@ impl Shell {
     }
 
     pub fn capture(&self, window: u32) -> Result<Shot, String> {
-        let link = self
-            .state()
-            .entries
-            .get(&window)
-            .ok_or_else(|| format!("no window {window}"))?
-            .link
-            .clone()
-            .ok_or_else(|| format!("window {window} has no page"))?;
-        link.capture(CAPTURE_WAIT)
+        let (desktop, link) = {
+            let state = self.state();
+            let entry = state.entries.get(&window).ok_or_else(|| format!("no window {window}"))?;
+            (entry.desktop, entry.link.clone())
+        };
+        if desktop {
+            return server().expect("hostwin").compositor().ok_or("the compositor has not started")?.capture();
+        }
+        link.ok_or_else(|| format!("window {window} has no page"))?.capture(CAPTURE_WAIT)
     }
 
     pub fn screenshot(&self, path: std::path::PathBuf) -> Result<(u32, u32), String> {

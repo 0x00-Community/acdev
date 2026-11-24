@@ -81,6 +81,7 @@ enum Msg {
     Dirty,
     Resized(u32, u32),
     Screenshot(PathBuf, ShotReply),
+    Capture(mpsc::SyncSender<Result<crate::output::surface::Shot, String>>),
     Release(mpsc::SyncSender<()>),
     Device(Arc<Gpu>, Option<wgpu::Surface<'static>>),
     Stop,
@@ -109,6 +110,12 @@ impl Compositor {
     pub fn screenshot(&self, path: PathBuf) -> Result<(u32, u32), String> {
         let (reply, got) = mpsc::sync_channel(1);
         self.0.send(Msg::Screenshot(path, reply)).map_err(|_| "the compositor has stopped".to_owned())?;
+        got.recv_timeout(SCREENSHOT_WAIT).map_err(|_| "the compositor did not answer".to_owned())?
+    }
+
+    pub fn capture(&self) -> Result<crate::output::surface::Shot, String> {
+        let (reply, got) = mpsc::sync_channel(1);
+        self.0.send(Msg::Capture(reply)).map_err(|_| "the compositor has stopped".to_owned())?;
         got.recv_timeout(SCREENSHOT_WAIT).map_err(|_| "the compositor did not answer".to_owned())?
     }
 
@@ -380,6 +387,7 @@ impl Thread {
                         }
                     }
                     Msg::Screenshot(path, reply) => _ = reply.send(self.screenshot(&path)),
+                    Msg::Capture(reply) => _ = reply.send(self.png().map(|(width, height, png, _)| crate::output::surface::Shot { width, height, png })),
                     Msg::Release(reply) => {
                         self.output = None;
                         let _ = reply.send(());
