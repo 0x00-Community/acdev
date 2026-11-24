@@ -106,4 +106,4 @@ acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (�
 - 记账: `/run/acdev/overlay.json` 记每个挂上的包 `{target, created, acde}` (`acde` 是挂之前装着的清单, 挂上后原包被盖住, 读不到了). 重启后挂载和这份记录一起没有.
 - `acdev-agent overlay reset [NAME]`: 卸下 (`MNT_DETACH`), 自己建的挂载点删掉, 叠加目录删掉; 不给名字时全部. 宿主 `acdev push --reset` 跑它;
   `acdev vm provision` 在装任何包之前也跑一次, 免得旧的叠加盖住新装的包.
-- 还没做: 之前调 `overlay reset`; `acdev evidence` 与 `acdev test` 的留证附上 `push.json`; 只重启后台服务.
+- 还没做: 打包安装 (`--install`) 之前调 `overlay reset`; `acdev evidence` 与 `acdev test` 的留证附上 `push.json`; 只重启后台服务.

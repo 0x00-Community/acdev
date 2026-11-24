@@ -10,7 +10,7 @@ acdevd 是 acdev 里一个只用 std、
   有密钥时 (见下面「传输与密钥」) 同时在 TCP `0.0.0.0:PORT` 上听; 两个都听不了才退出.
 - 宿主上找 acdevd 的顺序 (`npm/src/vm/binary.ts`): `ACDEV_DEVD`; 安装目录的 `libexec/acdevd-<x86_64|aarch64>` (按客户机架构, 发版的
   `acdev-guest` 包, 见 `docs/agents/release-distribution.md`); `CARGO_TARGET_DIR` 下的 `release/acdevd`; 约定的共用产物目录
-  `logs/cargo-target/acdev-devd/release/acdevd` (从检出往上逐级找 `logs/`, 即的 `logs/`; devd 是独立工作区, 不和根工作区共用产物目录);
+  `logs/cargo-target/acdev-devd/release/acdevd` (从检出往上逐级找 `logs/`; devd 是独立工作区, 不和根工作区共用产物目录);
   `crates/devd/target/release/acdevd`; 都没有就 `cargo build --release`. 装进客户机之前先跑 `acdevd --version`, 和 `crates/devd/Cargo.toml`
   的版本比, 对不上就报错 (哪个文件、什么版本、要什么版本、怎么重编), 不装旧的进去 (旧的会在第一帧报 `unknown request 'A'`).
   报错里给出处理办法 (`Devd.rebuild`): `cd crates/devd && cargo build --release` (设了 `CARGO_TARGET_DIR` 时产物在那里, acdev 先找它, 所以让它
