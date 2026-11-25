@@ -222,7 +222,7 @@
   - headless (`platform/headless.rs`): 进程里一张条目表, 读和列类型直接查它; 开发通道的 `clipboard` (`acde_hostwin::clipboard_text` /
     `set_clipboard_text`) 用的是同一张表 (只看 `text/plain`), 没有第二份.
 - **系统能力**: fs、选文件夹、声音、剪贴板到处都有; 打开 / 保存文件在 Linux (portal)、macOS (`NSOpenPanel` / `NSSavePanel`) 和 Windows (Common Item Dialog, `platform/win32/dialog.rs`) 有; 应用后端的 unix socket 只在 unix; network、office、runtime 的 IME、语音、
-  WebGPU 只在 Linux (WebGL 到处都有, 见「WebGL」). TLS 用 rustls (加密底层 ring, 三个平台一样; 2026-11-18 先定 aws-lc-rs, 同日为省掉 Windows 的 NASM 和 aws-lc 的 C 构建改成 ring, 用户定; ring 没有后量子混合密钥交换),
+  WebGPU 只在 Linux (WebGL 到处都有, 见「WebGL」). TLS 用 rustls (加密底层 ring, 三个平台一样; 2026-11-18 先定 aws-lc-rs, 同日为省掉 Windows 的 NASM 和 aws-lc 的 C 构建改成 ring; ring 没有后量子混合密钥交换),
   证书校验交给 rustls-platform-verifier (runtime `http.rs` 的 `tls()`): Linux 读系统证书库 (发行版的 ca-certificates), macOS 用
   Security.framework, Windows 用系统的证书链校验 (`CertGetCertificateChain`, 会按需下载缺的根证书, 认组策略下发的证书). 不用内置的
   Mozilla 根证书列表. 二进制不再链接系统的 libssl.

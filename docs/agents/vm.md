@@ -53,7 +53,7 @@ acdev vm stop                                   # 让客户机自己关机 (acde
   照常查桌面和页面. 查页面之前先等页面列表稳定 (同一组页面保持 3 s, 至多 20 s), 让登录后才起来的壁纸后台等页面也算进去. 每步一行 `ok|FAIL|skip 步骤 (秒): 说明` 打到标准输出
   (跳过的两步各一行), 最后一行是 `smoke passed in N s` 或 `smoke failed after N s`; 失败的那步之后不再往下, 自动留一份证 (`.acde/evidence`, 标签 `smoke-<步骤>`,
   带客户机日志、时间线和不回答页面的 `stuck/`), 留证目录打到标准错误, 退出 1; 全通过退出 0. 登录失败会计入 pam_faillock, `login` 每次失败后都把计数清掉 (见上), 所以 smoke 跑完不会把 tester 锁住.
-- 登录页和锁屏页也能调试 (AC/acdev#111 第 5 点): `--session vm` 连的是客户机屏幕上正显示的那个会话 (seat0 的活动会话, 规则见 `docs/agents/devd.md` 的隧道),
+- 登录页和锁屏页也能调试 : `--session vm` 连的是客户机屏幕上正显示的那个会话 (seat0 的活动会话, 规则见 `docs/agents/devd.md` 的隧道),
   没人登录时就是 greetd 起的登录页会话 (用户 greeter). acdes 在开发客户机的登录页会话里也开调试通道, 登录页的页面名是 `greeter` (也认 `desktop`),
   所以登录之前 `acdev webs / inspect / act / screen --session vm` 照常可用: `act` 点账户、给密码框 `settext`、按 Enter 就登录了, 那一步回
   `key on w0.N: the page closed` (登录页会话随即结束, acdes 把还在等的 act 当作页面已关回答), 之后的命令自动连到新登录的用户会话.
@@ -70,7 +70,7 @@ acdev vm stop                                   # 让客户机自己关机 (acde
   3. 再不行发 QMP `system_powerdown` (ACPI 电源键), 等 10 s.
   4. 最后给 QEMU 发 SIGTERM.
 
-- 设备: q35、virtio-blk 系统盘、`virtio-vga` (客户机用 CPU 软件渲染, 不用 Mesa; 以后由 detour 做虚拟显卡转发, 用户定.
+- 设备: q35、virtio-blk 系统盘、`virtio-vga` (客户机用 CPU 软件渲染, 不用 Mesa; 以后由 detour 做虚拟显卡转发.
   默认是带 GL 的 `virtio-vga-gl` 即 virgl, 见上面「3D」; `--no-gl` 换回 `virtio-vga`)、`virtio-keyboard-pci`、`virtio-tablet-pci`
   (绝对坐标, 指针跟着宿主鼠标)、virtio-net (用户态网络)、guest agent 的 virtio-serial 通道、`-virtfs` (有 `--share` 时).
   CPU 和内存用 `ACDEV_VM_CPUS` (4)、`ACDEV_VM_MEMORY` (8G). QEMU 经 `setsid` 起在后台, 不随 `acdev` 退出.
@@ -93,7 +93,7 @@ acdev vm stop                                   # 让客户机自己关机 (acde
   这次启动和之后的命令都从那里找; 下次 `start` 先忘掉这条记录, 再试默认目录. 上次的 QEMU 已经不在时不会因此失败.
 - 串口里默认只有固件和 systemd-boot 的输出: 装好的系统是静默启动 (`quiet loglevel=3`, 没有 `console=ttyS0`). `console` 在客户机启动项命令行
   末尾加 `console=tty0 console=ttyS0,115200 loglevel=6` (写在覆盖盘里, 重复跑不叠加).
-- 调试通道 (用户定): `start` 按平台选传输, 记在 `run/link.json`, 之后的命令照它连. Linux 用 vsock (`vhost-vsock-pci`);
+- 调试通道: `start` 按平台选传输, 记在 `run/link.json`, 之后的命令照它连. Linux 用 vsock (`vhost-vsock-pci`);
   Windows、macOS 的 QEMU 没有 vsock, 改用用户态网络的端口转发 (`hostfwd=tcp:…`), 把 `127.0.0.1` 上一个空闲端口转到客户机 acdevd 的
   TCP 端口 5252, 靠握手密钥挡住本机别的进程 (macOS 和 Windows 一样默认走 TCP). 转发时不加 vsock 设备.
   `ACDEV_VM_TRANSPORT=vsock|unix|tcp` 强制选一种 (Linux 上用来验证转发). 每次 `start` 生成一个密钥写到

@@ -129,7 +129,7 @@ export function pkginfo({ version, arch, builddate }: ToolsBuild, size: number):
     `pkgbase = ${TOOLS}`,
     `pkgver = ${pkgver(version)}-1`,
     'pkgdesc = acdev\'s tools in the guests it starts: acdevd, acdev-agent, the simulated hardware, the test sudo rules',
-    'url = http://gitea.dopamine/AC/acdev',
+    'url = https://github.com/0x00-Community/acdev-next',
     `builddate = ${builddate}`,
     'packager = acdev',
     `size = ${size}`,

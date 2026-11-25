@@ -2,13 +2,13 @@
 
 > 路径相对 CLI 包根 `npm/`。
 
-acdev 的开发者 CLI, 是 [acdev](http://gitea.dopamine/AC/acdev) 仓库的 `npm/` 子包 (原 gitea AC/acde-cli, 连历史并入).
-和运行时的关系像 wrangler 和 workerd: 并排检出的 [libacde](http://gitea.dopamine/AC/libacde) 是运行时库 (原 AC/acdert), 二进制是仓库根上的 `acdev runtime`
+acdev 的开发者 CLI, 是本仓库的 `npm/` 子包 (原 acde-cli 仓库, 连历史并入).
+和运行时的关系像 wrangler 和 workerd: 并排检出的 libacde 是运行时库 (原 acdert), 二进制是仓库根上的 `acdev runtime`
 (跨平台调试) 和 acdes (Dopame OS 的会话); acdev 建工程、构建、装包, `acdev dev` 拉起 acdev runtime. 运行时的一切 (清单、`acde:` 模块、后端怎么跑、
 窗口模型、dev IPC 的 op) 以仓库根 `AGENTS.md` 的第一原则和 libacde 的 `docs/agents/runtime/`、`docs/agents/web/` 为准, 这里只写工具.
 
 - 对外介绍见仓库根的 `README.md`, 开发说明在 `AGENTS.md` 和 `docs/agents/` 里. TypeScript, 跑在开发者已有的 bun ≥ 1.4 或 Node.js ≥ 22.3 (`process.getBuiltinModule`) 上: 这是装好的 acdev (`dist/cli.js`) 的要求. 从检出直接跑源码 (`node bin/acdev.mjs`, PATH 上没有 bun 时 launcher 用 Node 跑 `src/cli.ts`) 要 Node.js ≥ 22.18, 它起默认擦除类型 (https://nodejs.org/en/blog/release/v22.18.0 「Type stripping is enabled by default」); 更早的 22.x 要 `--experimental-strip-types`. 只擦除类型时不支持要转译的写法 (构造函数参数属性、`enum`、`namespace`), 所以 `tsconfig.json` 开了 `erasableSyntaxOnly`, 这类写法类型检查就报错. 测试 `bun test`, 类型检查 `bun run typecheck`.
-- 启动快 (gitea acde#94): `src/cli.ts` 只静态导入轻模块 (`test/commands/launcher.test.ts` 核对清单), 其余在用到的命令里 `await import()`;
+- 启动快: `src/cli.ts` 只静态导入轻模块 (`test/commands/launcher.test.ts` 核对清单), 其余在用到的命令里 `await import()`;
   `-v` 探 acdev runtime 用 `Runtime.level` (`DevSession.runtimeLevel` 转给它), 帮助用 `src/starters.ts` 和 `driver/types.ts` 的 `ACTIONS`.
   发布包的 cli.js 开 splitting (`chunk-<hash>.js`), 懒导入的模块才真的晚加载. `bun run startup [acdev 路径] [--max-version-ms N] [--max-help-ms N]`
   (`scripts/startup.ts`) 量 `acdev -v` 和 `acdev --help` 的中位数 (先跑一次热身), 超过上限退出 1.
@@ -22,7 +22,7 @@ acdev 的开发者 CLI, 是 [acdev](http://gitea.dopamine/AC/acdev) 仓库的 `n
 用于应用检查、构建和开发会话。
 生成的工程只有这三个脚本，经工程自己的包管理器运行，`acdev` 的退出码由包管理器传回。
 
-开发流程（acde#3）：`acdev new` 建工程 → `acdev dev` 预览和调试（跑着时可用 `acdev inspect` / `eval` / `console` / `network` / `shot`，
+开发流程：`acdev new` 建工程 → `acdev dev` 预览和调试（跑着时可用 `acdev inspect` / `eval` / `console` / `network` / `shot`，
 或 driver、MCP）→ `acdev test` 端到端测试（每个测试自己起一个隔离的 acdev runtime）→ `acdev build` 构建，`acdev install` 构建并装进本机桌面。
 `acdev new` 打完下一步提示后再打 `acdev: then:` 和后三步，一步一行（交互时是 `Then` 一栏，`Creator.LATER`）；每步不超过 70 字符，这样 clack 的框不超过 80 列，终端更窄时按宽度折行（`Help.block`）。
 
@@ -55,5 +55,5 @@ source map 里的来源是相对输出文件的路径，同一层才不变，改
 - 后端 preload 的文本由 `Bundler.buildPreload` 在进程内 `Bun.build` `src/listen.ts` 得到 (target node、esm、只压缩语法). 从源码跑时
   (`Bundler.preload` 看 `import.meta.url` 是 `.ts`) 每次现打; 打 `cli.js` 等时 `scripts/dist.ts` 先打一次, 经 `define` 把
   `ACDEV_LISTEN_JSON` 换成它的 JSON 字面量, `src/listen-bundle.ts` 用 `JSON.parse` 还原. 不用宏也不起子进程: 宏里不许调 `Bun.build`,
-  起 `bun build` 子进程时父进程被杀会留下永不退出的子进程 (acde#12), Windows 上 bun 起子进程前几次还要等几秒. 只有 Node 时从源码跑出不了
+  起 `bun build` 子进程时父进程被杀会留下永不退出的子进程, Windows 上 bun 起子进程前几次还要等几秒. 只有 Node 时从源码跑出不了
   preload (发布的不受影响).

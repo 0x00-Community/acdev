@@ -10,7 +10,7 @@ exclude = ["npm", "crates/devd", "crates/agent", "crates/tool"]
 version = "1.0.0"
 license = "AGPL-3.0-only"
 edition = "2024"
-repository = "http://gitea.dopamine/AC/acdev"
+repository = "https://github.com/0x00-Community/acdev-next"
 publish = false
 
 [package]

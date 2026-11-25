@@ -34,7 +34,7 @@
 - QEMU 没给 `-parallel` 时会给图形显示配一个默认并口, 接到一个文字控制台 (`system/vl.c` 的 `qemu_create_default_devices`: 图形显示时
   `add_device_config(DEV_PARALLEL, vc)`); gtk 把它放进标签页, SDL 给每个控制台开一个窗口, 就多出一个 640×384 的 `QEMU (acdev-1)`. 所以总是加
   `-parallel none`. 默认监视器不会出来: 给了 `-qmp` 就不再配 (`default_monitor = 0`); 串口已经接到 `serial.log`.
-- 3D (virgl, 用户定为窗口里默认, `src/vm/gl.ts`): 有窗口时默认用带 GL 的 virtio 显卡 (`virtio-vga-gl`, aarch64 是 `virtio-gpu-gl-pci`),
+- 3D (virgl, 窗口里默认, `src/vm/gl.ts`): 有窗口时默认用带 GL 的 virtio 显卡 (`virtio-vga-gl`, aarch64 是 `virtio-gpu-gl-pci`),
   窗口是 `sdl,gl=on` / `gtk,gl=on`; `--no-gl` 关掉. `--headless` 默认不带 3D (原因见下一条), `--headless --gl` 才带, 用 `egl-headless`
   (在宿主的渲染节点上离屏画), 起的时候说一句截图用不了. 起之前判断宿主行不行, 不行就说一句并退回不带 GL (不报错): 不是 Linux 宿主
   (acdev 只在 Linux 上接了 GL; 不是 QEMU 做不到, 见下一条); `--vnc`; `--viewer` 和 `--headless --outputs N` (N ≥ 2): 这两种用 D-Bus 显示 (acdevtool view
@@ -92,7 +92,7 @@
 
 ### CPU 特性
 
-客户机内核按 x86-64-v3 编 (ackernel `_processor_opt` 默认 `v3`: AVX2、BMI2 等). `start` 在客户机就绪后读 `/proc/cpuinfo`, 缺
+客户机内核按 x86-64-v3 编 (默认 `v3`: AVX2、BMI2 等). `start` 在客户机就绪后读 `/proc/cpuinfo`, 缺
 `avx avx2 bmi1 bmi2 f16c fma abm movbe xsave` 中任何一个就报错. WHPX 的情况 (读 QEMU 8.2.2 `target/i386/whpx/whpx-all.c`):
 - QEMU 的 `host` CPU 型号只在 KVM、HVF 下注册, WHPX 用不了 `-cpu host`, 所以用 `-cpu max`;
 - WHPX 只把 CPUID 的少数几个叶子 (1、0x80000001 和 VMware 的两个) 交给 QEMU 按它的 CPU 型号回答, 其余 (含 AVX2、BMI 所在的叶子 7)

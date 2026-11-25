@@ -2,10 +2,8 @@
 
 > 路径相对仓库根。
 
-运行时库是并排检出的 [libacde](http://gitea.dopamine/AC/libacde) (`../libacde`, path 依赖, 不是本工作区的成员, 自成一个工作区), 它的 `vendor/blitz` 是子模块
-(在 libacde 里 `git submodule update --init`); 它依赖的 AC 内部 crate 从 AC 的 cargo 注册表 `ac` 取
-(`.cargo/config.toml`, `credential-provider = "cargo:token"`), 不再有 `[patch.crates-io]`; rusty_v8 的预编译包取内网镜像
-(`RUSTY_V8_MIRROR`), 不回退到 GitHub. `Cargo.lock` 进 git, 见下文「依赖与 Cargo.lock」.
+运行时库是并排检出的 libacde (`../libacde`, path 依赖, 不是本工作区的成员, 自成一个工作区), 它的 `vendor/blitz` 是子模块
+(在 libacde 里 `git submodule update --init`); rusty_v8 的预编译包可用 `RUSTY_V8_MIRROR` 指向自己的镜像. `Cargo.lock` 进 git, 见下文「依赖与 Cargo.lock」.
 
 ```sh
 cargo build -p acdev                              # target/debug/acdev
@@ -45,21 +43,20 @@ napi-rs 在 MSVC 上经 `GetProcAddress` 在本进程里找 `napi_*`, 所以 `ac
 
 Windows 目标经 wgpu-hal 的 `static-dxc` 依赖 `mach-dxcompiler-rs`, 它的 build.rs 在编译时从 GitHub 下预编译的 DXC.
 0.1.6 和 0.1.7 下载前先不带认证查 GitHub 的 releases API, 确认那个发布是「不可变发布」, 查不到 `"immutable": true` 就 panic,
-报 `Refusing to download a mutable GitHub release`. 匿名调用 API 每小时只有 60 次, 同一出口的几台执行机很快用完, 用完后的回应里
-没有这个字段, 也会报同样的错. 发版试跑 run 2542 的 Windows 构建就停在这里; 本机同时查 API 得到的是 rate limit, 所以推断原因是限流, 不是发布真的可变 (没在执行机上核实). 0.1.5 已撤回. 0.1.4 不查 API, 直接下载并按包里写死的
+报 `Refusing to download a mutable GitHub release`. 匿名调用 API 每小时只有 60 次, 同一出口的几台构建机很快用完, 用完后的回应里
+没有这个字段, 也会报同样的错. 一次 Windows 构建就停在这里; 本机同时查 API 得到的是 rate limit, 所以推断原因是限流, 不是发布真的可变 (没在构建机上核实). 0.1.5 已撤回. 0.1.4 不查 API, 直接下载并按包里写死的
 SHA-256 校验, 所以根包在 Windows MSVC (x86_64) 上直接依赖 `mach-dxcompiler-rs = "=0.1.4"` (wgpu-hal 30 要求 `^0.1.4`, 合得上),
 把它钉住. acdev 不提交 `Cargo.lock`, CI 每次 `cargo update`, 不钉就会解析到最新的 0.1.7.
 
-解除条件 (任一): 上游新版不再在构建时匿名调用 GitHub API (或允许带令牌、允许跳过); 或预编译的 DXC 放进内网 gitea, 由环境变量指给它
-(也合「构建不从外网取东西」); 解除时删掉根 `Cargo.toml` 里这一项和本节. 现在 `Cargo.lock` 已进 git, 锁文件本身就把它定在 0.1.4; `Cargo.toml` 里的 `=0.1.4` 仍留着,
+解除条件 (任一): 上游新版不再在构建时匿名调用 GitHub API (或允许带令牌、允许跳过); 或预编译的 DXC 放到自己的下载源, 由环境变量指给它;
+解除时删掉根 `Cargo.toml` 里这一项和本节. 现在 `Cargo.lock` 已进 git, 锁文件本身就把它定在 0.1.4; `Cargo.toml` 里的 `=0.1.4` 仍留着,
 是为了定期 `cargo update` 时不被顺手升到 0.1.7.
 
 ## 依赖与 Cargo.lock
 
 - `Cargo.lock` 进 git: 根工作区 (acdev、crates/hostwin, 加上并排 `../libacde` 及其 `vendor/blitz` 的全部依赖) 一份, 另编的 `crates/devd`、
-  `crates/tool`、`crates/tool` 各一份. CI 不再 `cargo update`, 取包和构建都带 `--locked` (`build.yaml` 的 `build` 和 `guest`;
-  `test.yaml` 不编, 测的是构建出的产物); 锁文件和 Cargo.toml 对不上就直接失败, 不会悄悄解析到新版本.
-- 版本号提交在仓库里, 发版时 CI 不改 `Cargo.toml` 和 `Cargo.lock` (`docs/agents/release-distribution.md`), `--locked` 校验的就是提交的锁文件.
+  `crates/tool`、`crates/tool` 各一份. 取包和构建都带 `--locked`; 锁文件和 Cargo.toml 对不上就直接失败, 不会悄悄解析到新版本.
+- 版本号提交在仓库里, 构建不改 `Cargo.toml` 和 `Cargo.lock` (`docs/agents/release-distribution.md`), `--locked` 校验的就是提交的锁文件.
   提交新版本号时在本仓库跑 `cargo update -w`, 锁文件里 `acdev`、`acde-hostwin` 跟着变, 和版本号放同一个提交. libacde 的版本号归 libacde.
 - 更新依赖: 定期在工作树里 `cargo update` (三个小程序各在自己目录里跑), 只提交锁文件的变化, 单独一个提交
   (`build: cargo update ...`, 正文写升了哪些要紧的包); 编过并跑过测试再推. 只升某一个包用 `cargo update -p <包>`.

@@ -14,7 +14,7 @@ export interface KernelPackages {
 
 const BASE = 'linux-ackernel'
 const NOT_GROUPS: ReadonlySet<string> = new Set([BASE, `${BASE}-headers`, `${BASE}-drivers`])
-const FETCH = 'take the stable/<number>/ batch of the ackernel CI that built the guest kernel'
+const FETCH = 'take the packages of the kernel build that matches the guest kernel'
 
 export function kernelPackage(file: string): KernelPackage | null {
   const parts = /^(.+)-([^-]+)-([^-]+)-([^-]+)\.pkg\.tar\.zst$/.exec(file)

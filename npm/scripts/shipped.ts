@@ -16,7 +16,7 @@ const CONTENT_RULES: (readonly [RegExp, string])[] = [
   [/sourceMappingURL/, 'source map reference'],
   [/sourceURL=(?!\$\{)/, 'sourceURL naming a file'],
   ...TOKEN_SHAPES,
-  [/Projects[\\/]AgentComputer|Users[\\/]Akira|AKIRA-LT|\/d\/Projects\/|home\/runner\/work/, 'local build path'],
+  [/[A-Za-z]:[\\/]Projects[\\/]|\/d\/Projects\/|home\/runner\/work/, 'local build path'],
 ]
 
 export interface Entry {

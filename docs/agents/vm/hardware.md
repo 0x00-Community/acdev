@@ -51,8 +51,7 @@ acdev vm run --detach systemctl suspend    # 后台跑, 不等它; 睡下后再 
 
 代价: 只有一块屏 (`--outputs` 2 以上报错); 分辨率固定在开机时给的大小 (`xres` / `yres`, 默认 1280x800), 不随窗口变 (标准 VGA 不接
 窗口报来的尺寸); 没有 3D (默认的 GL 在这里自动不开). `--resolution WxH` 对 virtio 也有效, 是它开机时的首选分辨率 (之后照样跟着窗口变).
-客户机内核要带 bochs 模块 (`CONFIG_DRM_BOCHS`, 模块名 `bochs`): 各轮测试的日志里查不到 `modinfo bochs` 或 `lsmod` 的记录, ackernel 的
-配置脚本 (`packaging/configure.sh`) 也没有显式写它〔未核实〕; 起 `--vga std` 前在客户机里跑 `modinfo bochs` 确认. 还要注意 ackernel 的
+客户机内核要带 bochs 模块 (`CONFIG_DRM_BOCHS`, 模块名 `bochs`): 内核配置里有没有它未核实; 起 `--vga std` 前在客户机里跑 `modinfo bochs` 确认. 还要注意
 `agentos-drivers prune` 按机器上的硬件删驱动, 在 virtio 显卡下 prune 过的客户机可能把 `bochs` 删掉 (`drivers/gpu/drm` 属于 gpu-other 组).
 
 ### 双屏
@@ -65,7 +64,7 @@ acdev vm run --detach systemctl suspend    # 后台跑, 不等它; 睡下后再 
 
 ### Wi-Fi、蓝牙、电池共同的做法 (客户机里, `src/vm/guesthw.ts`)
 
-QEMU 没有无线网卡、蓝牙和电池, 这三样在客户机里用内核的模拟模块造, 默认都带 (用户定): `acdev vm provision` 把要的包
+QEMU 没有无线网卡、蓝牙和电池, 这三样在客户机里用内核的模拟模块造, 默认都带: `acdev vm provision` 把要的包
 (`hw/packages`)、要开的单元 (`hw/on`) 和要关的单元 (`hw/off`) 写进暂存目录; 脚本 (`acdev-wifi`、`acdev-bt`、`acdev-battery`、`acdev-btvirt-build`, 在 `/usr/lib/acdev`)
 和 systemd 单元 (`acdev-wifi.service`、`acdev-bt.service`、`acdev-battery.service`, 在 `/usr/lib/systemd/system`) 三样都随 acdev-guest-tools 装进去. provision 脚本装包
 (装不上打一行 warning, provision 最后退出 4), `daemon-reload` 后对 `hw/on` 里的单元 `enable` 并立即 `restart` 一次, 再把单元日志里脚本自己的那两行 (`acdev-…: …`) 转到 provision 的输出. 以后每次开机由单元启用.
@@ -80,7 +79,7 @@ QEMU 没有无线网卡、蓝牙和电池, 这三样在客户机里用内核的�
   也是 4, 同样只留日志. 手动跑脚本时退出码照旧是 4.
 - 手动起停: `acdev vm run -- systemctl stop|start acdev-wifi` (单元), 或直接 `acdev vm run -- acdev-wifi up|down` (脚本要 root, acdevd 是 root).
 - 被 `agentos-drivers prune` 卸掉的模块: `mac80211_hwsim` 只有 virtio 的设备别名, 而 virtio 是固定总线,
-  按 ackernel 的拆包规则 (`packaging/arch/split.awk`、`module-groups`) 它进了组包 `linux-ackernel-wifi-other`; 装机时 os 仓的
+  按内核的拆包规则它进了组包 `linux-ackernel-wifi-other`; 装机时
   `agentos-drivers prune` 把这台机器用不上的组包整个卸掉, 客户机里就没有它了. `bochs` (`--vga std` 用) 在 `linux-ackernel-gpu-other`
   里, 一般因为 virtio-gpu 也在这个组包而被留下, 但同样可能被卸. 所以 provision 装完基本的包后先查 `modinfo bochs`, 不在就
   `pacman -S --needed --noconfirm linux-ackernel-gpu-other` (总是查, 和 `--vga` 无关); 模拟硬件一节开头再查: Wi-Fi 那一项开着 (没有 `--no-wifi`) 且
@@ -88,13 +87,10 @@ QEMU 没有无线网卡、蓝牙和电池, 这三样在客户机里用内核的�
   就能载入: 模块依赖表由装包时的 depmod 钩子更新〔推断: kmod 的 pacman 钩子〕, 装完仍查不到模块时 provision 再跑一次 `depmod -a`.
   装不上 (拿不到包、找不到包名) 只打一行 warning, provision 照常往下走, Wi-Fi 一项照旧按缺模块只记日志.
   之后如果在模块没载入时 (例如关掉了 `acdev-wifi.service`) 再跑 prune, 又会把组包卸掉; 重新 `acdev vm provision` 就能装回.
-  组包从哪来: 没有能给客户机配的仓库. ackernel 的 CI (`.gitea/workflows/cicd.yaml` 的 publish 步骤) 只把每次构建的产物
-  rsync 到内网构建产物目录的 `stable/<编号>/` (另有指向最新一批的 `stable/latest`), 不是 pacman 仓库; os 的说法是模块组包和元包
-  `linux-ackernel-drivers`「不是组件」, 只经 `AGENTOS_ACKERNEL_MODULE_PACKAGES` 进 live ISO 的本地仓库, 不进 `/opt/agentos`, 所以装好的
-  系统里没有它们的来源; acinstaller 也写 `linux-ackernel` 不在 pacman 仓库里. os 的 `agentos` 仓库有没有组包没核实, 客户机也没配这个源.
+  组包从哪来: 没有能给客户机配的 pacman 仓库: 模块组包只进安装镜像的本地仓库, 装好的系统里没有它们的来源.
   所以不给下面的参数时, `pacman -S linux-ackernel-wifi-other` 在客户机里报「未找到目标」, provision 只打 warning.
-- `--kernel-pkgs <宿主目录>` (`src/vm/kernelpkgs.ts`): 从 ackernel CI 的产物目录里取**和客户机 `linux-ackernel` 同版本**的那一批
-  (`stable/<编号>/`, 看客户机 `pacman -Q linux-ackernel` 的 pkgver-pkgrel 找对应的编号), 把整批或其中的组包放进一个宿主目录, provision
+- `--kernel-pkgs <宿主目录>` (`src/vm/kernelpkgs.ts`): 取**和客户机 `linux-ackernel` 同版本**的那一批内核构建产物
+  (看客户机 `pacman -Q linux-ackernel` 的 pkgver-pkgrel), 把整批或其中的组包放进一个宿主目录, provision
   不联网去取. 宿主上: 只认 `linux-ackernel-<组>-<pkgver>-<pkgrel>-<arch>.pkg.tar.zst` (主包 `linux-ackernel`、`-headers`、元包 `-drivers`
   和其他文件忽略), 一个都没有或版本不止一个就报错退出; 组包和它们的版本放进暂存目录 `kernel/`, 随 provision 推进客户机. 客户机里
   (装完基本的包、查 `bochs` 之前): `pacman -Q linux-ackernel` 的版本和这批不同就退出 3, 说出两边的版本和该取哪一批; 相同就按

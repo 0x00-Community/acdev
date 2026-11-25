@@ -48,7 +48,7 @@ describe('acdev vm fetch from the ISO', () => {
 })
 
 describe('socket paths stay under the AF_UNIX limit', () => {
-  const long = '/home/Akira/.local/share/acdev/vm/images/.install-dopameos-20261122T062717Z-x86_64.from-iso.qcow2'
+  const long = '/home/dev/.local/share/acdev/vm/images/.install-dopameos-20261122T062717Z-x86_64.from-iso.qcow2'
 
   test('a deep VM directory puts its sockets in a short directory of their own', () => {
     const machine = new Machine({ ACDEV_VM_DIR: long, XDG_RUNTIME_DIR: '/run/user/1000' }, { platform: 'linux', arch: 'x64' })

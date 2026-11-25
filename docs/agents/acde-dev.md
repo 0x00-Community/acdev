@@ -23,12 +23,12 @@
 - 锁屏页预览 (`--lock`): 对一个桌面工程起 `<运行时> lock <桌面 id>`, 单应用启动器单独打开清单 `lock` 写的页面, 页面拿到的 `acde:lock` 是
   启动器的假实现 (`js/launcher/src/app/lock.ts`): 固定用户、头像 null; `right-password` 解锁, `wrong-password` 回 auth (403), `busy-password` 回 busy (409),
   `throttled-password` 回 throttled (429, `retryAfter` 3), 别的密码回 auth. 约定与 acde-dopame `docs/agents/verify.md` 的锁屏页无头检查一致.
-- 共享位置 (用户定): 每次会话在系统临时目录建 `acdev-places-*`, 下有 desktop、documents、downloads、music、pictures、videos, 经 `XDG_<名>_DIR` 交给运行时 (运行时找公共位置先看这些变量, Windows 也一样), 另设 `ACDE_DEV_PLACES` 让单应用启动器按清单 `fs.roots` 授予这些位置; 应用碰不到本机真实的文档、下载等. 会话结束时删掉, `--keep` 时保留并打印路径. 应用私有目录仍是运行时的 `$XDG_DATA_HOME/acde/files/<应用 id>`.
+- 共享位置: 每次会话在系统临时目录建 `acdev-places-*`, 下有 desktop、documents、downloads、music、pictures、videos, 经 `XDG_<名>_DIR` 交给运行时 (运行时找公共位置先看这些变量, Windows 也一样), 另设 `ACDE_DEV_PLACES` 让单应用启动器按清单 `fs.roots` 授予这些位置; 应用碰不到本机真实的文档、下载等. 会话结束时删掉, `--keep` 时保留并打印路径. 应用私有目录仍是运行时的 `$XDG_DATA_HOME/acde/files/<应用 id>`.
 - 没有显示 (`Runtime.noDisplay`: Linux 上 `WAYLAND_DISPLAY` 和 `DISPLAY` 都没有): 不带 `--headless` 的 `acdev dev` 和 `acdev test --headed`
   在构建前就报 `no display here (no WAYLAND_DISPLAY or DISPLAY): run acdev dev --headless` (test 说去掉 `--headed`) 并退出 1; 否则 acdev runtime 只报
-  `acde_shell registry … Connection reset by peer` 和 libseat 的错 (gitea acde#43). 不带 `--headless` 的 acdev runtime 非零退出 (不是信号, 码 < 128) 时
+  `acde_shell registry … Connection reset by peer` 和 libseat 的错. 不带 `--headless` 的 acdev runtime 非零退出 (不是信号, 码 < 128) 时
   再补一行 `DevSession.WINDOW_HINT`. 测试的 `env()` 在没有显示的机器上补 `WAYLAND_DISPLAY=acde-test`, 假运行时 照常起.
-- 监听每个工程 (`TreeWatch.start`, `src/watch.ts`): macOS、Windows 用 `fs.watch(工程, {recursive: true})`, 事件先过 `Settled` (`src/watch.ts`): 文件的 inode、大小、mtime、ctime 和上次看到的一样就不算改动, 第一次看到的文件只要 mtime 和 ctime 都早于监听开始也不算 (macOS 上构建复制 `public/` 用的是 APFS 克隆 (`copyFileSync` / `cpSync`), FSEvents 会给**源文件**报一次 rename, 以前于是复制一次就重建一次, 停不下来: 带原生二进制的 `public/bin/…` 每 200 ms 重载一次); 改名、删除、原子保存和就地写都会改 ctime 或 mtime, 照常报出. Linux 不经过它 (inotify 不给克隆的源报事件, 而且新目录里已有的文件要当作改动报); Linux 上递归监听挂在文件的 inode 上, 原子保存 (写临时文件再改名盖过去, vim、JetBrains、`sed -i`、`git checkout`、多数编码 agent 都这样) 之后新文件不再被监听 (acde#88), 所以改为每个目录一个 非递归 `fs.watch` (目录的监听按名字报子项, 不受换 inode 影响): 起步时遍历, 跳过名字在 `SKIPPED` 里的目录和 `--out`; 事件里出现的目录换了 inode 或新建时重新遍历挂上, 并把里面已有的文件当作改动报出; 删掉的目录摘掉. 再往下的过滤一样: 跳过路径里任何一段在 `SKIPPED` (`src/paths.ts`, 含 `__screenshots__` / `__snapshots__`) 的、e2e 测试文件、只是目录的事件、`--out` 目录和嵌在里面的别的工程 (acdev test 写基线时不能把应用重载掉); 150 ms 合并, 一次构建一个, 只重建改了的那个 (重读配置),
+- 监听每个工程 (`TreeWatch.start`, `src/watch.ts`): macOS、Windows 用 `fs.watch(工程, {recursive: true})`, 事件先过 `Settled` (`src/watch.ts`): 文件的 inode、大小、mtime、ctime 和上次看到的一样就不算改动, 第一次看到的文件只要 mtime 和 ctime 都早于监听开始也不算 (macOS 上构建复制 `public/` 用的是 APFS 克隆 (`copyFileSync` / `cpSync`), FSEvents 会给**源文件**报一次 rename, 以前于是复制一次就重建一次, 停不下来: 带原生二进制的 `public/bin/…` 每 200 ms 重载一次); 改名、删除、原子保存和就地写都会改 ctime 或 mtime, 照常报出. Linux 不经过它 (inotify 不给克隆的源报事件, 而且新目录里已有的文件要当作改动报); Linux 上递归监听挂在文件的 inode 上, 原子保存 (写临时文件再改名盖过去, vim、JetBrains、`sed -i`、`git checkout`、多数编码 agent 都这样) 之后新文件不再被监听, 所以改为每个目录一个 非递归 `fs.watch` (目录的监听按名字报子项, 不受换 inode 影响): 起步时遍历, 跳过名字在 `SKIPPED` 里的目录和 `--out`; 事件里出现的目录换了 inode 或新建时重新遍历挂上, 并把里面已有的文件当作改动报出; 删掉的目录摘掉. 再往下的过滤一样: 跳过路径里任何一段在 `SKIPPED` (`src/paths.ts`, 含 `__screenshots__` / `__snapshots__`) 的、e2e 测试文件、只是目录的事件、`--out` 目录和嵌在里面的别的工程 (acdev test 写基线时不能把应用重载掉); 150 ms 合并, 一次构建一个, 只重建改了的那个 (重读配置),
   给它的每个应用发 `reload {app}`, 它是在跑的桌面时再发 `reload`. 构建失败只打一行.
 - **热重载** (`src/changes.ts`, 运行时一侧见 libacde 的 `docs/agents/dev/dev-ipc.md`「热重载」): 每次构建后给运行时加载的文件拍快照
   (`Changes.snapshot`: 相对路径 → SHA-256, HTML 先去掉 `<script>` / `<style>` / `<link rel=stylesheet>` 再算, 不看 `node_modules`、`.git`、`.acde`),
@@ -72,7 +72,7 @@
   (不看 `ACDE_STORAGE`), 会互相改写. 给 agent 的那个会话照 `acdev test` 的做法 (`E2eRun.env`) 设 `ACDE_STORAGE=` (空: 前三样只在内存),
   要连批准决定也分开再设自己的 `XDG_CONFIG_HOME`. 推荐用户的有窗口会话跑主检出, agent 的无头会话跑各自的工作树: 目录不同就不用 `--force`,
   监听互不触发, 半成品也不会出现在用户屏幕上.
-- acdev runtime 退出 acdev 跟着退出 (退出码跟它; 有窗口的会话崩溃时重起, 见上), acdev 的连接断了 acdev runtime 也退出. SIGTERM / SIGHUP 转给 acdev runtime. SIGINT (acde#91) 和 SIGTERM 一样:
+- acdev runtime 退出 acdev 跟着退出 (退出码跟它; 有窗口的会话崩溃时重起, 见上), acdev 的连接断了 acdev runtime 也退出. SIGTERM / SIGHUP 转给 acdev runtime. SIGINT 和 SIGTERM 一样:
   unix 上给 acdev runtime 发 SIGTERM (只发给 acdev dev 进程的 SIGINT, 如 pm2、编辑器任务面板、agent 发的, 以前被吞掉, acdev dev 一直不退),
   第二次中断发 SIGKILL; Windows 上 Ctrl+C 同时到 acdev runtime, 先等它自己退 `DevSession.INTERRUPT_MS` (2 s), 再按强制结束, 第二次立刻结束.
   unix 上 `DevSession.SAME_INTERRUPT_MS` (500 ms) 内的几个 SIGINT 算同一次中断 (从上一次算数的那个起算): 经 launcher 跑时 (`bun run acdev`、
@@ -80,7 +80,7 @@
   转来的 (`Cli.follow` 时最多三份), 几毫秒内到齐; 人有意按第二次总在这之后. 只能靠时间分: Node 和 Bun 的信号处理拿不到发送者 (没有 siginfo),
   launcher 也分不出 Ctrl+C 和只发给它的 `kill -INT`; 让子进程另成进程组 (只收 launcher 转的) 会把它变成后台作业, 读终端时被 SIGTTIN 停住,
   交互的提示就坏了; 改转别的信号又改了其他命令收到的东西和退出码. Windows 上 launcher 不转 (没有发给单个进程的 SIGINT), 不合并.
-- 一个工程一个会话 (acde#91): 另一个活着的 acdev dev 跑着本次的某个工程 (含 `--desktop <目录>` 那个) 时报
+- 一个工程一个会话: 另一个活着的 acdev dev 跑着本次的某个工程 (含 `--desktop <目录>` 那个) 时报
   `acdev dev <pid> already runs <目录>; stop it first (acdev stop --session <pid>), or pass --force to start another` 退出 1, `--force` 照样起
   (不认领、不查). 判断在 `run()` 开头、构建之前 (`DevSession.#claim`): 先认领, 再看会话文件.
   - **认领** (`Claims`, `src/sessions.ts`): 让同时起的两个会话互相看见.
@@ -119,20 +119,20 @@
   不是自己的就报错 (防 `/tmp` 里别人先放的链接). 会话文件 `<pid>.json` `{pid, endpoint, dirs, apps, desktop, headless, test?, options: {desktop, app}, started}`: 起来后写、重建后重写、
   退出时删, 临时文件再 rename, 0600; 列的时候只认自己的普通文件, 删掉 pid (取自文件名) 死了的; 读不出来的文件 (正被改写) 再读一次, pid 还活着就跳过不删, 列表中途消失的文件也跳过;
   见到活着的写入者留下的 `<pid>.json.<写入者>.tmp` 也补上 `<pid>.json`. 已有的会话文件原地改写 (`Sessions.#rewrite`: `r+` 打开, 从头写,
-  比原来短时用空格补齐, 不截断; JSON.parse 不在乎尾部空白), 只有第一次写才经临时文件 rename. gitea acde#97: btrfs 打开目录时记下当时最大的
-  目录项序号, rename 覆盖给文件名一个新序号, 打开目录之后才改写的会话文件这次 readdir 就看不到 (110 上实测单遍约 1.5% 漏掉, 读三遍取并集仍会漏;
+  比原来短时用空格补齐, 不截断; JSON.parse 不在乎尾部空白), 只有第一次写才经临时文件 rename. 原因: btrfs 打开目录时记下当时最大的
+  目录项序号, rename 覆盖给文件名一个新序号, 打开目录之后才改写的会话文件这次 readdir 就看不到 (实测单遍约 1.5% 漏掉, 读三遍取并集仍会漏;
   tmpfs 不漏), 所以改写不能换目录项. 读不出来的文件最多读 `Sessions.READS` (3) 次, 每次隔 2 ms
-  (gitea acde#87: 重载时改写会话文件, 旧版把读到一半的文件当坏文件删掉、或在两种错误里同时报“没有”和“好几个”). Windows 上 rename 碰上正在读的文件可能 EPERM / EBUSY,
+  (重载时改写会话文件, 旧版把读到一半的文件当坏文件删掉、或在两种错误里同时报“没有”和“好几个”). Windows 上 rename 碰上正在读的文件可能 EPERM / EBUSY,
   写会话文件时重试 (最多 20 次, 每次 5 ms). 工具和 driver 用 `Sessions.find` 挑会话: 挑不到时, 只在有会话文件正被改写 (`Sessions.scan` 的 `busy`: 有活着的写入者留下的临时文件, 或 pid 活着的会话文件读不出来) 时
-  1 s 内每 50 ms 重列重挑, 到时才报最后一次的错; 根本没有会话文件时立即报错 (gitea acde#96: 以前没有会话时每个工具和 MCP 启动都白等 1 s);
+  1 s 内每 50 ms 重列重挑, 到时才报最后一次的错; 根本没有会话文件时立即报错 (以前没有会话时每个工具和 MCP 启动都白等 1 s);
   不在任何会话的目录里又有几个会话时报 `none of the N acdev dev sessions runs <目录>; pick one with --session <pid>`. acdev dev 被外部结束 (Windows 的 `taskkill /F`、
   任务管理器, 别处的 SIGKILL) 时来不及删, acdev runtime 因连接断开跟着退出, 文件留到下一个工具或下一个 acdev dev 列会话时删; pid 已被复用时连不上,
   报 `is gone` 并删. 列会话时也删 pid 死了的 `<pid>.sock`、beacon `<pid>.<id>.sock`、写一半的 `<pid>.json.<写者 pid>.tmp` 和
-  `<名>.claim.<pid>.tmp` / `.aside` (acde#91), 以及认领者 pid 死了 (或内容读不懂) 的认领 (`Claims.sweep`, 同样挪开再删); pid 活着但 beacon 连不上的
+  `<名>.claim.<pid>.tmp` / `.aside`, 以及认领者 pid 死了 (或内容读不懂) 的认领 (`Claims.sweep`, 同样挪开再删); pid 活着但 beacon 连不上的
   认领留给下一个认领这个工程的 acdev dev 去抢 (`list` 是同步的, 不连).
 - dev IPC: **acdev runtime 听, acdev 不转发.** 地址 `DevClient.endpoint()`: unix 上 `<会话目录>/<pid>.sock` (acdev 先 `prepare` 目录、删掉旧 socket;
   acdev runtime 设 0600: 它能在页面里求值), Windows 上 `\\.\pipe\acde-dev-<pid>`. acdev dev 起了 acdev runtime 后每 50 ms 重试连接 (`DevClient.reach`; 10 s 还连不上
   就提示 acdev runtime 太旧), 连上发 `{type: 'hello', role: 'dev'}` 再写会话文件, `reload` 走这条连接. 一行一个 JSON; 工具和 driver 各自直连 acdev runtime 发
   `{type: 'request', id, op, ...}`, 唯一的超时在 `DevClient` (30 s). `DevClient.close()` 立即让在途的请求失败
   (清掉它们的 30 s 定时器), `end()` 后销毁连接 (最多等 1 s) 并 `unref`: Windows 的命名管道没有半关闭, 只 `end()` 时 acdev runtime 收不到 EOF,
-  连接和在途请求的定时器会让进程一直不退 (gitea acde#50). op 见 libacde AGENTS.md 的「acdev dev」.
+  连接和在途请求的定时器会让进程一直不退. op 见 libacde AGENTS.md 的「acdev dev」.

@@ -152,7 +152,7 @@ describe('release guard', () => {
     ['a test fixture', 'lib/acdev/fixtures/page.html', '<p>', 'test, fixture or log directory'],
     ['a log file', 'lib/acdev/dist/run.log', 'ran', 'source map, symbol or log file'],
     ['a GitHub token', 'lib/acdev/dist/config.js', 'x="ghp_abcdefghijklmnopqrstuvwxyz0123"', 'GitHub token'],
-    ['a local build path', 'lib/acdev/dist/config.js', 'x="D:\\Projects\\AgentComputer\\acde"', 'local build path'],
+    ['a local build path', 'lib/acdev/dist/config.js', 'x="D:\\Projects\\demo\\acde"', 'local build path'],
   ]
   for (const [label, path, text, reason] of forbidden) {
     test(`fails on ${label} inside an archive`, () => {

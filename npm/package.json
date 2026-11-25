@@ -7,7 +7,7 @@
   "private": true,
   "repository": {
     "type": "git",
-    "url": "http://gitea.dopamine/AC/acdev",
+    "url": "https://github.com/0x00-Community/acdev-next",
     "directory": "npm"
   },
   "engines": {

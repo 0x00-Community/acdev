@@ -8,7 +8,7 @@
 | `acdev check [目录] [--platform P]` | 手写的包: `Manifest.check` 加入口文件; 有配置的工程: 查配置 (id、入口、图标、服务模块、框架) 再用 `Manifest.check` 判一遍; 都查 `acde:` 导入; `--platform` 见下 |
 | `acdev build [目录] [--out .acde]` | 先查 `acde:` 导入, 构建成 libacde 认的包; 产物清单再过一遍 `Manifest.check` |
 | `acdev install [目录] [--out]` | build 后装进 `$XDG_DATA_HOME/acde/packages/<id>` (先拷到 `<id>.new-<pid>` 再换; 手写的包: 指向工程的符号链接) |
-| `acdev uninstall [id\|目录] [--yes] [--data\|--keep-data]` | `src/uninstall.ts` (acde#93: 应用数据 `Uninstall.data`: 包里每个应用的 `<数据>/acde/storage/app-<id>`、`<数据>/acde/apps/<id>` (后端的工作目录)、`<数据>/acde/files/<id>` (`acde:fs` 的 `private`)、`<状态>/acde/grants/<id>.json` (选过的文件夹)、旧的 `<配置>/acde/storage/app-<id>.json`, 桌面的 `storage/desktop-<id>` 和 `<配置>/acde/storage/<id>.json`; `ACDE_STORAGE` 换存储根, 空串时没有存储也没有旧文件. 只认合乎 `Project.ID` 的应用和桌面 id (包的 `package.json` 里 `../..` 这类 id 直接丢掉), 每条路径还要严格落在它的上级目录里才删. 共享文件里只去掉这些应用的条目 (`Uninstall.entries` / `forget`): `<配置>/acde/permissions.json` 的 `<id>:<能力>` (能力也得合乎 `Project.ID`) 和 `<状态>/acde/windows.json` 的 `<id>`, 写临时文件再改名, 不是 JSON 对象时不动并说一声. 运行时开着时它内存里的这两份会在下次写盘时写回, 所以卸载前先关掉用这些应用的会话. `--data` 删、`--keep-data` 留, 都不给时终端里问、`--yes` 留并打出路径; 两个都给是参数错, 退出码 1): 按 id (包目录下的目录名) 或来源工程找 (先找指向该工程的链接, 再按工程算出的 id 找拷贝); 链接只删链接; 先打要删什么再问 (`--yes` 不问, 非终端无 `--yes` 不删); 跑着的 `acdev dev` 的桌面或应用 id 和包重合、或它跑桌面而包里有应用时停下 (只看 `Sessions.list()`, 不经 acdev dev 起的 acdev runtime 查不到); 无参数列出已装的包 (跳过 `.new-<pid>` 残留); 退出码 1 在用、2 没装、3 没确认 (acde#85, 见下「退出码」) |
+| `acdev uninstall [id\|目录] [--yes] [--data\|--keep-data]` | `src/uninstall.ts` (应用数据 `Uninstall.data`: 包里每个应用的 `<数据>/acde/storage/app-<id>`、`<数据>/acde/apps/<id>` (后端的工作目录)、`<数据>/acde/files/<id>` (`acde:fs` 的 `private`)、`<状态>/acde/grants/<id>.json` (选过的文件夹)、旧的 `<配置>/acde/storage/app-<id>.json`, 桌面的 `storage/desktop-<id>` 和 `<配置>/acde/storage/<id>.json`; `ACDE_STORAGE` 换存储根, 空串时没有存储也没有旧文件. 只认合乎 `Project.ID` 的应用和桌面 id (包的 `package.json` 里 `../..` 这类 id 直接丢掉), 每条路径还要严格落在它的上级目录里才删. 共享文件里只去掉这些应用的条目 (`Uninstall.entries` / `forget`): `<配置>/acde/permissions.json` 的 `<id>:<能力>` (能力也得合乎 `Project.ID`) 和 `<状态>/acde/windows.json` 的 `<id>`, 写临时文件再改名, 不是 JSON 对象时不动并说一声. 运行时开着时它内存里的这两份会在下次写盘时写回, 所以卸载前先关掉用这些应用的会话. `--data` 删、`--keep-data` 留, 都不给时终端里问、`--yes` 留并打出路径; 两个都给是参数错, 退出码 1): 按 id (包目录下的目录名) 或来源工程找 (先找指向该工程的链接, 再按工程算出的 id 找拷贝); 链接只删链接; 先打要删什么再问 (`--yes` 不问, 非终端无 `--yes` 不删); 跑着的 `acdev dev` 的桌面或应用 id 和包重合、或它跑桌面而包里有应用时停下 (只看 `Sessions.list()`, 不经 acdev dev 起的 acdev runtime 查不到); 无参数列出已装的包 (跳过 `.new-<pid>` 残留); 退出码 1 在用、2 没装、3 没确认 (见下「退出码」) |
 | `acdev dev [目录...] [--out] [--app ID] [--desktop ID\|目录] [--headless] [--verbose] [--force]` | 构建、起 acdev runtime、改了就重新构建并 `reload`; 一个工程只许一个, `--force` 照样再起 (见 `acde-dev.md`) |
 | `acdev doctor [目录] [--json] [--online] [--fix [--yes]]` | 查这台机器上 `acdev dev` / `acdev test` 要的东西, 每项给出怎么修; `--fix` 修 acdev 能修的 (见 `acde-doctor.md`) |
 | `acdev webs` / `eval` / `shot` / `inspect` / `query` / `act` / `console` / `network` / `screen` / `stop` (`--session <pid>` 或 `--session vm`) | 看和操作跑着的 `acdev dev` 里的页面 (`vm`: `acdev vm` 客户机里登录着的会话); `stop` 结束它 |
@@ -17,7 +17,7 @@
 | `acdev test [目录\|文件...] [--headed] [-t 名字] [--desktop] [--timeout MS] [--bail] [--trace] [-u]` | e2e 测试, 只在 bun 上 |
 | `acdev skills [install\|remove\|path] [--agent ID,...] [--dir 目录] [--copy]` | 给编码 agent 的 skill: 看装在哪、装、删、打印它的目录 (见 `skills.md`) |
 
-参数解析在 `src/cli.ts` (`Cli.SPECS`), 用法文字在 `src/help.ts` (`Help.commands`: 每个命令的分组、一行摘要、说明、选项和默认值、例子; acde#68). `acdev --version` (`-v`、`version`, acde#23) 第一行是 acdev 版本号 (脚本可只取第一行),
+参数解析在 `src/cli.ts` (`Cli.SPECS`), 用法文字在 `src/help.ts` (`Help.commands`: 每个命令的分组、一行摘要、说明、选项和默认值、例子). `acdev --version` (`-v`、`version`) 第一行是 acdev 版本号 (脚本可只取第一行),
 再打 `sdk <版本> (contract level N)` (版本在打包时经 `define` 的 `ACDEV_SDK_VERSION` 写进去, 从源码跑时读 `node_modules` 里的 SDK) 和找到的 acdev runtime
 (`requireAcdert` 的顺序) 的 `--version` 那一行加路径, 没找到、起不来 (`acdev runtime does not run (<原因>): <路径>`) 或它没有契约级别时也说清.
 版本号在 `src/versions.ts` (`Versions.acde()` / `Versions.sdk()`), `--version`、MCP 的 server 信息和 doctor 共用. `acdev --help` (`help`、`-h`) 把用法打到 stdout, 退出码 0;
@@ -26,7 +26,7 @@
 要复制的命令、路径、网址不折断 (折在中间, 复制下来就成了两条命令, 比如 `curl -fsSL` 单独一行), 长了交给终端软换行 (复制时仍是一行):
 `acdev doctor` (`Doctor.format`) 在终端里把 `title: summary` 折到终端宽度, 续行缩进 7 列; `fix:` 一行不折 (是命令). summary 里随处插着路径
 (带空格的也有), 所以按 `Help.unbroken` 拆片段: 含 `/` 或 `\` 的词和它后面那个词粘成一片不拆, 带空格的路径因此整段留在一行, 长于一行时
-由终端软换行 (acde#86 验收: 80 列终端里 doctor 原来有 195 列的行). 顶层的错误 (`Output.fail`) 第一行同样按 stderr 的宽度折, 续行缩进 6 列
+由终端软换行 (80 列终端里 doctor 原来有 195 列的行). 顶层的错误 (`Output.fail`) 第一行同样按 stderr 的宽度折, 续行缩进 6 列
 (对齐 `acdev: ` 之后), 第二行起 (代码框、插入符) 原样; stderr 不是终端时不折. `Help.block` / `Help.wrap` 收文字 (按空白拆成词, `Help.words`) 或一组不可拆的片段, `acdev skills` 状态表的路径是一个片段,
 带空格也不拆, 只折后面的 agent 名单. 宽度按终端列数算 (`Color.width`, 依赖 `string-width`: 按字素簇, 中日韩和全角字符 2 列, 组合符号和零宽字符
 0 列, 颜色码不算); 只在空白处折, 中文之间不断开 (帮助是英文, 而路径里的中文也不能断). `--agent` 写错时只列 `Agents.COMMON` 几个, 其余写成 `and N more`.
@@ -34,12 +34,12 @@
 `TERM=dumb` 不上色. 上色的只有帮助、快速上手、标签 (`ok:` 绿、`warning:` 黄、`error:` 红、`note:`/`hint:` 暗)、`acdev doctor` 的状态词
 (ok 绿、warn 黄、error 红、skip 暗), 以及结果行的前缀: `build`/`install` 成功的 `acde:` 绿, `acdev doctor:` 和 `acdev test:` 汇总按结果
 绿/黄/红.
-退出码与报错形状 (`src/output.ts` `Exit` / `Output.option`, acde#85): 0 做完 (空列表也算), 1 出错 (含包正被使用), 2 没做成但不算错
+退出码与报错形状 (`src/output.ts` `Exit` / `Output.option`): 0 做完 (空列表也算), 1 出错 (含包正被使用), 2 没做成但不算错
 (`query` / `inspect --find` 没找到、`uninstall` 没装), 3 取消或没确认 (交互 `new` 按 Ctrl+C、`uninstall` 拒绝或非终端没 `--yes`). 选项值错一律
 `acdev: <命令>: --<选项> <值>: <要什么> (acdev <命令> --help)` (`Output.option`; 不在 `cli.ts` 里查的也用它: `AppPackage.platformKey`
 的 `check --platform`、`Agents.named` 的 `skills --agent`、`Project.build` 的 `--out`). `dev` 的 `--out is for one project` 在 `src/dev.ts`, 还是旧样子. "没找到" 和说明写 stderr, 带 `acde:`; `console` / `network` 没内容时 stderr 打
 `acdev: no console entries` / `acdev: no requests` (给了 `--since` 加 ` in that range`, `--follow` 加 ` yet; waiting for new ones`), 退出 0.
-stderr 输出 (`src/output.ts` `Output`, acde#83): `cli.ts` 一开始 `Output.install()` 把 `console.error` / `console.warn` 换成自己写 stderr
+stderr 输出 (`src/output.ts` `Output`): `cli.ts` 一开始 `Output.install()` 把 `console.error` / `console.warn` 换成自己写 stderr
 (`util.format` 后按行给开头的标签上色, 已带颜色码的行不动), 不再经运行时: Bun 在 stderr 是终端时会把 `console.error` 整行染红, Node
 不会, 换掉后两边逐字节一样. 顶层的错误 (`Output.fail`) 是一行 `acdev: <消息>` (`acde:` 红), 去掉消息开头的 `Error: ` (acdev runtime 转来的错误
 带着它); 调用栈只在 `ACDEV_DEBUG` 非空且不是 `0` 时接着打.

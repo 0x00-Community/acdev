@@ -20,7 +20,7 @@ function realNode(): string | null {
   return null
 }
 
-const UNIX_SOCKETS = 'Node.js backends on Unix sockets: Windows support is tracked in acdert#4'
+const UNIX_SOCKETS = 'Node.js backends on Unix sockets: not on Windows yet'
 const NODE = skipping(WINDOWS, UNIX_SOCKETS) ? null : realNode()
 if (!WINDOWS && !NODE) console.warn('no Node.js >= 22; set ACDEV_TEST_NODE or put a real node first on PATH')
 

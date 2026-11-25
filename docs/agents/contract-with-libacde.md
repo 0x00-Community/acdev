@@ -4,9 +4,9 @@
 
 - SDK: package.json 用 `file:../../libacde/acde-api` (并排检出的 libacde 的 `acde-api/`, 只有类型声明, 见 libacde 的 `docs/agents/acde-api.md`).
   清单校验、契约级别 `API_LEVEL`、平台表 (原 SDK 的 `validate.ts`、`runtime/*.js`) 在 libacde 的 `manifest/`, 运行时的页面一侧和命令行共用一份;
-  `src/manifest/` 只是转出它的薄壳 (2026-11-18 拆仓前在这里, 用户定的「放进命令行源码」随之改成放进 libacde). Vite 插件在
+  `src/manifest/` 只是转出它的薄壳 (2026-11-18 拆仓前在这里, 之后放进 libacde). Vite 插件在
   `src/vite-plugin.ts` (原 `@acde/api/vite`).
-- **运行时还不是安全边界**: 第三方沙箱 (acdert#30) 做好之前, `acdev install` 装的包和 `acdev build` / `acdev dev` 的开发构建都按开发者自己的
+- **运行时还不是安全边界**: 第三方沙箱 做好之前, `acdev install` 装的包和 `acdev build` / `acdev dev` 的开发构建都按开发者自己的
   代码对待: 构建执行工程的构建工具和依赖, 后端是有开发者全部权限的普通进程; 清单的 capabilities 和 `fs` 的根只管 `acde:` 模块给什么,
   不隔离进程. 只装、只跑信得过的代码.
 - `acdev check` 对有配置的工程也用 SDK 的 `Manifest.check` (按构建会写的 `apiLevel`): 配置换成临时清单 (入口、图标、资源不查, 那些由
@@ -15,7 +15,7 @@
 - 后端: acdev runtime 在 PATH 上有 bun 时 `bun --preload <dir>/acde-listen.js <entry>`, 否则 `node --import <acde-listen.js 的 file: URL> <entry>` (Windows
   盘符路径不是合法的模块说明符). `acdev dev` 给 acdev runtime 设 `ACDE_RUNTIME` (`bun` / `node`, acdev 自己跑在哪个上), `node` 时 acdev runtime 先找 node. 没有 `acde-listen.js` 的旧包不起.
 - **Windows 后端契约** (2026-11-09 定, 和 libacde AGENTS.md「网页应用」的「Windows 后端契约」是同一份, 两边一起发版; 预加载的通道模式
-  和套接字模式已实现 (acde#4、#5, 见 `acde-build.md` 的「preload」), 两种模式的优雅停止也已实现 (acde#6); 运行时一侧见 acdert#23、#24、#25).
+  和套接字模式已实现 (见 `acde-build.md` 的「preload」), 两种模式的优雅停止也已实现).
   不变量: 后端运行期间没有 TCP 监听、没有命名管道, 套接字文件只有 SYSTEM 和当前用户能开; macOS / Linux 不变.
   - **两种模式**: node 走**通道模式**, 环境 `ACDE_APP_CHANNEL=fd`, 不设 `ACDE_APP_SOCKETS` (Node 在 Windows 上不能用文件系统 AF_UNIX);
     bun 走**套接字模式**, 环境 `ACDE_APP_SOCKETS=<本代目录>` 加 `ACDE_APP_CONTROL=fd`, 不设 `ACDE_APP_CHANNEL`. 其余变量同 unix.

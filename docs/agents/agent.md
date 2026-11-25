@@ -2,8 +2,7 @@
 
 > 路径相对仓库根。
 
-AC/acdev#115 的 S2: 开发能力整个挪出 acdes 的管家,
-由 acdev 只装进自己起的客户机. 代理是客户机里以 root 运行的系统服务, 对宿主讲管家 `dev.sock` 那套行协议, 背后走管家的五个开发钩子
+开发能力整个挪出 acdes 的管家, 由 acdev 只装进自己起的客户机. 代理是客户机里以 root 运行的系统服务, 对宿主讲管家 `dev.sock` 那套行协议, 背后走管家的五个开发钩子
 (acdes `docs/agents/manager/dev.md`「开发钩子」) 和一条开发信任级 (`Trust::Dev`) 的合成器连接. 宿主一侧的 acdev 不用改: acdevd 的 `C` 隧道不带路径时先连
 `/run/acdev/agent.sock`, 连不上 (旧客户机没有代理) 再退回 `dev.sock` (见 `docs/agents/devd.md`).
 
@@ -78,7 +77,7 @@ acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (�
 - `hit {x, y}`: 先在合成器连接上发 `hit` (和页面问的时刻挨得最近), 再经 `dev.relay` 要页面一半, `result.compositor` 是
   `{window, role, surface, local: [sx, sy], beneath: [N...]}`: 落在哪扇窗 (N, 什么都没有是 0)、`role` (`toplevel`、`popup`、`subsurface`、
   `layer`、`lock`、`none`)、表面内坐标、被它挡住的窗口由近到远.
-- `snapshot` (2026-11-24, 总仓 z 轴分段规范 5.4): 页面一半照旧经 `dev.relay`; 合成器连接按最高 v19 绑定 `acompositor_desktop_v1`, 发 `layers`,
+- `snapshot`: 页面一半照旧经 `dev.relay`; 合成器连接按最高 v19 绑定 `acompositor_desktop_v1`, 发 `layers`,
   从下往上收每个表面 `surface(window, role, layer, sub, parent, topmost)`, 窗口号经窗口表换成快照里的 ref (`w3`, 找不到写 `acompositor-N`),
   在文字末尾加 `(z order, bottom up …)` 一段, 每行 `- <role> [band <段>[/<外壳子段>]] <是谁的> on <钉在哪个窗口> [topmost]`; 合成器低于 v19 时快照不变.
 - 合成器一半失败 (acdes 旧于 desktop v12、连接不上) 时 `compositor` 是 `{error}`, 页面一半照常.
@@ -116,7 +115,7 @@ acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (�
 
 ## 卡住时取证 (`src/stuck/`; 宿主一侧 `npm/src/evidence/`)
 
-总仓 `.scratch/acdev-debug-insight/status.md`「三-a」, 用户 2026-11-24 定的第 2 项. 页面“不回答”时, 以前要手动装 gdb、读 `/proc`、跑 `ss -xp` 才能定位 (壁纸卡死、文件页挂起).
+页面“不回答”时, 以前要手动装 gdb、读 `/proc`、跑 `ss -xp` 才能定位 (壁纸卡死、文件页挂起).
 
 - `acdev-agent stuck [--stalled] [--within 秒] [名字|pid]...` (root, 经 acdevd 跑, 不经代理的套接字和管家会话: 会话卡住时照样能用), 也可经行协议 `{op: "stuck", targets, stalled, within}` 调.
   打印 `{targets: [{name, pid, text} | {name, error}]}`.

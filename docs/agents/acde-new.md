@@ -4,7 +4,7 @@
 
 - 在终端里 (stdin、stdout 都是 TTY, 没给 `--yes`) 用 @clack/prompts 问缺的 (`Creator.ask`): 目录 (默认 `my-app`, 非空或算不出 id 当场提示)、
   应用 / 桌面、模板、显示名、后端 (只有 html)、装依赖、`git init` (不在仓库里且有 git 才问; 没配 user.name / email 时跳过首次提交).
-  Ctrl+C 退出码 3 (`Exit.DECLINED`, acde#85). 不在终端里什么都不问: 目录必填, 模板默认 html, 不装依赖、不建仓库.
+  Ctrl+C 退出码 3 (`Exit.DECLINED`). 不在终端里什么都不问: 目录必填, 模板默认 html, 不装依赖、不建仓库.
 - **运行时和包管理器**: 工程跑在 bun 或 Node 上, 由包管理器定 (bun → bun, npm / pnpm / yarn → Node). 新工程: `--pm`, 否则 `npm_config_user_agent`;
   在终端里问的时候按 PATH (`runtimes()`: ≥ 1.4 的 bun, 和 ≥ 22.3 的 node; 其实是 bun 的 `node` 软链接不算): 只有一个就用它, 两个都有问 `Run this project on` (Bun → bun, Node.js → npm,
   默认是跑 acdev 的那个); 不在终端里是跑 acdev 的运行时 (bun → bun, Node → npm; launcher 从 Node 起 bun 跑 `cli.ts` 时经 `ACDEV_HOST_RUNTIME` 传原来的).
@@ -15,13 +15,13 @@
 - **package.json** (`Creator.lay` / `adopt`): 自带模板的脚本 `dev` / `build` / `check` 是 `acdev <同名>`; 框架模板不动框架的脚本, 加 `acde:dev` /
   `acde:build` / `acde:check`. 脚本调 PATH 上全局装的 `acdev`, 工程里没有 `acdev` 依赖. 建好后的下一步提示 (`Creator.next`)
   给含空白的目录加双引号, Windows 上不转义反斜杠. devDependencies: `@acde/api` (`Creator.api`); npm / pnpm / yarn 下自带模板另加 `vite: ^8` (`Creator.VITE`: Node 上用工程的 Vite 打包).
-- 框架脚手架的“save to test HMR”(acde#90, `Creator.reloading` / `readmeReloading`): `adopt` 最后遍历工程 (跳过 `SKIPPED` 目录). 页面源码里
+- 框架脚手架的“save to test HMR”(`Creator.reloading` / `readmeReloading`): `adopt` 最后遍历工程 (跳过 `SKIPPED` 目录). 页面源码里
   `save to test HMR` / `to test HMR` 改成 `(and) save to reload the page`, `HMR` 可以包在 `<code>` 里、和前文隔着换行 (create-vite 9 的写法:
   `and save to test <code>HMR</code>`; lit 模板拆成两行). `README.md` 里删掉标题行 (`**…**`) 提到 HMR 的整节 (svelte 的问答), 把
   `with HMR and` 改成 `with`、`HMR and ` 删掉 (react、svelte 的介绍句). acdev dev 每次保存跑同一种生产构建再整页重载, 没有 HMR, 组件状态会丢
   (表单值、滚动、焦点、选区由运行时恢复). 测试用 `test/fixtures/create-vite/<模板>/` 里 create-vite 9.3.4 原样的文件 (提到 HMR 的那些; 源码加了
   `.txt` 后缀, 免得被类型检查和格式检查当成本仓源码), 换新版 create-vite 时照着更新.
-- `@acde/api` 的依赖写法 (用户定, 取代 11-17 的「本机绝对路径」, AC/acdev#109): `acdev new` 和 `acdev sdk update` 把这个 acdev 自己那份 SDK
+- `@acde/api` 的依赖写法 (取代 11-17 的「本机绝对路径」): `acdev new` 和 `acdev sdk update` 把这个 acdev 自己那份 SDK
   (`Sdk.dir()`: 检出跑的是 acdev 自己 `file:` 依赖的 SDK, 即并排检出的 `libacde/acde-api`; 全局装的是安装目录的 `current/lib/acde-api`; 设了 `ACDEV_SDK`
   时用它) 拷进工程的 `.acde-sdk/` (`Sdk.vendor`: SDK `package.json` 和它 `files` 列的项, 再加 `LICENSE` (SDK 目录或它上一层的, AGPL-3.0), 先拷到旁边的临时目录再换上),
   依赖写成相对路径 `file:./.acde-sdk` (`Sdk.spec()`). SDK 只有类型声明 (约 200 KB), 不发 npm; 工程连同 `.acde-sdk/` 进 git 就能在别的机器、CI 里装, 不要 acdev.
@@ -30,7 +30,7 @@
   `acdev check` 无警告.
   开发 acdev 的人 `bun link` / `npm link` 把 `bin/acdev.mjs` 放上 PATH.
   版本配对 (`src/sdk.ts`): `Sdk.state` 的版本取依赖指向的那份 SDK 的 `package.json` (`Sdk.path`; tarball 地址从文件名取, 别的写法读
-  `node_modules` 里装的). 依赖不是这个 acdev 的那份 SDK 时 (别的路径、旧工程的 tarball 地址; 两边都解析软链后比, 全局装的 `current` 是软链, #109) `acdev check` 打警告、`acdev dev` 开始时打一行
+  `node_modules` 里装的). 依赖不是这个 acdev 的那份 SDK 时 (别的路径、旧工程的 tarball 地址; 两边都解析软链后比, 全局装的 `current` 是软链) `acdev check` 打警告、`acdev dev` 开始时打一行
   (`Sdk.warning`, `AppPackage.sdkWarning`): `package.json: @acde/api is <写法>, but this acdev keeps the SDK in the project (file:./.acde-sdk): run acdev sdk update`.
   指向工程的 `.acde-sdk` 或这个 acdev 自己那份 SDK 的都算对 (本仓库和 dopame 这类并排检出的工程写 `file:../…/libacde/acde-api`, 照旧不报); 只是指向自己那份却写成绝对路径
   (11-24 之前 `acdev new` 写的) 时报 `… a path on this machine only, so the project does not install elsewhere: run acdev sdk update …`.
@@ -42,12 +42,12 @@
   workspace 成员的锁文件在根上: 记下的是工程目录、`PackageManager.of` 找到锁文件或 `packageManager` 的目录 (`PackageManager.at`) 和 npm 时
   `npm prefix` 给的目录 (npm 的 workspace 根) 这几处的文件; `.npmrc` 写在 `npm prefix` 那里 (npm 12.2.2 实测: 成员里的 `.npmrc` 报
   `ignoring workspace config` 不读). 往上找到的锁文件可能不属于这个工程 (外层不是 workspace), 所以写回只动内容变了的.
-  之后任何失败 (安装起不来、退出码非 0、写文件抛错、SIGINT / SIGTERM / SIGHUP) 都写回 (gitea acde#89): 只动内容变了的, 新出现的删掉,
+  之后任何失败 (安装起不来、退出码非 0、写文件抛错、SIGINT / SIGTERM / SIGHUP) 都写回: 只动内容变了的, 新出现的删掉,
   每个文件单独恢复, 恢复不了的列在同一条报错里 (`could not be undone completely: could not put back <文件> (<原因>)`), 恢复了的照报
   `… was undone: package.json and <锁文件> are as before`. 收到信号时先停包管理器 (SIGINT 发 SIGTERM, SIGTERM / SIGHUP 原样转; Windows 上
   Ctrl+C 本来就到它, 不转), 等它退出再写回 (不然它还会写锁文件), 第二个信号 SIGKILL; 被打断退出码 3 (`Exit.DECLINED`), 别的失败 1.
   `node_modules` 不回滚; 安装真跑过时才提示重跑安装.
-- 配置的 JSON Schema (`templates/config.schema.json`, 原 SDK 的 `config.schema.json`, 用户定随模板走): `lay` 和 `adopt` 把它拷进工程,
+- 配置的 JSON Schema (`templates/config.schema.json`, 原 SDK 的 `config.schema.json`, 随模板走): `lay` 和 `adopt` 把它拷进工程,
   名为 `acde.config.schema.json`, 模板配置的 `$schema` 指向它. 升级 acdev 后工程里的这份不会自己更新. 说明文字是英文 (同下「模板的注释」).
 - 模板 (`STARTERS`): `html` (`templates/app`, `--backend` 再叠 `templates/backend`)、`desktop` (`templates/desktop`)、`react` / `vue` / `svelte` /
   `solid` / `preact` / `vanilla` (create-vite)、`next` / `nuxt` / `sveltekit` / `astro` (官方脚手架). 框架模板照 `npm create cloudflare`: 经工程的包管理器
@@ -60,10 +60,10 @@
   `the project is in <dir>, but its dependencies are not installed; once the cause below is fixed, run <pm> install there: ...`;
   `git init` 失败同样留着工程 (`... ready, but it is not a git repository yet: ...`).
 - 模板按第 1 级契约写 (`test/build/templates.test.ts`): 应用的配置 (`templates/app`、`templates/framework`) 列出 `capabilities`、`optional`、
-  `services`、`requests`、`schemes` (空值加说明; `fs.roots` 只点名 SDK 的 `SHARED_PLACES`), 声明即授予 (运行时没有批准步骤, acdert#146), 新工程无界面也能启动;
+  `services`、`requests`、`schemes` (空值加说明; `fs.roots` 只点名 SDK 的 `SHARED_PLACES`), 声明即授予 (运行时没有批准步骤), 新工程无界面也能启动;
   类型引用分层: 应用写 `@acde/api/app`, 桌面页写 `@acde/api/shell`; 桌面页经 `apps.open(id)` 打开应用 (第 1 级的 `acde:apps`
   没有 `launch`); 不用 `copyIn` (第 1 级由 `fs.copy` 取代).
-- 模板的注释和默认文字用英文, 与 skill 一致 (acde#38); 有界面的模板 (`templates/app`、`templates/desktop`) 带最小的 i18n: 文案在 `src/locales/<语言>.js` (至少 en、zh, 键相同), `src/i18n.js` (两份相同) 按 `navigator.language` 精确标签→`Intl.Locale` 的基础语言→`en` 选表, 缺的键回落英文, 设 `<html lang>` 并填 `data-i18n`; 不用第三方库. `templates/` 里除 `locales/zh.js` 外不出现中日韩文字, 不写死 `lang="zh"` (测试检查). 框架模板的界面由各自脚手架生成, 不改.
+- 模板的注释和默认文字用英文, 与 skill 一致; 有界面的模板 (`templates/app`、`templates/desktop`) 带最小的 i18n: 文案在 `src/locales/<语言>.js` (至少 en、zh, 键相同), `src/i18n.js` (两份相同) 按 `navigator.language` 精确标签→`Intl.Locale` 的基础语言→`en` 选表, 缺的键回落英文, 设 `<html lang>` 并填 `data-i18n`; 不用第三方库. `templates/` 里除 `locales/zh.js` 外不出现中日韩文字, 不写死 `lang="zh"` (测试检查). 框架模板的界面由各自脚手架生成, 不改.
 - **`bun create acde`** (`create-acde/`): `bun create acde` / `npm create acde` / `pnpm create acde` / `yarn create acde` 都去 npm 取
   `create-acde` 跑它的 bin, 所以发了一个公开的 npm 包 `create-acde` (只有 `index.mjs`, 不压缩不混淆, 没有依赖; Node ≥ 18 或 bun 都跑). 它不带 acdev:
   先找 acdev (PATH, 再 `$ACDEV_INSTALL/bin`, 默认 `~/.acdev/bin`; Windows 认 `acdev.cmd` / `.exe` / `.bat`), 找到就原样跑 `acdev new <参数…>`,
@@ -71,4 +71,4 @@
   会指进缓存目录. 找不到时: 在终端里 (stdin、stdout 都是 TTY, 没给 `--yes` / `-y`) 问 `Install acdev now? (Y/n)`, 同意就跑官方安装器
   (`curl -fsSL $ACDEV_DIST/install.sh | sh`, Windows `irm …/install.ps1 | iex`, `ACDEV_DIST` 默认 `https://pkgs.dopame.ai/acdev`), 装好再找一次;
   不在终端里打出安装命令、退出码 1. 包管理器: create 命令设了 `npm_config_user_agent`, 子进程继承, `acdev new` 照它选 (见上「运行时和包管理器」).
-  版本独立于 acdev (只在这个文件变了时发), 手动 `npm publish --access public` (在 `create-acde/`), 不在 tag.yaml 的 npm 作业里.
+  版本独立于 acdev (只在这个文件变了时发), 手动 `npm publish --access public` (在 `create-acde/`).
