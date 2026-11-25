@@ -18,12 +18,12 @@ describe('new URL(path, import.meta.url) in Bun builds', () => {
       "const c = new URL('./worker.js', import.meta.url)",
       "const d = new URL('https://example.com/x.png', import.meta.url)",
     ].join('\n')
-    const out = AssetUrls.rewrite(source, file)!
+    const out = AssetUrls.rewrite(source, file, () => '')!
     expect(out.split('\n')).toHaveLength(4)
     expect(out).toStartWith(`import __acdeAssetUrl0 from "./pic.png" with { type: 'file' }; const a = new URL(__acdeAssetUrl0, import.meta.url)`)
     expect(out).toContain('new URL("./missing.png", import.meta.url)')
     expect(out).toContain("new URL('./worker.js', import.meta.url)")
-    expect(AssetUrls.rewrite('const x = 1', file)).toBeNull()
+    expect(AssetUrls.rewrite('const x = 1', file, () => '')).toBeNull()
     expect(AssetUrls.loader('a.tsx')).toBe('tsx')
     expect(AssetUrls.loader('a.mjs')).toBe('js')
   })

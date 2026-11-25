@@ -265,15 +265,13 @@ export class AssetUrls {
       String.raw`import\.meta\.url\s*\)(\s*,\s*\{[^{}]*\})?`, 'g')
   static readonly MODULE = /\btype\s*:\s*(['"])module\1/
 
-  static rewrite(source: string, file: string, worker?: WorkerUrl): string | null {
+  static rewrite(source: string, file: string, worker: WorkerUrl): string | null {
     if (!source.includes('import.meta.url')) return null
-    let workers = 0
     const started = source.replace(AssetUrls.WORKER, (
       all: string, kind: string, _quote: string, path: string, options = '',
     ) => {
       const target = resolve(dirname(file), path)
-      if (!worker || !AssetUrls.#isFile(target)) return all
-      workers++
+      if (!AssetUrls.#isFile(target)) return all
       const url = worker(target, AssetUrls.MODULE.test(options))
       return `new ${kind}(new URL(${JSON.stringify(url)}, import.meta.url)${options}`
     })
@@ -284,8 +282,8 @@ export class AssetUrls {
       imports.push(`import ${name} from ${JSON.stringify(path)} with { type: 'file' };`)
       return `new URL(${name}, import.meta.url)`
     })
-    if (imports.length) return `${imports.join(' ')} ${out}`
-    return workers ? out : null
+    const rewritten = imports.length ? `${imports.join(' ')} ${out}` : out
+    return rewritten === source ? null : rewritten
   }
 
   static #isFile(path: string): boolean {
@@ -298,25 +296,6 @@ export class AssetUrls {
   }
 }
 
-class WorkerScripts {
-  readonly #wanted = new Map<string, { readonly entry: string; readonly module: boolean }>()
-  readonly #base: string
-
-  constructor(base: string) {
-    this.#base = base
-  }
-
-  readonly url: WorkerUrl = (entry, module) => {
-    const file = `${basename(entry).replace(/\.[^.]*$/, '')}-${Bun.hash(`${module} ${entry}`).toString(36)}.js`
-    this.#wanted.set(file, { entry, module })
-    return this.#base + file
-  }
-
-  async build(each: (entry: string, module: boolean, file: string) => Promise<void>): Promise<void> {
-    for (const [file, { entry, module }] of this.#wanted) await each(entry, module, file)
-  }
-}
-
 export class BunBundler extends Bundler {
   static readonly OPTIONS = {
     format: 'esm', minify: { syntax: true, whitespace: false, identifiers: false }, throw: false,
@@ -325,29 +304,31 @@ export class BunBundler extends Bundler {
   async web(job: WebJob): Promise<string> {
     const html = Bundler.isHtml(job.entry)
     const classic = html ? ClassicScripts.of(job.entry, job.rules) : ClassicScripts.NONE
-    const workers = new WorkerScripts(job.base)
+    const workers = new Map<string, { readonly entry: string; readonly module: boolean }>()
+    const plugins = BunBundler.#plugins(job, (entry, module) => {
+      const file = `${basename(entry).replace(/\.[^.]*$/, '')}-${Bun.hash(`${module} ${entry}`).toString(36)}.js`
+      workers.set(file, { entry, module })
+      return job.base + file
+    })
     const cwd = process.cwd()
     process.chdir(job.rules.dir)
     try {
       const result = (await Bun.build({
+        ...BunBundler.#browser(job),
         entrypoints: [job.entry],
-        outdir: job.out,
-        target: 'browser',
         external: ['acde:*'],
-        publicPath: job.base,
-        minify: !job.dev,
-        sourcemap: job.dev ? 'linked' : 'none',
         splitting: true,
-        throw: false,
         ...(!html && { naming: { entry: '[name].[ext]' } }),
-        define: BunBundler.#define(),
-        plugins: [
-          ...(classic.empty ? [] : [BunBundler.#classic(job.entry, classic)]),
-          ...BunBundler.#plugins(job, workers.url),
-        ],
+        plugins: [...(classic.empty ? [] : [BunBundler.#classic(job.entry, classic)]), ...plugins],
       })) as Built
       Bundler.check('web', result)
-      await workers.build((entry, module, file) => BunBundler.#worker(job, entry, module, file, workers.url))
+      for (const [file, { entry, module }] of workers) {
+        const built = await Bun.build({
+          ...BunBundler.#browser(job), entrypoints: [entry], format: module ? 'esm' : 'iife', naming: { entry: file },
+          plugins,
+        })
+        Bundler.check(`worker ${relative(job.rules.dir, entry)}`, built)
+      }
       classic.copy(job.out)
       if (html) InlineStyles.bundle(job.entry, join(job.out, basename(job.entry)), job.out, job.base, job.rules.dir)
       return html ? basename(job.entry) : relative(job.out, result.outputs.find((o) => o.kind === 'entry-point')!.path)
@@ -383,21 +364,16 @@ export class BunBundler extends Bundler {
     ]
   }
 
-  static async #worker(job: WebJob, entry: string, module: boolean, file: string, workers: WorkerUrl): Promise<void> {
-    const result = await Bun.build({
-      entrypoints: [entry],
+  static #browser(job: WebJob) {
+    return {
       outdir: job.out,
       target: 'browser',
-      format: module ? 'esm' : 'iife',
       publicPath: job.base,
       minify: !job.dev,
       sourcemap: job.dev ? 'linked' : 'none',
-      naming: { entry: file },
       throw: false,
-      define: BunBundler.#define(),
-      plugins: BunBundler.#plugins(job, workers),
-    })
-    Bundler.check(`worker ${relative(job.rules.dir, entry)}`, result)
+      define: { 'process.env.NODE_ENV': '"production"', ...BunBundler.#viteEnv() },
+    } as const
   }
 
   async service(name: string, entry: string, out: string, dir: string): Promise<void> {
@@ -470,10 +446,6 @@ export class BunBundler extends Bundler {
     if (file) return rules.rooted && ((css && !inProject) || html) ? { path, external: true } : { path: file }
     if (rules.backend && (css || html)) return { path, external: true }
     throw PublicError.of(rules, rel, importer)
-  }
-
-  static #define(): Record<string, string> {
-    return { 'process.env.NODE_ENV': '"production"', ...BunBundler.#viteEnv() }
   }
 
   static #viteEnv(): Record<string, string> {
