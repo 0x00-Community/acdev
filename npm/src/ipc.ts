@@ -123,13 +123,15 @@ export class DevClient {
     if (this.#closed || this.#socket.destroyed)
       return Promise.reject(this.#closed ?? new Error('acdev runtime closed the connection'))
     const id = this.#next++
+    const caller = new Error()
     return new Promise((resolve, reject) => {
+      const fail = (error: Error) => reject(DevClient.#calledFrom(error, caller))
       const timer = setTimeout(() => {
         this.#waiting.delete(id)
         const seconds = Math.round(this.#timeoutMs / 1000)
-        reject(new Error(`timed out: acdev runtime did not answer "${op}" within ${seconds} s`))
+        fail(new Error(`timed out: acdev runtime did not answer "${op}" within ${seconds} s`))
       }, this.#timeoutMs)
-      this.#waiting.set(id, { resolve, reject, timer })
+      this.#waiting.set(id, { resolve, reject: fail, timer })
       Lines.write(this.#socket, { ...args, type: 'request', id, op })
     })
   }
@@ -158,8 +160,15 @@ export class DevClient {
     for (const [id, waiting] of this.#waiting) {
       clearTimeout(waiting.timer)
       this.#waiting.delete(id)
-      waiting.reject(error)
+      waiting.reject(new Error(error.message))
     }
+  }
+
+  static #calledFrom(error: Error, caller: Error): Error {
+    const stack = caller.stack ?? ''
+    const frames = stack.includes('\n') ? stack.slice(stack.indexOf('\n')) : ''
+    error.stack = `${error.name}: ${error.message}${frames}`
+    return error
   }
 }
 

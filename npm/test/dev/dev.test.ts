@@ -126,15 +126,18 @@ describe('dev IPC: tools and acdev dev talk to acdert directly', () => {
     expect(await DevClient.reach(testEndpoint(), () => false)).toBeNull()
   })
 
-  test('an acdert that never answers: "timed out"; one that goes away fails what is waiting', async () => {
+  test('an acdert that never answers: "timed out"; one that goes away fails what is waiting; both from where it was asked', async () => {
     const fake = await acdert()
     const tool = await DevClient.connect(fake.endpoint, 100)
-    const timeout = await tool.request('eval', { web: 'x', code: '1' }).catch((error: Error) => error.message)
-    expect(timeout).toBe('timed out: acdev runtime did not answer "eval" within 0 s')
-    const asked = tool.request('snapshot').catch((error: Error) => error)
+    const timeout = await tool.request('eval', { web: 'x', code: '1' }).then(() => new Error('answered'), (error: Error) => error)
+    expect(timeout.message).toBe('timed out: acdev runtime did not answer "eval" within 0 s')
+    expect(timeout.stack).toContain('dev.test.ts')
+    const asked = tool.request('snapshot').then(() => new Error('answered'), (error: Error) => error)
     await until('the request', () => fake.got.length === 2)
     for (const socket of fake.sockets) socket.destroy()
-    expect(await asked).toBeInstanceOf(Error)
+    const gone = await asked
+    expect(gone).toBeInstanceOf(Error)
+    expect(gone.stack).toContain('dev.test.ts')
     await tool.closed
   })
 

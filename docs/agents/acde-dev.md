@@ -135,4 +135,5 @@
   就提示 acdev runtime 太旧), 连上发 `{type: 'hello', role: 'dev'}` 再写会话文件, `reload` 走这条连接. 一行一个 JSON; 工具和 driver 各自直连 acdev runtime 发
   `{type: 'request', id, op, ...}`, 唯一的超时在 `DevClient` (30 s). `DevClient.close()` 立即让在途的请求失败
   (清掉它们的 30 s 定时器), `end()` 后销毁连接 (最多等 1 s) 并 `unref`: Windows 的命名管道没有半关闭, 只 `end()` 时 acdev runtime 收不到 EOF,
-  连接和在途请求的定时器会让进程一直不退. op 见 libacde AGENTS.md 的「acdev dev」.
+  连接和在途请求的定时器会让进程一直不退. 请求失败 (`RequestError`、超时、连接断开) 的错误带发请求那一处的调用栈 (`request` 时记下的; JS 引擎的栈连着 `await` 的调用方),
+  不是收到回答的 socket 回调, 所以测试失败指向测试里那一行 (`E2eRun.ownFrames` 再去掉 acdev 自己的帧). op 见 libacde AGENTS.md 的「acdev dev」.
