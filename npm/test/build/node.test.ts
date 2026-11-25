@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createConnection } from 'node:net'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { Subprocess } from 'bun'
@@ -51,8 +52,17 @@ function underNode(dir: string, entry: string): string[] {
   return [NODE!, '--import', pathToFileURL(join(dir, 'acde-listen.js')).href, join(dir, entry)]
 }
 
+function listening(socket: string): Promise<boolean> {
+  return new Promise((answer) => {
+    const probe = createConnection(socket, () => {
+      probe.end()
+      answer(true)
+    }).on('error', () => answer(false))
+  })
+}
+
 async function waitFor(socket: string, child: Subprocess<'ignore', 'pipe', 'pipe'>): Promise<void> {
-  for (let i = 0; i < 400 && !existsSync(socket); i++) {
+  for (let i = 0; i < 400 && !(existsSync(socket) && await listening(socket)); i++) {
     if (child.exitCode !== null) {
       throw new Error(`exited ${child.exitCode}: ${await new Response(child.stderr).text()}`)
     }
@@ -117,12 +127,12 @@ describe.skipIf(!NODE)('a built Unix-socket backend under node --import acde-lis
     const answer = await ask('/api/stream')
     expect(answer.headers.get('content-type')).toBe('text/event-stream')
     const reader = answer.body!.getReader()
-    const pieces: string[] = []
-    for (let read = await reader.read(); !read.done; read = await reader.read()) {
-      pieces.push(new TextDecoder().decode(read.value))
-    }
-    expect(pieces.join('')).toBe('data: 0\n\ndata: 1\n\ndata: 2\n\n')
-    expect(pieces.length).toBeGreaterThan(1)
+    const first = await reader.read()
+    expect(new TextDecoder().decode(first.value)).toBe('data: 0\n\n')
+    expect(await (await ask('/api/stream/go')).text()).toBe('going')
+    let rest = ''
+    for (let read = await reader.read(); !read.done; read = await reader.read()) rest += new TextDecoder().decode(read.value)
+    expect(rest).toBe('data: 1\n\n')
   })
 
   test('HEAD has no body; a thrown error is a 500; upgrade says false; 404 passes through', async () => {
