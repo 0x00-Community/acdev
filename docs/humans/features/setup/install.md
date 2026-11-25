@@ -47,7 +47,6 @@ On a slow or stuck network, downloads give up after 30 seconds below 1 KB/s and 
 ## Other ways to get it
 
 - **`bun create acde`** (or `npm create acde`, `pnpm create acde`, `yarn create acde`): a tiny public npm package that finds `acdev` (PATH, then `~/.acdev/bin`) and runs `acdev new` with your arguments. If acdev is missing it offers to run the installer (in a terminal), or prints the install command.
-- **Dopame OS**: acdev is also a pacman package in the system repository `agentcomputer`.
 - **npm**: `@dopame/acdev` with one package per platform still exists for older instructions; its command is named `acde`.
 
 ## Updating and checking
