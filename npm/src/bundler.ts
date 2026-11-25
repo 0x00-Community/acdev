@@ -1,5 +1,7 @@
-import { existsSync, mkdirSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join, relative, resolve, sep } from 'node:path'
+import {
+  copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync,
+} from 'node:fs'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import acdeVite from './vite-plugin.ts'
 import { InlineStyles } from './inline-styles.ts'
@@ -42,6 +44,93 @@ export class PublicError extends Error {
     const where = relative(rules.dir, importer) || importer
     return new PublicError(`/${rel.split(sep).join('/')} in ${where}: there is no ${join(shown, rel)} ` +
       `(a URL starting with / is a file in ${shown}/)`)
+  }
+}
+
+interface Script {
+  readonly file: string
+  readonly to: string
+}
+
+class ClassicScripts {
+  static readonly TAG = /<script\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi
+  static readonly ATTRIBUTE = /\s([^\s"'>/=]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+))?/g
+  static readonly REMOTE = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i
+
+  static readonly NONE = new ClassicScripts([], new Set())
+
+  readonly #scripts: readonly Script[]
+  readonly #paths: ReadonlySet<string>
+
+  private constructor(scripts: readonly Script[], paths: ReadonlySet<string>) {
+    this.#scripts = scripts
+    this.#paths = paths
+  }
+
+  static of(entry: string, rules: PublicRules): ClassicScripts {
+    const scripts: Script[] = []
+    const paths = new Set<string>()
+    for (const [, attributes] of readFileSync(entry, 'utf8').matchAll(ClassicScripts.TAG)) {
+      const src = ClassicScripts.#classicSrc(attributes!)
+      if (src === null || src === '' || ClassicScripts.REMOTE.test(src)) continue
+      const rooted = src.startsWith('/')
+      paths.add(src).add(rooted ? join(rules.dir, src) : resolve(dirname(entry), src))
+      scripts.push(rooted ? ClassicScripts.#rooted(src, entry, rules) : ClassicScripts.#relative(src, entry, rules))
+    }
+    return new ClassicScripts(scripts, paths)
+  }
+
+  get empty(): boolean {
+    return this.#scripts.length === 0
+  }
+
+  has(path: string): boolean {
+    return this.#paths.has(path)
+  }
+
+  copy(out: string): void {
+    for (const { file, to } of this.#scripts) {
+      const target = join(out, to)
+      mkdirSync(dirname(target), { recursive: true })
+      copyFileSync(file, target)
+    }
+  }
+
+  static #classicSrc(attributes: string): string | null {
+    let src: string | null = null
+    for (const [, name, value] of attributes.matchAll(ClassicScripts.ATTRIBUTE)) {
+      const text = value === undefined ? '' : InlineStyles.decode(value.replace(/^(["'])([\s\S]*)\1$/, '$2'))
+      const key = name!.toLowerCase()
+      if (key === 'type' && text.trim().toLowerCase() === 'module') return null
+      if (key === 'src' && src === null) src = text.trim()
+    }
+    return src
+  }
+
+  static #path(src: string): string {
+    return decodeURIComponent(src.replace(/[?#].*$/s, ''))
+  }
+
+  static #rooted(src: string, entry: string, rules: PublicRules): Script {
+    const rel = ClassicScripts.#path(src).slice(1)
+    const own = join(rules.dir, rel)
+    const file = existsSync(own) && statSync(own).isFile() ? own : Bundler.publicFile(rules, rel)
+    if (!file) throw PublicError.of(rules, rel, entry)
+    return { file, to: rel }
+  }
+
+  static #relative(src: string, entry: string, rules: PublicRules): Script {
+    const where = relative(rules.dir, entry) || entry
+    const page = dirname(entry)
+    const file = resolve(page, ClassicScripts.#path(src))
+    const to = relative(page, file)
+    if (to.startsWith('..') || isAbsolute(to)) {
+      throw new Error(`${src} in ${where}: a <script> without type="module" is copied as it is next to the page, ` +
+        `so its file is in ${relative(rules.dir, page) || '.'}/`)
+    }
+    if (!existsSync(file) || !statSync(file).isFile())
+      throw new Error(`${src} in ${where}: there is no ${relative(rules.dir, file) || file}`)
+    return { file, to }
   }
 }
 
@@ -180,6 +269,7 @@ export class BunBundler extends Bundler {
 
   async web(job: WebJob): Promise<string> {
     const html = Bundler.isHtml(job.entry)
+    const classic = html ? ClassicScripts.of(job.entry, job.rules) : ClassicScripts.NONE
     const cwd = process.cwd()
     process.chdir(job.rules.dir)
     try {
@@ -196,6 +286,7 @@ export class BunBundler extends Bundler {
         ...(!html && { naming: { entry: '[name].[ext]' } }),
         define: { 'process.env.NODE_ENV': '"production"', ...BunBundler.#viteEnv() },
         plugins: [
+          ...(classic.empty ? [] : [BunBundler.#classic(job.entry, classic)]),
           {
             name: 'acde-public',
             setup: (build) => {
@@ -215,6 +306,7 @@ export class BunBundler extends Bundler {
         ],
       })) as Built
       Bundler.check('web', result)
+      classic.copy(job.out)
       if (html) InlineStyles.bundle(job.entry, join(job.out, basename(job.entry)), job.out, job.base, job.rules.dir)
       return html ? basename(job.entry) : relative(job.out, result.outputs.find((o) => o.kind === 'entry-point')!.path)
     } finally {
@@ -266,6 +358,16 @@ export class BunBundler extends Bundler {
       }],
     })
     Bundler.check('backend', result)
+  }
+
+  static #classic(entry: string, classic: ClassicScripts): Bun.BunPlugin {
+    return {
+      name: 'acde-classic-scripts',
+      setup: (build) => {
+        build.onResolve({ filter: /./ }, (args) =>
+          (args.importer === entry && classic.has(args.path) ? { path: args.path, external: true } : undefined))
+      },
+    }
   }
 
   static #public(
@@ -357,6 +459,7 @@ export class ViteBundler extends Bundler {
   async web(job: WebJob): Promise<string> {
     const { vite, options } = await this.#load()
     const html = Bundler.isHtml(job.entry)
+    const classic = html ? ClassicScripts.of(job.entry, job.rules) : ClassicScripts.NONE
     const hasPublic = existsSync(job.rules.publicDir) && statSync(job.rules.publicDir).isDirectory()
     const result = await vite.build({
       ...ViteBundler.#common(job.rules.dir),
@@ -382,6 +485,7 @@ export class ViteBundler extends Bundler {
         },
       },
     })
+    classic.copy(job.out)
     if (!html) {
       const entry = ViteBundler.#chunks(result).find((c) => c.type === 'chunk' && c.isEntry)
       if (!entry) throw new Error(`web: vite build made no entry for ${relative(job.rules.dir, job.entry)}`)

@@ -42,6 +42,17 @@ When no framework is recognized (or with `"framework": "none"`), acdev bundles f
 
 - HTML entry: `base` is `/app/<id>/`, `acde:*` imports stay external, `NODE_ENV` is `"production"`, and `import.meta.env` works as in Vite (including `VITE_*` variables).
 - Module entry: bundled into `<name>.js` with its exports kept; the default export is a `WindowApp`.
+- Only `<script type="module">` is bundled. Any other `<script src>` (a classic script, `nomodule`, a data block) stays in the page as written and runs as the browser would run it; its local file is copied as is: a relative `src` next to the page at the same path (it must be in the page's folder or below), a `src` starting with `/` from the project or `public/`. Vite says `can't be bundled without type="module" attribute` for such a script; that is expected.
+
+### A site that is already built
+
+To serve a site some other tool built (webpack output, a static export) without changing it, make its folder the public folder and its page the entry:
+
+```jsonc
+{ "type": "app", "id": "chef", "public": "build/prod", "entry": "build/prod/index.html", "backend": false }
+```
+
+The whole folder is copied into the app as is; the page's classic scripts are not rebundled, so code such as `module.exports = …` in webpack output keeps working. Its module scripts and stylesheets are still bundled.
 
 On Bun it uses `Bun.build`; on Node.js it uses the project's Vite (if it's missing, you're told to `add it with <pm> add -D vite`). The rules are the same on both.
 

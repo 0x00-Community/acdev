@@ -59,6 +59,13 @@ Node 上 `node` 跑. 配置写了 `entry` 时不认 Vite (html / desktop 模板�
   `/x`、`#x`、带协议的 (`data:`、`https:` 等) 原样留着; 找不到文件时构建失败 (`<url> in an inline style in <入口>: there is no <路径>`).
   `style` 属性先解码字符引用 (数字的和 `&amp;` `&quot;` `&apos;` `&lt;` `&gt;`) 再找 `url()`, 改了才编码回去 (`&` 和包住属性的那种引号),
   没改的属性原样留着; `<style>` 里是原始文本, 不解码.
+- **经典脚本** (`ClassicScripts`): HTML 入口里只有 `<script type="module">` 交给打包器. 别的 `<script src>` (经典脚本、`nomodule`、
+  数据块) 原样留在页面里, 本地文件原样复制: 相对的放到页面旁边的同一相对路径 (只能在页面所在目录及其下, 否则构建失败), `/` 开头的从工程或 public 找
+  (都没有时 `PublicError`), 放到产物根下同一路径. 原因: Bun 1.4 把 HTML 里所有 `<script src>` 并进一个 ES 模块块, 经典脚本被包进 `__commonJS`
+  而且不执行, `this` 和顶层 `var` 也变了, 带查询串的 `src` 解析失败 (webpack 产物里的 `module.exports` 因此出错). Bun 上用插件 `acde-classic-scripts` 把这些
+  引用标成外部 (按 `src` 原文和解析后的绝对路径认, 只认入口 HTML 发出的); Vite 本来就不打它们, 只报 `can't be bundled without type="module"`
+  警告, 不复制文件. 两边构建后都由 `ClassicScripts.copy` 复制. 现成的站点 (别的工具打好的) 不另设模式: 配置写 `"public": "<目录>"`、
+  `"entry": "<目录>/index.html"`, 整个目录原样复制, 页面里的经典脚本不重打包.
 - Bun 1.4 的毛病: 同一资源同时被 HTML 和 CSS 引用时 HTML 里的引用原样留下、文件不出; fixture 因此两边引用不同的文件.
 
 **后端** (`Bundler.backend`): `backend/server.js` 是 ES 模块, target node (Vite 上 SSR `noExternal: true`), npm 包打进去, Node 内置模块和
