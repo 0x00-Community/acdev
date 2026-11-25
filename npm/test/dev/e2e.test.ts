@@ -219,7 +219,7 @@ test('never ends', async ({ app }) => {
     expect(stuck.out)
       .toContain('\nno session yet: its build did not finish, or acdev runtime did not start listening; last output:\n')
     expect(stuck.out).toContain(`acdev test: saved error.txt, output.log in ${unstarted()}`)
-    expect(readdirSync(unstarted()).sort()).toEqual(['error.txt', 'manifest.json', 'output.log'])
+    expect(readdirSync(unstarted()).sort()).toEqual(['error.txt', 'manifest.json', 'output.log', 'redacted.json'])
     expect(readFileSync(join(unstarted(), 'error.txt'), 'utf8')).toContain('acdev: dev app alpha (headless)')
     const output = readFileSync(join(unstarted(), 'output.log'), 'utf8').split('\n')
     expect(output[0]).toStartWith('acdev: dev app alpha (headless): ')
@@ -230,7 +230,7 @@ test('never ends', async ({ app }) => {
     expect(windowless.code).toBe(1)
     expect(windowless.out).toContain('acdev dev did not start within 2 s:\nacdev runtime runs and answers, but no ' +
       'window appeared (pages: 0, windows: 0) and no approval prompt waits; last output:\n')
-    expect(readdirSync(unstarted()).sort()).toEqual(['error.txt', 'manifest.json', 'output.log'])
+    expect(readdirSync(unstarted()).sort()).toEqual(['error.txt', 'manifest.json', 'output.log', 'redacted.json'])
 
     writeFileSync(join(s.project, 'acde.config.jsonc'), '{ "type": "app" ')
     const broken = await acdeTest(s, ['--timeout', '3000', '-t', 'quick'])
