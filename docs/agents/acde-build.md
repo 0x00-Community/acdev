@@ -17,7 +17,7 @@ libacde 只认包 (package.json 的 `acde` 字段, `PackageManifest`); `acde.con
 
 **框架** (app 的 `framework`, 默认 `auto`, `Frameworks.LIST` 按依赖先认先得): 用框架自己的构建, 不改用户的配置; 没有 node_modules 先
 `<pm> install`. 工具不经 `node_modules/.bin` (pnpm 那里是 sh 脚本): `PackageManager.bin` 读依赖的 `bin` 字段拿 JS 文件, bun 上 `bun --bun` 跑,
-Node 上 `node` 跑. 配置写了 `entry` 时不认 Vite (html / desktop 模板带 vite 是为 acdev 自己打包), 要框架构建就去掉 `entry` 或写 `"framework": "vite"`.
+Node 上 `node` 跑. 配置写了 `entry` 时不认 Vite 和 `build` 脚本 (`Framework.generic`; html / desktop 模板带 vite 是为 acdev 自己打包, `build` 脚本常做别的事, 如生成资源), 要它们构建就去掉 `entry` 或写 `"framework": "vite"` / `"script"`.
 
 | 依赖 | 构建 | 产物 |
 | --- | --- | --- |
@@ -52,13 +52,37 @@ Node 上 `node` 跑. 配置写了 `entry` 时不认 Vite (html / desktop 模板�
   服务里静态导入 `acde:*` 的报错末尾指向这个字段: `…, listed in its modules in acde.config.jsonc ("services": { "clock": { "module": "<file>",
   "modules": ["<name>"] } })`. 模板的注释和 skill 写的是同一个字段 (`test/build/templates.test.ts` 把注释里的例子交给 `Manifest.configServices`, 并对着 schema 的两种写法).
 - `public/` (插件 `acde-public`): 复制进工程自己的应用的 `web/` 和桌面页的 `desktop/` (桌面里的应用不复制). 以 `/` 开头、落在 public 里的引用:
-  HTML 里的照常打包; CSS 的 `url(/x)` 在工程自己的 HTML 入口应用里原样留着 (运行时应用目录也挂在 `/` 下), 别处照打包处理; 哪儿都没有时构建失败,
+  HTML 里的照常打包; CSS 的 `url(/x)` 在工程自己的 HTML 入口应用里原样留着 (运行时应用目录也挂在 `/` 下), 别处照打包处理; 哪儿都没有时: 工程自己的 HTML 入口应用
+  有后端 (`PublicRules.backend`) 就原样留着 (运行时把应用根下不是资源的同源路径交给后端, 见 libacde `docs/agents/web/backend.md`), 否则构建失败,
   说清哪个文件的哪个 URL、public 里缺什么 (`PublicError`).
 - HTML 入口里内联 `<style>` 和 `style` 属性的 `url()`: Vite 自己当 CSS 处理; Bun 不管它们, 构建后 `InlineStyles` (`src/inline-styles.ts`)
   改写产出的 HTML: 相对 URL 按入口所在目录找文件, 复制成 `<名字>-<hash8>.<ext>` 放进产物根目录, URL 换成 `<base><文件名>` (保留 `?`/`#` 后缀);
   `/x`、`#x`、带协议的 (`data:`、`https:` 等) 原样留着; 找不到文件时构建失败 (`<url> in an inline style in <入口>: there is no <路径>`).
   `style` 属性先解码字符引用 (数字的和 `&amp;` `&quot;` `&apos;` `&lt;` `&gt;`) 再找 `url()`, 改了才编码回去 (`&` 和包住属性的那种引号),
   没改的属性原样留着; `<style>` 里是原始文本, 不解码.
+- **经典脚本** (`ClassicScripts`): HTML 入口里只有 `<script type="module">` 交给打包器. 别的 `<script src>` (经典脚本、`nomodule`、
+  数据块) 原样留在页面里, 本地文件原样复制: 相对的放到页面旁边的同一相对路径 (只能在页面所在目录及其下, 否则构建失败), `/` 开头的从工程或 public 找
+  (都没有时同上: 有后端就留给后端, 否则 `PublicError`), 放到产物根下同一路径. 原因: Bun 1.4 把 HTML 里所有 `<script src>` 并进一个 ES 模块块, 经典脚本被包进 `__commonJS`
+  而且不执行, `this` 和顶层 `var` 也变了, 带查询串的 `src` 解析失败 (webpack 产物里的 `module.exports` 因此出错). Bun 上用插件 `acde-classic-scripts` 把这些
+  引用标成外部 (按 `src` 原文和解析后的绝对路径认, 只认入口 HTML 发出的); Vite 本来就不打它们, 只报 `can't be bundled without type="module"`
+  警告, 不复制文件. 两边构建后都由 `ClassicScripts.copy` 复制. 现成的站点 (别的工具打好的) 不另设模式: 配置写 `"public": "<目录>"`、
+  `"entry": "<目录>/index.html"`, 整个目录原样复制, 页面里的经典脚本不重打包.
+- **worker 脚本**: `new Worker(new URL('./w.js', import.meta.url), 选项)` (还有 `SharedWorker`) 指向的脚本是单独的入口, 连同它的 import 打成一个文件.
+  Vite 本来就这样做. Bun 不认这个写法 (1.4 原样留着指向源码的 URL, 产物里没有这个文件), 由插件 `acde-asset-urls` (`AssetUrls.rewrite`) 照 Vite 认:
+  路径是以 `./` 或 `../` 开头、存在的文件的字面量; 选项字面量里写了 `type: 'module'` 就打成 ES 模块, 否则 IIFE (经典 worker). URL 换成
+  `<base><文件名>-<hash>.js` (`BunBundler.page` 里登记: hash 取自入口的绝对路径和格式, 所以在主构建里就能先写进 URL); 主构建结束后再逐个
+  `Bun.build` (在插件里嵌套 `Bun.build` 会卡住), worker 里再起的 worker 也照此处理. 不是这个写法的 (`new Worker('/w.js')` 这类字符串) 哪个打包器都看不到, 放 `public/`.
+- **iframe 页面** (`framePages`): HTML 入口里 `<iframe src>` 指向的工程内 `.html` 页面 (相对路径, 去掉 `?`/`#` 后存在的文件) 也是页面入口,
+  子页面里的 iframe 照此递归. 两个打包器都不管 iframe 的 `src`, 所以由 `Bundler.web` 统一处理: 先打主页面 (`page`, 各打包器自己的实现),
+  再对每个 iframe 页面单独调一次 `page`, 产物放在主页面旁边的同一相对路径 (`base` 和输出目录都加上子目录), `src` 原样不改.
+  页面必须在主页面所在目录及其下, 否则构建失败 (`<src> in <页面>: the page of an <iframe> is built beside the app's page, …`);
+  `/` 开头的、带协议的、`srcdoc` 不管 (前者照 public 和后端的规则).
+- **无效的 CSS 规则** (`recoveredCss`): 浏览器只丢掉选择器无效的那一条规则 (如 Bootstrap 4 主题里的 `.b::before input`), 构建也这样: 丢掉并警告.
+  两边用同一份 lightningcss 设置 `CSS_RECOVERY` (`errorRecovery`). Vite 8 本来用 lightningcss 压缩 CSS, 设置给 `css.lightningcss`, 警告由 Vite 打.
+  Bun 的 CSS 解析器 (移植自 lightningcss) 没有对外的容错开关, 所以 Bun 上插件 `acde-css-recovery` 先用 `lightningcss-wasm` (1.33.0, 精确钉住) 读每个
+  `.css`: 没有警告就原样交给 Bun; 有警告就打 `warning: <文件>:<行>:<列>: <原因>; the rule is dropped, as a browser drops it`, 交给 Bun 的是丢掉坏规则后的结果.
+  用 wasm 版是为了发行包仍是一个各平台通用的 tarball (原生版每个平台一个 `.node`): 发行包多 `dist/lightningcss_node.wasm` 15.8 MB (gzip 后 3.75 MB);
+  第一次处理 CSS 时载入 wasm 约 50 ms, 之后 Bootstrap 4 那样大小 (约 190 KB) 的样式表每张约 40 ms. 只在第一次遇到 `.css` 时载入.
 - Bun 1.4 的毛病: 同一资源同时被 HTML 和 CSS 引用时 HTML 里的引用原样留下、文件不出; fixture 因此两边引用不同的文件.
 
 **后端** (`Bundler.backend`): `backend/server.js` 是 ES 模块, target node (Vite 上 SSR `noExternal: true`), npm 包打进去, Node 内置模块和

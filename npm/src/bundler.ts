@@ -1,5 +1,7 @@
-import { existsSync, mkdirSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join, relative, resolve, sep } from 'node:path'
+import {
+  copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync,
+} from 'node:fs'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import acdeVite from './vite-plugin.ts'
 import { InlineStyles } from './inline-styles.ts'
@@ -18,6 +20,7 @@ export interface PublicRules {
   readonly publicDir: string
   readonly own: boolean
   readonly rooted: boolean
+  readonly backend: boolean
 }
 
 export interface WebJob {
@@ -43,6 +46,133 @@ export class PublicError extends Error {
     return new PublicError(`/${rel.split(sep).join('/')} in ${where}: there is no ${join(shown, rel)} ` +
       `(a URL starting with / is a file in ${shown}/)`)
   }
+}
+
+interface LocalFile {
+  readonly file: string
+  readonly to: string
+}
+
+const ATTRIBUTE = /\s([^\s"'>/=]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+))?/g
+const REMOTE = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i
+
+function* tagAttributes(html: string, tag: string): Generator<ReadonlyMap<string, string>> {
+  for (const [, attributes] of html.matchAll(new RegExp(String.raw`<${tag}\b((?:[^>"']|"[^"]*"|'[^']*')*)>`, 'gi'))) {
+    const found = new Map<string, string>()
+    for (const [, name, value] of attributes!.matchAll(ATTRIBUTE)) {
+      const key = name!.toLowerCase()
+      if (!found.has(key))
+        found.set(key, value === undefined ? '' : InlineStyles.decode(value.replace(/^(["'])([\s\S]*)\1$/, '$2')))
+    }
+    yield found
+  }
+}
+
+function localPath(src: string): string {
+  return decodeURIComponent(src.replace(/[?#].*$/s, ''))
+}
+
+function isFile(path: string): boolean {
+  return existsSync(path) && statSync(path).isFile()
+}
+
+class ClassicScripts {
+  static readonly NONE = new ClassicScripts([], new Set())
+
+  readonly #scripts: readonly LocalFile[]
+  readonly #paths: ReadonlySet<string>
+
+  private constructor(scripts: readonly LocalFile[], paths: ReadonlySet<string>) {
+    this.#scripts = scripts
+    this.#paths = paths
+  }
+
+  static of(entry: string, rules: PublicRules): ClassicScripts {
+    const scripts: LocalFile[] = []
+    const paths = new Set<string>()
+    for (const attributes of tagAttributes(readFileSync(entry, 'utf8'), 'script')) {
+      if (attributes.get('type')?.trim().toLowerCase() === 'module') continue
+      const src = attributes.get('src')?.trim()
+      if (!src || REMOTE.test(src)) continue
+      const rooted = src.startsWith('/')
+      paths.add(src).add(rooted ? join(rules.dir, src) : resolve(dirname(entry), src))
+      const script = rooted ? ClassicScripts.#rooted(src, entry, rules) : ClassicScripts.#relative(src, entry, rules)
+      if (script) scripts.push(script)
+    }
+    return new ClassicScripts(scripts, paths)
+  }
+
+  get empty(): boolean {
+    return this.#scripts.length === 0
+  }
+
+  has(path: string): boolean {
+    return this.#paths.has(path)
+  }
+
+  copy(out: string): void {
+    for (const { file, to } of this.#scripts) {
+      const target = join(out, to)
+      mkdirSync(dirname(target), { recursive: true })
+      copyFileSync(file, target)
+    }
+  }
+
+  static #rooted(src: string, entry: string, rules: PublicRules): LocalFile | null {
+    const rel = localPath(src).slice(1)
+    const own = join(rules.dir, rel)
+    const file = isFile(own) ? own : Bundler.publicFile(rules, rel)
+    if (file) return { file, to: rel }
+    if (rules.backend) return null
+    throw PublicError.of(rules, rel, entry)
+  }
+
+  static #relative(src: string, entry: string, rules: PublicRules): LocalFile {
+    const where = relative(rules.dir, entry) || entry
+    const page = dirname(entry)
+    const file = resolve(page, localPath(src))
+    const to = relative(page, file)
+    if (to.startsWith('..') || isAbsolute(to)) {
+      throw new Error(`${src} in ${where}: a <script> without type="module" is copied as it is next to the page, ` +
+        `so its file is in ${relative(rules.dir, page) || '.'}/`)
+    }
+    if (!isFile(file))
+      throw new Error(`${src} in ${where}: there is no ${relative(rules.dir, file) || file}`)
+    return { file, to }
+  }
+}
+
+function framePages(entry: string, rules: PublicRules): LocalFile[] {
+  const root = dirname(entry)
+  const found = new Map<string, LocalFile>([[entry, { file: entry, to: basename(entry) }]])
+  for (const { file: page } of found.values()) {
+    for (const attributes of tagAttributes(readFileSync(page, 'utf8'), 'iframe')) {
+      const src = attributes.get('src')?.trim()
+      if (!src || src.startsWith('/') || REMOTE.test(src)) continue
+      const file = resolve(dirname(page), localPath(src))
+      if (found.has(file) || !Bundler.isHtml(file) || !isFile(file)) continue
+      const to = relative(root, file)
+      if (to.startsWith('..') || isAbsolute(to)) {
+        throw new Error(`${src} in ${relative(rules.dir, page)}: the page of an <iframe> is built beside the app's page, ` +
+          `so its file is in ${relative(rules.dir, root) || '.'}/`)
+      }
+      found.set(file, { file, to })
+    }
+  }
+  return [...found.values()].slice(1)
+}
+
+const CSS_RECOVERY = { errorRecovery: true } as const
+
+async function recoveredCss(file: string): Promise<string> {
+  const code = readFileSync(file)
+  const { transform } = await import('lightningcss-wasm')
+  const done = transform({ ...CSS_RECOVERY, filename: file, code })
+  if (done.warnings.length === 0) return code.toString('utf8')
+  const where = relative(process.cwd(), file) || file
+  for (const { message, loc } of done.warnings)
+    console.error(`warning: ${where}:${loc.line}:${loc.column}: ${message}; the rule is dropped, as a browser drops it`)
+  return new TextDecoder().decode(done.code)
 }
 
 export class ServiceImports {
@@ -95,7 +225,18 @@ export abstract class Bundler {
     return /\.html?$/.test(entry)
   }
 
-  abstract web(job: WebJob): Promise<string>
+  async web(job: WebJob): Promise<string> {
+    const page = await this.page(job)
+    if (!Bundler.isHtml(job.entry)) return page
+    for (const { file, to } of framePages(job.entry, job.rules)) {
+      const dir = dirname(to).split(sep).join('/')
+      const sub = dir === '.' ? '' : `${dir}/`
+      await this.page({ ...job, entry: file, out: join(job.out, sub), base: job.base + sub })
+    }
+    return page
+  }
+
+  protected abstract page(job: WebJob): Promise<string>
   abstract service(name: string, entry: string, out: string, dir: string): Promise<void>
   protected abstract server(job: BackendJob, wrapper: string): Promise<void>
 
@@ -146,25 +287,39 @@ if (typeof serve === "function" && main && typeof main.fetch === "function") ser
 
   static publicFile(rules: PublicRules, rel: string): string | null {
     const file = join(rules.publicDir, rel)
-    return existsSync(file) && statSync(file).isFile() ? file : null
+    return isFile(file) ? file : null
   }
 }
+
+export type WorkerUrl = (entry: string, module: boolean) => string
 
 export class AssetUrls {
   static readonly FILTER = /\.[cm]?[jt]sx?$/
   static readonly PATTERN = /new\s+URL\(\s*(['"])(\.{1,2}\/[^'"\n?#]+)\1\s*,\s*import\.meta\.url\s*\)/g
+  static readonly WORKER = new RegExp(
+    String.raw`new\s+(Worker|SharedWorker)\(\s*new\s+URL\(\s*(['"])(\.{1,2}\/[^'"\n?#]+)\2\s*,\s*` +
+      String.raw`import\.meta\.url\s*\)(\s*,\s*\{[^{}]*\})?`, 'g')
+  static readonly MODULE = /\btype\s*:\s*(['"])module\1/
 
-  static rewrite(source: string, file: string): string | null {
+  static rewrite(source: string, file: string, worker: WorkerUrl): string | null {
     if (!source.includes('import.meta.url')) return null
-    const imports: string[] = []
-    const out = source.replace(AssetUrls.PATTERN, (all: string, _quote: string, path: string) => {
+    const started = source.replace(AssetUrls.WORKER, (
+      all: string, kind: string, _quote: string, path: string, options = '',
+    ) => {
       const target = resolve(dirname(file), path)
-      if (AssetUrls.FILTER.test(path) || !existsSync(target) || !statSync(target).isFile()) return all
+      if (!isFile(target)) return all
+      const url = worker(target, AssetUrls.MODULE.test(options))
+      return `new ${kind}(new URL(${JSON.stringify(url)}, import.meta.url)${options}`
+    })
+    const imports: string[] = []
+    const out = started.replace(AssetUrls.PATTERN, (all: string, _quote: string, path: string) => {
+      if (AssetUrls.FILTER.test(path) || !isFile(resolve(dirname(file), path))) return all
       const name = `__acdeAssetUrl${imports.length}`
       imports.push(`import ${name} from ${JSON.stringify(path)} with { type: 'file' };`)
       return `new URL(${name}, import.meta.url)`
     })
-    return imports.length ? `${imports.join(' ')} ${out}` : null
+    const rewritten = imports.length ? `${imports.join(' ')} ${out}` : out
+    return rewritten === source ? null : rewritten
   }
 
   static loader(file: string): 'js' | 'jsx' | 'ts' | 'tsx' {
@@ -178,48 +333,79 @@ export class BunBundler extends Bundler {
     format: 'esm', minify: { syntax: true, whitespace: false, identifiers: false }, throw: false,
   } as const
 
-  async web(job: WebJob): Promise<string> {
+  protected async page(job: WebJob): Promise<string> {
     const html = Bundler.isHtml(job.entry)
+    const classic = html ? ClassicScripts.of(job.entry, job.rules) : ClassicScripts.NONE
+    const workers = new Map<string, { readonly entry: string; readonly module: boolean }>()
+    const plugins = BunBundler.#plugins(job, (entry, module) => {
+      const file = `${basename(entry).replace(/\.[^.]*$/, '')}-${Bun.hash(`${module} ${entry}`).toString(36)}.js`
+      workers.set(file, { entry, module })
+      return job.base + file
+    })
     const cwd = process.cwd()
     process.chdir(job.rules.dir)
     try {
       const result = (await Bun.build({
+        ...BunBundler.#browser(job),
         entrypoints: [job.entry],
-        outdir: job.out,
-        target: 'browser',
         external: ['acde:*'],
-        publicPath: job.base,
-        minify: !job.dev,
-        sourcemap: job.dev ? 'linked' : 'none',
         splitting: true,
-        throw: false,
         ...(!html && { naming: { entry: '[name].[ext]' } }),
-        define: { 'process.env.NODE_ENV': '"production"', ...BunBundler.#viteEnv() },
-        plugins: [
-          {
-            name: 'acde-public',
-            setup: (build) => {
-              build.onResolve({ filter: /^(?:\/|[A-Za-z]:[\\/])/ }, (args) =>
-                BunBundler.#public(job.rules, args.path, args.importer))
-            },
-          },
-          {
-            name: 'acde-asset-urls',
-            setup: (build) => {
-              build.onLoad({ filter: AssetUrls.FILTER }, async (args) => {
-                const contents = AssetUrls.rewrite(await Bun.file(args.path).text(), args.path)
-                return contents === null ? undefined : { contents, loader: AssetUrls.loader(args.path) }
-              })
-            },
-          },
-        ],
+        plugins: [...(classic.empty ? [] : [BunBundler.#classic(job.entry, classic)]), ...plugins],
       })) as Built
       Bundler.check('web', result)
+      for (const [file, { entry, module }] of workers) {
+        const built = await Bun.build({
+          ...BunBundler.#browser(job), entrypoints: [entry], format: module ? 'esm' : 'iife', naming: { entry: file },
+          plugins,
+        })
+        Bundler.check(`worker ${relative(job.rules.dir, entry)}`, built)
+      }
+      classic.copy(job.out)
       if (html) InlineStyles.bundle(job.entry, join(job.out, basename(job.entry)), job.out, job.base, job.rules.dir)
       return html ? basename(job.entry) : relative(job.out, result.outputs.find((o) => o.kind === 'entry-point')!.path)
     } finally {
       process.chdir(cwd)
     }
+  }
+
+  static #plugins(job: WebJob, workers: WorkerUrl): Bun.BunPlugin[] {
+    return [
+      {
+        name: 'acde-public',
+        setup: (build) => {
+          build.onResolve({ filter: /^(?:\/|[A-Za-z]:[\\/])/ }, (args) =>
+            BunBundler.#public(job.rules, args.path, args.importer))
+        },
+      },
+      {
+        name: 'acde-css-recovery',
+        setup: (build) => {
+          build.onLoad({ filter: /\.css$/i }, async (args) => ({ contents: await recoveredCss(args.path), loader: 'css' }))
+        },
+      },
+      {
+        name: 'acde-asset-urls',
+        setup: (build) => {
+          build.onLoad({ filter: AssetUrls.FILTER }, async (args) => {
+            const contents = AssetUrls.rewrite(await Bun.file(args.path).text(), args.path, workers)
+            return contents === null ? undefined : { contents, loader: AssetUrls.loader(args.path) }
+          })
+        },
+      },
+    ]
+  }
+
+  static #browser(job: WebJob) {
+    return {
+      outdir: job.out,
+      target: 'browser',
+      publicPath: job.base,
+      minify: !job.dev,
+      sourcemap: job.dev ? 'linked' : 'none',
+      throw: false,
+      define: { 'process.env.NODE_ENV': '"production"', ...BunBundler.#viteEnv() },
+    } as const
   }
 
   async service(name: string, entry: string, out: string, dir: string): Promise<void> {
@@ -268,6 +454,16 @@ export class BunBundler extends Bundler {
     Bundler.check('backend', result)
   }
 
+  static #classic(entry: string, classic: ClassicScripts): Bun.BunPlugin {
+    return {
+      name: 'acde-classic-scripts',
+      setup: (build) => {
+        build.onResolve({ filter: /./ }, (args) =>
+          (args.importer === entry && classic.has(args.path) ? { path: args.path, external: true } : undefined))
+      },
+    }
+  }
+
   static #public(
     rules: PublicRules, path: string, importer: string,
   ): { path: string; external?: boolean } | undefined {
@@ -280,6 +476,7 @@ export class BunBundler extends Bundler {
     const file = Bundler.publicFile(rules, rel)
     const html = /\.html?$/i.test(importer)
     if (file) return rules.rooted && ((css && !inProject) || html) ? { path, external: true } : { path: file }
+    if (rules.backend && (css || html)) return { path, external: true }
     throw PublicError.of(rules, rel, importer)
   }
 
@@ -354,9 +551,10 @@ export class ViteBundler extends Bundler {
     return outputs.flatMap((o) => ((o as { output?: Chunk[] } | null)?.output ?? []))
   }
 
-  async web(job: WebJob): Promise<string> {
+  protected async page(job: WebJob): Promise<string> {
     const { vite, options } = await this.#load()
     const html = Bundler.isHtml(job.entry)
+    const classic = html ? ClassicScripts.of(job.entry, job.rules) : ClassicScripts.NONE
     const hasPublic = existsSync(job.rules.publicDir) && statSync(job.rules.publicDir).isDirectory()
     const result = await vite.build({
       ...ViteBundler.#common(job.rules.dir),
@@ -364,6 +562,7 @@ export class ViteBundler extends Bundler {
       publicDir: hasPublic ? job.rules.publicDir : false,
       define: { 'process.env.NODE_ENV': '"production"' },
       plugins: [acdeVite(), ViteBundler.#public(job.rules)],
+      css: { lightningcss: CSS_RECOVERY },
       ...(job.rules.rooted && {
         experimental: {
           renderBuiltUrl: (file: string, info: { type: string; hostType: string }) =>
@@ -382,6 +581,7 @@ export class ViteBundler extends Bundler {
         },
       },
     })
+    classic.copy(job.out)
     if (!html) {
       const entry = ViteBundler.#chunks(result).find((c) => c.type === 'chunk' && c.isEntry)
       if (!entry) throw new Error(`web: vite build made no entry for ${relative(job.rules.dir, job.entry)}`)
@@ -412,6 +612,7 @@ export class ViteBundler extends Bundler {
       const rel = clean.slice(1)
       if (existsSync(join(rules.dir, rel))) return url
       const file = Bundler.publicFile(rules, rel)
+      if (!file && rules.backend) return url
       if (!file) throw PublicError.of(rules, rel, importer)
       return rules.own ? url : ViteBundler.#relative(importer, file) + url.slice(clean.length)
     }
@@ -420,6 +621,7 @@ export class ViteBundler extends Bundler {
       if (existsSync(clean)) return url
       const rel = clean.slice(1)
       const file = Bundler.publicFile(rules, rel)
+      if (!file && rules.backend) return url
       if (!file) throw PublicError.of(rules, rel, importer)
       return rules.rooted ? url : ViteBundler.#relative(importer, file) + url.slice(clean.length)
     }

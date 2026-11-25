@@ -3,6 +3,8 @@ import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { TOKEN_SHAPES } from '../src/redaction/index.ts'
 
+export const CSS_WASM = 'lib/acdev/dist/lightningcss_node.wasm'
+const THIRD_PARTY_BUILDS = new Set([CSS_WASM])
 const SOURCE_DIRECTORIES = ['lib/acdev/src', 'lib/acdev/test', 'lib/acde-api/test', 'libexec/app/src']
 const FORBIDDEN_SEGMENTS = new Set([
   'fixtures', '__fixtures__', '__snapshots__', '__screenshots__', 'test-results', 'test', 'tests', 'logs', 'coverage',
@@ -62,6 +64,7 @@ export function shipLeaks(root: string): string[] {
     if (TYPESCRIPT.test(path) && !DECLARATION.test(path) && !SHIPPED_TYPESCRIPT.some((dir) => path.startsWith(dir))) {
       found.push(`${path}: TypeScript source`)
     }
+    if (THIRD_PARTY_BUILDS.has(path)) continue
     const text = readFileSync(entry.file).toString('latin1')
     for (const [pattern, what] of CONTENT_RULES) if (pattern.test(text)) found.push(`${path}: ${what}`)
   }

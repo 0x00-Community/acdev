@@ -59,6 +59,7 @@ describe('Settled (events whose file did not change)', () => {
     const settled = new Settled()
     expect(settled.changed(file)).toBe(false)
     expect(settled.changed(file)).toBe(false)
+    await Bun.sleep(20)
     writeFileSync(file, 'ab')
     expect(settled.changed(file)).toBe(true)
     expect(settled.changed(file)).toBe(false)

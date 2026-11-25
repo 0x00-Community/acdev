@@ -1,5 +1,7 @@
 import { greeting } from './lib.ts'
 
+let go = (): void => {}
+
 export default {
   async fetch(request: Request, server: { upgrade(request: Request): boolean }): Promise<Response> {
     const url = new URL(request.url)
@@ -18,15 +20,17 @@ export default {
         return new Response(
           new ReadableStream({
             async start(controller) {
-              for (let i = 0; i < 3; i++) {
-                controller.enqueue(new TextEncoder().encode(`data: ${i}\n\n`))
-                await new Promise((resolve) => setTimeout(resolve, 30))
-              }
+              controller.enqueue(new TextEncoder().encode('data: 0\n\n'))
+              await new Promise<void>((resolve) => { go = resolve })
+              controller.enqueue(new TextEncoder().encode('data: 1\n\n'))
               controller.close()
             },
           }),
           { headers: { 'content-type': 'text/event-stream' } },
         )
+      case '/api/stream/go':
+        go()
+        return new Response('going')
       case '/api/upgrade':
         return new Response(String(server.upgrade(request)), { status: 426 })
       case '/api/throw':

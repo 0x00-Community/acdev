@@ -700,6 +700,23 @@ describe('public/ and icons', () => {
     expect(result.stderr).toContain(`/fonts/gone.woff2 in style.css: there is no ${join('public/fonts/gone.woff2')}`)
   })
 
+  test('an invalid selector drops only its rule, with a warning, as a browser does', async () => {
+    const dir = project({
+      'package.json': '{"name": "boot"}',
+      'index.html': '<!doctype html><link rel="stylesheet" href="./style.css"><p>x</p>',
+      'style.css': '.a { color: red; }\n.b::before input { color: blue; }\n.c { color: green; }\n',
+    })
+    const result = await cli(['build', '--out', join(dir, '.acde')], dir)
+    expect(result.code).toBe(0)
+    expect(result.stderr).toContain('warning: style.css:2:')
+    expect(result.stderr).toContain('the rule is dropped, as a browser drops it')
+    const web = join(dir, '.acde', 'web')
+    const css = readdirSync(web).filter((file) => file.endsWith('.css')).map((file) => readFileSync(join(web, file), 'utf8')).join('\n')
+    expect(css).toMatch(/color:\s*red/)
+    expect(css).toMatch(/color:\s*green/)
+    expect(css).not.toContain('input')
+  })
+
   test('an HTML reference to /x that is nowhere names public/ too', async () => {
     const dir = project({
       'package.json': '{"name": "lost-icon"}',

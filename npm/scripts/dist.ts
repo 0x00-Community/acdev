@@ -6,13 +6,14 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import JavaScriptObfuscator from 'javascript-obfuscator'
 import ts from 'typescript'
 import { Bundler } from '../src/bundler.ts'
 import { API_LEVEL, MIN_API_LEVEL } from '../src/manifest/level.ts'
 import { Pkgs } from '../src/pkgs.ts'
-import { shipLeaks } from './shipped.ts'
+import { CSS_WASM, shipLeaks } from './shipped.ts'
 import { skillProblems } from './skill.ts'
 
 const ROOT = resolve(import.meta.dirname, '..')
@@ -101,6 +102,7 @@ const preload = {
 await bundle([CLI], join(lib, 'dist'), 'cli.js', 'node')
 await bundle(SHARED, join(lib, 'dist'), undefined, 'bun')
 await bundle(['launcher.mjs'], lib, 'launcher.mjs', 'node')
+copyFileSync(fileURLToPath(import.meta.resolve('lightningcss-wasm/lightningcss_node.wasm')), join(top, CSS_WASM))
 declarations(join(lib, 'dist', 'types'))
 writeFileSync(join(lib, 'package.json'), `${JSON.stringify(published(), null, 2)}\n`)
 const skipped = (from: string) => !/[\\/](node_modules|test)$/.test(from)
