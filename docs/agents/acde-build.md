@@ -67,6 +67,11 @@ Node 上 `node` 跑. 配置写了 `entry` 时不认 Vite 和 `build` 脚本 (`Fr
   引用标成外部 (按 `src` 原文和解析后的绝对路径认, 只认入口 HTML 发出的); Vite 本来就不打它们, 只报 `can't be bundled without type="module"`
   警告, 不复制文件. 两边构建后都由 `ClassicScripts.copy` 复制. 现成的站点 (别的工具打好的) 不另设模式: 配置写 `"public": "<目录>"`、
   `"entry": "<目录>/index.html"`, 整个目录原样复制, 页面里的经典脚本不重打包.
+- **worker 脚本**: `new Worker(new URL('./w.js', import.meta.url), 选项)` (还有 `SharedWorker`) 指向的脚本是单独的入口, 连同它的 import 打成一个文件.
+  Vite 本来就这样做. Bun 不认这个写法 (1.4 原样留着指向源码的 URL, 产物里没有这个文件), 由插件 `acde-asset-urls` (`AssetUrls.rewrite`) 照 Vite 认:
+  路径是以 `./` 或 `../` 开头、存在的文件的字面量; 选项字面量里写了 `type: 'module'` 就打成 ES 模块, 否则 IIFE (经典 worker). URL 换成
+  `<base><文件名>-<hash>.js` (`WorkerScripts`: hash 取自入口的绝对路径和格式, 所以在主构建里就能先写进 URL); 主构建结束后再逐个
+  `Bun.build` (在插件里嵌套 `Bun.build` 会卡住), worker 里再起的 worker 也照此处理. 不是这个写法的 (`new Worker('/w.js')` 这类字符串) 哪个打包器都看不到, 放 `public/`.
 - **无效的 CSS 规则**: Vite 8 用 lightningcss 压缩 CSS, 我们的 Vite 配置开 `css.lightningcss.errorRecovery`, 无效选择器的规则丢掉并警告 (浏览器也只丢这一条).
   Bun 的 CSS 解析器 (移植自 lightningcss) 没有对外的容错开关, 仍整体失败.
 - Bun 1.4 的毛病: 同一资源同时被 HTML 和 CSS 引用时 HTML 里的引用原样留下、文件不出; fixture 因此两边引用不同的文件.

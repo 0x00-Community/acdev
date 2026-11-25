@@ -242,26 +242,65 @@ if (typeof serve === "function" && main && typeof main.fetch === "function") ser
   }
 }
 
+export type WorkerUrl = (entry: string, module: boolean) => string
+
 export class AssetUrls {
   static readonly FILTER = /\.[cm]?[jt]sx?$/
   static readonly PATTERN = /new\s+URL\(\s*(['"])(\.{1,2}\/[^'"\n?#]+)\1\s*,\s*import\.meta\.url\s*\)/g
+  static readonly WORKER = new RegExp(
+    String.raw`new\s+(Worker|SharedWorker)\(\s*new\s+URL\(\s*(['"])(\.{1,2}\/[^'"\n?#]+)\2\s*,\s*` +
+      String.raw`import\.meta\.url\s*\)(\s*,\s*\{[^{}]*\})?`, 'g')
+  static readonly MODULE = /\btype\s*:\s*(['"])module\1/
 
-  static rewrite(source: string, file: string): string | null {
+  static rewrite(source: string, file: string, worker?: WorkerUrl): string | null {
     if (!source.includes('import.meta.url')) return null
-    const imports: string[] = []
-    const out = source.replace(AssetUrls.PATTERN, (all: string, _quote: string, path: string) => {
+    let workers = 0
+    const started = source.replace(AssetUrls.WORKER, (
+      all: string, kind: string, _quote: string, path: string, options = '',
+    ) => {
       const target = resolve(dirname(file), path)
-      if (AssetUrls.FILTER.test(path) || !existsSync(target) || !statSync(target).isFile()) return all
+      if (!worker || !AssetUrls.#isFile(target)) return all
+      workers++
+      const url = worker(target, AssetUrls.MODULE.test(options))
+      return `new ${kind}(new URL(${JSON.stringify(url)}, import.meta.url)${options}`
+    })
+    const imports: string[] = []
+    const out = started.replace(AssetUrls.PATTERN, (all: string, _quote: string, path: string) => {
+      if (AssetUrls.FILTER.test(path) || !AssetUrls.#isFile(resolve(dirname(file), path))) return all
       const name = `__acdeAssetUrl${imports.length}`
       imports.push(`import ${name} from ${JSON.stringify(path)} with { type: 'file' };`)
       return `new URL(${name}, import.meta.url)`
     })
-    return imports.length ? `${imports.join(' ')} ${out}` : null
+    if (imports.length) return `${imports.join(' ')} ${out}`
+    return workers ? out : null
+  }
+
+  static #isFile(path: string): boolean {
+    return existsSync(path) && statSync(path).isFile()
   }
 
   static loader(file: string): 'js' | 'jsx' | 'ts' | 'tsx' {
     const ext = /\.([cm]?)([jt]sx?)$/.exec(file)?.[2] ?? 'js'
     return ext as 'js' | 'jsx' | 'ts' | 'tsx'
+  }
+}
+
+class WorkerScripts {
+  readonly #wanted = new Map<string, { readonly entry: string; readonly module: boolean }>()
+  readonly #base: string
+
+  constructor(base: string) {
+    this.#base = base
+  }
+
+  readonly url: WorkerUrl = (entry, module) => {
+    const file = `${basename(entry).replace(/\.[^.]*$/, '')}-${Bun.hash(`${module} ${entry}`).toString(36)}.js`
+    this.#wanted.set(file, { entry, module })
+    return this.#base + file
+  }
+
+  async build(each: (entry: string, module: boolean, file: string) => Promise<void>): Promise<void> {
+    for (const [file, { entry, module }] of this.#wanted) await each(entry, module, file)
   }
 }
 
@@ -273,6 +312,7 @@ export class BunBundler extends Bundler {
   async web(job: WebJob): Promise<string> {
     const html = Bundler.isHtml(job.entry)
     const classic = html ? ClassicScripts.of(job.entry, job.rules) : ClassicScripts.NONE
+    const workers = new WorkerScripts(job.base)
     const cwd = process.cwd()
     process.chdir(job.rules.dir)
     try {
@@ -287,34 +327,58 @@ export class BunBundler extends Bundler {
         splitting: true,
         throw: false,
         ...(!html && { naming: { entry: '[name].[ext]' } }),
-        define: { 'process.env.NODE_ENV': '"production"', ...BunBundler.#viteEnv() },
+        define: BunBundler.#define(),
         plugins: [
           ...(classic.empty ? [] : [BunBundler.#classic(job.entry, classic)]),
-          {
-            name: 'acde-public',
-            setup: (build) => {
-              build.onResolve({ filter: /^(?:\/|[A-Za-z]:[\\/])/ }, (args) =>
-                BunBundler.#public(job.rules, args.path, args.importer))
-            },
-          },
-          {
-            name: 'acde-asset-urls',
-            setup: (build) => {
-              build.onLoad({ filter: AssetUrls.FILTER }, async (args) => {
-                const contents = AssetUrls.rewrite(await Bun.file(args.path).text(), args.path)
-                return contents === null ? undefined : { contents, loader: AssetUrls.loader(args.path) }
-              })
-            },
-          },
+          ...BunBundler.#plugins(job, workers.url),
         ],
       })) as Built
       Bundler.check('web', result)
+      await workers.build((entry, module, file) => BunBundler.#worker(job, entry, module, file, workers.url))
       classic.copy(job.out)
       if (html) InlineStyles.bundle(job.entry, join(job.out, basename(job.entry)), job.out, job.base, job.rules.dir)
       return html ? basename(job.entry) : relative(job.out, result.outputs.find((o) => o.kind === 'entry-point')!.path)
     } finally {
       process.chdir(cwd)
     }
+  }
+
+  static #plugins(job: WebJob, workers: WorkerUrl): Bun.BunPlugin[] {
+    return [
+      {
+        name: 'acde-public',
+        setup: (build) => {
+          build.onResolve({ filter: /^(?:\/|[A-Za-z]:[\\/])/ }, (args) =>
+            BunBundler.#public(job.rules, args.path, args.importer))
+        },
+      },
+      {
+        name: 'acde-asset-urls',
+        setup: (build) => {
+          build.onLoad({ filter: AssetUrls.FILTER }, async (args) => {
+            const contents = AssetUrls.rewrite(await Bun.file(args.path).text(), args.path, workers)
+            return contents === null ? undefined : { contents, loader: AssetUrls.loader(args.path) }
+          })
+        },
+      },
+    ]
+  }
+
+  static async #worker(job: WebJob, entry: string, module: boolean, file: string, workers: WorkerUrl): Promise<void> {
+    const result = await Bun.build({
+      entrypoints: [entry],
+      outdir: job.out,
+      target: 'browser',
+      format: module ? 'esm' : 'iife',
+      publicPath: job.base,
+      minify: !job.dev,
+      sourcemap: job.dev ? 'linked' : 'none',
+      naming: { entry: file },
+      throw: false,
+      define: BunBundler.#define(),
+      plugins: BunBundler.#plugins(job, workers),
+    })
+    Bundler.check(`worker ${relative(job.rules.dir, entry)}`, result)
   }
 
   async service(name: string, entry: string, out: string, dir: string): Promise<void> {
@@ -387,6 +451,10 @@ export class BunBundler extends Bundler {
     if (file) return rules.rooted && ((css && !inProject) || html) ? { path, external: true } : { path: file }
     if (rules.backend && (css || html)) return { path, external: true }
     throw PublicError.of(rules, rel, importer)
+  }
+
+  static #define(): Record<string, string> {
+    return { 'process.env.NODE_ENV': '"production"', ...BunBundler.#viteEnv() }
   }
 
   static #viteEnv(): Record<string, string> {

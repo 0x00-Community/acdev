@@ -17,6 +17,7 @@ A file that only your JavaScript names is bundled one of these ways:
 
 - `import logo from './logo.png'`: `logo` is its URL in the built app.
 - `new URL('./logo.png', import.meta.url)`: the file is copied and the URL points at it (with Node.js, Vite does this; with Bun, acdev does it). The path must be a literal that starts with `./` or `../` and names a file that exists; a module (`.js`, `.ts`, …) is left alone.
+- `new Worker(new URL('./worker.js', import.meta.url))` (or `{ type: 'module' }` as the second argument): the worker script and what it imports are bundled into a file of their own, and the URL points at it (Vite and Bun alike). The path must be a literal that starts with `./` or `../`.
 - A path in a string (`img.src = 'img/logo.png'`) is not seen by any bundler: put the file in `public/` and refer to it as `/img/logo.png`.
 
 ## URLs
