@@ -20,6 +20,10 @@ A file that only your JavaScript names is bundled one of these ways:
 - `new Worker(new URL('./worker.js', import.meta.url))` (or `{ type: 'module' }` as the second argument): the worker script and what it imports are bundled into a file of their own, and the URL points at it (Vite and Bun alike). The path must be a literal that starts with `./` or `../`.
 - A path in a string (`img.src = 'img/logo.png'`) is not seen by any bundler: put the file in `public/` and refer to it as `/img/logo.png`.
 
+## Pages in frames
+
+A page of the project that an `<iframe src="child.html">` names (a relative path) is built as a page of its own, with its scripts and styles, at the same path beside the app's page; the frames in it are followed too. The page must be in the app page's folder or below.
+
 ## URLs
 
 App pages have the origin `http://acde.local`. An app's files are served both under `/app/<id>/` and at `/`, so `/logo.png` and relative paths both work.

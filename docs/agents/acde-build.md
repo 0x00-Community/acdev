@@ -70,8 +70,13 @@ Node 上 `node` 跑. 配置写了 `entry` 时不认 Vite 和 `build` 脚本 (`Fr
 - **worker 脚本**: `new Worker(new URL('./w.js', import.meta.url), 选项)` (还有 `SharedWorker`) 指向的脚本是单独的入口, 连同它的 import 打成一个文件.
   Vite 本来就这样做. Bun 不认这个写法 (1.4 原样留着指向源码的 URL, 产物里没有这个文件), 由插件 `acde-asset-urls` (`AssetUrls.rewrite`) 照 Vite 认:
   路径是以 `./` 或 `../` 开头、存在的文件的字面量; 选项字面量里写了 `type: 'module'` 就打成 ES 模块, 否则 IIFE (经典 worker). URL 换成
-  `<base><文件名>-<hash>.js` (`BunBundler.web` 里登记: hash 取自入口的绝对路径和格式, 所以在主构建里就能先写进 URL); 主构建结束后再逐个
+  `<base><文件名>-<hash>.js` (`BunBundler.page` 里登记: hash 取自入口的绝对路径和格式, 所以在主构建里就能先写进 URL); 主构建结束后再逐个
   `Bun.build` (在插件里嵌套 `Bun.build` 会卡住), worker 里再起的 worker 也照此处理. 不是这个写法的 (`new Worker('/w.js')` 这类字符串) 哪个打包器都看不到, 放 `public/`.
+- **iframe 页面** (`framePages`): HTML 入口里 `<iframe src>` 指向的工程内 `.html` 页面 (相对路径, 去掉 `?`/`#` 后存在的文件) 也是页面入口,
+  子页面里的 iframe 照此递归. 两个打包器都不管 iframe 的 `src`, 所以由 `Bundler.web` 统一处理: 先打主页面 (`page`, 各打包器自己的实现),
+  再对每个 iframe 页面单独调一次 `page`, 产物放在主页面旁边的同一相对路径 (`base` 和输出目录都加上子目录), `src` 原样不改.
+  页面必须在主页面所在目录及其下, 否则构建失败 (`<src> in <页面>: the page of an <iframe> is built beside the app's page, …`);
+  `/` 开头的、带协议的、`srcdoc` 不管 (前者照 public 和后端的规则).
 - **无效的 CSS 规则** (`recoveredCss`): 浏览器只丢掉选择器无效的那一条规则 (如 Bootstrap 4 主题里的 `.b::before input`), 构建也这样: 丢掉并警告.
   两边用同一份 lightningcss 设置 `CSS_RECOVERY` (`errorRecovery`). Vite 8 本来用 lightningcss 压缩 CSS, 设置给 `css.lightningcss`, 警告由 Vite 打.
   Bun 的 CSS 解析器 (移植自 lightningcss) 没有对外的容错开关, 所以 Bun 上插件 `acde-css-recovery` 先用 `lightningcss-wasm` (1.33.0, 精确钉住) 读每个

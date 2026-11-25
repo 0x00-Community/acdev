@@ -114,3 +114,40 @@ describe('a URL starting with / that is no file is left to the backend', () => {
     })
   }
 })
+
+describe('a page only an <iframe> names is built as a page of its own', () => {
+  const script = (web: string, page: string): string => {
+    const src = /<script[^>]*\ssrc="\/app\/frames\/([^"]+)"/.exec(readFileSync(join(web, page), 'utf8'))![1]!
+    return readFileSync(join(web, src), 'utf8')
+  }
+
+  for (const bundler of BUNDLERS) {
+    test(`${bundler}: frames and the frames in them land beside the page, with their scripts`, async () => {
+      const result = await build(project({
+        'acde.config.jsonc': '{ "type": "app", "id": "frames", "entry": "site/index.html", "backend": false }',
+        'site/index.html': '<!doctype html><iframe src="child.html?x=1"></iframe>' +
+          '<iframe src="https://example.com/"></iframe><iframe srcdoc="<p>x</p>"></iframe>',
+        'site/child.html': '<!doctype html><iframe src=\'deep/grand.html\'></iframe><iframe src="child.html"></iframe>' +
+          '<script type="module" src="./child.ts"></script>',
+        'site/child.ts': "console.log('in-child')\n",
+        'site/deep/grand.html': '<!doctype html><script type="module" src="./grand.ts"></script>',
+        'site/deep/grand.ts': "console.log('in-grand')\n",
+      }), bundler)
+      expect(result.stderr).toBe('')
+      expect(result.code).toBe(0)
+      expect(script(result.web, 'child.html')).toContain('in-child')
+      expect(script(result.web, 'deep/grand.html')).toContain('in-grand')
+    })
+
+    test(`${bundler}: a frame page outside the page's folder fails the build`, async () => {
+      const outside = await build(project({
+        'acde.config.jsonc': '{ "type": "app", "id": "frames", "entry": "site/index.html", "backend": false }',
+        'site/index.html': '<!doctype html><iframe src="../up.html"></iframe>',
+        'up.html': '<!doctype html><p>up</p>',
+      }), bundler)
+      expect(outside.code).toBe(1)
+      expect(outside.stderr).toContain("../up.html in site/index.html: the page of an <iframe> is built beside the app's page, " +
+        'so its file is in site/')
+    })
+  }
+})

@@ -48,7 +48,7 @@ export class PublicError extends Error {
   }
 }
 
-interface Script {
+interface LocalFile {
   readonly file: string
   readonly to: string
 }
@@ -79,16 +79,16 @@ function isFile(path: string): boolean {
 class ClassicScripts {
   static readonly NONE = new ClassicScripts([], new Set())
 
-  readonly #scripts: readonly Script[]
+  readonly #scripts: readonly LocalFile[]
   readonly #paths: ReadonlySet<string>
 
-  private constructor(scripts: readonly Script[], paths: ReadonlySet<string>) {
+  private constructor(scripts: readonly LocalFile[], paths: ReadonlySet<string>) {
     this.#scripts = scripts
     this.#paths = paths
   }
 
   static of(entry: string, rules: PublicRules): ClassicScripts {
-    const scripts: Script[] = []
+    const scripts: LocalFile[] = []
     const paths = new Set<string>()
     for (const attributes of tagAttributes(readFileSync(entry, 'utf8'), 'script')) {
       if (attributes.get('type')?.trim().toLowerCase() === 'module') continue
@@ -118,7 +118,7 @@ class ClassicScripts {
     }
   }
 
-  static #rooted(src: string, entry: string, rules: PublicRules): Script | null {
+  static #rooted(src: string, entry: string, rules: PublicRules): LocalFile | null {
     const rel = localPath(src).slice(1)
     const own = join(rules.dir, rel)
     const file = isFile(own) ? own : Bundler.publicFile(rules, rel)
@@ -127,7 +127,7 @@ class ClassicScripts {
     throw PublicError.of(rules, rel, entry)
   }
 
-  static #relative(src: string, entry: string, rules: PublicRules): Script {
+  static #relative(src: string, entry: string, rules: PublicRules): LocalFile {
     const where = relative(rules.dir, entry) || entry
     const page = dirname(entry)
     const file = resolve(page, localPath(src))
@@ -140,6 +140,26 @@ class ClassicScripts {
       throw new Error(`${src} in ${where}: there is no ${relative(rules.dir, file) || file}`)
     return { file, to }
   }
+}
+
+function framePages(entry: string, rules: PublicRules): LocalFile[] {
+  const root = dirname(entry)
+  const found = new Map<string, LocalFile>([[entry, { file: entry, to: basename(entry) }]])
+  for (const { file: page } of found.values()) {
+    for (const attributes of tagAttributes(readFileSync(page, 'utf8'), 'iframe')) {
+      const src = attributes.get('src')?.trim()
+      if (!src || src.startsWith('/') || REMOTE.test(src)) continue
+      const file = resolve(dirname(page), localPath(src))
+      if (found.has(file) || !Bundler.isHtml(file) || !isFile(file)) continue
+      const to = relative(root, file)
+      if (to.startsWith('..') || isAbsolute(to)) {
+        throw new Error(`${src} in ${relative(rules.dir, page)}: the page of an <iframe> is built beside the app's page, ` +
+          `so its file is in ${relative(rules.dir, root) || '.'}/`)
+      }
+      found.set(file, { file, to })
+    }
+  }
+  return [...found.values()].slice(1)
 }
 
 const CSS_RECOVERY = { errorRecovery: true } as const
@@ -205,7 +225,18 @@ export abstract class Bundler {
     return /\.html?$/.test(entry)
   }
 
-  abstract web(job: WebJob): Promise<string>
+  async web(job: WebJob): Promise<string> {
+    const page = await this.page(job)
+    if (!Bundler.isHtml(job.entry)) return page
+    for (const { file, to } of framePages(job.entry, job.rules)) {
+      const dir = dirname(to).split(sep).join('/')
+      const sub = dir === '.' ? '' : `${dir}/`
+      await this.page({ ...job, entry: file, out: join(job.out, sub), base: job.base + sub })
+    }
+    return page
+  }
+
+  protected abstract page(job: WebJob): Promise<string>
   abstract service(name: string, entry: string, out: string, dir: string): Promise<void>
   protected abstract server(job: BackendJob, wrapper: string): Promise<void>
 
@@ -302,7 +333,7 @@ export class BunBundler extends Bundler {
     format: 'esm', minify: { syntax: true, whitespace: false, identifiers: false }, throw: false,
   } as const
 
-  async web(job: WebJob): Promise<string> {
+  protected async page(job: WebJob): Promise<string> {
     const html = Bundler.isHtml(job.entry)
     const classic = html ? ClassicScripts.of(job.entry, job.rules) : ClassicScripts.NONE
     const workers = new Map<string, { readonly entry: string; readonly module: boolean }>()
@@ -520,7 +551,7 @@ export class ViteBundler extends Bundler {
     return outputs.flatMap((o) => ((o as { output?: Chunk[] } | null)?.output ?? []))
   }
 
-  async web(job: WebJob): Promise<string> {
+  protected async page(job: WebJob): Promise<string> {
     const { vite, options } = await this.#load()
     const html = Bundler.isHtml(job.entry)
     const classic = html ? ClassicScripts.of(job.entry, job.rules) : ClassicScripts.NONE
