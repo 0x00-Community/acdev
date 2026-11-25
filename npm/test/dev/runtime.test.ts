@@ -94,6 +94,13 @@ describe('Frameworks.detect', () => {
     expect(Frameworks.detect({ pkg, entry: true }, 'vite')?.name).toBe('vite')
     expect(Frameworks.detect({ pkg: { dependencies: { next: '16', vite: '8' } }, entry: true })?.name).toBe('next')
   })
+
+  test('a build script is the framework unless the config names an entry', () => {
+    const scripted = { scripts: { build: 'node make-assets.mjs' } }
+    expect(Frameworks.detect({ pkg: scripted })?.name).toBe('script')
+    expect(Frameworks.detect({ pkg: scripted, entry: true })).toBeNull()
+    expect(Frameworks.detect({ pkg: scripted, entry: true }, 'script')?.name).toBe('script')
+  })
 })
 
 describe('Frameworks.sourceUrl (source map paths of a dev build)', () => {

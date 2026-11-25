@@ -34,7 +34,7 @@ Use `framework` in `acde.config.jsonc`:
 - `next`, `nuxt`, `sveltekit`, `astro`, `react-router`, `remix`, `angular`, `vite`, `cra`, `script`: use this one.
 - `none`: no framework; acdev bundles `entry` itself.
 
-When `entry` is set, acdev doesn't pick up Vite (the built-in templates depend on Vite only so acdev can bundle with it). To build with Vite, remove `entry` or set `"framework": "vite"`.
+When `entry` is set, acdev doesn't pick up Vite or a `build` script (the built-in templates depend on Vite only so acdev can bundle with it, and a `build` script often does something else). To build with one of them, remove `entry` or set `"framework": "vite"` or `"framework": "script"`.
 
 ## Without a framework
 

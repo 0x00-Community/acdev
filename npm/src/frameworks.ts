@@ -32,6 +32,7 @@ export interface Detecting {
 interface Framework {
   readonly name: string
   readonly label: string
+  readonly generic?: true
   detect(deps: ReadonlySet<string>, pkg: Readonly<Record<string, unknown>>): boolean
   build(build: Build): Promise<Output>
 }
@@ -48,9 +49,12 @@ export class Frameworks {
     { name: 'react-router', label: 'React Router', detect: (deps) => deps.has('@react-router/dev'), build: (b) => Frameworks.#reactRouter(b, 'react-router', ['build']) },
     { name: 'remix', label: 'Remix', detect: (deps) => deps.has('@remix-run/dev'), build: (b) => Frameworks.#reactRouter(b, 'remix', ['vite:build']) },
     { name: 'angular', label: 'Angular', detect: (deps) => deps.has('@angular/core') && deps.has('@angular/cli'), build: (b) => Frameworks.#angular(b) },
-    { name: 'vite', label: 'Vite', detect: (deps) => deps.has('vite'), build: (b) => Frameworks.#vite(b) },
+    { name: 'vite', label: 'Vite', generic: true, detect: (deps) => deps.has('vite'), build: (b) => Frameworks.#vite(b) },
     { name: 'cra', label: 'Create React App', detect: (deps) => deps.has('react-scripts'), build: (b) => Frameworks.#script(b, ['react-scripts', 'build'], ['build']) },
-    { name: 'script', label: 'build script', detect: (_, pkg) => Frameworks.#ownBuild(pkg), build: (b) => Frameworks.#script(b, null, Frameworks.OUT_DIRS) },
+    {
+      name: 'script', label: 'build script', generic: true,
+      detect: (_, pkg) => Frameworks.#ownBuild(pkg), build: (b) => Frameworks.#script(b, null, Frameworks.OUT_DIRS),
+    },
   ]
 
   static detect(build: Detecting, wanted?: string): Framework | null {
@@ -61,7 +65,7 @@ export class Frameworks {
       return found
     }
     const deps = Frameworks.#deps(build.pkg)
-    return Frameworks.LIST.find((f) => !(f.name === 'vite' && build.entry) && f.detect(deps, build.pkg)) ?? null
+    return Frameworks.LIST.find((f) => !(f.generic && build.entry) && f.detect(deps, build.pkg)) ?? null
   }
 
   static async install(dir: string): Promise<void> {

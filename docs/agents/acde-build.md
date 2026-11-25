@@ -17,7 +17,7 @@ libacde 只认包 (package.json 的 `acde` 字段, `PackageManifest`); `acde.con
 
 **框架** (app 的 `framework`, 默认 `auto`, `Frameworks.LIST` 按依赖先认先得): 用框架自己的构建, 不改用户的配置; 没有 node_modules 先
 `<pm> install`. 工具不经 `node_modules/.bin` (pnpm 那里是 sh 脚本): `PackageManager.bin` 读依赖的 `bin` 字段拿 JS 文件, bun 上 `bun --bun` 跑,
-Node 上 `node` 跑. 配置写了 `entry` 时不认 Vite (html / desktop 模板带 vite 是为 acdev 自己打包), 要框架构建就去掉 `entry` 或写 `"framework": "vite"`.
+Node 上 `node` 跑. 配置写了 `entry` 时不认 Vite 和 `build` 脚本 (`Framework.generic`; html / desktop 模板带 vite 是为 acdev 自己打包, `build` 脚本常做别的事, 如生成资源), 要它们构建就去掉 `entry` 或写 `"framework": "vite"` / `"script"`.
 
 | 依赖 | 构建 | 产物 |
 | --- | --- | --- |
