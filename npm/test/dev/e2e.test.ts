@@ -16,8 +16,8 @@ const CLI = join(import.meta.dir, '../../src/cli.ts')
 const BROKEN = join('e2e', 'broken.e2e.ts')
 const TASKS = join('e2e', 'tasks.e2e.ts')
 const LEFT = [
-  'console.txt', 'error.txt', 'manifest.json', 'network.txt', 'output.log', 'screen.png', 'snapshot.txt', 'trace.txt',
-  'webs.txt', 'windows.json',
+  'console.txt', 'error.txt', 'manifest.json', 'network.txt', 'output.log', 'redacted.json', 'screen.png', 'snapshot.txt',
+  'timeline.txt', 'trace.txt', 'webs.txt', 'windows.json',
 ]
 
 afterAll(cleanup)
@@ -113,7 +113,7 @@ describe('acdev test', () => {
     expect(new Set(run.started.map((e) => e.env!['XDG_CONFIG_HOME'])).size).toBe(4)
     expect(run.started[0]!.argv).toEqual(['app', 'alpha'])
     const left = join(lastRun(s.project), 'e2e-broken/looks-for-what-is-not-there')
-    const saved = 'error.txt, output.log, screen.png, webs.txt, snapshot.txt, console.txt, network.txt, trace.txt'
+    const saved = 'error.txt, output.log, webs.txt, snapshot.txt, timeline.txt, console.txt, network.txt, screen.png, trace.txt'
     expect(run.out).toContain(`acdev test: saved ${saved} in ${left}`)
     expect(readdirSync(left).sort())
       .toEqual(LEFT)
@@ -202,7 +202,7 @@ test('never ends', async ({ app }) => {
     const why = 'TimeoutError: the test did not finish within 4000 ms ' +
       '(its timeout: --timeout, or the one given to test())'
     expect(slow.out).toContain(why)
-    const saved = 'error.txt, output.log, screen.png, webs.txt, snapshot.txt, console.txt, network.txt, trace.txt'
+    const saved = 'error.txt, output.log, webs.txt, snapshot.txt, timeline.txt, console.txt, network.txt, screen.png, trace.txt'
     expect(slow.out).toContain(`acdev test: saved ${saved} in ${left}`)
     expect(slow.out).toContain(`acdev test: 2 tests in 1 file: 1 passed, 1 failed; failed: ${file}\n`)
     expect(slow.out).not.toContain('dangling process')
