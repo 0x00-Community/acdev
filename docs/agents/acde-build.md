@@ -72,8 +72,12 @@ Node 上 `node` 跑. 配置写了 `entry` 时不认 Vite 和 `build` 脚本 (`Fr
   路径是以 `./` 或 `../` 开头、存在的文件的字面量; 选项字面量里写了 `type: 'module'` 就打成 ES 模块, 否则 IIFE (经典 worker). URL 换成
   `<base><文件名>-<hash>.js` (`WorkerScripts`: hash 取自入口的绝对路径和格式, 所以在主构建里就能先写进 URL); 主构建结束后再逐个
   `Bun.build` (在插件里嵌套 `Bun.build` 会卡住), worker 里再起的 worker 也照此处理. 不是这个写法的 (`new Worker('/w.js')` 这类字符串) 哪个打包器都看不到, 放 `public/`.
-- **无效的 CSS 规则**: Vite 8 用 lightningcss 压缩 CSS, 我们的 Vite 配置开 `css.lightningcss.errorRecovery`, 无效选择器的规则丢掉并警告 (浏览器也只丢这一条).
-  Bun 的 CSS 解析器 (移植自 lightningcss) 没有对外的容错开关, 仍整体失败.
+- **无效的 CSS 规则** (`recoveredCss`): 浏览器只丢掉选择器无效的那一条规则 (如 Bootstrap 4 主题里的 `.b::before input`), 构建也这样: 丢掉并警告.
+  两边用同一份 lightningcss 设置 `CSS_RECOVERY` (`errorRecovery`). Vite 8 本来用 lightningcss 压缩 CSS, 设置给 `css.lightningcss`, 警告由 Vite 打.
+  Bun 的 CSS 解析器 (移植自 lightningcss) 没有对外的容错开关, 所以 Bun 上插件 `acde-css-recovery` 先用 `lightningcss-wasm` (1.33.0, 精确钉住) 读每个
+  `.css`: 没有警告就原样交给 Bun; 有警告就打 `warning: <文件>:<行>:<列>: <原因>; the rule is dropped, as a browser drops it`, 交给 Bun 的是丢掉坏规则后的结果.
+  用 wasm 版是为了发行包仍是一个各平台通用的 tarball (原生版每个平台一个 `.node`): 发行包多 `dist/lightningcss_node.wasm` 15.8 MB (gzip 后 3.75 MB);
+  第一次处理 CSS 时载入 wasm 约 50 ms, 之后 Bootstrap 4 那样大小 (约 190 KB) 的样式表每张约 40 ms. 只在第一次遇到 `.css` 时载入.
 - Bun 1.4 的毛病: 同一资源同时被 HTML 和 CSS 引用时 HTML 里的引用原样留下、文件不出; fixture 因此两边引用不同的文件.
 
 **后端** (`Bundler.backend`): `backend/server.js` 是 ES 模块, target node (Vite 上 SSR `noExternal: true`), npm 包打进去, Node 内置模块和

@@ -137,6 +137,19 @@ class ClassicScripts {
   }
 }
 
+const CSS_RECOVERY = { errorRecovery: true } as const
+
+async function recoveredCss(file: string): Promise<string> {
+  const code = readFileSync(file)
+  const { transform } = await import('lightningcss-wasm')
+  const done = transform({ ...CSS_RECOVERY, filename: file, code })
+  if (done.warnings.length === 0) return code.toString('utf8')
+  const where = relative(process.cwd(), file) || file
+  for (const { message, loc } of done.warnings)
+    console.error(`warning: ${where}:${loc.line}:${loc.column}: ${message}; the rule is dropped, as a browser drops it`)
+  return new TextDecoder().decode(done.code)
+}
+
 export class ServiceImports {
   readonly #found = new Set<string>()
 
@@ -353,6 +366,12 @@ export class BunBundler extends Bundler {
         },
       },
       {
+        name: 'acde-css-recovery',
+        setup: (build) => {
+          build.onLoad({ filter: /\.css$/i }, async (args) => ({ contents: await recoveredCss(args.path), loader: 'css' }))
+        },
+      },
+      {
         name: 'acde-asset-urls',
         setup: (build) => {
           build.onLoad({ filter: AssetUrls.FILTER }, async (args) => {
@@ -539,7 +558,7 @@ export class ViteBundler extends Bundler {
       publicDir: hasPublic ? job.rules.publicDir : false,
       define: { 'process.env.NODE_ENV': '"production"' },
       plugins: [acdeVite(), ViteBundler.#public(job.rules)],
-      css: { lightningcss: { errorRecovery: true } },
+      css: { lightningcss: CSS_RECOVERY },
       ...(job.rules.rooted && {
         experimental: {
           renderBuiltUrl: (file: string, info: { type: string; hostType: string }) =>
