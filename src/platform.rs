@@ -1,6 +1,6 @@
 use acde::model::{Event, OpenRequest, SaveRequest, Waker};
 use acde::render::{RenderHandle, SurfaceCommand};
-use acde::{Platform, Window, v8};
+use acde::{Platform, Window};
 
 pub struct Host;
 
@@ -57,8 +57,8 @@ impl Platform for Host {
         acde_hostwin::Surface::claim(token, render, frame, app).map(|s| Box::new(Surface(s)) as Box<dyn Window>)
     }
 
-    fn exports<'s>(&self, scope: &mut v8::PinScope<'s, '_>, napi: v8::Local<'s, v8::Value>) -> v8::Local<'s, v8::Value> {
-        crate::hostnative::exports(scope, Some(napi))
+    fn exports(&self) -> acde::binding::Values {
+        crate::hostnative::exports()
     }
 
     #[cfg(windows)]

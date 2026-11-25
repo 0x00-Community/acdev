@@ -1,595 +1,342 @@
 use std::cell::RefCell;
+use std::path::PathBuf;
 use std::sync::Arc;
 
+use acde::binding::{Args, Error, ErrorKind, Later, Value, Values};
 use acde_hostwin::{Grant, InjectEvent, Injected, Shell};
-
-use acde::Msg;
-use acde::v8;
+use serde_json::Value as Json;
 
 thread_local! {
     static SHELL: RefCell<Option<Shell>> = const { RefCell::new(None) };
-    static CALLBACK: RefCell<Option<v8::Global<v8::Function>>> = const { RefCell::new(None) };
 }
 
-pub fn exports<'s>(scope: &mut v8::PinScope<'s, '_>, native: Option<v8::Local<'s, v8::Value>>) -> v8::Local<'s, v8::Value> {
-    let obj = native.and_then(|n| v8::Local::<v8::Object>::try_from(n).ok()).unwrap_or_else(|| v8::Object::new(scope));
-    let shell = v8::Object::new(scope);
-    acde::methods!(scope, shell,
-        "broker" => broker,
-    );
-    let hosted = v8::Boolean::new(scope, true);
-    acde::set(scope, shell, "hosted", hosted.into());
-    acde::set(scope, obj, "Shell", shell.into());
-    obj.into()
+pub fn exports() -> Values {
+    vec![("Shell", Value::Natives(SHELL_NATIVES, vec![("hosted", true.into())]))]
 }
 
-fn with<R>(scope: &mut v8::PinScope, f: impl FnOnce(&Shell) -> R) -> Option<R> {
-    let result = SHELL.with(|s| s.borrow().as_ref().map(f));
-    if result.is_none() {
-        acde::throw_error(scope, "Shell: not open");
+acde::natives! { SHELL_NATIVES:
+    "broker" => fn broker(args) {
+        let shell = Shell::open().ok_or_else(|| error("Shell.broker: no host windows"))?;
+        SHELL.with(|s| *s.borrow_mut() = Some(shell));
+        Ok(Value::Natives(BROKER, vec![("socketName", "".into()), ("hosted", true.into())]))
     }
-    result
 }
 
-fn broker(scope: &mut v8::PinScope, _: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
-    let Some(shell) = Shell::open() else {
-        return acde::throw_error(scope, "Shell.broker: no host windows");
-    };
-    SHELL.with(|s| *s.borrow_mut() = Some(shell));
-    let obj = v8::Object::new(scope);
-    acde::methods!(scope, obj,
-        "pump" => pump,
-        "onEvents" => on_events,
-        "grant" => grant,
-        "place" => place,
-        "release" => release,
-        "focus" => focus,
-        "hide" => hide,
-        "setState" => set_state,
-        "close" => close,
-        "launch" => launch,
-        "screenshot" => screenshot,
-        "stats" => stats,
-        "windows" => windows,
-        "animate" => animate,
-        "shortcut" => shortcut,
-        "unshortcut" => unshortcut,
-        "setMenus" => set_menus,
-        "menus" => menus,
-        "inject" => inject,
-        "injectSequence" => inject_sequence,
-        "drop" => drop_files,
-        "quit" => quit,
-        "capture" => capture,
-        "devRespond" => dev_respond,
-        "devEvent" => dev_event,
-        "answerFolder" => answer_folder,
-        "answerOpen" => answer_open,
-        "answerSave" => answer_save,
-        "readClipboard" => read_clipboard,
-        "writeClipboard" => write_clipboard,
-        "resizeScreen" => resize_screen,
-        "approve" => approve,
-        "dismissApproval" => dismiss_approval,
-    );
-    #[cfg(any(windows, target_os = "macos"))]
-    acde::methods!(scope, obj,
-        "openDefault" => open_default,
-    );
-    #[cfg(windows)]
-    acde::methods!(scope, obj,
-        "fileHandlers" => file_handlers,
-        "openWith" => open_with,
-    );
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
-    acde::methods!(scope, obj,
-        "notify" => notify,
-    );
-    let name = acde::string(scope, "");
-    acde::set(scope, obj, "socketName", name.into());
-    let hosted = v8::Boolean::new(scope, true);
-    acde::set(scope, obj, "hosted", hosted.into());
-    rv.set(obj.into());
+fn error(message: impl Into<String>) -> Error {
+    Error::new(ErrorKind::Error, message)
 }
 
-fn pump(scope: &mut v8::PinScope, _: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
-    let Some(events) = with(scope, Shell::pump) else {
-        return;
-    };
-    let list = v8::Array::new(scope, events.len() as i32);
-    for (i, event) in events.into_iter().enumerate() {
-        let event = acde::event_object(scope, event);
-        list.set_index(scope, i as u32, event.into());
+fn type_error(message: impl Into<String>) -> Error {
+    Error::new(ErrorKind::Type, message)
+}
+
+fn with<R>(f: impl FnOnce(&Shell) -> R) -> Result<R, Error> {
+    SHELL.with(|s| s.borrow().as_ref().map(f)).ok_or_else(|| error("Shell: not open"))
+}
+
+fn undefined<T>(_: T) -> Value {
+    Value::Undefined
+}
+
+fn done(result: Result<(), String>) -> Result<Value, Error> {
+    result.map(Value::from).map_err(error)
+}
+
+fn window(args: &mut dyn Args, i: usize) -> u32 {
+    args.f64(i) as u32
+}
+
+fn truthy(value: Option<&Json>) -> bool {
+    match value {
+        None | Some(Json::Null) => false,
+        Some(Json::Bool(b)) => *b,
+        Some(Json::Number(n)) => n.as_f64().is_some_and(|n| n != 0.0),
+        Some(Json::String(s)) => !s.is_empty(),
+        Some(Json::Array(_) | Json::Object(_)) => true,
     }
-    rv.set(list.into());
 }
 
-fn on_events(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
-    let Ok(callback) = v8::Local::<v8::Function>::try_from(args.get(0)) else {
-        return acde::throw_type_error(scope, "onEvents: not a function");
-    };
-    let callback = v8::Global::new(scope, callback);
-    CALLBACK.with(|c| *c.borrow_mut() = Some(callback));
-    let tx = acde::current().sender();
-    let waker: acde_hostwin::Waker = Arc::new(move || {
-        _ = tx.send(Msg::Task(Box::new(call_back)));
-    });
-    with(scope, |shell| shell.set_waker(Some(waker)));
+fn numbers<const N: usize>(value: Option<&Json>) -> Option<[f64; N]> {
+    let list: Option<Vec<f64>> = value?.as_array()?.iter().map(Json::as_f64).collect();
+    list?.try_into().ok()
 }
 
-fn call_back(scope: &mut v8::PinScope) {
-    let Some(callback) = CALLBACK.with(|c| c.borrow().clone()) else {
-        return;
-    };
-    let callback = v8::Local::new(scope, callback);
-    acde::call(scope, callback, &[]);
-}
-
-fn numbers(scope: &mut v8::PinScope, value: Option<v8::Local<v8::Value>>) -> Option<Vec<f64>> {
-    let array = v8::Local::<v8::Array>::try_from(value?).ok()?;
-    (0..array.length()).map(|i| array.get_index(scope, i).and_then(|v| v.number_value(scope))).collect()
-}
-
-fn grant(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+fn grant_of(options: Option<&Json>) -> Grant {
     let mut wanted = Grant::default();
-    if let Ok(options) = v8::Local::<v8::Object>::try_from(args.get(0)) {
-        wanted.desktop = acde::get(scope, options, "desktop").is_some_and(|v| v.boolean_value(scope));
-        wanted.hidden = acde::get(scope, options, "hidden").is_some_and(|v| v.boolean_value(scope));
-        wanted.window = acde::get(scope, options, "window").and_then(|v| v.number_value(scope)).filter(|n| n.is_finite()).map(|n| n as u32);
-        wanted.mode = acde::get(scope, options, "mode").filter(|v| v.is_string()).and_then(|v| v.to_rust_string_lossy(scope).parse().ok());
-        let rect = acde::get(scope, options, "rect");
-        wanted.rect = numbers(scope, rect).and_then(|r| <[f64; 4]>::try_from(r).ok());
-        let size = acde::get(scope, options, "size");
-        wanted.size = numbers(scope, size).and_then(|s| <[f64; 2]>::try_from(s).ok());
-        wanted.parent = acde::get(scope, options, "parent").and_then(|v| v.number_value(scope)).filter(|n| n.is_finite() && *n >= 0.0).map(|n| n as u32);
-        wanted.modal = acde::get(scope, options, "modal").is_some_and(|v| v.boolean_value(scope));
-        wanted.host = acde::get(scope, options, "host").is_some_and(|v| v.boolean_value(scope));
-    }
-    let Some((window, token)) = with(scope, |shell| shell.grant(wanted)) else {
-        return;
-    };
-    let window = v8::Number::new(scope, f64::from(window));
-    let token = v8::BigInt::new_from_u64(scope, token);
-    let obj = acde::object(scope, &[("window", window.into()), ("token", token.into())]);
-    rv.set(obj.into());
+    let Some(options) = options.and_then(Json::as_object) else { return wanted };
+    let number = |name: &str| options.get(name).and_then(Json::as_f64).filter(|n| n.is_finite());
+    wanted.desktop = truthy(options.get("desktop"));
+    wanted.hidden = truthy(options.get("hidden"));
+    wanted.window = number("window").map(|n| n as u32);
+    wanted.mode = options.get("mode").and_then(Json::as_str).and_then(|m| m.parse().ok());
+    wanted.rect = numbers(options.get("rect"));
+    wanted.size = numbers(options.get("size"));
+    wanted.parent = number("parent").filter(|n| *n >= 0.0).map(|n| n as u32);
+    wanted.modal = truthy(options.get("modal"));
+    wanted.host = truthy(options.get("host"));
+    wanted
 }
 
-fn resize_screen(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
-    let (width, height) = (acde::arg_f64(scope, &args, 0), acde::arg_f64(scope, &args, 1));
-    if let Some(Err(e)) = with(scope, |shell| shell.resize_screen(width, height)) {
-        acde::throw_error(scope, &e);
-    }
-}
-
-fn place(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
-    let window = acde::arg_f64(scope, &args, 0) as u32;
-    let rect = [1, 2, 3, 4].map(|i| acde::arg_f64(scope, &args, i));
-    with(scope, |shell| shell.place(window, rect));
-}
-
-macro_rules! by_window {
-    ($($name:ident),*) => {$(
-        fn $name(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
-            let window = acde::arg_f64(scope, &args, 0) as u32;
-            with(scope, |shell| shell.$name(window));
-        }
-    )*};
-}
-
-by_window!(release, focus, close);
-
-fn animate(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
-    let window = acde::arg_f64(scope, &args, 0) as u32;
-    let options = v8::Local::<v8::Object>::try_from(args.get(1)).ok();
-    let mut number = |name: &str| options.and_then(|o| acde::get(scope, o, name)).filter(|v| v.is_number()).and_then(|v| v.number_value(scope));
-    let spec = acde_hostwin::Animate {
+fn animation(options: Option<&Json>) -> acde_hostwin::Animate {
+    let options = options.and_then(Json::as_object);
+    let number = |name: &str| options.and_then(|o| o.get(name)).and_then(Json::as_f64);
+    acde_hostwin::Animate {
         opacity: number("opacity"),
         scale: number("scale"),
         dx: number("dx"),
         dy: number("dy"),
         duration_ms: number("duration").unwrap_or(0.0),
         delay_ms: number("delay").unwrap_or(0.0),
-        easing: options.and_then(|o| acde::get_string(scope, o, "easing")).and_then(|e| e.parse().ok()),
-    };
-    with(scope, |shell| shell.animate(window, spec));
-}
-
-fn hide(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
-    let window = acde::arg_f64(scope, &args, 0) as u32;
-    let hidden = acde::arg_bool(scope, &args, 1);
-    with(scope, |shell| shell.hide(window, hidden));
-}
-
-fn set_state(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
-    let window = acde::arg_f64(scope, &args, 0) as u32;
-    match acde::arg_string(scope, &args, 1).parse::<acde_hostwin::WindowState>() {
-        Ok(state) => {
-            with(scope, |shell| shell.set_state(window, state));
-        }
-        Err(e) => acde::throw_type_error(scope, &format!("setState: {e}")),
+        easing: options.and_then(|o| o.get("easing")).and_then(Json::as_str).and_then(|e| e.parse().ok()),
     }
 }
 
-fn launch(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
-    let argv = acde::strings(scope, args.get(0)).unwrap_or_default();
-    let options = v8::Local::<v8::Object>::try_from(args.get(1)).ok();
-    let cwd = options.and_then(|o| acde::get(scope, o, "cwd")).filter(|v| v.is_string()).map(|v| v.to_rust_string_lossy(scope));
-    let env = match options.and_then(|o| acde::get(scope, o, "env")) {
-        Some(env) => acde::own_string_pairs(scope, env),
-        None => Vec::new(),
-    };
-    match with(scope, |shell| shell.launch(&argv, cwd.as_deref(), &env)) {
-        Some(Ok(pid)) => rv.set(v8::Number::new(scope, f64::from(pid)).into()),
-        Some(Err(e)) => acde::throw_error(scope, &e),
-        None => {}
-    }
+fn launch_options(options: Option<&Json>) -> (Option<String>, Vec<(String, String)>) {
+    let options = options.and_then(Json::as_object);
+    let cwd = options.and_then(|o| o.get("cwd")).and_then(Json::as_str).map(str::to_owned);
+    let env = options.and_then(|o| o.get("env")).and_then(Json::as_object);
+    let env = env.map(|env| env.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned()))).collect()).unwrap_or_default();
+    (cwd, env)
 }
 
-fn screenshot(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
-    let path = std::path::PathBuf::from(acde::arg_string(scope, &args, 0));
-    if with(scope, |_| ()).is_none() {
-        return;
-    }
-    acde::offload(
-        scope,
-        &mut rv,
-        "acde-screenshot",
-        move || Shell::open().ok_or_else(|| "Shell: not open".to_owned()).and_then(|shell| shell.screenshot(path)),
-        settle_screenshot,
-    );
-}
-
-fn settle_screenshot(scope: &mut v8::PinScope, resolver: v8::Local<v8::PromiseResolver>, done: Result<(u32, u32), String>) {
-    match done {
-        Ok((width, height)) => {
-            let width = num(scope, f64::from(width));
-            let height = num(scope, f64::from(height));
-            let obj = acde::object(scope, &[("width", width), ("height", height)]);
-            resolver.resolve(scope, obj.into());
-        }
-        Err(e) => {
-            let error = acde::failure(scope, &format!("screenshot: {e}"), None, "screenshot");
-            resolver.reject(scope, error);
-        }
-    }
-}
-
-fn stats(scope: &mut v8::PinScope, _: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
-    let Some(stats) = with(scope, Shell::stats) else {
-        return;
-    };
-    let fields: Vec<(&str, v8::Local<v8::Value>)> = stats.into_iter().map(|(k, v)| (k, v8::Number::new(scope, v).into())).collect();
-    rv.set(acde::object(scope, &fields).into());
-}
-
-fn windows(scope: &mut v8::PinScope, _: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
-    let Some(list) = with(scope, Shell::windows) else {
-        return;
-    };
-    let pid = f64::from(std::process::id());
-    let array = v8::Array::new(scope, list.len() as i32);
-    for (i, w) in list.into_iter().enumerate() {
-        let id = num(scope, f64::from(w.id));
-        let window = num(scope, f64::from(w.id));
-        let canvas = num(scope, 0.0);
-        let mode = acde::string(scope, w.mode.as_str());
-        let state = acde::string(scope, w.state.as_str());
-        let [x, y, width, height] = [num(scope, w.rect[0]), num(scope, w.rect[1]), num(scope, w.rect[2]), num(scope, w.rect[3])];
-        let z = num(scope, w.z as f64);
-        let focus = v8::Boolean::new(scope, w.focus);
-        let hidden = v8::Boolean::new(scope, w.hidden);
-        let pid = num(scope, pid);
-        let parent = match w.parent {
-            Some(p) => num(scope, f64::from(p)),
-            None => v8::null(scope).into(),
-        };
-        let modal = v8::Boolean::new(scope, w.modal);
-        let minimize = v8::Boolean::new(scope, w.minimize);
-        let fields = [
-            ("id", id),
-            ("window", window),
-            ("canvas", canvas),
-            ("mode", mode.into()),
-            ("state", state.into()),
-            ("x", x),
-            ("y", y),
-            ("width", width),
-            ("height", height),
-            ("z", z),
-            ("focus", focus.into()),
-            ("hidden", hidden.into()),
-            ("pid", pid),
-            ("parent", parent),
-            ("modal", modal.into()),
-            ("minimize", minimize.into()),
-        ];
-        let obj = acde::object(scope, &fields);
-        array.set_index(scope, i as u32, obj.into());
-    }
-    rv.set(array.into());
-}
-
-fn num<'s>(scope: &mut v8::PinScope<'s, '_>, value: f64) -> v8::Local<'s, v8::Value> {
-    v8::Number::new(scope, value).into()
-}
-
-fn shortcut_call(scope: &mut v8::PinScope, args: &v8::FunctionCallbackArguments, on: bool) {
-    let combo = acde::arg_string(scope, args, 0);
-    let kind = acde::arg_string(scope, args, 1);
-    let owner = acde::arg_f64(scope, args, 2) as u32;
-    if let Some(Err(e)) = with(scope, |shell| shell.shortcut(&combo, &kind, owner, on)) {
-        acde::throw_error(scope, &e);
-    }
-}
-
-fn set_menus(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
-    let window = acde::arg_f64(scope, &args, 0) as u32;
-    let menus = acde::arg_string(scope, &args, 1);
-    if let Some(Err(e)) = with(scope, |shell| shell.set_menus(window, &menus)) {
-        acde::throw_error(scope, &e);
-    }
-}
-
-fn menus(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
-    let window = acde::arg_f64(scope, &args, 0) as u32;
-    match with(scope, |shell| shell.menus(window)).flatten() {
-        Some(text) => rv.set(acde::string(scope, &text).into()),
-        None => rv.set_null(),
-    }
-}
-
-fn shortcut(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
-    shortcut_call(scope, &args, true);
-}
-
-fn unshortcut(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
-    shortcut_call(scope, &args, false);
-}
-
-fn injected(scope: &mut v8::PinScope, value: v8::Local<v8::Value>) -> Result<Injected, String> {
-    let options = v8::Local::<v8::Object>::try_from(value).map_err(|_| "inject: not an object".to_owned())?;
-    let kind = acde::get(scope, options, "type").filter(|v| v.is_string()).map(|v| v.to_rust_string_lossy(scope)).unwrap_or_default();
-    let source = acde::get(scope, options, "source").filter(|v| v.is_string()).map(|v| v.to_rust_string_lossy(scope));
-    let mut number =
-        |name: &str| acde::get(scope, options, name).filter(|v| !v.is_null_or_undefined()).and_then(|v| v.number_value(scope)).filter(|n| n.is_finite());
+fn injected(value: Option<&Json>) -> Result<Injected, String> {
+    let options = value.and_then(Json::as_object).ok_or("inject: not an object")?;
+    let text = |name: &str| options.get(name).and_then(Json::as_str).map(str::to_owned);
+    let number = |name: &str| options.get(name).and_then(Json::as_f64).filter(|n| n.is_finite());
     let (x, y, dx, dy) = (number("x"), number("y"), number("dx"), number("dy"));
     let (button, code) = (number("button").map(|b| b as u32), number("code").map(|c| c as u32));
-    Injected::try_from(InjectEvent { kind, x, y, button, dx, dy, source, code })
+    Injected::try_from(InjectEvent { kind: text("type").unwrap_or_default(), x, y, button, dx, dy, source: text("source"), code })
 }
 
-fn inject(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
-    match injected(scope, args.get(0)) {
-        Ok(event) => _ = with(scope, |shell| shell.inject(event)),
-        Err(e) => acde::throw_error(scope, &e),
-    }
+fn shortcut_call(args: &mut dyn Args, on: bool) -> Result<Value, Error> {
+    let (combo, kind, owner) = (args.string(0), args.string(1), window(args, 2));
+    done(with(|shell| shell.shortcut(&combo, &kind, owner, on))?)
 }
 
-fn inject_sequence(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
-    let events = match crate::hostinput::sequence(scope, args.get(0)) {
-        Ok(events) => events,
-        Err(e) => return acde::throw_type_error(scope, &e),
-    };
-    if with(scope, |_| ()).is_none() {
-        return;
-    }
-    acde::offload(scope, &mut rv, "acde-input", move || crate::hostinput::play(events), settle_played);
+fn later(thread: &'static str, work: impl FnOnce() -> Result<Value, Error> + Send + 'static) -> Result<Value, Error> {
+    with(|_| ())?;
+    Ok(Value::Later(Later::new(thread, work)))
 }
 
-fn settle_played(scope: &mut v8::PinScope, resolver: v8::Local<v8::PromiseResolver>, played: Result<(), String>) {
-    match played {
-        Ok(()) => {
-            let done = v8::undefined(scope);
-            resolver.resolve(scope, done.into());
-        }
-        Err(e) => {
-            let error = acde::failure(scope, &format!("injectSequence: {e}"), None, "injectSequence");
-            resolver.reject(scope, error);
-        }
-    }
+fn opened_shell() -> Result<Shell, String> {
+    Shell::open().ok_or_else(|| "Shell: not open".to_owned())
 }
 
-fn drop_files(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
-    let window = acde::arg_f64(scope, &args, 0) as u32;
-    let Some(paths) = acde::strings(scope, args.get(1)).filter(|paths| !paths.is_empty()) else {
-        return acde::throw_type_error(scope, "drop: the files are a non-empty list of paths");
-    };
-    let (x, y) = (args.get(2).number_value(scope).filter(|n| n.is_finite()), args.get(3).number_value(scope).filter(|n| n.is_finite()));
-    let at = x.zip(y).map(|(x, y)| [x, y]);
-    let paths = paths.into_iter().map(std::path::PathBuf::from).collect();
-    if let Some(Err(error)) = with(scope, |shell| shell.drop_files(window, at, paths)) {
-        acde::throw_error(scope, &error);
-    }
+fn window_value(w: acde_hostwin::WindowInfo, pid: f64) -> Value {
+    let parent = w.parent.map_or(Value::Null, Value::from);
+    let [x, y, width, height] = w.rect;
+    Value::Object(vec![
+        ("id", w.id.into()),
+        ("window", w.id.into()),
+        ("canvas", 0.into()),
+        ("mode", w.mode.as_str().into()),
+        ("state", w.state.as_str().into()),
+        ("x", x.into()),
+        ("y", y.into()),
+        ("width", width.into()),
+        ("height", height.into()),
+        ("z", (w.z as f64).into()),
+        ("focus", w.focus.into()),
+        ("hidden", w.hidden.into()),
+        ("pid", pid.into()),
+        ("parent", parent),
+        ("modal", w.modal.into()),
+        ("minimize", w.minimize.into()),
+    ])
 }
 
-fn capture(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
-    let window = acde::arg_f64(scope, &args, 0) as u32;
-    if with(scope, |_| ()).is_none() {
-        return;
-    }
-    acde::offload(
-        scope,
-        &mut rv,
-        "acde-capture",
-        move || Shell::open().ok_or_else(|| "Shell: not open".to_owned()).and_then(|shell| shell.capture(window)),
-        settle_capture,
-    );
-}
-
-fn settle_capture(scope: &mut v8::PinScope, resolver: v8::Local<v8::PromiseResolver>, shot: Result<acde_hostwin::Shot, String>) {
-    use base64::Engine;
-    match shot {
-        Ok(shot) => {
-            let width = num(scope, f64::from(shot.width));
-            let height = num(scope, f64::from(shot.height));
-            let png = acde::string(scope, &base64::engine::general_purpose::STANDARD.encode(&shot.png));
-            let obj = acde::object(scope, &[("width", width), ("height", height), ("png", png.into())]);
-            resolver.resolve(scope, obj.into());
-        }
-        Err(e) => {
-            let error = acde::failure(scope, &format!("capture: {e}"), None, "capture");
-            resolver.reject(scope, error);
-        }
-    }
-}
-
-fn dev_respond(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
-    let id = acde::arg_f64(scope, &args, 0);
-    if !id.is_finite() || id.fract() != 0.0 {
-        return acde::throw_type_error(scope, "devRespond: the id is an integer");
-    }
-    let ok = acde::arg_bool(scope, &args, 1);
-    let payload = acde::arg_string(scope, &args, 2);
-    let result = if ok { Ok(payload.as_str()) } else { Err(payload.as_str()) };
-    if let Some(Err(e)) = with(scope, |_| acde_hostwin::dev_respond(id as i64, result)) {
-        acde::throw_error(scope, &e);
-    }
-}
-
-fn dev_event(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
-    let message = acde::arg_string(scope, &args, 0);
-    match with(scope, |_| acde_hostwin::dev_event(&message)) {
-        Some(Ok(reached)) => rv.set(num(scope, reached as f64)),
-        Some(Err(e)) => acde::throw_error(scope, &e),
-        None => {}
-    }
-}
-
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-fn notify(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
-    let title = acde::arg_string(scope, &args, 0);
-    let body = acde::arg_string(scope, &args, 1);
-    let subtitle = acde::arg_string(scope, &args, 2);
-    if let Some(Err(e)) = with(scope, |_| acde_hostwin::notify(&title, &body, &subtitle)) {
-        acde::throw_error(scope, &e);
-    }
+fn path_or_none(args: &mut dyn Args, i: usize) -> Option<PathBuf> {
+    args.given(i).then(|| PathBuf::from(args.string(i)))
 }
 
 #[cfg(any(windows, target_os = "macos"))]
-fn open_default(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
-    let target = acde::arg_string(scope, &args, 0);
-    if with(scope, |_| ()).is_none() {
-        return;
+fn opened(done: Result<(), acde_hostwin::OpenError>) -> Result<Value, Error> {
+    match done {
+        Ok(()) => Ok(Value::Undefined),
+        Err(acde_hostwin::OpenError::Refused(message)) => Err(Error::failure(message, Some(403), "refused")),
+        Err(acde_hostwin::OpenError::Failed(message)) => Err(Error::failure(message, Some(500), "failed")),
     }
-    acde::offload(scope, &mut rv, "acde-open", move || acde_hostwin::open_default(&target), settle_default);
 }
 
-#[cfg(any(windows, target_os = "macos"))]
-fn settle_default(scope: &mut v8::PinScope, resolver: v8::Local<v8::PromiseResolver>, done: Result<(), acde_hostwin::OpenError>) {
-    let error = match done {
-        Ok(()) => {
-            let undefined = v8::undefined(scope).into();
-            resolver.resolve(scope, undefined);
-            return;
+acde::natives! { BROKER:
+    "pump" => fn pump(args) {
+        let events = with(Shell::pump)?;
+        Ok(Value::Array(events.into_iter().map(acde::event_value).collect()))
+    }
+    "onEvents" => fn on_events(args) {
+        let callback = args.callback(0).ok_or_else(|| type_error("onEvents: not a function"))?;
+        let waker: acde_hostwin::Waker = Arc::new(move || _ = callback.call(Vec::new()));
+        with(|shell| shell.set_waker(Some(waker))).map(undefined)
+    }
+    "grant" => fn grant(args) {
+        let wanted = grant_of(args.json(0).as_ref());
+        let (window, token) = with(|shell| shell.grant(wanted))?;
+        Ok(Value::Object(vec![("window", window.into()), ("token", Value::String(token.to_string()))]))
+    }
+    "place" => fn place(args) {
+        let window = window(args, 0);
+        let rect = [1, 2, 3, 4].map(|i| args.f64(i));
+        with(|shell| shell.place(window, rect)).map(undefined)
+    }
+    "release" => fn release(args) {
+        let window = window(args, 0);
+        with(|shell| shell.release(window)).map(undefined)
+    }
+    "focus" => fn focus(args) {
+        let window = window(args, 0);
+        with(|shell| shell.focus(window)).map(undefined)
+    }
+    "hide" => fn hide(args) {
+        let (window, hidden) = (window(args, 0), args.bool(1));
+        with(|shell| shell.hide(window, hidden)).map(undefined)
+    }
+    "setState" => fn set_state(args) {
+        let window = window(args, 0);
+        let state = args.string(1).parse::<acde_hostwin::WindowState>().map_err(|e| type_error(format!("setState: {e}")))?;
+        with(|shell| shell.set_state(window, state)).map(undefined)
+    }
+    "close" => fn close(args) {
+        let window = window(args, 0);
+        with(|shell| shell.close(window)).map(undefined)
+    }
+    "launch" => fn launch(args) {
+        let argv = args.strings(0).unwrap_or_default();
+        let (cwd, env) = launch_options(args.json(1).as_ref());
+        with(|shell| shell.launch(&argv, cwd.as_deref(), &env))?.map(Value::from).map_err(error)
+    }
+    "screenshot" => fn screenshot(args) {
+        let path = PathBuf::from(args.string(0));
+        later("acde-screenshot", move || match opened_shell().and_then(|shell| shell.screenshot(path)) {
+            Ok((width, height)) => Ok(Value::Object(vec![("width", width.into()), ("height", height.into())])),
+            Err(e) => Err(Error::failure(format!("screenshot: {e}"), None, "screenshot")),
+        })
+    }
+    "stats" => fn stats(args) {
+        let stats = with(Shell::stats)?;
+        Ok(Value::Object(stats.into_iter().map(|(name, value)| (name, value.into())).collect()))
+    }
+    "windows" => fn windows(args) {
+        let pid = f64::from(std::process::id());
+        let list = with(Shell::windows)?;
+        Ok(Value::Array(list.into_iter().map(|w| window_value(w, pid)).collect()))
+    }
+    "animate" => fn animate(args) {
+        let (window, spec) = (window(args, 0), animation(args.json(1).as_ref()));
+        with(|shell| shell.animate(window, spec)).map(undefined)
+    }
+    "shortcut" => fn shortcut(args) { shortcut_call(args, true) }
+    "unshortcut" => fn unshortcut(args) { shortcut_call(args, false) }
+    "setMenus" => fn set_menus(args) {
+        let (window, menus) = (window(args, 0), args.string(1));
+        done(with(|shell| shell.set_menus(window, &menus))?)
+    }
+    "menus" => fn menus(args) {
+        let window = window(args, 0);
+        Ok(with(|shell| shell.menus(window))?.map_or(Value::Null, Value::from))
+    }
+    "inject" => fn inject(args) {
+        let event = injected(args.json(0).as_ref()).map_err(error)?;
+        with(|shell| shell.inject(event)).map(undefined)
+    }
+    "injectSequence" => fn inject_sequence(args) {
+        let events = crate::hostinput::sequence(&args.json(0).unwrap_or(Json::Null)).map_err(type_error)?;
+        later("acde-input", move || {
+            crate::hostinput::play(events).map(Value::from).map_err(|e| Error::failure(format!("injectSequence: {e}"), None, "injectSequence"))
+        })
+    }
+    "drop" => fn drop_files(args) {
+        let window = window(args, 0);
+        let paths = args.strings(1).filter(|paths| !paths.is_empty()).ok_or_else(|| type_error("drop: the files are a non-empty list of paths"))?;
+        let (x, y) = (Some(args.f64(2)).filter(|n| n.is_finite()), Some(args.f64(3)).filter(|n| n.is_finite()));
+        let paths = paths.into_iter().map(PathBuf::from).collect();
+        done(with(|shell| shell.drop_files(window, x.zip(y).map(|(x, y)| [x, y]), paths))?)
+    }
+    "quit" => fn quit(args) { with(Shell::quit).map(undefined) }
+    "capture" => fn capture(args) {
+        let window = window(args, 0);
+        later("acde-capture", move || {
+            use base64::Engine;
+            match opened_shell().and_then(|shell| shell.capture(window)) {
+                Ok(shot) => {
+                    let png = base64::engine::general_purpose::STANDARD.encode(&shot.png);
+                    Ok(Value::Object(vec![("width", shot.width.into()), ("height", shot.height.into()), ("png", png.into())]))
+                }
+                Err(e) => Err(Error::failure(format!("capture: {e}"), None, "capture")),
+            }
+        })
+    }
+    "devRespond" => fn dev_respond(args) {
+        let id = args.f64(0);
+        if !id.is_finite() || id.fract() != 0.0 {
+            return Err(type_error("devRespond: the id is an integer"));
         }
-        Err(acde_hostwin::OpenError::Refused(message)) => acde::failure(scope, &message, Some(403), "refused"),
-        Err(acde_hostwin::OpenError::Failed(message)) => acde::failure(scope, &message, Some(500), "failed"),
-    };
-    resolver.reject(scope, error);
-}
-
-#[cfg(windows)]
-fn file_handlers(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
-    let extension = acde::arg_string(scope, &args, 0);
-    acde::offload(scope, &mut rv, "acde-handlers", move || acde_hostwin::file_handlers(&extension), settle_handlers);
-}
-
-#[cfg(windows)]
-fn settle_handlers(scope: &mut v8::PinScope, resolver: v8::Local<v8::PromiseResolver>, listed: Result<Vec<acde_hostwin::FileHandler>, String>) {
-    let list = match listed {
-        Ok(list) => list,
-        Err(message) => {
-            let error = acde::failure(scope, &message, Some(500), "failed");
-            resolver.reject(scope, error);
-            return;
-        }
-    };
-    let array = v8::Array::new(scope, list.len() as i32);
-    for (i, handler) in list.into_iter().enumerate() {
-        let id: v8::Local<v8::Value> = acde::string(scope, &handler.name).into();
-        let label: v8::Local<v8::Value> = acde::string(scope, &handler.label).into();
-        let icon: v8::Local<v8::Value> = acde::string(scope, &handler.icon).into();
-        let default: v8::Local<v8::Value> = v8::Boolean::new(scope, handler.default).into();
-        let obj = acde::object(scope, &[("id", id), ("label", label), ("icon", icon), ("default", default)]);
-        array.set_index(scope, i as u32, obj.into());
+        let (ok, payload) = (args.bool(1), args.string(2));
+        let result = if ok { Ok(payload.as_str()) } else { Err(payload.as_str()) };
+        done(with(|_| acde_hostwin::dev_respond(id as i64, result))?)
     }
-    resolver.resolve(scope, array.into());
-}
-
-#[cfg(windows)]
-fn open_with(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
-    let handler = acde::arg_string(scope, &args, 0);
-    let path = acde::arg_string(scope, &args, 1);
-    if with(scope, |_| ()).is_none() {
-        return;
+    "devEvent" => fn dev_event(args) {
+        let message = args.string(0);
+        with(|_| acde_hostwin::dev_event(&message))?.map(|reached| Value::from(reached as f64)).map_err(error)
     }
-    acde::offload(scope, &mut rv, "acde-open", move || acde_hostwin::open_with(&handler, &path), settle_default);
-}
-
-fn answer_folder(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
-    let answer = args.get(0);
-    let path = (!answer.is_null_or_undefined()).then(|| std::path::PathBuf::from(acde::arg_string(scope, &args, 0)));
-    with(scope, |_| acde_hostwin::answer_folder(path));
-}
-
-fn read_clipboard(scope: &mut v8::PinScope, _: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
-    let Some(text) = with(scope, |_| acde_hostwin::clipboard_text()) else { return };
-    let text = acde::string(scope, &text);
-    rv.set(text.into());
-}
-
-fn write_clipboard(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
-    let text = acde::arg_string(scope, &args, 0);
-    with(scope, |_| acde_hostwin::set_clipboard_text(text));
-}
-
-fn answer_open(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
-    let answer = args.get(0);
-    let paths = if answer.is_null_or_undefined() {
-        None
-    } else {
-        match acde::strings(scope, answer) {
-            Some(paths) if !paths.is_empty() => Some(paths.into_iter().map(std::path::PathBuf::from).collect()),
-            _ => return acde::throw_type_error(scope, "answerOpen: the answer is a non-empty list of paths, or null"),
-        }
-    };
-    with(scope, |_| acde_hostwin::answer_open(paths));
-}
-
-fn answer_save(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
-    let answer = args.get(0);
-    let path = (!answer.is_null_or_undefined()).then(|| std::path::PathBuf::from(acde::arg_string(scope, &args, 0)));
-    with(scope, |_| acde_hostwin::answer_save(path));
-}
-
-fn approve(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
-    let title = acde::arg_string(scope, &args, 0);
-    let message = acde::arg_string(scope, &args, 1);
-    if with(scope, |_| ()).is_none() {
-        return;
+    "answerFolder" => fn answer_folder(args) {
+        let path = path_or_none(args, 0);
+        with(|_| acde_hostwin::answer_folder(path)).map(undefined)
     }
-    acde::offload(scope, &mut rv, "acde-approve", move || acde_hostwin::approve(&title, &message), settle_approve);
-}
-
-fn settle_approve(scope: &mut v8::PinScope, resolver: v8::Local<v8::PromiseResolver>, answer: Result<Option<bool>, String>) {
-    match answer {
-        Ok(answer) => {
-            let value = match answer {
-                Some(allowed) => v8::Boolean::new(scope, allowed).into(),
-                None => v8::null(scope).into(),
+    "answerOpen" => fn answer_open(args) {
+        let paths = match args.given(0) {
+            false => None,
+            true => match args.strings(0) {
+                Some(paths) if !paths.is_empty() => Some(paths.into_iter().map(PathBuf::from).collect()),
+                _ => return Err(type_error("answerOpen: the answer is a non-empty list of paths, or null")),
+            },
+        };
+        with(|_| acde_hostwin::answer_open(paths)).map(undefined)
+    }
+    "answerSave" => fn answer_save(args) {
+        let path = path_or_none(args, 0);
+        with(|_| acde_hostwin::answer_save(path)).map(undefined)
+    }
+    "readClipboard" => fn read_clipboard(args) { with(|_| acde_hostwin::clipboard_text()).map(Value::from) }
+    "writeClipboard" => fn write_clipboard(args) {
+        let text = args.string(0);
+        with(|_| acde_hostwin::set_clipboard_text(text)).map(undefined)
+    }
+    "resizeScreen" => fn resize_screen(args) {
+        let (width, height) = (args.f64(0), args.f64(1));
+        done(with(|shell| shell.resize_screen(width, height))?)
+    }
+    "approve" => fn approve(args) {
+        let (title, message) = (args.string(0), args.string(1));
+        later("acde-approve", move || match acde_hostwin::approve(&title, &message) {
+            Ok(answer) => Ok(answer.map_or(Value::Null, Value::from)),
+            Err(e) => Err(Error::failure(e, None, "approve")),
+        })
+    }
+    "dismissApproval" => fn dismiss_approval(args) { with(|_| acde_hostwin::dismiss_approval()).map(undefined) }
+    #[cfg(any(windows, target_os = "macos"))]
+    "openDefault" => fn open_default(args) {
+        let target = args.string(0);
+        later("acde-open", move || opened(acde_hostwin::open_default(&target)))
+    }
+    #[cfg(windows)]
+    "fileHandlers" => fn file_handlers(args) {
+        let extension = args.string(0);
+        Ok(Value::Later(Later::new("acde-handlers", move || {
+            let list = acde_hostwin::file_handlers(&extension).map_err(|message| Error::failure(message, Some(500), "failed"))?;
+            let handler = |h: acde_hostwin::FileHandler| {
+                Value::Object(vec![("id", h.name.into()), ("label", h.label.into()), ("icon", h.icon.into()), ("default", h.default.into())])
             };
-            resolver.resolve(scope, value);
-        }
-        Err(e) => {
-            let error = acde::failure(scope, &e, None, "approve");
-            resolver.reject(scope, error);
-        }
+            Ok(Value::Array(list.into_iter().map(handler).collect()))
+        })))
     }
-}
-
-fn dismiss_approval(scope: &mut v8::PinScope, _: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
-    with(scope, |_| acde_hostwin::dismiss_approval());
-}
-
-fn quit(scope: &mut v8::PinScope, _: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
-    with(scope, Shell::quit);
+    #[cfg(windows)]
+    "openWith" => fn open_with(args) {
+        let (handler, path) = (args.string(0), args.string(1));
+        later("acde-open", move || opened(acde_hostwin::open_with(&handler, &path)))
+    }
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    "notify" => fn notify(args) {
+        let (title, body, subtitle) = (args.string(0), args.string(1), args.string(2));
+        done(with(|_| acde_hostwin::notify(&title, &body, &subtitle))?)
+    }
 }

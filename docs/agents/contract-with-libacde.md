@@ -2,7 +2,7 @@
 
 > 路径相对 CLI 包根 `npm/`。
 
-- SDK: package.json 用 `file:../../libacde/acde-api` (并排检出的 libacde 的 `acde-api/`, 只有类型声明, 见 libacde 的 `docs/agents/acde-api.md`).
+- SDK: package.json 用 `file:../vendor/libacde-next/acde-api` (子模块里 libacde 的 `acde-api/`, 只有类型声明, 见 libacde 的 `docs/agents/acde-api.md`).
   清单校验、契约级别 `API_LEVEL`、平台表 (原 SDK 的 `validate.ts`、`runtime/*.js`) 在 libacde 的 `manifest/`, 运行时的页面一侧和命令行共用一份;
   `src/manifest/` 只是转出它的薄壳 (2026-11-18 拆仓前在这里, 之后放进 libacde). Vite 插件在
   `src/vite-plugin.ts` (原 `@acde/api/vite`).

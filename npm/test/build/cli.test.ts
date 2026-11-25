@@ -508,7 +508,7 @@ describe('acde.config.jsonc', () => {
 })
 
 describe('a project made by acde from its checkout', () => {
-  const API = realpathSync(join(import.meta.dir, '../../../../libacde/acde-api'))
+  const API = realpathSync(join(import.meta.dir, '../../../vendor/libacde-next/acde-api'))
   const ROOT = realpathSync(join(import.meta.dir, '../..'))
 
   function tools(names: readonly string[]): string {
@@ -545,7 +545,7 @@ describe('a project made by acde from its checkout', () => {
     })
   }
 
-  test('the SDK is libacde/acde-api beside this acdev, copied into the project; ACDEV_SDK names another', () => {
+  test('the SDK is acde-api of the libacde-next submodule, copied into the project; ACDEV_SDK names another', () => {
     expect(Creator.INSTALLED).toBe(false)
     const { version } = JSON.parse(readFileSync(join(API, 'package.json'), 'utf8')) as { version: string }
     expect(Sdk.paired()).toBe(version)

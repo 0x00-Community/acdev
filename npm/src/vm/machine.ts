@@ -14,7 +14,7 @@ import {
   accelArgs, bundledFirmware, clearSockets, findQemu, guestArch, guestDevices, HOST, missingFeatures, preferredAccel, spawnDetached, SYSTEM_FIRMWARE,
   type Accel, type Guest, type Host, type Qemu,
 } from './host.ts'
-import { CHECKOUT, TOOL, crateBinary, crateVersion } from './binary.ts'
+import { CHECKOUT, TOOL, crateBinary, crateDir, crateVersion } from './binary.ts'
 import { Devd, PORT, RelayTransport, SocketTransport, type Transport } from './devd.ts'
 import { AGENT, devdUnit } from './guesttools/index.ts'
 import { gpuArgs, hardwareArgs, type Audio, type Resolution, type Vga } from './hardware.ts'
@@ -657,9 +657,9 @@ export class Machine {
   agentBinary(): string | null {
     const wanted = { ...AGENT, installed: `${AGENT.name}-${this.guest}` }
     if (this.#native()) {
-      const libacde = join(Machine.ROOT, '..', 'libacde')
-      if (!this.env[AGENT.variable] && existsSync(join(Machine.ROOT, 'crates', 'agent')) && !existsSync(join(libacde, 'wire'))) {
-        throw new Error(`vm: acdev-agent builds against ${libacde}, which has no wire/ (too old): update it, or set ${AGENT.variable}`)
+      const libacde = join(Machine.ROOT, '..', 'vendor', 'libacde-next')
+      if (!this.env[AGENT.variable] && existsSync(crateDir(Machine.ROOT, 'agent')) && !existsSync(join(libacde, 'wire'))) {
+        throw new Error(`vm: acdev-agent builds against ${libacde}, which has no wire/: git submodule update --init, or set ${AGENT.variable}`)
       }
       return crateBinary(Machine.ROOT, wanted, this.env)
     }

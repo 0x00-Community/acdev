@@ -92,7 +92,7 @@ acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (�
 
 ## 检查
 
-`cargo check --tests` (在 `crates/agent`; 旁边的 `../libacde` 要带 `wire/`). 单元测试: 时间线行的引号、答案的拼法、`open` / `appearance`
+`cargo check --tests` (在 `crates/agent`; 子模块 `vendor/libacde-next` 要带 `wire/`). 单元测试: 时间线行的引号、答案的拼法、`open` / `appearance`
 到 `dev.act`、逐页收日志的 `since` 与出错的行、窗口怎样对上、合成器的区域按窗口筛、缩小截图.
 
 ## acdev push 的叠加 (`src/overlay.rs`; 宿主一侧 `npm/src/push/index.ts`)

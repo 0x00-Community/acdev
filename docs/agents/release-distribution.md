@@ -11,7 +11,7 @@
 `npm/package.json`, 两处必须一样. libacde 和它的 `acde-scene` 等小包保留自己的版本号 (blitz 要的是 `acde-scene` 0.1).
 发一版先单独提交新版本号 (`chore(release): <版本>`: 两处版本号). `acdev --version` 打印的是这个版本号 (`acde::program_version`).
 SDK 随 acdev 一起发, 版本号也是 acdev 的: `dist.ts --sdk <版本>` 把它写进两份 SDK 拷贝 (命令行包里的 `lib/acde-api` 和
-`acde-api-<版本>.tar.gz`) 的 `package.json`, 源码里的 `libacde/acde-api` 不动; 工程里的 SDK 拷贝和 acdev 带的版本号不同时
+`acde-api-<版本>.tar.gz`) 的 `package.json`, 源码里的 `vendor/libacde-next/acde-api` 不动; 工程里的 SDK 拷贝和 acdev 带的版本号不同时
 `acdev check` 提示更新, 靠的就是它每版都变. 页面资源和启动器已嵌进 acdev 二进制, 没有单独的 `acde-host` 包和 `libexec/app`.
 TLS 的加密底层是 ring, 不是 aws-lc: aws-lc-sys 在 Windows x86_64 上要 NASM, 每个平台都多编一个大 C 库; ring 的 Windows 汇编是预生成好的.
 
@@ -58,7 +58,7 @@ lib/acde-api/       @acde/api 的构建产物 (压缩的 js、d.ts、package.jso
 ```
 
 - `bun scripts/dist.ts [--api <目录>] [--sdk <版本>] [--version] [--out .dist] [--runtime <目录>]` (`--api` 默认
-  `../../libacde/acde-api` (并排检出的 libacde 的 SDK); 现在对不上: 新的 SDK 只有类型声明, 没有下面要求的 `src/index.js`, 见 libacde 的 `docs/agents/acde-api.md`; 没有 `package.json` 和 `src/index.js`, 或包名不是
+  `../vendor/libacde-next/acde-api` (子模块里 libacde 的 SDK); 现在对不上: 新的 SDK 只有类型声明, 没有下面要求的 `src/index.js`, 见 libacde 的 `docs/agents/acde-api.md`; 没有 `package.json` 和 `src/index.js`, 或包名不是
   `@acde/api` 时报错; `--sdk` 是 SDK 发出去的版本号, 写进两份拷贝的 `package.json`, 不给时用 `--api` 自己的). 它把 `--api` 打成 `acde-api-<SDK 版本>.tar.gz`, 把 `--runtime` 目录里的文件 (发布时是各平台的
   `acdevrt-<triple>`、`acdevtools-<triple>` 和 `acdev-guest-<版本>` 包) 拷进版本目录, 最后按版本目录里的全部文件写 `SHA256SUMS`. Windows 上打的归档
   没有 unix 的可执行位, 只供 Windows 和测试用 (`.gitattributes` 让 `skills/**`、`bin/acdev.sh` 和仓库根 `scripts/` 的 `install.sh`、`install.md` 在 Windows 检出里也是 LF); 发布在 Linux 上打. 归档前检查 (`scripts/shipped.ts` 的 `shipLeaks()`):

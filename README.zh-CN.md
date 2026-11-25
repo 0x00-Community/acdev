@@ -134,7 +134,7 @@ acdev install
 
 ### 🔧🦀 从源码构建
 
-- 📂 把 libacde 检出在本仓库旁边 (`../libacde`).
+- 📂 带子模块克隆 (`git clone --recurse-submodules`): libacde 是子模块 `vendor/libacde-next`.
 - 🦀 `cargo build` 构建 `acdev runtime`; `cd npm && bun install && bun run acdev -- --help` 从源码跑命令行.
 - ⏳ libacde 依赖的几个 Rust crate 还没发到 crates.io. 发布之前, 从源码构建可能解析不全依赖; 上面的安装脚本装的是现成的构建.
 

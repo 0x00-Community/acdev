@@ -135,7 +135,7 @@ item; `acdev doctor --fix` fixes what it can.
 
 ### 🔧🦀 Building from source
 
-- 📂 Check out libacde beside this repository (`../libacde`).
+- 📂 Clone with submodules (`git clone --recurse-submodules`): libacde is the submodule `vendor/libacde-next`.
 - 🦀 `cargo build` builds `acdev runtime`; `cd npm && bun install && bun run acdev -- --help` runs the CLI from source.
 - ⏳ A few Rust crates libacde depends on are not on crates.io yet. Until they are published, a build from source may not resolve
   every dependency; the installers above ship ready-made builds.

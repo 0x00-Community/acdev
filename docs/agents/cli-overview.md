@@ -3,7 +3,7 @@
 > 路径相对 CLI 包根 `npm/`。
 
 acdev 的开发者 CLI, 是本仓库的 `npm/` 子包 (原 acde-cli 仓库, 连历史并入).
-和运行时的关系像 wrangler 和 workerd: 并排检出的 libacde 是运行时库 (原 acdert), 二进制是仓库根上的 `acdev runtime`
+和运行时的关系像 wrangler 和 workerd: 子模块 `vendor/libacde-next` 里的 libacde 是运行时库 (原 acdert), 二进制是仓库根上的 `acdev runtime`
 (跨平台调试) 和 acdes (Dopame OS 的会话); acdev 建工程、构建、装包, `acdev dev` 拉起 acdev runtime. 运行时的一切 (清单、`acde:` 模块、后端怎么跑、
 窗口模型、dev IPC 的 op) 以仓库根 `AGENTS.md` 的第一原则和 libacde 的 `docs/agents/runtime/`、`docs/agents/web/` 为准, 这里只写工具.
 

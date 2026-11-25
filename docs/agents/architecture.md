@@ -6,7 +6,7 @@
 
 acdev 是 Dopame 的开发仓库, 方向是多平台模拟器. 本仓库有三块: 跨平台调试运行时 `acdev runtime` (仓库根的 `src/` 和 `crates/hostwin`)、
 在 QEMU 里跑 Dopame OS 的客户机工具 (`npm/src/vm/`、`crates/devd`、`crates/agent`、`crates/tool`) 和开发者命令行 `acdev` (`npm/`, 见 `docs/agents/cli-overview.md`).
-运行时库在并排检出的 libacde, Dopame OS 上的系统态运行时是 acdes.
+运行时库是子模块 `vendor/libacde-next` 里的 libacde, Dopame OS 上的系统态运行时是 acdes.
 
 `acdev runtime` 在 Linux / Windows / macOS 的别人桌面里开宿主原生窗口, 跑一个应用 (`acdev runtime app <id>`) 或一个桌面
 (`acdev runtime desktop <id|包目录>`); `acdev dev` 拉起的就是它. `acdev` 找运行时的顺序: `ACDEV_RUNTIME`, 装在 acdev 旁边的, PATH 上的 (`npm/src/cli.ts`).
@@ -15,8 +15,11 @@ acdev 是 Dopame 的开发仓库, 方向是多平台模拟器. 本仓库有三�
 
 - 仓库根的包 `acdev runtime` (`src/`): 可执行文件. `main.rs` 分命令 (`doctor` 自己做, `run` / `desktops` / `sessions` / `applications` / `open` 交给
   `acde::common`, 其余在 `acde_hostwin::run` 里起 Broker); `platform.rs` 的 `Host` 是 libacde `Platform` 的宿主窗口实现
-  (surface 认领给 hostwin、`native` 上加 hostnative 的导出、Windows 的内容类型、文件选择器); `hostnative.rs` 是 `native.Shell` 等宿主窗口
-  的 JS 绑定 (用 libacde lib 根上平铺导出的绑定工具); `chooser.rs` 先用 `acdev dev` 预设的答案, Linux 上不是无头时走 portal
+  (surface 认领给 hostwin、`Platform::exports` 给启动器的 `native` 加 hostnative 的导出、Windows 的内容类型、文件选择器); `hostnative.rs` 是
+  `native.Shell` 等宿主窗口的原生对象, 写成 libacde 引擎无关的 `acde::natives!` 表 (`acde::binding`), V8 和 j8 的启动器装同一张:
+  `Shell` 是 `SHELL_NATIVES`, `Shell.broker()` 返回 `BROKER` 表 (只在某些平台有的方法在表项上写 `#[cfg]`); 状态在启动器线程的线程局部量
+  `SHELL` 里, 对象参数经 `args.json` 读, 耗时的事 (截图、捕获、注入序列、审批、打开文件) 返回 `Value::Later`, `onEvents` 的回调是 `Callback`,
+  事件经 `acde::event_value` 转成值; `grant` 的 `token` 是十进制字符串 (令牌只是不透明的句柄, 进得了 JSON); `chooser.rs` 先用 `acdev dev` 预设的答案, Linux 上不是无头时走 portal
   (`acde::Portal`), 否则用宿主窗口的原生对话框; `doctor.rs` 是 `acdev runtime doctor [--json]`.
 - `crates/hostwin`: 宿主窗口和合成 (见 `docs/agents/hostwin.md`).
 - 合成器: 现在直接用 libacde 的 acde-gpu (wgpu: Vulkan / OpenGL / Metal / DX12); libacde 抽出合成器接口后, wgpu (vello) 实现搬到本仓库,

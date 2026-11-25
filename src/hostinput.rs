@@ -1,7 +1,6 @@
 use std::time::Duration;
 
 use acde::model::{BTN_LEFT, Injected, Pen, WheelSource};
-use acde::v8;
 use acde_hostwin::Shell;
 use acde_scene::input::{Event, pace};
 
@@ -17,53 +16,54 @@ pub enum Step {
     Key { code: u32, pressed: bool },
 }
 
-pub fn sequence(scope: &mut v8::PinScope, value: v8::Local<v8::Value>) -> Result<Vec<Event<Step>>, String> {
-    let list = v8::Local::<v8::Array>::try_from(value).map_err(|_| "injectSequence: the events are a list".to_owned())?;
-    (0..list.length())
-        .map(|i| {
-            let item = list.get_index(scope, i).ok_or("injectSequence: an event is missing")?;
-            event(scope, item).map_err(|why| format!("injectSequence: event {i}: {why}"))
-        })
-        .collect()
+pub fn sequence(value: &serde_json::Value) -> Result<Vec<Event<Step>>, String> {
+    let list = value.as_array().ok_or("injectSequence: the events are a list")?;
+    list.iter().enumerate().map(|(i, item)| event(item).map_err(|why| format!("injectSequence: event {i}: {why}"))).collect()
 }
 
-fn event(scope: &mut v8::PinScope, value: v8::Local<v8::Value>) -> Result<Event<Step>, String> {
-    let object = v8::Local::<v8::Object>::try_from(value).map_err(|_| "not an object".to_owned())?;
-    let text = |scope: &mut v8::PinScope, name: &str| {
-        acde::get(scope, object, name).filter(|v| v.is_string()).map(|v| v.to_rust_string_lossy(scope)).unwrap_or_default()
-    };
-    let number = |scope: &mut v8::PinScope, name: &str| {
-        let found = acde::get(scope, object, name).filter(|v| v.is_number()).and_then(|v| v.number_value(scope));
-        found.filter(|n| n.is_finite()).ok_or_else(|| format!("{name} is a number"))
-    };
-    let kind = text(scope, "type");
-    let point = |scope: &mut v8::PinScope| Ok::<_, String>((number(scope, "x")?, number(scope, "y")?));
+fn event(value: &serde_json::Value) -> Result<Event<Step>, String> {
+    let object = value.as_object().ok_or("not an object")?;
+    let text = |name: &str| object.get(name).and_then(serde_json::Value::as_str).unwrap_or_default().to_owned();
+    let number = |name: &str| object.get(name).and_then(serde_json::Value::as_f64).filter(|n| n.is_finite()).ok_or_else(|| format!("{name} is a number"));
+    let kind = text("type");
+    let point = || Ok::<_, String>((number("x")?, number("y")?));
     Ok(match kind.as_str() {
         "move" => {
-            let (x, y) = point(scope)?;
-            Event::Move(Step::Move(x, y, pen(scope, object)?))
+            let (x, y) = point()?;
+            Event::Move(Step::Move(x, y, pen(object)?))
         }
         "down" | "up" => {
             let pressed = kind == "down";
-            let step = Step::Button { at: point(scope)?, button: button(&text(scope, "button"))?, pressed, pen: pen(scope, object)? };
+            let step = Step::Button { at: point()?, button: button(&text("button"))?, pressed, pen: pen(object)? };
             if pressed { Event::Down(step) } else { Event::Up(step) }
         }
-        "wheel" => Event::Other(Step::Wheel { at: point(scope)?, dx: number(scope, "dx").unwrap_or(0.0), dy: number(scope, "dy").unwrap_or(0.0) }),
-        "keydown" | "keyup" => Event::Other(Step::Key { code: number(scope, "code")? as u32, pressed: kind == "keydown" }),
+        "wheel" => Event::Other(Step::Wheel { at: point()?, dx: number("dx").unwrap_or(0.0), dy: number("dy").unwrap_or(0.0) }),
+        "keydown" | "keyup" => Event::Other(Step::Key { code: number("code")? as u32, pressed: kind == "keydown" }),
         "wait" => {
-            let ms = number(scope, "ms").ok().filter(|ms| (0.0..=WAIT_MAX_MS).contains(ms)).ok_or("wait takes ms from 0 to 10000")?;
+            let ms = number("ms").ok().filter(|ms| (0.0..=WAIT_MAX_MS).contains(ms)).ok_or("wait takes ms from 0 to 10000")?;
             Event::Wait(Duration::from_millis(ms as u64))
         }
         other => return Err(format!("no input event {other:?} (move, down, up, wheel, keydown, keyup or wait)")),
     })
 }
 
-fn pen(scope: &mut v8::PinScope, object: v8::Local<v8::Object>) -> Result<Option<Pen>, String> {
-    let Some(value) = acde::get(scope, object, "pen").filter(|v| !v.is_null_or_undefined()) else { return Ok(None) };
-    let pen = v8::Local::<v8::Object>::try_from(value).map_err(|_| "pen is an object".to_owned())?;
-    let mut number = |name: &str, low: f64, high: f64| {
-        let Some(value) = acde::get(scope, pen, name).filter(|v| !v.is_undefined()) else { return Ok(0.0) };
-        value.number_value(scope).filter(|n| (low..=high).contains(n)).ok_or_else(|| format!("pen {name} is a number from {low} to {high}"))
+fn to_number(value: &serde_json::Value) -> f64 {
+    match value {
+        serde_json::Value::Null => 0.0,
+        serde_json::Value::Bool(b) => f64::from(u8::from(*b)),
+        serde_json::Value::Number(n) => n.as_f64().unwrap_or(f64::NAN),
+        serde_json::Value::String(s) if s.trim().is_empty() => 0.0,
+        serde_json::Value::String(s) => s.trim().parse().unwrap_or(f64::NAN),
+        serde_json::Value::Array(_) | serde_json::Value::Object(_) => f64::NAN,
+    }
+}
+
+fn pen(object: &serde_json::Map<String, serde_json::Value>) -> Result<Option<Pen>, String> {
+    let Some(value) = object.get("pen").filter(|v| !v.is_null()) else { return Ok(None) };
+    let pen = value.as_object().ok_or("pen is an object")?;
+    let number = |name: &str, low: f64, high: f64| {
+        let Some(value) = pen.get(name) else { return Ok(0.0) };
+        Some(to_number(value)).filter(|n| (low..=high).contains(n)).ok_or_else(|| format!("pen {name} is a number from {low} to {high}"))
     };
     Ok(Some(Pen {
         pressure: number("pressure", 0.0, 1.0)?,
@@ -71,7 +71,7 @@ fn pen(scope: &mut v8::PinScope, object: v8::Local<v8::Object>) -> Result<Option
         tilt_x: number("tiltX", -90.0, 90.0)?,
         tilt_y: number("tiltY", -90.0, 90.0)?,
         twist: number("twist", 0.0, 359.0)?,
-        eraser: acde::get(scope, pen, "eraser").is_some_and(|v| v.is_true()),
+        eraser: pen.get("eraser").and_then(serde_json::Value::as_bool).unwrap_or(false),
     }))
 }
 

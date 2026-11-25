@@ -14,7 +14,7 @@ pacman 不认的字符换成 `_`, 包修订号 1). 内容:
 - `/usr/lib/acdev/acdev-dev-sudo <用户>`: 写测试用的 sudo 规则 (上面那五条命令), 规则带用户和 UID, 所以由 provision 跑, 不在包里放成品.
 
 做法: 宿主找 acdevd (`Machine.devdBinary`, 同 `start`) 和 acdev-agent (`Machine.agentBinary`: Linux 上客户机与宿主同架构时同 acdevd 的找法, 变量 `ACDEV_AGENT`,
-共用产物目录 `logs/cargo-target/rust`, 都没有就 `cargo build --release`, 要旁边的 `../libacde`; 别的宿主取 `ACDEV_AGENT` 或安装目录的 `libexec/acdev-agent-<架构>`,
+共用产物目录 `logs/cargo-target/rust`, 都没有就 `cargo build --release`, 要子模块 `vendor/libacde-next`; 别的宿主取 `ACDEV_AGENT` 或安装目录的 `libexec/acdev-agent-<架构>`,
 没有时提示一句, 包里就不带代理), 在暂存目录的 `tools/root` 摆好文件和 `.PKGINFO`. 客户机里 provision 脚本 (建完用户之后):
 
 1. `pacman -Q acdev-guest-tools` 报出旧版本 (和这次不同时说一句它被替换);

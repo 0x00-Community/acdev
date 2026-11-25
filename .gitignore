@@ -6,9 +6,11 @@ __pycache__
 out
 logs/
 
-# macos desktop files
-.DS_Store
-
+# resolved fresh against the pinned libacde-next, which keeps no lock either
+Cargo.lock
 
 # the QEMU guest of scripts/vm.sh: disk images, the overlay disk, UEFI variables, sockets
 /.vm/
+
+# macos desktop files
+.DS_Store

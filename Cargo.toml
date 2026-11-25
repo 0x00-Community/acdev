@@ -1,10 +1,11 @@
 [workspace]
 resolver = "3"
-# crates/*: the host window. The runtime library is libacde (library name acde), checked out beside this repository (../libacde):
-# a path dependency outside the workspace, so a workspace of its own
+# crates/*: the host window. The runtime library is libacde (library name acde), the submodule vendor/libacde-next
+# (Akira-TL/libacde-next at a pinned commit), a workspace of its own
 members = ["crates/*"]
-# npm/: the acde CLI (bun), not built as a member
-exclude = ["npm", "crates/devd", "crates/agent", "crates/tool"]
+# npm/: the acde CLI (bun), not built as a member; vendor/: the libacde-next submodule; crates/devd, crates/agent
+# (the guest's, built for musl) and crates/tool: workspaces of their own
+exclude = ["npm", "vendor", "crates/devd", "crates/agent", "crates/tool"]
 
 [workspace.package]
 version = "1.0.0"
@@ -18,16 +19,23 @@ name = "acdev"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+# the build script lives in src/ so the repository root stays small
+build = "src/build.rs"
 
 [dependencies]
-libacde = { path = "../libacde" }
-acde-scene = { path = "../libacde/scene" }
+libacde = { path = "vendor/libacde-next" }
+# acde-scene: Akira-TL/acde-scene, the commit vendor/libacde-next pins
+acde-scene = { git = "ssh://git@github.com/Akira-TL/acde-scene.git", rev = "d7a919d56800841ba1a78f7b8cb94a82178d699d" }
 acde-hostwin = { path = "crates/hostwin" }
 # doctor.rs: draws a test frame on the GPU
 log = "0"
 serde_json = "1"
 # hostnative.rs: the dev IPC's shot carries the PNG as base64
 base64 = "0"
+
+[features]
+# experimental: app pages run on the j8 engine (libacde-next's engine-j8)
+engine-j8 = ["libacde/engine-j8"]
 
 [target.'cfg(target_os = "linux")'.dependencies]
 tikv-jemallocator = "0"
@@ -70,5 +78,5 @@ lto = "fat"
 codegen-units = 1
 
 [patch.crates-io]
-wgpu-hal = { path = "../libacde/vendor/wgpu-hal" }
-fontique = { path = "../libacde/vendor/fontique" }
+wgpu-hal = { path = "vendor/libacde-next/vendor/wgpu-hal" }
+fontique = { path = "vendor/libacde-next/vendor/fontique" }

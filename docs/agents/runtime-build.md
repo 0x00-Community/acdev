@@ -2,13 +2,16 @@
 
 > 路径相对仓库根。
 
-运行时库是并排检出的 libacde (`../libacde`, path 依赖, 不是本工作区的成员, 自成一个工作区), 它的 `vendor/blitz` 是子模块
-(在 libacde 里 `git submodule update --init`); rusty_v8 的预编译包可用 `RUSTY_V8_MIRROR` 指向自己的镜像. `Cargo.lock` 进 git, 见下文「依赖与 Cargo.lock」.
+运行时库是子模块 `vendor/libacde-next` 里的 libacde (path 依赖, 不是本工作区的成员, 自成一个工作区), 它的 `vendor/blitz` 又是子模块
+(`git submodule update --init --recursive`); acde-scene 是 git 依赖 (`Akira-TL/acde-scene`, 私有仓库, `.cargo/config.toml` 让 cargo 用 git 命令行取, ssh 密钥才生效),
+`rev` 和子模块里 libacde 钉的同一个提交. rusty_v8 的预编译包可用 `RUSTY_V8_MIRROR` 指向自己的镜像. `Cargo.lock` 不入库, 见下文「依赖与 Cargo.lock」.
 
 ```sh
 cargo build -p acdev                              # target/debug/acdev
 target/debug/acdev doctor
 ```
+
+`--features engine-j8`: 实验性, 应用页面跑在 j8 引擎上 (libacde 的 `engine-j8`); 不带时是 V8. 启动器的原生对象 (`src/hostnative.rs`) 两种引擎共用一份.
 
 ## 编译配置与产物目录
 
@@ -30,7 +33,7 @@ target/debug/acdev doctor
 
 napi-rs 在 MSVC 上经 `GetProcAddress` 在本进程里找 `napi_*`, 所以 `acdev.exe` 要导出它们, 否则启动即 panic (`napi-sys` 的
 `LoadLibraryExW failed`, 接着 `panic in a function that cannot unwind`). 名单由 libacde 的 `build.rs` 生成 (`napi.def`, 见它的 `docs/agents/runtime/ffi.md`),
-经 `links = "acde"` 的元数据 `DEP_ACDE_NAPI_DEF` 交过来, 本仓库的 `build.rs` 给 bin 加 `/DEF:`. 别的平台没有这个变量, 什么也不做.
+经 `links = "acde"` 的元数据 `DEP_ACDE_NAPI_DEF` 交过来, 本仓库的 `src/build.rs` 给 bin 加 `/DEF:`. 别的平台没有这个变量, 什么也不做.
 
 ## macOS 的 Info.plist
 
@@ -49,19 +52,15 @@ SHA-256 校验, 所以根包在 Windows MSVC (x86_64) 上直接依赖 `mach-dxco
 把它钉住. acdev 不提交 `Cargo.lock`, CI 每次 `cargo update`, 不钉就会解析到最新的 0.1.7.
 
 解除条件 (任一): 上游新版不再在构建时匿名调用 GitHub API (或允许带令牌、允许跳过); 或预编译的 DXC 放到自己的下载源, 由环境变量指给它;
-解除时删掉根 `Cargo.toml` 里这一项和本节. 现在 `Cargo.lock` 已进 git, 锁文件本身就把它定在 0.1.4; `Cargo.toml` 里的 `=0.1.4` 仍留着,
-是为了定期 `cargo update` 时不被顺手升到 0.1.7.
+解除时删掉根 `Cargo.toml` 里这一项和本节. 锁文件不入库, 所以靠 `Cargo.toml` 里的 `=0.1.4` 把它定住.
 
 ## 依赖与 Cargo.lock
 
-- `Cargo.lock` 进 git: 根工作区 (acdev、crates/hostwin, 加上并排 `../libacde` 及其 `vendor/blitz` 的全部依赖) 一份, 另编的 `crates/devd`、
-  `crates/tool`、`crates/tool` 各一份. 取包和构建都带 `--locked`; 锁文件和 Cargo.toml 对不上就直接失败, 不会悄悄解析到新版本.
-- 版本号提交在仓库里, 构建不改 `Cargo.toml` 和 `Cargo.lock` (`docs/agents/release-distribution.md`), `--locked` 校验的就是提交的锁文件.
-  提交新版本号时在本仓库跑 `cargo update -w`, 锁文件里 `acdev`、`acde-hostwin` 跟着变, 和版本号放同一个提交. libacde 的版本号归 libacde.
-- 更新依赖: 定期在工作树里 `cargo update` (三个小程序各在自己目录里跑), 只提交锁文件的变化, 单独一个提交
-  (`build: cargo update ...`, 正文写升了哪些要紧的包); 编过并跑过测试再推. 只升某一个包用 `cargo update -p <包>`.
-- libacde 改了依赖 (Cargo.toml 增删或改版本要求) 时, acdev 的锁文件要跟着更新, 否则 CI 的 `--locked` 失败: 在 acdev 里
-  `cargo update -p libacde` (必要时加上新依赖的名字), 和 libacde 的那次改动一起排进同一个测试点.
+- `Cargo.lock` 不入库 (`.gitignore`): 锁文件由每个检出按子模块里的 libacde 自己解析生成; libacde 的直接依赖都写死了版本,
+  间接依赖每次重新解析, 要复现一次构建, 记下本仓库的提交 (它钉住了子模块) 即可. 另编的 `crates/devd`、`crates/agent`、`crates/tool` 同样不入库.
+- 版本号提交在仓库里: `Cargo.toml` 的 `[workspace.package]` 和 `npm/package.json`. libacde 的版本号归 libacde.
+- 升 libacde: 把子模块指到 libacde-next 的新提交, 同时把根 `Cargo.toml` 和 `crates/agent/Cargo.toml` 里 acde-scene 的 `rev` 对齐到它钉的那个.
+- 只升某一个包用 `cargo update -p <包>`; libacde 改了依赖 (Cargo.toml 增删或改版本要求) 后, 本地已有的锁文件跟着 `cargo update -p libacde` (必要时加上新依赖的名字).
 
 ## 全局分配器 (`src/main.rs`)
 

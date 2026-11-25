@@ -22,7 +22,7 @@
   (表单值、滚动、焦点、选区由运行时恢复). 测试用 `test/fixtures/create-vite/<模板>/` 里 create-vite 9.3.4 原样的文件 (提到 HMR 的那些; 源码加了
   `.txt` 后缀, 免得被类型检查和格式检查当成本仓源码), 换新版 create-vite 时照着更新.
 - `@acde/api` 的依赖写法 (取代 11-17 的「本机绝对路径」): `acdev new` 和 `acdev sdk update` 把这个 acdev 自己那份 SDK
-  (`Sdk.dir()`: 检出跑的是 acdev 自己 `file:` 依赖的 SDK, 即并排检出的 `libacde/acde-api`; 全局装的是安装目录的 `current/lib/acde-api`; 设了 `ACDEV_SDK`
+  (`Sdk.dir()`: 检出跑的是 acdev 自己 `file:` 依赖的 SDK, 即子模块里的 `vendor/libacde-next/acde-api`; 全局装的是安装目录的 `current/lib/acde-api`; 设了 `ACDEV_SDK`
   时用它) 拷进工程的 `.acde-sdk/` (`Sdk.vendor`: SDK `package.json` 和它 `files` 列的项, 再加 `LICENSE` (SDK 目录或它上一层的, AGPL-3.0), 先拷到旁边的临时目录再换上),
   依赖写成相对路径 `file:./.acde-sdk` (`Sdk.spec()`). SDK 只有类型声明 (约 200 KB), 不发 npm; 工程连同 `.acde-sdk/` 进 git 就能在别的机器、CI 里装, 不要 acdev.
   `.acde-sdk` 不在模板的 `.gitignore` 里 (那里只有 `.acde/`), 在 `SKIPPED` (导入检查等的遍历) 和 `Changes.IGNORED` (`acdev dev` 的改动和监视) 里;
@@ -32,7 +32,7 @@
   版本配对 (`src/sdk.ts`): `Sdk.state` 的版本取依赖指向的那份 SDK 的 `package.json` (`Sdk.path`; tarball 地址从文件名取, 别的写法读
   `node_modules` 里装的). 依赖不是这个 acdev 的那份 SDK 时 (别的路径、旧工程的 tarball 地址; 两边都解析软链后比, 全局装的 `current` 是软链) `acdev check` 打警告、`acdev dev` 开始时打一行
   (`Sdk.warning`, `AppPackage.sdkWarning`): `package.json: @acde/api is <写法>, but this acdev keeps the SDK in the project (file:./.acde-sdk): run acdev sdk update`.
-  指向工程的 `.acde-sdk` 或这个 acdev 自己那份 SDK 的都算对 (本仓库和 dopame 这类并排检出的工程写 `file:../…/libacde/acde-api`, 照旧不报); 只是指向自己那份却写成绝对路径
+  指向工程的 `.acde-sdk` 或这个 acdev 自己那份 SDK 的都算对 (本仓库写 `file:../vendor/libacde-next/acde-api`, 照旧不报); 只是指向自己那份却写成绝对路径
   (11-24 之前 `acdev new` 写的) 时报 `… a path on this machine only, so the project does not install elsewhere: run acdev sdk update …`.
   路径对、版本和 `Sdk.paired()` 不同时报版本. `acdev sdk [dir]` 显示两边; `acdev sdk update [dir]` 把依赖 (原来在哪一节就改哪一节, 没有就加进
   devDependencies) 改成 `Sdk.spec()` 并重拷 `.acde-sdk/` (原来的先改名备着, 成功后删、失败或中断时换回), 按 `PackageManager.of` (锁文件或 `packageManager`) 重装. 版本对得上但 `node_modules` 里 (往上找)

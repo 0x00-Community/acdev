@@ -12,7 +12,7 @@ acdev is where developers meet Dopame. It is heading towards a multi-platform em
 
 ## Where the runtime lives
 
-The runtime itself (V8, DOM, rendering, the `acde:` modules) is the library libacde, checked out beside this repository. On Dopame OS the same library runs inside acdes. acdev only adds the host window, the CLI and the emulator.
+The runtime itself (V8, DOM, rendering, the `acde:` modules) is the library libacde, the submodule `vendor/libacde-next`. On Dopame OS the same library runs inside acdes. acdev only adds the host window, the CLI and the emulator.
 
 ## Where to read next
 

@@ -1,0 +1,3 @@
+[submodule "vendor/libacde-next"]
+	path = vendor/libacde-next
+	url = ../libacde-next.git
