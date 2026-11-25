@@ -8,7 +8,8 @@ References in your pages that start with `/` and point to a file in public:
 
 - In HTML: bundled as usual.
 - `url(/x)` in CSS: kept as is when the project is an app whose entry is HTML, because the runtime also serves the app's directory at `/`. Elsewhere (a desktop, or the apps it bundles) it is bundled as usual.
-- If the file can't be found anywhere, the build fails and tells you which URL in which file, and what's missing from public.
+- If the file can't be found anywhere and the app has a backend, the URL is kept as is: at run time a path at the app root that is no file goes to the backend (`<script src="/b/sync.js">` served by it). With Vite this prints `didn't resolve at build time, it will remain unchanged to be resolved at runtime` for CSS; that is expected.
+- If the file can't be found anywhere and there is no backend, the build fails and tells you which URL in which file, and what's missing from public.
 
 ## Files your scripts refer to
 

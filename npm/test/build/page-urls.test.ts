@@ -25,7 +25,7 @@ function build(dir: string, bundler: string) {
     .then((ran) => ({ ...ran, web: join(out, 'web') }))
 }
 
-const VITE_SAYS = 'can\'t be bundled without type="module" attribute'
+const VITE_LEAVES = ['can\'t be bundled without type="module" attribute', 'will remain unchanged to be resolved at runtime']
 const WEBPACK = 'var chi = {};\n' +
   '(function (module) { module.exports = { squared: 1 } })(typeof module === "object" ? module : {});\n'
 
@@ -46,7 +46,7 @@ describe('a <script> without type="module" is not bundled', () => {
         'public/legacy.js': 'var legacy = 1\n',
       })
       const result = await build(dir, bundler)
-      expect(result.stderr.split('\n').filter((line) => line && !line.includes(VITE_SAYS))).toEqual([])
+      expect(result.stderr.split('\n').filter((line) => line && !VITE_LEAVES.some((note) => line.includes(note)))).toEqual([])
       expect(result.code).toBe(0)
       const html = readFileSync(join(result.web, 'index.html'), 'utf8')
       expect(html).toContain('<script src="assets/main.js?v=3"></script>')
@@ -80,6 +80,37 @@ describe('a <script> without type="module" is not bundled', () => {
       expect(outside.stderr).toContain('../shared.js in site/index.html: a <script> without type="module" is copied ' +
         'as it is next to the page, so its file is in site/')
       expect(existsSync(join(outside.web, 'shared.js'))).toBe(false)
+    })
+  }
+})
+
+describe('a URL starting with / that is no file is left to the backend', () => {
+  for (const bundler of BUNDLERS) {
+    test(`${bundler}: with a backend the build keeps it; without one it fails`, async () => {
+      const files = {
+        'index.html': '<!doctype html><link rel="stylesheet" href="./style.css">' +
+          '<link rel="icon" href="/b/icon.svg"><script src="/b/sync.js"></script><p>x</p>',
+        'style.css': 'body { background: url(/b/bg.png); }',
+      }
+      const served = await build(project({
+        'acde.config.jsonc': '{ "type": "app", "id": "vorld", "backend": { "entry": "api.ts" } }',
+        'api.ts': 'export default { fetch: () => new Response("b") }\n',
+        ...files,
+      }), bundler)
+      expect(served.stderr.split('\n').filter((line) => line && !VITE_LEAVES.some((note) => line.includes(note)))).toEqual([])
+      expect(served.code).toBe(0)
+      const html = readFileSync(join(served.web, 'index.html'), 'utf8')
+      expect(html).toContain('<script src="/b/sync.js"></script>')
+      expect(html).toMatch(/<link rel="icon" href="\/b\/icon\.svg">/)
+      const css = readdirSync(served.web, { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.css'))
+        .map((file) => readFileSync(join(served.web, file), 'utf8')).join('\n')
+      expect(css).toContain('url(/b/bg.png)')
+      const alone = await build(project({
+        'acde.config.jsonc': '{ "type": "app", "id": "vorld", "backend": false }',
+        ...files,
+      }), bundler)
+      expect(alone.code).toBe(1)
+      expect(alone.stderr).toContain('in index.html: there is no public/b/')
     })
   }
 })

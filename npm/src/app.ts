@@ -402,12 +402,14 @@ export class Project {
   }
 
   async #web(entry: string, out: string, base: string, own: boolean): Promise<string> {
-    const html = Bundler.isHtml(entry)
+    const config = this.config
+    const rooted = own && Bundler.isHtml(entry) && config.type === 'app'
     const rules: PublicRules = {
       dir: this.dir,
-      publicDir: join(this.dir, this.config.public ?? 'public'),
+      publicDir: join(this.dir, config.public ?? 'public'),
       own,
-      rooted: own && html && this.config.type === 'app',
+      rooted,
+      backend: rooted && config.type === 'app' && this.#server(config.backend) !== undefined,
     }
     const page = await this.#bundler.web({ entry, out, base, rules, dev: this.#dev })
     if (own && existsSync(rules.publicDir))

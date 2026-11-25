@@ -20,6 +20,7 @@ export interface PublicRules {
   readonly publicDir: string
   readonly own: boolean
   readonly rooted: boolean
+  readonly backend: boolean
 }
 
 export interface WebJob {
@@ -75,7 +76,8 @@ class ClassicScripts {
       if (src === null || src === '' || ClassicScripts.REMOTE.test(src)) continue
       const rooted = src.startsWith('/')
       paths.add(src).add(rooted ? join(rules.dir, src) : resolve(dirname(entry), src))
-      scripts.push(rooted ? ClassicScripts.#rooted(src, entry, rules) : ClassicScripts.#relative(src, entry, rules))
+      const script = rooted ? ClassicScripts.#rooted(src, entry, rules) : ClassicScripts.#relative(src, entry, rules)
+      if (script) scripts.push(script)
     }
     return new ClassicScripts(scripts, paths)
   }
@@ -111,12 +113,13 @@ class ClassicScripts {
     return decodeURIComponent(src.replace(/[?#].*$/s, ''))
   }
 
-  static #rooted(src: string, entry: string, rules: PublicRules): Script {
+  static #rooted(src: string, entry: string, rules: PublicRules): Script | null {
     const rel = ClassicScripts.#path(src).slice(1)
     const own = join(rules.dir, rel)
     const file = existsSync(own) && statSync(own).isFile() ? own : Bundler.publicFile(rules, rel)
-    if (!file) throw PublicError.of(rules, rel, entry)
-    return { file, to: rel }
+    if (file) return { file, to: rel }
+    if (rules.backend) return null
+    throw PublicError.of(rules, rel, entry)
   }
 
   static #relative(src: string, entry: string, rules: PublicRules): Script {
@@ -382,6 +385,7 @@ export class BunBundler extends Bundler {
     const file = Bundler.publicFile(rules, rel)
     const html = /\.html?$/i.test(importer)
     if (file) return rules.rooted && ((css && !inProject) || html) ? { path, external: true } : { path: file }
+    if (rules.backend && (css || html)) return { path, external: true }
     throw PublicError.of(rules, rel, importer)
   }
 
@@ -516,6 +520,7 @@ export class ViteBundler extends Bundler {
       const rel = clean.slice(1)
       if (existsSync(join(rules.dir, rel))) return url
       const file = Bundler.publicFile(rules, rel)
+      if (!file && rules.backend) return url
       if (!file) throw PublicError.of(rules, rel, importer)
       return rules.own ? url : ViteBundler.#relative(importer, file) + url.slice(clean.length)
     }
@@ -524,6 +529,7 @@ export class ViteBundler extends Bundler {
       if (existsSync(clean)) return url
       const rel = clean.slice(1)
       const file = Bundler.publicFile(rules, rel)
+      if (!file && rules.backend) return url
       if (!file) throw PublicError.of(rules, rel, importer)
       return rules.rooted ? url : ViteBundler.#relative(importer, file) + url.slice(clean.length)
     }

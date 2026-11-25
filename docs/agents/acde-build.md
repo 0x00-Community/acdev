@@ -52,7 +52,8 @@ Node 上 `node` 跑. 配置写了 `entry` 时不认 Vite (html / desktop 模板�
   服务里静态导入 `acde:*` 的报错末尾指向这个字段: `…, listed in its modules in acde.config.jsonc ("services": { "clock": { "module": "<file>",
   "modules": ["<name>"] } })`. 模板的注释和 skill 写的是同一个字段 (`test/build/templates.test.ts` 把注释里的例子交给 `Manifest.configServices`, 并对着 schema 的两种写法).
 - `public/` (插件 `acde-public`): 复制进工程自己的应用的 `web/` 和桌面页的 `desktop/` (桌面里的应用不复制). 以 `/` 开头、落在 public 里的引用:
-  HTML 里的照常打包; CSS 的 `url(/x)` 在工程自己的 HTML 入口应用里原样留着 (运行时应用目录也挂在 `/` 下), 别处照打包处理; 哪儿都没有时构建失败,
+  HTML 里的照常打包; CSS 的 `url(/x)` 在工程自己的 HTML 入口应用里原样留着 (运行时应用目录也挂在 `/` 下), 别处照打包处理; 哪儿都没有时: 工程自己的 HTML 入口应用
+  有后端 (`PublicRules.backend`) 就原样留着 (运行时把应用根下不是资源的同源路径交给后端, 见 libacde `docs/agents/web/backend.md`), 否则构建失败,
   说清哪个文件的哪个 URL、public 里缺什么 (`PublicError`).
 - HTML 入口里内联 `<style>` 和 `style` 属性的 `url()`: Vite 自己当 CSS 处理; Bun 不管它们, 构建后 `InlineStyles` (`src/inline-styles.ts`)
   改写产出的 HTML: 相对 URL 按入口所在目录找文件, 复制成 `<名字>-<hash8>.<ext>` 放进产物根目录, URL 换成 `<base><文件名>` (保留 `?`/`#` 后缀);
@@ -61,7 +62,7 @@ Node 上 `node` 跑. 配置写了 `entry` 时不认 Vite (html / desktop 模板�
   没改的属性原样留着; `<style>` 里是原始文本, 不解码.
 - **经典脚本** (`ClassicScripts`): HTML 入口里只有 `<script type="module">` 交给打包器. 别的 `<script src>` (经典脚本、`nomodule`、
   数据块) 原样留在页面里, 本地文件原样复制: 相对的放到页面旁边的同一相对路径 (只能在页面所在目录及其下, 否则构建失败), `/` 开头的从工程或 public 找
-  (都没有时 `PublicError`), 放到产物根下同一路径. 原因: Bun 1.4 把 HTML 里所有 `<script src>` 并进一个 ES 模块块, 经典脚本被包进 `__commonJS`
+  (都没有时同上: 有后端就留给后端, 否则 `PublicError`), 放到产物根下同一路径. 原因: Bun 1.4 把 HTML 里所有 `<script src>` 并进一个 ES 模块块, 经典脚本被包进 `__commonJS`
   而且不执行, `this` 和顶层 `var` 也变了, 带查询串的 `src` 解析失败 (webpack 产物里的 `module.exports` 因此出错). Bun 上用插件 `acde-classic-scripts` 把这些
   引用标成外部 (按 `src` 原文和解析后的绝对路径认, 只认入口 HTML 发出的); Vite 本来就不打它们, 只报 `can't be bundled without type="module"`
   警告, 不复制文件. 两边构建后都由 `ClassicScripts.copy` 复制. 现成的站点 (别的工具打好的) 不另设模式: 配置写 `"public": "<目录>"`、
