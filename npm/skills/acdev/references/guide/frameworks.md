@@ -54,6 +54,8 @@ To serve a site some other tool built (webpack output, a static export) without 
 
 The whole folder is copied into the app as is; the page's classic scripts are not rebundled, so code such as `module.exports = …` in webpack output keeps working. Its module scripts and stylesheets are still bundled.
 
+A stylesheet rule whose selector is invalid (`.b::before input`, found in Bootstrap 4) is dropped with a warning, as a browser drops it, when Vite builds; Bun's bundler still fails the build on it.
+
 On Bun it uses `Bun.build`; on Node.js it uses the project's Vite (if it's missing, you're told to `add it with <pm> add -D vite`). The rules are the same on both.
 
 ## Vite plugin

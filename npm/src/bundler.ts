@@ -471,6 +471,7 @@ export class ViteBundler extends Bundler {
       publicDir: hasPublic ? job.rules.publicDir : false,
       define: { 'process.env.NODE_ENV': '"production"' },
       plugins: [acdeVite(), ViteBundler.#public(job.rules)],
+      css: { lightningcss: { errorRecovery: true } },
       ...(job.rules.rooted && {
         experimental: {
           renderBuiltUrl: (file: string, info: { type: string; hostType: string }) =>

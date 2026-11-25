@@ -366,6 +366,20 @@ describe('acdev build with Vite (as on Node.js; here ACDEV_BUNDLER=vite on bun, 
     expect(html.stderr).toContain(`/gone.svg in index.html: there is no ${join('public/gone.svg')}`)
   })
 
+  test('an invalid selector drops only its rule, with a warning, as a browser does', async () => {
+    const result = await build(project({
+      'package.json': '{"name": "boot"}',
+      'index.html': '<!doctype html><link rel="stylesheet" href="./style.css"><p>x</p>',
+      'style.css': '.a { color: red; }\n.b::before input { color: blue; }\n.c { color: green; }\n',
+    }))
+    expect(result.code).toBe(0)
+    expect(result.stderr).toContain('.b::before input')
+    const css = text(join(result.out, 'web'), '.css')
+    expect(css).toContain('.a{color:red}')
+    expect(css).toContain('.c{color:green}')
+    expect(css).not.toContain('input')
+  })
+
   test('no vite in the project: says how to add it with its package manager', async () => {
     const dir = project(
       { 'package.json': '{"name": "plain"}', 'package-lock.json': '{}', 'index.html': '<!doctype html><p>x</p>' },
