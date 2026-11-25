@@ -53,11 +53,30 @@ interface Script {
   readonly to: string
 }
 
-class ClassicScripts {
-  static readonly TAG = /<script\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi
-  static readonly ATTRIBUTE = /\s([^\s"'>/=]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+))?/g
-  static readonly REMOTE = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i
+const ATTRIBUTE = /\s([^\s"'>/=]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+))?/g
+const REMOTE = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i
 
+function* tagAttributes(html: string, tag: string): Generator<ReadonlyMap<string, string>> {
+  for (const [, attributes] of html.matchAll(new RegExp(String.raw`<${tag}\b((?:[^>"']|"[^"]*"|'[^']*')*)>`, 'gi'))) {
+    const found = new Map<string, string>()
+    for (const [, name, value] of attributes!.matchAll(ATTRIBUTE)) {
+      const key = name!.toLowerCase()
+      if (!found.has(key))
+        found.set(key, value === undefined ? '' : InlineStyles.decode(value.replace(/^(["'])([\s\S]*)\1$/, '$2')))
+    }
+    yield found
+  }
+}
+
+function localPath(src: string): string {
+  return decodeURIComponent(src.replace(/[?#].*$/s, ''))
+}
+
+function isFile(path: string): boolean {
+  return existsSync(path) && statSync(path).isFile()
+}
+
+class ClassicScripts {
   static readonly NONE = new ClassicScripts([], new Set())
 
   readonly #scripts: readonly Script[]
@@ -71,9 +90,10 @@ class ClassicScripts {
   static of(entry: string, rules: PublicRules): ClassicScripts {
     const scripts: Script[] = []
     const paths = new Set<string>()
-    for (const [, attributes] of readFileSync(entry, 'utf8').matchAll(ClassicScripts.TAG)) {
-      const src = ClassicScripts.#classicSrc(attributes!)
-      if (src === null || src === '' || ClassicScripts.REMOTE.test(src)) continue
+    for (const attributes of tagAttributes(readFileSync(entry, 'utf8'), 'script')) {
+      if (attributes.get('type')?.trim().toLowerCase() === 'module') continue
+      const src = attributes.get('src')?.trim()
+      if (!src || REMOTE.test(src)) continue
       const rooted = src.startsWith('/')
       paths.add(src).add(rooted ? join(rules.dir, src) : resolve(dirname(entry), src))
       const script = rooted ? ClassicScripts.#rooted(src, entry, rules) : ClassicScripts.#relative(src, entry, rules)
@@ -98,25 +118,10 @@ class ClassicScripts {
     }
   }
 
-  static #classicSrc(attributes: string): string | null {
-    let src: string | null = null
-    for (const [, name, value] of attributes.matchAll(ClassicScripts.ATTRIBUTE)) {
-      const text = value === undefined ? '' : InlineStyles.decode(value.replace(/^(["'])([\s\S]*)\1$/, '$2'))
-      const key = name!.toLowerCase()
-      if (key === 'type' && text.trim().toLowerCase() === 'module') return null
-      if (key === 'src' && src === null) src = text.trim()
-    }
-    return src
-  }
-
-  static #path(src: string): string {
-    return decodeURIComponent(src.replace(/[?#].*$/s, ''))
-  }
-
   static #rooted(src: string, entry: string, rules: PublicRules): Script | null {
-    const rel = ClassicScripts.#path(src).slice(1)
+    const rel = localPath(src).slice(1)
     const own = join(rules.dir, rel)
-    const file = existsSync(own) && statSync(own).isFile() ? own : Bundler.publicFile(rules, rel)
+    const file = isFile(own) ? own : Bundler.publicFile(rules, rel)
     if (file) return { file, to: rel }
     if (rules.backend) return null
     throw PublicError.of(rules, rel, entry)
@@ -125,13 +130,13 @@ class ClassicScripts {
   static #relative(src: string, entry: string, rules: PublicRules): Script {
     const where = relative(rules.dir, entry) || entry
     const page = dirname(entry)
-    const file = resolve(page, ClassicScripts.#path(src))
+    const file = resolve(page, localPath(src))
     const to = relative(page, file)
     if (to.startsWith('..') || isAbsolute(to)) {
       throw new Error(`${src} in ${where}: a <script> without type="module" is copied as it is next to the page, ` +
         `so its file is in ${relative(rules.dir, page) || '.'}/`)
     }
-    if (!existsSync(file) || !statSync(file).isFile())
+    if (!isFile(file))
       throw new Error(`${src} in ${where}: there is no ${relative(rules.dir, file) || file}`)
     return { file, to }
   }
@@ -251,7 +256,7 @@ if (typeof serve === "function" && main && typeof main.fetch === "function") ser
 
   static publicFile(rules: PublicRules, rel: string): string | null {
     const file = join(rules.publicDir, rel)
-    return existsSync(file) && statSync(file).isFile() ? file : null
+    return isFile(file) ? file : null
   }
 }
 
@@ -271,23 +276,19 @@ export class AssetUrls {
       all: string, kind: string, _quote: string, path: string, options = '',
     ) => {
       const target = resolve(dirname(file), path)
-      if (!AssetUrls.#isFile(target)) return all
+      if (!isFile(target)) return all
       const url = worker(target, AssetUrls.MODULE.test(options))
       return `new ${kind}(new URL(${JSON.stringify(url)}, import.meta.url)${options}`
     })
     const imports: string[] = []
     const out = started.replace(AssetUrls.PATTERN, (all: string, _quote: string, path: string) => {
-      if (AssetUrls.FILTER.test(path) || !AssetUrls.#isFile(resolve(dirname(file), path))) return all
+      if (AssetUrls.FILTER.test(path) || !isFile(resolve(dirname(file), path))) return all
       const name = `__acdeAssetUrl${imports.length}`
       imports.push(`import ${name} from ${JSON.stringify(path)} with { type: 'file' };`)
       return `new URL(${name}, import.meta.url)`
     })
     const rewritten = imports.length ? `${imports.join(' ')} ${out}` : out
     return rewritten === source ? null : rewritten
-  }
-
-  static #isFile(path: string): boolean {
-    return existsSync(path) && statSync(path).isFile()
   }
 
   static loader(file: string): 'js' | 'jsx' | 'ts' | 'tsx' {
