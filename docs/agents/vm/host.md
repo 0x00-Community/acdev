@@ -68,13 +68,15 @@
   - 客户机一侧: Mesa 的 venus 驱动 (Arch 的 `vulkan-virtio`) 已在镜像里, 客户机内核要 5.16 以上, Mesa 24.2 以上. `vulkaninfo --summary` 里
     看到 `Virtio-GPU Venus (…)` 就是开了; acdes 日志里 `render: wgpu vulkan on /dev/dri/renderD128` 是选中了它.
 - Windows 宿主上的 3D (virgl, acdev-next#37): QEMU 的 Windows 安装包 (Stefan Weil, 11.1.0 起查过) 带着 `virtio-vga-gl`、
-  `-display sdl,gl=on|core|es`、virglrenderer 和 ANGLE 的 `libEGL.dll` / `libGLESv2.dll`. acdev 在 Windows 上有窗口时用显卡 `virtio-vga-gl`、
-  窗口 `sdl,gl=core` (宿主显卡驱动的桌面 OpenGL, 经 WGL, 要 3.0 以上的上下文; 不带 3D 仍是 gtk).
-  - 实测 (2026-11-26, 用户的 Windows, QEMU 11.1.0 weilnetz 20260811, WHPX, RTX 2080 Ti): `sdl,gl=core` 和 `sdl,gl=on` 下客户机是
-    `+virgl`, acdes 的合成器和网页光栅都走 OpenGL ES (virgl), 画面正常; `sdl,gl=es` (经 ANGLE) 起机即崩 (0xc0000005, 空函数指针),
-    设 `SDL_OPENGL_ES_DRIVER` 等变量也一样. 选 `core` 不选 `on`: `on` 建不出桌面 GL 时会改建 ES 上下文, 又落回会崩的那条路.
+  `-display sdl,gl=on|core|es`、`gtk,gl=on`、virglrenderer 和 ANGLE 的 `libEGL.dll` / `libGLESv2.dll`. acdev 在 Windows 上有窗口时用显卡
+  `virtio-vga-gl`、窗口 `gtk,gl=on` (和不带 3D 时一样是 gtk 窗口, 只多了 GL).
+  - 实测 (2026-11-26, 用户的 Windows, QEMU 11.1.0 weilnetz 20260811, WHPX, RTX 2080 Ti): `gtk,gl=on` 下客户机是 `+virgl`, acdes 的合成器和
+    网页光栅都走 OpenGL ES (virgl), 画面正常 (窗口一开始 640×480, 同 Linux 的 gtk), 起机和 `acdev vm stop` 5/5 正常 (关机 18 到 19 秒).
+  - 不用 SDL 窗口: `sdl,gl=es` (经 ANGLE) 起机即崩 (0xc0000005, 空函数指针), 设 `SDL_OPENGL_ES_DRIVER` 等变量也一样; `sdl,gl=core` 和
+    `sdl,gl=on` 能起、客户机也是 `+virgl`, 但 `vm stop` 10/10 关不了机 (客户机关了, QEMU 不退, acdev 等满超时后 SIGTERM), 另见过 2 次起机卡在
+    UEFI 引导菜单. 不开 3D 时 SDL 没有这些问题 (acdev-next#41).
   - `auto` 开、`virgl` 指定开; 不行时 `auto` 说一句不开, `virgl` 报错: `--headless` (`egl-headless` 要 Linux 的渲染节点, Windows 上没有);
-    `--outputs` 大于 1 (SDL 窗口只显示第一个输出); `-display help` 里没有 `sdl`; `-device help` 里没有 `virtio-vga-gl`. 不查渲染节点.
+    `-display help` 里没有 `gtk`; `-device help` 里没有 `virtio-vga-gl`. 不查渲染节点. `--outputs` 大于 1 时照 gtk 每个输出一个标签页 (带 3D 时 Windows 上未实测).
   - 只有 OpenGL / OpenGL ES: 客户机里的 Vulkan 要 venus, 它要宿主的 blob 内存共享, QEMU 文档只列了 Linux 宿主的条件, 所以 `--3d venus` 在
     Windows 上报错, `auto` 不探测 venus. 页面的 WebGPU 只用 Vulkan, Windows 上的 virgl 帮不上它; acdes 要在 OpenGL ES 上合成和光栅才用得上.
   macOS 的 cocoa 显示能不能接 GL 没查.

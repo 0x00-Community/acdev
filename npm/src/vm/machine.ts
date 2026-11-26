@@ -296,7 +296,6 @@ export class Machine {
     if (display === 'sdl') return gl ? 'sdl,gl=on' : 'sdl'
     if (display === 'gtk') return gl ? 'gtk,gl=on' : 'gtk'
     if (this.host.platform === 'darwin') return 'cocoa'
-    if (this.host.platform === 'win32') return gl ? 'sdl,gl=core' : 'gtk'
     return gl ? 'gtk,gl=on' : 'gtk'
   }
 

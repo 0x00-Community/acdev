@@ -17,7 +17,7 @@ const READY: VenusFacts = {
 
 const WINDOW: Omit<GlFacts, 'asked'> = {
   platform: 'linux', vga: 'virtio', display: 'sdl', outputs: 1, device: 'virtio-vga-gl', devices: () => ['virtio-vga-gl'],
-  displays: () => ['sdl'], renderNode: () => true,
+  displays: () => ['gtk', 'sdl'], renderNode: () => true,
 }
 
 const OLD: VenusFacts = { ...READY, qemu: '8.2.2' }
