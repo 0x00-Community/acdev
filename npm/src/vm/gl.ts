@@ -199,12 +199,9 @@ function resolved(asked: GraphicsAsked, choice: GlChoice, venus: () => VenusChoi
   }
   if (asked === 'virgl') return { gl: true, venus: null, status: `${VIRGL}: --3d virgl` }
   const probed = venus()
-  if (asked === 'venus') {
-    if (!probed.venus) throw new Error(`vm start: --3d venus: ${probed.why}`)
-    return { gl: true, venus: probed.venus, status: `3D: venus (Vulkan) and virgl (OpenGL): ${probed.why}` }
-  }
-  const why = probed.venus ? `only with --3d venus (this host has it: ${probed.why})` : probed.why
-  return { gl: true, venus: null, status: `${VIRGL}: ${why}` }
+  if (probed.venus) return { gl: true, venus: probed.venus, status: `3D: venus (Vulkan) and virgl (OpenGL): ${probed.why}` }
+  if (asked === 'venus') throw new Error(`vm start: --3d venus: ${probed.why}`)
+  return { gl: true, venus: null, status: `${VIRGL}: ${probed.why}` }
 }
 
 export function chooseGraphics(

@@ -29,13 +29,14 @@ function choose(asked: GraphicsAsked, facts: Partial<Omit<GlFacts, 'asked'>> = {
 }
 
 describe('acdev vm start --3d auto|venus|virgl|off', () => {
-  test('auto is virgl only, and says whether this host could add venus', () => {
+  test('auto is venus where the host has it, else virgl with the reason', () => {
     const auto = choose('auto')
-    expect([auto.gl, auto.venus]).toEqual([true, null])
-    expect(auto.status).toBe(`3D: virgl (OpenGL), no venus (Vulkan) in the guest: only with --3d venus (this host has it: QEMU 10.1.2, `
-      + `host kernel 6.18.54.1-microsoft-standard-WSL2, render server ${SERVER})`)
+    expect([auto.gl, auto.venus]).toEqual([true, { hostmem: HOSTMEM, honorGuestPat: false }])
+    expect(auto.status).toBe(`3D: venus (Vulkan) and virgl (OpenGL): QEMU 10.1.2, host kernel 6.18.54.1-microsoft-standard-WSL2, render server ${SERVER}`)
     expect(auto.said).toEqual([auto.status])
-    expect(choose('auto', {}, OLD).status).toContain('in the guest: QEMU 8.2.2 is older than 9.2')
+    const old = choose('auto', {}, OLD)
+    expect([old.gl, old.venus]).toEqual([true, null])
+    expect(old.status).toBe('3D: virgl (OpenGL), no venus (Vulkan) in the guest: QEMU 8.2.2 is older than 9.2, the first with venus')
     expect(choose('auto', { display: 'none' })).toEqual({ gl: false, venus: null, status: '3D: off', said: [] })
     expect(choose('auto', { display: 'vnc' }).said).toEqual(['3D: off: --vnc has no GL display'])
   })

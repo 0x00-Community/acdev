@@ -35,9 +35,9 @@
   `add_device_config(DEV_PARALLEL, vc)`); gtk 把它放进标签页, SDL 给每个控制台开一个窗口, 就多出一个 640×384 的 `QEMU (acdev-1)`. 所以总是加
   `-parallel none`. 默认监视器不会出来: 给了 `-qmp` 就不再配 (`default_monitor = 0`); 串口已经接到 `serial.log`.
 - 转发方式 `--3d auto|venus|virgl|off` (`src/vm/gl.ts` 的 `chooseGraphics`), 默认 `auto`:
-  - `auto`: 有窗口时开 virgl, `--headless` 不开 (原因见下面截图一条); 下面列的宿主或显示不行时说一句并不开 3D; 起了以后 QEMU 报 GL 错时不带 3D 再起一次.
-    venus 在 `auto` 里不开 (acdes 在 venus 上导入别处分配的 dma-buf 会被 Mesa 的 venus 驱动 abort, 修好前要明说才开, 用户 2026-11-26 定),
-    但照样探测, `3D: …` 一行写明这台宿主能不能开 venus.
+  - `auto`: 有窗口时开 3D, `--headless` 不开 (原因见下面截图一条): 宿主能开 venus 就开 venus (连同 virgl), 不能就只开 virgl, `3D: …` 一行写明原因
+    (acdes#43, 2026-11-27 起; acdes main 221e3ea 起在 venus 上不再崩). 下面列的宿主或显示不行时说一句并不开 3D; 起了以后 QEMU 报 GL 错时不带 3D 再起一次,
+    venus 不另有“起不来再退回 virgl”: 是否开 venus 只看起机前的探测.
   - `venus`、`virgl`: 指定什么开什么, `--headless` 也开 (用 `egl-headless`, 起的时候说一句截图用不了). 宿主或显示不支持时报错退出并写明原因,
     不悄悄降级; 起了以后 QEMU 失败也不再换方式重起, 直接报 QEMU 的日志. `--vga std` 加 `venus` / `virgl` 报错. `off` 不开.
 - 3D (virgl): 用带 GL 的 virtio 显卡 (`virtio-vga-gl`, aarch64 是 `virtio-gpu-gl-pci`),
@@ -51,8 +51,8 @@
   单独跑会因为 GL 模块的符号 (`qemu_egl_display`) 没载入而报错, 所以只看 `-device help` 的列表.
   WSL2 的 `renderD128` 挂在 `faux_driver` 上, 不是能开 GBM 的真显卡节点: `--headless --3d virgl` 的 `egl-headless` 起不来 (QEMU 报
   `egl: no drm render node available`), `auto` 下退回不带 3D (2026-11-26 pc4080 实测). WSL 里的 3D 只有经 WSLg 的窗口 (`sdl,gl=on`).
-- venus (客户机里的 Vulkan, 也在 `src/vm/gl.ts`): `--3d venus` 时判断宿主能不能同时开 venus, 能就给 GL 显卡加 `blob=true,hostmem=4G,venus=true`,
-  不能就报错写明原因; `auto` 只探测、写进说明. acdes 的合成器和网页光栅只用 Vulkan (`wgpu:vulkan`), 只有 virgl 时客户机里没有 Vulkan 设备, acdes 退回 CPU.
+- venus (客户机里的 Vulkan, 也在 `src/vm/gl.ts`): `--3d venus` 和 `auto` 时判断宿主能不能同时开 venus, 能就给 GL 显卡加 `blob=true,hostmem=4G,venus=true`,
+  不能就报错写明原因; `auto` 能开就开, 不能就只开 virgl. acdes 的合成器和网页光栅只用 Vulkan (`wgpu:vulkan`), 只有 virgl 时客户机里没有 Vulkan 设备, acdes 退回 CPU.
   - 判断 (QEMU 文档《VirtIO GPU》的宿主要求, https://www.qemu.org/docs/master/system/devices/virtio/virtio-gpu.html ), 按顺序, 第一个不满足的写进说明:
     QEMU 9.2 或更新 (`qemu-system --version`; venus 属性从 9.2 起有); 宿主内核 6.13 或更新 (`os.release()`; KVM 要它才能把显卡内存映射进客户机);
     virglrenderer 编进了 venus 且装了它的渲染服务进程 (render server).
@@ -63,9 +63,7 @@
     客户机的 venus 设备类型是 CPU, acdes 不把它当 GPU 用.
   - QEMU 11.0 起 x86 的 KVM 加 `honor-guest-pat=auto` (`accelArgs`): Mesa 的 venus 文档要求 Intel CPU 带独立显卡、NVIDIA 或 xe 驱动时开它
     (宿主内核 6.16 起才生效; `auto` 在内核不支持时不开, 不报错). 出处 https://docs.mesa3d.org/drivers/venus.html .
-  - QEMU 链的 virglrenderer 早于 1.0 时探测看不出来, QEMU 起机报 `old virglrenderer, venus unsupported`, `--3d venus` 照样报错退出.
-  - 已知问题 (110 实测, acdes 0.0.11): 开 venus 后 acdes 的合成器起来几秒就 abort, 宿主日志是 render server 的
-    `vkr: failed to query resource props: invalid res_id N`; 客户机里的 `vulkaninfo` 和 acdes 选中 venus 都正常. 修在 acdes.
+  - QEMU 链的 virglrenderer 早于 1.0 时探测看不出来, QEMU 起机报 `old virglrenderer, venus unsupported` 后退出: `--3d venus` 报错退出, `auto` 按 GL 错不带 3D 再起.
   - 起的时候打一行 `3D: …` 说走了哪条路和原因, 同一行写进 `run/gl` 的第二行, `acdev vm status` 原样打出来; 第一行是 `off`、`virgl` 或 `venus`.
   - 客户机一侧: Mesa 的 venus 驱动 (Arch 的 `vulkan-virtio`) 已在镜像里, 客户机内核要 5.16 以上, Mesa 24.2 以上. `vulkaninfo --summary` 里
     看到 `Virtio-GPU Venus (…)` 就是开了; acdes 日志里 `render: wgpu vulkan on /dev/dri/renderD128` 是选中了它.
