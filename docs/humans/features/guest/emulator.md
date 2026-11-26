@@ -1,6 +1,6 @@
 # The emulator: acdev vm
 
-Synced with docs/agents on 2026-11-24
+Synced with docs/agents on 2026-11-26
 
 `acdev vm` runs the real Dopame OS in QEMU on your machine: the same kernel, login page, acdes session and Dopame desktop a user gets. You use it to see your app on the real system, to test the parts only the system has (the lock screen, the system agent's confirmations, sandboxing, Wi-Fi settings), and to run the session's own programs built from your checkouts. Hardware acceleration is KVM on Linux, WHPX on Windows and HVF on macOS; without any of them QEMU emulates, much more slowly.
 
@@ -45,7 +45,7 @@ acdev vm stop
 | `--resolution WxH` | the size the guest starts at (default 1280×800) |
 | `--vga std` | the standard VGA instead of virtio: one display at a fixed size, but it survives sleep and wake |
 
-3D (virgl) is on by default in a window on Linux; `--no-gl` turns it off, `--gl` turns it on for `--headless` too (then `acdev vm screenshot` cannot read the screen; use `acdev screen --session vm`). `acdev vm screenshot FILE.png [--output N]` takes a display through QEMU, with or without a window.
+3D (virgl) is on by default in a window on Linux; when the host has QEMU 9.2 or newer, kernel 6.13 or newer and a virglrenderer with venus, the guest also gets Vulkan (venus), which acdes renders with; otherwise it stays OpenGL only and `acdev vm start` says why (`acdev vm status` repeats it). `--no-gl` turns it off, `--gl` turns it on for `--headless` too (then `acdev vm screenshot` cannot read the screen; use `acdev screen --session vm`). `acdev vm screenshot FILE.png [--output N]` takes a display through QEMU, with or without a window.
 
 ## Working in the guest
 

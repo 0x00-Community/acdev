@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, unlinkSync } from 'node:fs'
 import { join, posix, win32 } from 'node:path'
+import type { Venus } from './gl.ts'
 
 export interface Host {
   readonly platform: NodeJS.Platform
@@ -66,7 +67,8 @@ export function preferredAccel(host: Host, kvmOpens: boolean): Accel {
   return 'tcg'
 }
 
-export function accelArgs(accel: Accel, guest: Guest = 'x86_64'): string[] {
+export function accelArgs(accel: Accel, guest: Guest = 'x86_64', venus: Venus | null = null): string[] {
+  if (accel === 'kvm' && guest === 'x86_64' && venus?.honorGuestPat) return ['-accel', 'kvm,honor-guest-pat=auto', '-cpu', 'host']
   if (accel === 'kvm' || accel === 'hvf') return ['-accel', accel, '-cpu', 'host']
   if (accel === 'whpx') return ['-accel', 'whpx', '-cpu', guest === 'aarch64' ? 'host' : 'max']
   return ['-accel', 'tcg,thread=multi', '-cpu', 'max']

@@ -132,6 +132,7 @@ async function status(machine: Machine, rest: readonly string[]): Promise<number
     return 0
   }
   console.log(`guest: running (pid ${pid}), ${(await machine.ready(0)) ? 'ready' : 'not ready yet'}`)
+  console.log(machine.graphics())
   const devd = await machine.devd().version().catch((error: Error) => `not answering (${error.message})`)
   console.log(`acdevd (over ${machine.describeLink()}): ${devd}`)
   console.log(`serial log: ${machine.serial}`)

@@ -373,7 +373,7 @@ describe('hosts other than Linux (only the parts that run here)', () => {
 describe('emulated hardware', () => {
   test('--vga std is the standard VGA at a fixed size; virtio keeps its heads and takes a size only when given', () => {
     const x86 = guestDevices('x86_64', 'kvm')
-    const choice = { vga: 'virtio' as const, gl: false, outputs: 1, resolution: null }
+    const choice = { vga: 'virtio' as const, gl: false, venus: null, outputs: 1, resolution: null }
     expect(gpuArgs(x86, 'gpu0', choice)).toEqual(['-device', 'virtio-vga,id=gpu0'])
     expect(gpuArgs(x86, 'gpu0', { ...choice, outputs: 2, resolution: [1920, 1080] }))
       .toEqual(['-device', 'virtio-vga,id=gpu0,max_outputs=2,xres=1920,yres=1080'])

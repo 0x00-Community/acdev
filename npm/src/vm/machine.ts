@@ -20,7 +20,7 @@ import { AGENT, devdUnit } from './guesttools/index.ts'
 import { gpuArgs, hardwareArgs, type Audio, type Resolution, type Vga } from './hardware.ts'
 import { Usb } from './usb.ts'
 import { getImage, newestImage, type FetchFrom } from './image/fetch.ts'
-import { GL_FAILED, glChoice, qemuDevices, renderNode } from './gl.ts'
+import { chooseGraphics, firstLine, hostVenus, lesserGraphics, notedGraphics, noteGraphics, qemuDevices, renderNode, type Venus } from './gl.ts'
 
 export interface StartOptions {
   readonly image?: string
@@ -28,6 +28,7 @@ export interface StartOptions {
   readonly share?: string
   readonly display?: 'window' | 'sdl' | 'gtk' | 'none' | 'vnc' | 'viewer'
   readonly gl?: boolean
+  readonly venus?: Venus | null
   readonly outputs?: number
   readonly audio?: Audio
   readonly vga?: Vga
@@ -256,13 +257,14 @@ export class Machine {
     const [code] = this.firmware()
     const display = options.display ?? 'window'
     const devices = guestDevices(this.guest, accel)
-    const choice = { vga: options.vga ?? 'virtio', gl: options.gl ?? false, outputs: options.outputs ?? 1, resolution: options.resolution ?? null }
+    const venus = options.venus ?? null
+    const choice = { vga: options.vga ?? 'virtio', gl: options.gl ?? false, venus, outputs: options.outputs ?? 1, resolution: options.resolution ?? null }
     const gpu = gpuArgs(devices, Machine.GPU, choice)
     const shown = ['-display', this.#display(display, options.gl ?? false, options.outputs ?? 1)]
     const share = options.share
       ? ['-virtfs', `local,path=${options.share},mount_tag=${Machine.MOUNT_TAG},security_model=none,id=share0`] : []
     return [
-      '-name', 'acdev', '-machine', devices.machine, ...accelArgs(accel, this.guest),
+      '-name', 'acdev', '-machine', devices.machine, ...accelArgs(accel, this.guest, venus),
       '-smp', this.env['ACDEV_VM_CPUS'] || '4', '-m', this.env['ACDEV_VM_MEMORY'] || '8G',
       '-drive', `if=pflash,format=raw,readonly=on,file=${code}`,
       '-drive', `if=pflash,format=raw,file=${join(this.dir, 'vars.fd')}`,
@@ -361,7 +363,12 @@ export class Machine {
     this.refuse(given)
     const qemu = this.qemu()
     const display = this.window(given.display ?? 'window', Machine.displays(qemu.system), say, given.outputs ?? 1)
-    let options: StartOptions = { ...given, display, gl: this.#gl(given, display, qemu.system, say) }
+    const devices = guestDevices(this.guest, 'kvm')
+    const graphics = chooseGraphics({
+      asked: given.gl, platform: this.host.platform, vga: given.vga ?? 'virtio', display, outputs: given.outputs ?? 1, device: devices.gpuGl,
+      devices: () => qemuDevices(qemu.system), renderNode: () => renderNode(), wslg: Machine.wslg(this.env),
+    }, () => hostVenus(qemu.system, this.env), say)
+    let options: StartOptions = { ...given, display, gl: graphics.gl, venus: graphics.venus }
     const image = realpathSync(options.image ?? this.image() ?? join(this.images, 'latest.qcow2'))
     mkdirSync(this.run, { recursive: true })
     mkdirSync(this.logs, { recursive: true })
@@ -371,41 +378,22 @@ export class Machine {
     writeFileSync(join(this.run, 'share'), `${options.share ?? ''}\n`)
     writeFileSync(join(this.run, 'display'), `${options.display ?? 'window'}\n`)
     writeFileSync(join(this.run, 'outputs'), `${options.outputs ?? 1}\n`)
-    this.#noteGl(options)
+    noteGraphics(this.run, options, graphics.status)
     const preferred = preferredAccel(this.host, Machine.kvm())
     if (preferred === 'tcg') say('no hardware acceleration (/dev/kvm does not open): emulating (TCG), much slower')
     let tried = await this.#boot(qemu, options, preferred)
-    if (tried.pid !== null) return tried.pid
-    if (options.gl && GL_FAILED.test(tried.log)) {
-      say(`3D did not start (${Machine.#firstLine(tried.log, GL_FAILED.source)}): starting again without it (--no-gl)`)
-      options = { ...options, gl: false }
-      this.#noteGl(options)
+    for (let lesser = lesserGraphics(options, tried.log); lesser !== null; lesser = lesserGraphics(options, tried.log)) {
+      say(lesser.status)
+      options = { ...options, ...lesser.graphics }
+      noteGraphics(this.run, options, lesser.status)
       tried = await this.#boot(qemu, options, preferred)
-      if (tried.pid !== null) return tried.pid
     }
+    if (tried.pid !== null) return tried.pid
     if (preferred === 'tcg' || !new RegExp(preferred, 'i').test(tried.log)) throw new Error(`vm: qemu did not start: ${tried.log}`)
-    say(`${preferred.toUpperCase()} did not start (${Machine.#firstLine(tried.log, preferred)}): emulating (TCG), much slower`)
+    say(`${preferred.toUpperCase()} did not start (${firstLine(tried.log, new RegExp(preferred, 'i'))}): emulating (TCG), much slower`)
     const fallback = await this.#boot(qemu, options, 'tcg')
     if (fallback.pid !== null) return fallback.pid
     throw new Error(`vm: qemu did not start: ${fallback.log}`)
-  }
-
-  #gl(given: StartOptions, display: NonNullable<StartOptions['display']>, system: string, say: (line: string) => void): boolean {
-    const devices = guestDevices(this.guest, 'kvm')
-    const choice = glChoice({
-      asked: given.gl, platform: this.host.platform, vga: given.vga ?? 'virtio', display, outputs: given.outputs ?? 1, device: devices.gpuGl,
-      devices: () => qemuDevices(system), renderNode: () => renderNode(), wslg: Machine.wslg(this.env),
-    })
-    if (choice.note) say(choice.note)
-    return choice.gl
-  }
-
-  #noteGl(options: StartOptions): void {
-    writeFileSync(join(this.run, 'gl'), `${options.gl ? 'on' : 'off'}\n`)
-  }
-
-  static #firstLine(log: string, word: string): string {
-    return log.split(/\r?\n/).find((line) => new RegExp(word, 'i').test(line))?.trim() ?? log.trim()
   }
 
   static wslg(env: NodeJS.ProcessEnv): boolean {
@@ -588,8 +576,11 @@ export class Machine {
   }
 
   gl(): boolean {
-    const file = join(this.run, 'gl')
-    return existsSync(file) && readFileSync(file, 'utf8').trim() === 'on'
+    return notedGraphics(this.run).graphics !== 'off'
+  }
+
+  graphics(): string {
+    return notedGraphics(this.run).status
   }
 
   static readonly GL_SCREENSHOT = 'vm screenshot: the guest runs with 3D (virgl), where QMP screendump has no display surface to read '

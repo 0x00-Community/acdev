@@ -28,7 +28,7 @@ acdev vm start --gtk                            # Linux 上换成 QEMU 的 gtk �
 acdev vm view                                   # 关掉之后再开一个 acdevtool view
 acdev vm start --outputs 2                      # 两个显示输出 (多屏验收), QEMU 窗口里每个输出一个标签页
 acdev vm screenshot second.png --output 1       # 取第二个输出
-acdev vm status                                 # 目录、镜像、KVM、客户机在不在跑、是否就绪
+acdev vm status                                 # 目录、镜像、KVM、客户机在不在跑、是否就绪、3D 走哪条路 (off / virgl / venus) 和原因
 acdev vm run -- 'uname -a; systemctl is-active greetd'   # 退出码就是客户机里命令的退出码
 acdev vm shell                                  # 交互终端 (root 的登录 shell); acdev vm shell -- htop 只开一个程序
 acdev vm logs 1234 --follow --grep error         # 跟着看 run --detach 那个进程组的输出, 只留含 error 的行
@@ -71,7 +71,7 @@ acdev vm stop                                   # 让客户机自己关机 (acde
   4. 最后给 QEMU 发 SIGTERM.
 
 - 设备: q35、virtio-blk 系统盘、`virtio-vga` (客户机用 CPU 软件渲染, 不用 Mesa; 以后由 detour 做虚拟显卡转发.
-  默认是带 GL 的 `virtio-vga-gl` 即 virgl, 见上面「3D」; `--no-gl` 换回 `virtio-vga`)、`virtio-keyboard-pci`、`virtio-tablet-pci`
+  默认是带 GL 的 `virtio-vga-gl` 即 virgl, 宿主够新时再加 venus (客户机里的 Vulkan), 见 [vm/host.md](vm/host.md) 里 3D 和 venus 两条; `--no-gl` 换回 `virtio-vga`)、`virtio-keyboard-pci`、`virtio-tablet-pci`
   (绝对坐标, 指针跟着宿主鼠标)、virtio-net (用户态网络)、guest agent 的 virtio-serial 通道、`-virtfs` (有 `--share` 时).
   CPU 和内存用 `ACDEV_VM_CPUS` (4)、`ACDEV_VM_MEMORY` (8G). QEMU 经 `setsid` 起在后台, 不随 `acdev` 退出.
 - guest agent 的套接字一次只接一个客户端: `GuestAgent.open` 先发 `guest-sync` 跳过前一个客户端留下的输出, 等不到就关掉连接, 不然后来的都连不上.

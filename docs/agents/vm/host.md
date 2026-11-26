@@ -43,6 +43,23 @@
   EGL / OpenGL / virgl / 渲染节点 / gbm / epoxy 的, 说一句后不带 GL 再起一次. 核对 (本机 QEMU 8.2.2, 只查没起): `-display help` 有
   `egl-headless`、`dbus`、`sdl`、`gtk`; `-device help` 有 `virtio-vga-gl`、`virtio-gpu-gl-pci`; Ubuntu 的包里 `-device virtio-vga-gl,help`
   单独跑会因为 GL 模块的符号 (`qemu_egl_display`) 没载入而报错, 所以只看 `-device help` 的列表.
+- venus (客户机里的 Vulkan, 也在 `src/vm/gl.ts`): 带 3D 时再判断宿主能不能同时开 venus, 能就给 GL 显卡加 `blob=true,hostmem=4G,venus=true`,
+  不能就只开 virgl. acdes 的合成器和网页光栅只用 Vulkan (`wgpu:vulkan`), 只有 virgl 时客户机里没有 Vulkan 设备, acdes 退回 CPU.
+  - 判断 (QEMU 文档《VirtIO GPU》的宿主要求, https://www.qemu.org/docs/master/system/devices/virtio/virtio-gpu.html ), 按顺序, 第一个不满足的写进说明:
+    QEMU 9.2 或更新 (`qemu-system --version`; venus 属性从 9.2 起有); 宿主内核 6.13 或更新 (`os.release()`; KVM 要它才能把显卡内存映射进客户机);
+    virglrenderer 编进了 venus 且装了它的渲染服务进程 (render server).
+  - 渲染服务的路径编译时写死在 libvirglrenderer 里 (`RENDER_SERVER_EXEC_PATH`, 环境变量同名可改): 先 `ldd` QEMU 找库, 找不到 (Ubuntu 等把
+    GL 显卡做成模块的) 再 `ldconfig -p`, 然后在库文件里找以 `/virgl_render_server` 结尾的路径, 看文件在不在. 没有这个路径就是没编进 venus.
+    Ubuntu 24.04 的 virglrenderer 1.0.0 编进了 venus, 路径是 `/usr/libexec/virgl_render_server`, 但没有包装这个文件; 它的 QEMU 是 8.2.2, 本来就不够.
+  - 不判断宿主有没有 Vulkan 驱动: 没有时客户机能看到 venus 的能力集, 但开不出 Vulkan 设备, acdes 照旧退回 CPU. 宿主只有 lavapipe 时 (如 WSL),
+    客户机的 venus 设备类型是 CPU, acdes 不把它当 GPU 用.
+  - QEMU 11.0 起 x86 的 KVM 加 `honor-guest-pat=auto` (`accelArgs`): Mesa 的 venus 文档要求 Intel CPU 带独立显卡、NVIDIA 或 xe 驱动时开它
+    (宿主内核 6.16 起才生效; `auto` 在内核不支持时不开, 不报错). 出处 https://docs.mesa3d.org/drivers/venus.html .
+  - 起了以后 QEMU 失败、日志里提到 venus / blob / hostmem / honor-guest-pat 的 (如 QEMU 链的 virglrenderer 早于 1.0: `old virglrenderer, venus
+    unsupported`), 说一句后只开 virgl 再起一次; 再提到 GL 的照上一条不带 3D 再起 (`lesserGraphics`).
+  - 起的时候打一行 `3D: …` 说走了哪条路和原因, 同一行写进 `run/gl` 的第二行, `acdev vm status` 原样打出来; 第一行是 `off`、`virgl` 或 `venus`.
+  - 客户机一侧: Mesa 的 venus 驱动 (Arch 的 `vulkan-virtio`) 已在镜像里, 客户机内核要 5.16 以上, Mesa 24.2 以上. `vulkaninfo --summary` 里
+    看到 `Virtio-GPU Venus (…)` 就是开了; acdes 日志里 `render: wgpu vulkan on /dev/dri/renderD128` 是选中了它.
 - Windows 宿主上的 3D (2026-11-22 调研): QEMU 11.1.0 的 Windows 安装包 (Stefan Weil) 带着 `virtio-vga-gl`、
   `-display sdl,gl=on|core|es`、`gtk,gl=on`、virglrenderer 和 ANGLE 的 `libEGL.dll` / `libGLESv2.dll` (把 OpenGL ES 翻成 D3D11), 社区报告 WHPX 下
   `-device virtio-vga-gl -display sdl,gl=es` 能跑; acdev 在 Windows 上用 gtk、不带 GL, 还没接这条路, 也没验证, 所以起的时候说一句并不带 3D.
@@ -56,7 +73,7 @@
   带 `egl-headless` 时第一次截出近乎全黑的图 (客户机还在用帧缓冲时的旧表面), 客户机切到 virgl 之后报 `no surface`. QEMU 里没有能让
   `screendump` 读 GL 扫描输出的开关, 所以 `--headless` 默认不带 3D, 保住截图. 带 3D 时 `vm screenshot` 直接报错并指路: 登录着的会话里用
   `acdev screen --session vm -o FILE.png` (管家经 acompositor 截, 和 GL 无关), 或者 `--no-gl` / 不加 `--gl` 的 `--headless` 起.
-  `run/gl` 记的就是“带 3D、截不出图”(`on`), 不带 3D 记 `off`.
+  `run/gl` 第一行不是 `off` 就是“带 3D、截不出图”(`virgl` 或 `venus`).
 - SDL 窗口 (`ui/sdl2.c`、`sdl2-2d.c`): 窗口按客户机画面的大小开, 画面变了就跟着改窗口; 只在用户拉动窗口 (`SDL_WINDOWEVENT_RESIZED`) 时
   才把窗口尺寸报给显卡, 开窗时不报, 所以显卡的首选分辨率 1280×800 留着, 客户机直接用它. `--sdl`、`--gtk`、`--headless`、`--vnc`、`--viewer` 只能给一个.
 - 先开"Windows 虚拟机监控程序平台": `DISM /online /Enable-Feature /FeatureName:HypervisorPlatform /All` (管理员), 再重启;

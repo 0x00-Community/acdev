@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import type { Guest } from './host.ts'
+import type { Venus } from './gl.ts'
 
 export type Audio = 'none' | 'wav'
 
@@ -59,6 +60,7 @@ export function resolutionOf(text: string | undefined): Resolution | null {
 export interface GpuChoice {
   readonly vga: Vga
   readonly gl: boolean
+  readonly venus: Venus | null
   readonly outputs: number
   readonly resolution: Resolution | null
 }
@@ -70,6 +72,7 @@ export function gpuArgs(devices: { readonly gpu: string; readonly gpuGl: string;
   }
   if (choice.vga === 'std') return ['-device', `${devices.gpuStd},id=${id}${size([1280, 800])}`]
   const heads = choice.outputs > 1 ? `,max_outputs=${choice.outputs}` : ''
-  return ['-device', `${choice.gl ? devices.gpuGl : devices.gpu},id=${id}${heads}${size(null)}`]
+  const venus = choice.venus ? `,blob=true,hostmem=${choice.venus.hostmem},venus=true` : ''
+  return ['-device', `${choice.gl ? devices.gpuGl : devices.gpu},id=${id}${heads}${size(null)}${venus}`]
 }
 
