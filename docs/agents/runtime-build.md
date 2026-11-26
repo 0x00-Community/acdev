@@ -11,7 +11,7 @@ cargo build -p acdev                              # target/debug/acdev
 target/debug/acdev doctor
 ```
 
-`--features engine-j8`: 实验性, 应用页面跑在 j8 引擎上 (libacde 的 `engine-j8`); 不带时是 V8. 启动器的原生对象 (`src/hostnative.rs`) 两种引擎共用一份.
+main 上的运行时只有 V8; j8 的运行时在 for-j8 分支 (见 README「分支」).
 
 ## 编译配置与产物目录
 
