@@ -133,6 +133,15 @@ item; `acdev doctor --fix` fixes what it can.
 📚 The runtime itself (the `acde:` modules, the renderer and the V8 embedding) is the library
 [libacde](https://github.com/0x00-Community/libacde), which acdev links as a path dependency.
 
+### 🌿 Branches
+
+| branch | JS engine | pins libacde-next | build |
+| --- | --- | --- | --- |
+| `main` | V8 | `main` | `cargo build` |
+| `for-j8` | [j8](https://github.com/0x00-Community/j8) only, no V8; the branch for Windows on Arm (aarch64-pc-windows-msvc) | `for-j8` | `cargo build` (default feature `engine-j8`) |
+
+`for-j8` is `main` plus the j8 commits; `main` is merged into it after each push.
+
 ### 🔧🦀 Building from source
 
 - 📂 Clone with submodules (`git clone --recurse-submodules`): libacde is the submodule `vendor/libacde-next`.

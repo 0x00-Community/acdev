@@ -132,6 +132,15 @@ acdev install
 
 📚 运行时本体 (`acde:` 模块、渲染器、V8 嵌入) 是库 [libacde](https://github.com/0x00-Community/libacde), acdev 以 path 依赖链它.
 
+### 🌿 分支
+
+| 分支 | JS 引擎 | 钉 libacde-next 的 | 构建 |
+| --- | --- | --- | --- |
+| `main` | V8 | `main` | `cargo build` |
+| `for-j8` | 只有 [j8](https://github.com/0x00-Community/j8), 不带 V8; Windows on Arm (aarch64-pc-windows-msvc) 只从这个分支出 | `for-j8` | `cargo build` (默认特性 `engine-j8`) |
+
+`for-j8` 是 `main` 加上 j8 的提交, `main` 每推一次就合进它.
+
 ### 🔧🦀 从源码构建
 
 - 📂 带子模块克隆 (`git clone --recurse-submodules`): libacde 是子模块 `vendor/libacde-next`.
