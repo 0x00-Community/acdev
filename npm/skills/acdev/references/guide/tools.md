@@ -207,6 +207,8 @@ acdev input paint '[{"type":"down","x":10,"y":10,"pen":{"pressure":0.2}},{"type"
 
 The runtime paces the events by one rule, the same for this command, `act drag` and the host and guest sessions, as a hand would: a `move` right after a `down` waits 150 ms first, moves in a row are a frame (16 ms) apart, and an `up` waits a frame. The reason is the title-bar drag: the window asks the compositor to move only after it got the press, and the compositor takes that request only while the button is still down. Sent in one burst, the release comes first and the window stays where it is. A `wait` you put in those places yourself is kept as it is, nothing is added on top; keys, wheel and text are sent unchanged. To put a window at an exact place, `act w1 move X,Y` is simpler.
 
+While a button pressed by `input` (or `act drag`) is still down, the host window ignores the real mouse, trackpad and pen: their moves, buttons and wheel would otherwise join the scripted drag as extra samples. The real pointer comes back when the scripted buttons are up again, or 10 seconds after the last scripted event if a script stops without letting go. Real keys are not held back, and a script that only moves shares the pointer with the hand.
+
 ### query
 
 `inspect` lists what a user can see and use. `query` finds elements by CSS selector whether they are shown or not, and gives each a ref, so it reaches what `inspect` leaves out: an element that is `display: none`, one that is scrolled out of view, and one that has no role, name or value of its own (a plain `<div>`; `inspect` lists what is inside it in its place).

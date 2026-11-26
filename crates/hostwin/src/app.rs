@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::time::{Duration, Instant};
 
 use acde::model::{Combo, Event, Inbox, Injected, Mode, Pen, Rect, ScreenEdge, WindowState};
 use acde::render::FrameButton;
@@ -219,6 +220,41 @@ struct Lock {
 }
 
 #[derive(Default)]
+struct Injection {
+    held: HashSet<u32>,
+    last: Option<Instant>,
+}
+
+impl Injection {
+    const PATIENCE: Duration = Duration::from_secs(10);
+
+    fn note(&mut self, event: &Injected, now: Instant) {
+        self.last = Some(now);
+        if let Injected::Button { button, pressed } = *event {
+            if pressed {
+                self.held.insert(button);
+            } else {
+                self.held.remove(&button);
+            }
+        }
+    }
+
+    fn holds(&mut self, now: Instant) -> bool {
+        if self.last.is_some_and(|at| now.saturating_duration_since(at) >= Self::PATIENCE) {
+            self.held.clear();
+        }
+        !self.held.is_empty()
+    }
+
+    fn physical(event: &HostEvent) -> bool {
+        matches!(
+            event,
+            HostEvent::PointerMove(..) | HostEvent::Motion(..) | HostEvent::PointerLeave | HostEvent::Pen(_) | HostEvent::Button(..) | HostEvent::Wheel(..)
+        )
+    }
+}
+
+#[derive(Default)]
 struct App {
     main: Option<Main>,
     pointer: (f64, f64),
@@ -242,6 +278,7 @@ struct App {
     cursors: HashMap<u32, &'static str>,
     cursor: Option<&'static str>,
     pen: Option<Pen>,
+    injection: Injection,
 }
 
 enum MenuHit {
@@ -373,6 +410,9 @@ impl App {
     }
 
     fn handle(&mut self, server: &Server, host: &dyn Host, event: HostEvent) {
+        if Injection::physical(&event) && self.injection.holds(Instant::now()) {
+            return;
+        }
         match event {
             HostEvent::Resized { size, scale } => self.resized(server, size, scale),
             HostEvent::CloseRequested => server.broker.push(Event { kind: "windowcloserequest".into(), window: Some(0), ..Default::default() }),
@@ -605,6 +645,7 @@ impl App {
     }
 
     fn inject(&mut self, server: &Server, event: Injected) {
+        self.injection.note(&event, Instant::now());
         match event {
             Injected::Move(x, y) if self.lock.is_some() => {
                 let Some(lock) = &mut self.lock else { return };
@@ -1095,5 +1136,55 @@ impl App {
         for (window, event) in events {
             server.event(window, event);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LEFT: u32 = keys::BUTTON_LEFT;
+
+    #[test]
+    fn the_physical_pointer_is_ignored_only_while_an_injected_button_is_held() {
+        let mut injection = Injection::default();
+        let start = Instant::now();
+        assert!(!injection.holds(start));
+        injection.note(&Injected::Move(5.0, 5.0), start);
+        assert!(!injection.holds(start));
+        injection.note(&Injected::Button { button: LEFT, pressed: true }, start);
+        assert!(injection.holds(start + Duration::from_millis(300)));
+        injection.note(&Injected::Move(9.0, 5.0), start + Duration::from_secs(9));
+        assert!(injection.holds(start + Duration::from_secs(18)));
+        injection.note(&Injected::Button { button: LEFT, pressed: false }, start + Duration::from_secs(19));
+        assert!(!injection.holds(start + Duration::from_secs(19)));
+    }
+
+    #[test]
+    fn a_script_that_never_releases_gives_the_pointer_back_after_ten_quiet_seconds() {
+        let mut injection = Injection::default();
+        let start = Instant::now();
+        injection.note(&Injected::Button { button: LEFT, pressed: true }, start);
+        assert!(injection.holds(start + Duration::from_millis(9_999)));
+        assert!(!injection.holds(start + Duration::from_secs(10)));
+        injection.note(&Injected::Move(1.0, 1.0), start + Duration::from_secs(11));
+        assert!(!injection.holds(start + Duration::from_secs(11)));
+    }
+
+    #[test]
+    fn only_pointer_events_from_the_host_count_as_physical() {
+        for event in [
+            HostEvent::PointerMove(1.0, 2.0),
+            HostEvent::Motion(1.0, 0.0),
+            HostEvent::PointerLeave,
+            HostEvent::Pen(None),
+            HostEvent::Button(LEFT, true),
+            HostEvent::Wheel(0.0, 3.0),
+        ] {
+            assert!(Injection::physical(&event));
+        }
+        assert!(!Injection::physical(&HostEvent::Focused(true)));
+        assert!(!Injection::physical(&HostEvent::Key { evdev: 30, pressed: true, text: None }));
+        assert!(!Injection::physical(&HostEvent::Cmd(Cmd::Inject(Injected::Move(1.0, 1.0)))));
     }
 }

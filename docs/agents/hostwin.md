@@ -262,6 +262,11 @@
   `Event` 带上 `pen`. 每个移动都发一次, 真输入和注入交替时不会留下旧的笔. 页面一侧见 libacde `docs/agents/web/web-apps.md`「指针事件」.
   验证: 单元测试用 `CGEventCreateMouseEvent` + tablet 字段做出真的 NSEvent (`eventWithCGEvent:`) 喂 `tablet::read`; 端到端是往运行时进程里
   `postEvent:atStart:` 这样的 NSEvent (不需要辅助功能权限). 没有真数位板验过; Linux (winit 0.30 不给笔) 和 Win32 (要 `WM_POINTER`) 还没有.
+- **注入按着键时不收真指针** (`app.rs` `Injection`): 注入的按键 (`Injected::Button`) 按着、且最后一次注入在 10 秒内时, `App::handle` 丢掉宿主的指针类事件
+  (`PointerMove`、`Motion`、`PointerLeave`、`Pen`、`Button`、`Wheel`). 两者共用一个指针状态 (`pointer`、`pressed`、`capture`), 不拦的话注入的按下建立捕获后,
+  有人碰触控板、远程桌面把光标移过窗口, 真移动都按捕获目标发成带注入按键的 `pointermove`, 成了脚本拖动的合并样本 (时间单调, 页面分不出来), 真的抬起还能提前结束注入的拖动.
+  注入的键全部松开、或 10 秒没有新的注入 (脚本中途退出没发抬起; 和 `input` 一个 `wait` 的上限相同) 后照常. 真键盘不拦; 没有注入按键时 (只注入移动) 真指针照常.
+  验证: `CGEventPostToPid` 往运行时进程投 `mouseMoved` (不动系统光标), 注入 120 点拖动期间投 101 点: 修改前混进 35–41 个样本, 修改后 0.
 - **注入** (`Shell.inject`): `Cmd::Inject` 到主线程, 和真输入走同一段代码 (命中、拖动、快捷键); 注入的修饰键和真的合起来匹配; 按键带 US 布局
 - **整组注入** (`Shell.injectSequence(events)`, `src/hostinput.rs`): 启动器的 act drag 和 inspect input 把一整组屏幕坐标的事件 (`move`、`down` / `up` 带按钮名、`wheel`、
   `keydown` / `keyup` 带 `code`、`wait`) 一次交来; 先过 acde-scene 的 `input::pace` (按下后到第一次移动停 150 ms, 两次移动隔一帧, 松开前停一帧, 脚本写了 wait 的不叠加, 节奏只在那里定一份),
