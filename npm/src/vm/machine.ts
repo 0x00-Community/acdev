@@ -386,7 +386,8 @@ export class Machine {
     const preferred = preferredAccel(this.host, Machine.kvm())
     if (preferred === 'tcg') say('no hardware acceleration (/dev/kvm does not open): emulating (TCG), much slower')
     let tried = await this.#boot(qemu, options, preferred)
-    for (let lesser = lesserGraphics(asked, options, tried.log); lesser !== null; lesser = lesserGraphics(asked, options, tried.log)) {
+    const lesser = lesserGraphics(asked, options, tried.log)
+    if (lesser) {
       say(lesser.status)
       options = { ...options, ...lesser.graphics }
       noteGraphics(this.run, options, lesser.status)
