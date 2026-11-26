@@ -64,6 +64,7 @@ export function glChoice(facts: GlFacts): GlChoice {
 
 function windowsGl(facts: GlFacts): string | null {
   if (facts.display === 'none') return 'on Windows there is no off-screen 3D (egl-headless needs a Linux GPU render node)'
+  if (facts.outputs > 1) return `--outputs ${facts.outputs}: on Windows, QEMU's GTK GL window connects only the first display`
   if (!facts.displays().includes('gtk')) return 'this QEMU has no GTK display (qemu-system -display help), which 3D on Windows needs (gtk,gl=on)'
   return null
 }

@@ -76,7 +76,7 @@
     `sdl,gl=on` 能起、客户机也是 `+virgl`, 但 `vm stop` 10/10 关不了机 (客户机关了, QEMU 不退, acdev 等满超时后 SIGTERM), 另见过 2 次起机卡在
     UEFI 引导菜单. 不开 3D 时 SDL 没有这些问题 (acdev-next#41).
   - `auto` 开、`virgl` 指定开; 不行时 `auto` 说一句不开, `virgl` 报错: `--headless` (`egl-headless` 要 Linux 的渲染节点, Windows 上没有);
-    `-display help` 里没有 `gtk`; `-device help` 里没有 `virtio-vga-gl`. 不查渲染节点. `--outputs` 大于 1 时照 gtk 每个输出一个标签页 (带 3D 时 Windows 上未实测).
+    `-display help` 里没有 `gtk`; `-device help` 里没有 `virtio-vga-gl`. `--outputs` 大于 1 (在 Windows 上, QEMU 的 GTK GL 窗口只接上第一个输出: 实测带 3D 时客户机里第二个输出 `Virtual-2 disconnected`, 不带 3D 时两个都正常). 不查渲染节点.
   - 只有 OpenGL / OpenGL ES: 客户机里的 Vulkan 要 venus, 它要宿主的 blob 内存共享, QEMU 文档只列了 Linux 宿主的条件, 所以 `--3d venus` 在
     Windows 上报错, `auto` 不探测 venus. 页面的 WebGPU 只用 Vulkan, Windows 上的 virgl 帮不上它; acdes 要在 OpenGL ES 上合成和光栅才用得上.
   macOS 的 cocoa 显示能不能接 GL 没查.

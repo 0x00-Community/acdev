@@ -42,12 +42,12 @@ describe('acdev vm start: 3D (virgl) by default', () => {
     expect(glChoice({ ...LINUX, display: 'viewer', devices: untouched, renderNode: untouched }).gl).toBe(false)
   })
 
-  test('on Windows: QEMU\'s GTK window with OpenGL (gtk,gl=on), no render node needed; not headless, GTK needed', () => {
+  test('on Windows: QEMU\'s GTK window with OpenGL (gtk,gl=on), no render node needed; not headless, one display, GTK needed', () => {
     expect(glChoice(WINDOWS)).toEqual({ gl: true, note: null })
     const off = (facts: Partial<GlFacts>, said: string) => expect(glChoice({ ...WINDOWS, ...facts })).toEqual({ gl: false, note: said })
     off({ display: 'none', asked: true }, 'on Windows there is no off-screen 3D (egl-headless needs a Linux GPU render node)')
     expect(glChoice({ ...WINDOWS, display: 'none' })).toEqual({ gl: false, note: null })
-    expect(glChoice({ ...WINDOWS, outputs: 2 })).toEqual({ gl: true, note: null })
+    off({ outputs: 2 }, "--outputs 2: on Windows, QEMU's GTK GL window connects only the first display")
     off({ displays: () => ['sdl'] }, 'this QEMU has no GTK display (qemu-system -display help), which 3D on Windows needs (gtk,gl=on)')
     off({ devices: () => ['virtio-vga'] }, 'this QEMU has no virtio-vga-gl device (qemu-system -device help)')
     off({ display: 'vnc' }, '--vnc has no GL display')

@@ -56,6 +56,8 @@ describe('acdev vm start --3d auto|venus|virgl|off', () => {
       gl: true, venus: null, status: '3D: virgl (OpenGL), no venus (Vulkan) in the guest: QEMU forwards Vulkan (venus) only on Linux hosts',
     })
     expect(() => choose('venus', windows)).toThrow('vm start: --3d venus: QEMU forwards Vulkan (venus) only on Linux hosts')
+    expect(() => choose('virgl', { ...windows, outputs: 2 }))
+      .toThrow("vm start: --3d virgl: --outputs 2: on Windows, QEMU's GTK GL window connects only the first display")
     expect(() => choose('virgl', { ...windows, display: 'none' })).toThrow('vm start: --3d virgl: on Windows there is no off-screen 3D')
     expect(() => choose('virgl', { vga: 'std' })).toThrow('--vga std (the standard VGA) has no 3D')
     expect(graphicsAskedOf(undefined)).toBe('auto')
