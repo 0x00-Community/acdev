@@ -45,7 +45,7 @@ acdev vm stop
 | `--resolution WxH` | the size the guest starts at (default 1280×800) |
 | `--vga std` | the standard VGA instead of virtio: one display at a fixed size, but it survives sleep and wake |
 
-3D (virgl) is on by default in a window on Linux; when the host has QEMU 9.2 or newer, kernel 6.13 or newer and a virglrenderer with venus, the guest also gets Vulkan (venus), which acdes renders with; otherwise it stays OpenGL only and `acdev vm start` says why (`acdev vm status` repeats it). `--no-gl` turns it off, `--gl` turns it on for `--headless` too (then `acdev vm screenshot` cannot read the screen; use `acdev screen --session vm`). `acdev vm screenshot FILE.png [--output N]` takes a display through QEMU, with or without a window.
+`--3d auto|venus|virgl|off` picks how the guest gets 3D. `auto` (the default) is virgl (OpenGL) in a window on Linux and none with `--headless`. `--3d venus` adds Vulkan (venus), which acdes renders with; it needs QEMU 9.2 or newer, kernel 6.13 or newer and a virglrenderer with venus, and stops with the reason when the host lacks one. `--3d virgl` forces virgl, also with `--headless` (then `acdev vm screenshot` cannot read the screen; use `acdev screen --session vm`); `--3d off` turns 3D off. `acdev vm start` prints a `3D: …` line with the way and why, and `acdev vm status` repeats it. `acdev vm screenshot FILE.png [--output N]` takes a display through QEMU, with or without a window.
 
 ## Working in the guest
 

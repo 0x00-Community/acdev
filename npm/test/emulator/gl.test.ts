@@ -11,13 +11,14 @@ const LINUX: GlFacts = {
 }
 
 describe('acdev vm start: 3D (virgl) by default', () => {
-  test('is on in a window when nothing stands against it; off without a note for --no-gl, --vga std and --headless without --gl', () => {
+  test('is on in a window when nothing stands against it; off without a note for --3d off, --vga std and --headless in auto', () => {
     expect(glChoice(LINUX)).toEqual({ gl: true, note: null })
     expect(glChoice({ ...LINUX, display: 'none' })).toEqual({ gl: false, note: null })
     expect(glChoice({ ...LINUX, asked: true, display: 'none' })).toEqual({ gl: true, note: HEADLESS_GL })
     expect(HEADLESS_GL).toContain('acdev screen --session vm')
     expect(glChoice({ ...LINUX, asked: false })).toEqual({ gl: false, note: null })
-    expect(glChoice({ ...LINUX, vga: 'std', asked: true })).toEqual({ gl: false, note: null })
+    expect(glChoice({ ...LINUX, vga: 'std' })).toEqual({ gl: false, note: null })
+    expect(glChoice({ ...LINUX, vga: 'std', asked: true })).toEqual({ gl: false, note: '--vga std (the standard VGA) has no 3D' })
   })
 
   test('falls back with a note where the host or the display cannot have it', () => {
@@ -25,7 +26,6 @@ describe('acdev vm start: 3D (virgl) by default', () => {
       const choice = glChoice({ ...LINUX, ...facts })
       expect(choice.gl).toBe(false)
       expect(choice.note).toContain(said)
-      expect(choice.note).toContain('the guest runs without 3D')
     }
     off({ platform: 'darwin' }, 'only on Linux hosts so far')
     off({ wslg: true, display: 'gtk' }, 'does not redraw what a resize adds')

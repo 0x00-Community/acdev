@@ -3,6 +3,19 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { release } from 'node:os'
 import { join } from 'node:path'
 
+export type Graphics = 'off' | 'virgl' | 'venus'
+
+export type GraphicsAsked = 'auto' | Graphics
+
+export const GRAPHICS: readonly GraphicsAsked[] = ['auto', 'venus', 'virgl', 'off']
+
+export function graphicsAskedOf(text: string | undefined): GraphicsAsked {
+  if (text === undefined || text === '') return 'auto'
+  const found = GRAPHICS.find((graphics) => graphics === text)
+  if (!found) throw new Error(`vm start: --3d ${text}: one of ${GRAPHICS.join(', ')}`)
+  return found
+}
+
 export interface GlFacts {
   readonly asked: boolean | undefined
   readonly platform: string
@@ -20,19 +33,20 @@ export interface GlChoice {
   readonly note: string | null
 }
 
-export const HEADLESS_GL = '--headless --gl: 3D rendered off screen (egl-headless); acdev vm screenshot cannot read it (QEMU has no '
+export const HEADLESS_GL = '--headless with 3D: 3D rendered off screen (egl-headless); acdev vm screenshot cannot read it (QEMU has no '
   + 'surface for a GL scanout): use acdev screen --session vm -o FILE.png'
 
-const OFF = (note: string): GlChoice => ({ gl: false, note: `${note}: the guest runs without 3D (virgl)` })
+const OFF = (note: string): GlChoice => ({ gl: false, note })
 
 export function glChoice(facts: GlFacts): GlChoice {
-  if (facts.asked === false || facts.vga === 'std') return { gl: false, note: null }
+  if (facts.asked === false) return { gl: false, note: null }
+  if (facts.vga === 'std') return facts.asked ? OFF('--vga std (the standard VGA) has no 3D') : { gl: false, note: null }
   if (facts.display === 'none' && facts.asked !== true) return { gl: false, note: null }
   if (facts.platform !== 'linux') return OFF(`acdev turns 3D on only on Linux hosts so far (QEMU's GL displays on ${facts.platform} are not wired up or tried)`)
   if (facts.display === 'vnc') return OFF('--vnc has no GL display')
   if (facts.display === 'viewer') return OFF('--viewer (acdevtool view) shows no GL scanouts')
   if (facts.wslg && facts.display === 'gtk' && facts.asked !== true) {
-    return OFF('on WSLg the GTK window with GL does not redraw what a resize adds (it stays black); --gl turns 3D on anyway')
+    return OFF('on WSLg the GTK window with GL does not redraw what a resize adds (it stays black); --3d virgl turns 3D on anyway')
   }
   if (facts.display === 'none' && facts.outputs > 1) return OFF(`--headless with --outputs ${facts.outputs} uses the D-Bus display, without GL`)
   if (!facts.devices().includes(facts.device)) return OFF(`this QEMU has no ${facts.device} device (qemu-system -device help)`)
@@ -56,8 +70,6 @@ export function renderNode(dir = '/dev/dri'): boolean {
 
 export const GL_FAILED = /egl|opengl|virgl|render ?node|gbm|epoxy|gl=on/i
 
-export const VENUS_FAILED = /venus|blob|hostmem|honor-guest-pat/i
-
 export interface Venus {
   readonly hostmem: string
   readonly honorGuestPat: boolean
@@ -73,7 +85,7 @@ export type RenderServer = { readonly path: string; readonly installed: boolean 
 
 export interface VenusChoice {
   readonly venus: Venus | null
-  readonly note: string
+  readonly why: string
 }
 
 export const HOSTMEM = '4G'
@@ -95,7 +107,7 @@ function atLeast(version: readonly number[], wanted: readonly number[]): boolean
   return true
 }
 
-const VIRGL_ONLY = (why: string): VenusChoice => ({ venus: null, note: `3D: virgl (OpenGL), no venus (Vulkan) in the guest: ${why}` })
+const VIRGL_ONLY = (why: string): VenusChoice => ({ venus: null, why })
 
 export function venusChoice(facts: VenusFacts): VenusChoice {
   const qemu = facts.qemu === null ? null : versionOf(facts.qemu)
@@ -109,7 +121,7 @@ export function venusChoice(facts: VenusFacts): VenusChoice {
   if (server.path === null) return VIRGL_ONLY(server.why)
   if (!server.installed) return VIRGL_ONLY(`virglrenderer runs venus in ${server.path}, which is not installed`)
   const venus = { hostmem: HOSTMEM, honorGuestPat: atLeast(qemu, QEMU_GUEST_PAT) }
-  return { venus, note: `3D: venus (Vulkan) and virgl (OpenGL): QEMU ${facts.qemu}, host kernel ${facts.kernel}, render server ${server.path}` }
+  return { venus, why: `QEMU ${facts.qemu}, host kernel ${facts.kernel}, render server ${server.path}` }
 }
 
 export function qemuVersion(system: string): string | null {
@@ -138,8 +150,6 @@ export function renderServer(library: string | null, env: NodeJS.ProcessEnv, exi
   return { path, installed: exists(path) }
 }
 
-export type Graphics = 'off' | 'virgl' | 'venus'
-
 interface Graphical {
   readonly gl?: boolean
   readonly venus?: Venus | null
@@ -154,30 +164,41 @@ export function firstLine(log: string, pattern: RegExp): string {
   return log.split(/\r?\n/).find((line) => pattern.test(line))?.trim() ?? log.trim()
 }
 
-export function lesserGraphics(options: Graphical, log: string): { graphics: Required<Graphical>; status: string } | null {
-  if (options.venus && VENUS_FAILED.test(log)) {
-    const status = `3D: virgl (OpenGL), no venus (Vulkan) in the guest: QEMU did not start venus (${firstLine(log, VENUS_FAILED)}), `
-      + 'so acdev started it again without venus'
-    return { graphics: { gl: true, venus: null }, status }
-  }
-  if (options.gl && GL_FAILED.test(log)) {
-    const status = `3D: off: QEMU did not start 3D (${firstLine(log, GL_FAILED)}), so acdev started it again without 3D (--no-gl)`
-    return { graphics: { gl: false, venus: null }, status }
-  }
-  return null
+export function lesserGraphics(asked: GraphicsAsked, options: Graphical, log: string): { graphics: Required<Graphical>; status: string } | null {
+  if (asked !== 'auto' || !options.gl || !GL_FAILED.test(log)) return null
+  const status = `3D: off: QEMU did not start 3D (${firstLine(log, GL_FAILED)}), so acdev started it again without 3D (--3d off)`
+  return { graphics: { gl: false, venus: null }, status }
 }
 
 export interface Chosen extends Required<Graphical> {
   readonly status: string
 }
 
-export function chooseGraphics(gl: GlFacts, venus: () => VenusFacts, say: (line: string) => void): Chosen {
-  const choice = glChoice(gl)
-  if (choice.note) say(choice.note)
-  if (!choice.gl) return { gl: false, venus: null, status: choice.note ? `3D: off: ${choice.note}` : '3D: off' }
-  const chosen = venusChoice(venus())
-  say(chosen.note)
-  return { gl: true, venus: chosen.venus, status: chosen.note }
+const VIRGL = '3D: virgl (OpenGL), no venus (Vulkan) in the guest'
+
+function resolved(asked: GraphicsAsked, choice: GlChoice, venus: () => VenusFacts): Chosen {
+  if (!choice.gl) {
+    if (asked === 'virgl' || asked === 'venus') throw new Error(`vm start: --3d ${asked}: ${choice.note}`)
+    return { gl: false, venus: null, status: choice.note ? `3D: off: ${choice.note}` : '3D: off' }
+  }
+  if (asked === 'virgl') return { gl: true, venus: null, status: `${VIRGL}: --3d virgl` }
+  const probed = venusChoice(venus())
+  if (asked === 'venus') {
+    if (!probed.venus) throw new Error(`vm start: --3d venus: ${probed.why}`)
+    return { gl: true, venus: probed.venus, status: `3D: venus (Vulkan) and virgl (OpenGL): ${probed.why}` }
+  }
+  const why = probed.venus ? `only with --3d venus (this host has it: ${probed.why})` : probed.why
+  return { gl: true, venus: null, status: `${VIRGL}: ${why}` }
+}
+
+export function chooseGraphics(
+  asked: GraphicsAsked, gl: Omit<GlFacts, 'asked'>, venus: () => VenusFacts, say: (line: string) => void,
+): Chosen {
+  const choice = glChoice({ ...gl, asked: asked === 'auto' ? undefined : asked !== 'off' })
+  const chosen = resolved(asked, choice, venus)
+  if (chosen.gl && choice.note) say(choice.note)
+  if (chosen.status !== '3D: off') say(chosen.status)
+  return chosen
 }
 
 export function hostVenus(system: string, env: NodeJS.ProcessEnv): VenusFacts {

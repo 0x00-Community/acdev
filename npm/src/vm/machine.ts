@@ -20,13 +20,16 @@ import { AGENT, devdUnit } from './guesttools/index.ts'
 import { gpuArgs, hardwareArgs, type Audio, type Resolution, type Vga } from './hardware.ts'
 import { Usb } from './usb.ts'
 import { getImage, newestImage, type FetchFrom } from './image/fetch.ts'
-import { chooseGraphics, firstLine, hostVenus, lesserGraphics, notedGraphics, noteGraphics, qemuDevices, renderNode, type Venus } from './gl.ts'
+import {
+  chooseGraphics, firstLine, hostVenus, lesserGraphics, notedGraphics, noteGraphics, qemuDevices, renderNode, type GraphicsAsked, type Venus,
+} from './gl.ts'
 
 export interface StartOptions {
   readonly image?: string
   readonly fresh?: boolean
   readonly share?: string
   readonly display?: 'window' | 'sdl' | 'gtk' | 'none' | 'vnc' | 'viewer'
+  readonly graphics?: GraphicsAsked
   readonly gl?: boolean
   readonly venus?: Venus | null
   readonly outputs?: number
@@ -364,8 +367,9 @@ export class Machine {
     const qemu = this.qemu()
     const display = this.window(given.display ?? 'window', Machine.displays(qemu.system), say, given.outputs ?? 1)
     const devices = guestDevices(this.guest, 'kvm')
-    const graphics = chooseGraphics({
-      asked: given.gl, platform: this.host.platform, vga: given.vga ?? 'virtio', display, outputs: given.outputs ?? 1, device: devices.gpuGl,
+    const asked = given.graphics ?? 'auto'
+    const graphics = chooseGraphics(asked, {
+      platform: this.host.platform, vga: given.vga ?? 'virtio', display, outputs: given.outputs ?? 1, device: devices.gpuGl,
       devices: () => qemuDevices(qemu.system), renderNode: () => renderNode(), wslg: Machine.wslg(this.env),
     }, () => hostVenus(qemu.system, this.env), say)
     let options: StartOptions = { ...given, display, gl: graphics.gl, venus: graphics.venus }
@@ -382,7 +386,7 @@ export class Machine {
     const preferred = preferredAccel(this.host, Machine.kvm())
     if (preferred === 'tcg') say('no hardware acceleration (/dev/kvm does not open): emulating (TCG), much slower')
     let tried = await this.#boot(qemu, options, preferred)
-    for (let lesser = lesserGraphics(options, tried.log); lesser !== null; lesser = lesserGraphics(options, tried.log)) {
+    for (let lesser = lesserGraphics(asked, options, tried.log); lesser !== null; lesser = lesserGraphics(asked, options, tried.log)) {
       say(lesser.status)
       options = { ...options, ...lesser.graphics }
       noteGraphics(this.run, options, lesser.status)
@@ -585,7 +589,7 @@ export class Machine {
 
   static readonly GL_SCREENSHOT = 'vm screenshot: the guest runs with 3D (virgl), where QMP screendump has no display surface to read '
     + '(the picture lives in a GL texture), so it gives no picture; take it inside the guest instead: acdev screen --session vm -o FILE.png '
-    + '(the session on the screen, through acompositor), or start with --no-gl (or --headless, which is without 3D unless --gl)'
+    + '(the session on the screen, through acompositor), or start with --3d off (or --headless, which is without 3D unless --3d virgl or venus)'
 
   async wake(): Promise<void> {
     this.running()

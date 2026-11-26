@@ -2,7 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  graphicsOf, HOSTMEM, lesserGraphics, libraryIn, qemuVersion, renderServer, venusChoice, versionOf, type VenusFacts,
+  chooseGraphics, graphicsAskedOf, graphicsOf, HOSTMEM, lesserGraphics, libraryIn, qemuVersion, renderServer, venusChoice, versionOf,
+  type GlFacts, type GraphicsAsked, type VenusFacts,
 } from '../../src/vm/gl.ts'
 import { accelArgs } from '../../src/vm/host.ts'
 import { Machine } from '../../src/vm/machine.ts'
@@ -14,11 +15,52 @@ const READY: VenusFacts = {
   qemu: '10.1.2', kernel: '6.18.54.1-microsoft-standard-WSL2', renderServer: () => ({ path: SERVER, installed: true }),
 }
 
+const WINDOW: Omit<GlFacts, 'asked'> = {
+  platform: 'linux', vga: 'virtio', display: 'sdl', outputs: 1, device: 'virtio-vga-gl', devices: () => ['virtio-vga-gl'], renderNode: () => true,
+}
+
+const OLD: VenusFacts = { ...READY, qemu: '8.2.2' }
+
+function choose(asked: GraphicsAsked, facts: Partial<Omit<GlFacts, 'asked'>> = {}, venus: VenusFacts = READY) {
+  const said: string[] = []
+  const chosen = chooseGraphics(asked, { ...WINDOW, ...facts }, () => venus, (line) => said.push(line))
+  return { ...chosen, said }
+}
+
+describe('acdev vm start --3d auto|venus|virgl|off', () => {
+  test('auto is virgl only, and says whether this host could add venus', () => {
+    const auto = choose('auto')
+    expect([auto.gl, auto.venus]).toEqual([true, null])
+    expect(auto.status).toBe(`3D: virgl (OpenGL), no venus (Vulkan) in the guest: only with --3d venus (this host has it: QEMU 10.1.2, `
+      + `host kernel 6.18.54.1-microsoft-standard-WSL2, render server ${SERVER})`)
+    expect(auto.said).toEqual([auto.status])
+    expect(choose('auto', {}, OLD).status).toContain('in the guest: QEMU 8.2.2 is older than 9.2')
+    expect(choose('auto', { display: 'none' })).toEqual({ gl: false, venus: null, status: '3D: off', said: [] })
+    expect(choose('auto', { display: 'vnc' }).said).toEqual(['3D: off: --vnc has no GL display'])
+  })
+
+  test('venus, virgl and off do what they say, or stop with the reason', () => {
+    const venus = choose('venus')
+    expect(venus.venus).toEqual({ hostmem: HOSTMEM, honorGuestPat: false })
+    expect(venus.status).toStartWith('3D: venus (Vulkan) and virgl (OpenGL): QEMU 10.1.2')
+    expect(choose('virgl')).toMatchObject({ gl: true, venus: null, status: '3D: virgl (OpenGL), no venus (Vulkan) in the guest: --3d virgl' })
+    expect(choose('virgl', { display: 'none' }).said[0]).toContain('egl-headless')
+    expect(choose('off')).toMatchObject({ gl: false, venus: null, status: '3D: off' })
+    expect(() => choose('venus', {}, OLD)).toThrow('vm start: --3d venus: QEMU 8.2.2 is older than 9.2, the first with venus')
+    expect(() => choose('virgl', { display: 'vnc' })).toThrow('vm start: --3d virgl: --vnc has no GL display')
+    expect(() => choose('venus', { platform: 'win32' })).toThrow('vm start: --3d venus: acdev turns 3D on only on Linux hosts')
+    expect(() => choose('virgl', { vga: 'std' })).toThrow('--vga std (the standard VGA) has no 3D')
+    expect(graphicsAskedOf(undefined)).toBe('auto')
+    expect(graphicsAskedOf('venus')).toBe('venus')
+    expect(() => graphicsAskedOf('vulkan')).toThrow('vm start: --3d vulkan: one of auto, venus, virgl, off')
+  })
+})
+
 describe('acdev vm start: venus (Vulkan) beside virgl on Linux hosts', () => {
   test('is on when QEMU, the host kernel and virglrenderer all have it, and says so', () => {
     const choice = venusChoice(READY)
     expect(choice.venus).toEqual({ hostmem: HOSTMEM, honorGuestPat: false })
-    expect(choice.note).toBe(`3D: venus (Vulkan) and virgl (OpenGL): QEMU 10.1.2, host kernel 6.18.54.1-microsoft-standard-WSL2, render server ${SERVER}`)
+    expect(choice.why).toBe(`QEMU 10.1.2, host kernel 6.18.54.1-microsoft-standard-WSL2, render server ${SERVER}`)
     expect(venusChoice({ ...READY, qemu: '11.0.0' }).venus?.honorGuestPat).toBe(true)
   })
 
@@ -26,8 +68,7 @@ describe('acdev vm start: venus (Vulkan) beside virgl on Linux hosts', () => {
     const virgl = (facts: Partial<VenusFacts>, said: string) => {
       const choice = venusChoice({ ...READY, ...facts })
       expect(choice.venus).toBeNull()
-      expect(choice.note).toStartWith('3D: virgl (OpenGL), no venus (Vulkan) in the guest: ')
-      expect(choice.note).toContain(said)
+      expect(choice.why).toContain(said)
     }
     virgl({ qemu: '8.2.2' }, 'QEMU 8.2.2 is older than 9.2')
     virgl({ qemu: '9.1.3' }, 'QEMU 9.1.3 is older than 9.2')
@@ -72,16 +113,15 @@ describe('acdev vm start: venus (Vulkan) beside virgl on Linux hosts', () => {
     expect(accelArgs('tcg', 'x86_64', { ...venus, honorGuestPat: true })).toEqual(['-accel', 'tcg,thread=multi', '-cpu', 'max'])
   })
 
-  test('when QEMU does not start venus it starts again with virgl only, then without 3D', () => {
+  test('when QEMU does not start 3D, auto starts again without it; an asked way does not fall back', () => {
     const venus = { hostmem: '4G', honorGuestPat: false }
-    const old = lesserGraphics({ gl: true, venus }, 'qemu-system-x86_64: -device virtio-vga-gl,venus=true: old virglrenderer, venus unsupported')
-    expect(old?.graphics).toEqual({ gl: true, venus: null })
-    expect(old?.status).toContain('QEMU did not start venus (qemu-system-x86_64: -device virtio-vga-gl,venus=true: old virglrenderer')
-    const egl = lesserGraphics({ gl: true, venus: null }, 'qemu-system-x86_64: egl: no drm render node available')
+    const egl = lesserGraphics('auto', { gl: true, venus: null }, 'qemu-system-x86_64: egl: no drm render node available')
     expect(egl?.graphics).toEqual({ gl: false, venus: null })
     expect(egl?.status).toStartWith('3D: off: QEMU did not start 3D (qemu-system-x86_64: egl: no drm render node available)')
-    expect(lesserGraphics({ gl: true, venus }, '')).toBeNull()
-    expect(lesserGraphics({ gl: false, venus: null }, 'egl failed')).toBeNull()
+    expect(lesserGraphics('auto', { gl: true, venus: null }, '')).toBeNull()
+    expect(lesserGraphics('auto', { gl: false, venus: null }, 'egl failed')).toBeNull()
+    expect(lesserGraphics('virgl', { gl: true, venus: null }, 'egl failed')).toBeNull()
+    expect(lesserGraphics('venus', { gl: true, venus }, 'old virglrenderer, venus unsupported')).toBeNull()
     expect([graphicsOf({}), graphicsOf({ gl: true }), graphicsOf({ gl: true, venus })]).toEqual(['off', 'virgl', 'venus'])
   })
 

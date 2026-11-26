@@ -2,6 +2,7 @@ import { rmSync } from 'node:fs'
 import { LineFilter, logCommand } from './logs.ts'
 import { DevLoop } from './loop.ts'
 import { audioOf, resolutionOf, vgaOf } from './hardware.ts'
+import { graphicsAskedOf } from './gl.ts'
 import { Usb } from './usb.ts'
 import { WAIT_EVERY } from './channel.ts'
 import { Machine, type StartOptions, type Stopped } from './machine.ts'
@@ -69,7 +70,7 @@ async function start(machine: Machine, rest: readonly string[], flags: Flags): P
     ...(flags.has('image') && { image: flags.get('image')! }),
     ...(flags.has('share') && { share: Machine.directory(flags.get('share')!) }),
     ...(flags.has('fresh') && { fresh: true }),
-    ...(flags.has('no-gl') ? { gl: false } : flags.has('gl') ? { gl: true } : {}),
+    graphics: graphicsAskedOf(flags.get('3d')),
     display,
     outputs: outputsFor(flags, display),
     audio: audioOf(flags.get('audio')),

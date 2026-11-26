@@ -35,7 +35,7 @@ acdev vm logs 1234 --follow --grep error         # 跟着看 run --detach 那个
 acdev vm push target/release/acompositor             # 拷进客户机 /opt/acdev/acompositor (目录也行: 打 tar 过去再解开); 可执行 755, 其余 644 (Windows 上按内容: ELF 和 #! 脚本是 755)
 acdev vm pull /tmp/shots ./shots               # 从客户机拉回文件或目录 (只留读写执行位); LOCAL 是已有目录时放进 LOCAL/<名字>
 acdev vm mount                                  # 把 --share 的目录经 9p 挂到客户机 /mnt/acdev
-acdev vm screenshot shot.png                    # QMP screendump, 无窗口也行; 带 3D (窗口里默认) 时截不出, 用 acdev screen --session vm -o shot.png 或不加 --gl 的 --headless
+acdev vm screenshot shot.png                    # QMP screendump, 无窗口也行; 带 3D (窗口里默认) 时截不出, 用 acdev screen --session vm -o shot.png 或 --3d auto (默认) 的 --headless
 acdev vm console                                # 客户机内核日志从下次启动起进串口
 acdev vm login                                  # 在登录页登录 tester (密码 ACDEV_VM_PASSWORD, 缺省 dopame-dev); acdev vm login qa 换用户
 acdev vm smoke                                  # 冒烟: 登录页回答 → 登录 → 桌面就绪 → 每个页面都回答, 失败留证
@@ -71,7 +71,7 @@ acdev vm stop                                   # 让客户机自己关机 (acde
   4. 最后给 QEMU 发 SIGTERM.
 
 - 设备: q35、virtio-blk 系统盘、`virtio-vga` (客户机用 CPU 软件渲染, 不用 Mesa; 以后由 detour 做虚拟显卡转发.
-  默认是带 GL 的 `virtio-vga-gl` 即 virgl, 宿主够新时再加 venus (客户机里的 Vulkan), 见 [vm/host.md](vm/host.md) 里 3D 和 venus 两条; `--no-gl` 换回 `virtio-vga`)、`virtio-keyboard-pci`、`virtio-tablet-pci`
+  默认是带 GL 的 `virtio-vga-gl` 即 virgl, `--3d venus` 再加 venus (客户机里的 Vulkan), 见 [vm/host.md](vm/host.md) 里转发方式、3D 和 venus 三条; `--3d off` 换回 `virtio-vga`)、`virtio-keyboard-pci`、`virtio-tablet-pci`
   (绝对坐标, 指针跟着宿主鼠标)、virtio-net (用户态网络)、guest agent 的 virtio-serial 通道、`-virtfs` (有 `--share` 时).
   CPU 和内存用 `ACDEV_VM_CPUS` (4)、`ACDEV_VM_MEMORY` (8G). QEMU 经 `setsid` 起在后台, 不随 `acdev` 退出.
 - guest agent 的套接字一次只接一个客户端: `GuestAgent.open` 先发 `guest-sync` 跳过前一个客户端留下的输出, 等不到就关掉连接, 不然后来的都连不上.
