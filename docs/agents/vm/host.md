@@ -43,6 +43,8 @@
   EGL / OpenGL / virgl / 渲染节点 / gbm / epoxy 的, 说一句后不带 GL 再起一次. 核对 (本机 QEMU 8.2.2, 只查没起): `-display help` 有
   `egl-headless`、`dbus`、`sdl`、`gtk`; `-device help` 有 `virtio-vga-gl`、`virtio-gpu-gl-pci`; Ubuntu 的包里 `-device virtio-vga-gl,help`
   单独跑会因为 GL 模块的符号 (`qemu_egl_display`) 没载入而报错, 所以只看 `-device help` 的列表.
+  WSL2 的 `renderD128` 挂在 `faux_driver` 上, 不是能开 GBM 的真显卡节点: `--headless --gl` 的 `egl-headless` 起不来 (QEMU 报
+  `egl: no drm render node available`), 按上面退回不带 3D (2026-11-26 pc4080 实测). WSL 里的 3D 只有经 WSLg 的窗口 (`sdl,gl=on`).
 - venus (客户机里的 Vulkan, 也在 `src/vm/gl.ts`): 带 3D 时再判断宿主能不能同时开 venus, 能就给 GL 显卡加 `blob=true,hostmem=4G,venus=true`,
   不能就只开 virgl. acdes 的合成器和网页光栅只用 Vulkan (`wgpu:vulkan`), 只有 virgl 时客户机里没有 Vulkan 设备, acdes 退回 CPU.
   - 判断 (QEMU 文档《VirtIO GPU》的宿主要求, https://www.qemu.org/docs/master/system/devices/virtio/virtio-gpu.html ), 按顺序, 第一个不满足的写进说明:
