@@ -16,7 +16,8 @@ const READY: VenusFacts = {
 }
 
 const WINDOW: Omit<GlFacts, 'asked'> = {
-  platform: 'linux', vga: 'virtio', display: 'sdl', outputs: 1, device: 'virtio-vga-gl', devices: () => ['virtio-vga-gl'], renderNode: () => true,
+  platform: 'linux', vga: 'virtio', display: 'sdl', outputs: 1, device: 'virtio-vga-gl', devices: () => ['virtio-vga-gl'],
+  displays: () => ['sdl'], renderNode: () => true,
 }
 
 const OLD: VenusFacts = { ...READY, qemu: '8.2.2' }
@@ -48,7 +49,13 @@ describe('acdev vm start --3d auto|venus|virgl|off', () => {
     expect(choose('off')).toMatchObject({ gl: false, venus: null, status: '3D: off' })
     expect(() => choose('venus', {}, OLD)).toThrow('vm start: --3d venus: QEMU 8.2.2 is older than 9.2, the first with venus')
     expect(() => choose('virgl', { display: 'vnc' })).toThrow('vm start: --3d virgl: --vnc has no GL display')
-    expect(() => choose('venus', { platform: 'win32' })).toThrow('vm start: --3d venus: acdev turns 3D on only on Linux hosts')
+    expect(() => choose('venus', { platform: 'darwin' })).toThrow('vm start: --3d venus: acdev turns 3D on only on Linux and Windows hosts')
+    const windows = { platform: 'win32', display: 'window' }
+    expect(choose('auto', windows)).toMatchObject({
+      gl: true, venus: null, status: '3D: virgl (OpenGL), no venus (Vulkan) in the guest: QEMU forwards Vulkan (venus) only on Linux hosts',
+    })
+    expect(() => choose('venus', windows)).toThrow('vm start: --3d venus: QEMU forwards Vulkan (venus) only on Linux hosts')
+    expect(() => choose('virgl', { ...windows, display: 'none' })).toThrow('vm start: --3d virgl: on Windows there is no off-screen 3D')
     expect(() => choose('virgl', { vga: 'std' })).toThrow('--vga std (the standard VGA) has no 3D')
     expect(graphicsAskedOf(undefined)).toBe('auto')
     expect(graphicsAskedOf('venus')).toBe('venus')

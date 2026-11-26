@@ -296,6 +296,7 @@ export class Machine {
     if (display === 'sdl') return gl ? 'sdl,gl=on' : 'sdl'
     if (display === 'gtk') return gl ? 'gtk,gl=on' : 'gtk'
     if (this.host.platform === 'darwin') return 'cocoa'
+    if (this.host.platform === 'win32') return gl ? 'sdl,gl=es' : 'gtk'
     return gl ? 'gtk,gl=on' : 'gtk'
   }
 
@@ -365,12 +366,13 @@ export class Machine {
     if (already !== null) throw new Error(`vm: a guest is already running from ${this.dir} (pid ${already})`)
     this.refuse(given)
     const qemu = this.qemu()
-    const display = this.window(given.display ?? 'window', Machine.displays(qemu.system), say, given.outputs ?? 1)
+    const displays = Machine.displays(qemu.system)
+    const display = this.window(given.display ?? 'window', displays, say, given.outputs ?? 1)
     const devices = guestDevices(this.guest, 'kvm')
     const asked = given.graphics ?? 'auto'
     const graphics = chooseGraphics(asked, {
       platform: this.host.platform, vga: given.vga ?? 'virtio', display, outputs: given.outputs ?? 1, device: devices.gpuGl,
-      devices: () => qemuDevices(qemu.system), renderNode: () => renderNode(), wslg: Machine.wslg(this.env),
+      devices: () => qemuDevices(qemu.system), displays: () => displays, renderNode: () => renderNode(), wslg: Machine.wslg(this.env),
     }, () => hostVenus(qemu.system, this.env), say)
     let options: StartOptions = { ...given, display, gl: graphics.gl, venus: graphics.venus }
     const image = realpathSync(options.image ?? this.image() ?? join(this.images, 'latest.qcow2'))

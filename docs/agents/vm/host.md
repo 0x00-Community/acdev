@@ -22,7 +22,7 @@
   (qemu 在交互会话里, 可 `MainWindowHandle` 是 0, 桌面上找不到窗口). 不加它也不会多出
   控制台窗口: `detached` 在 Windows 上是 `DETACHED_PROCESS`, 控制台程序 `qemu-system-x86_64.exe` 不分配控制台. 不论从 PowerShell、
   cmd 还是 WSL 里的 `powershell.exe` 起, 窗口都在用户桌面上〔修复后未在 Windows 上复测〕.
-- 窗口: Linux 上默认用 QEMU 的 SDL 窗口 (`-display sdl`; 默认带 3D, 即 `sdl,gl=on`, 见 [vm.md](../vm.md)「3D」), `--gtk` 换成 gtk 窗口; macOS 是 cocoa, Windows 是 gtk, 不变.
+- 窗口: Linux 上默认用 QEMU 的 SDL 窗口 (`-display sdl`; 默认带 3D, 即 `sdl,gl=on`, 见 [vm.md](../vm.md)「3D」), `--gtk` 换成 gtk 窗口; macOS 是 cocoa; Windows 是 gtk, 带 3D 时是 `sdl,gl=es` (见下面 Windows 宿主上的 3D).
   理由见下面两条: gtk 开窗就拿窗口尺寸盖掉客户机的首选分辨率, SDL 不会, 客户机直接以 1280×800 起来, 之后照样跟着拉动的窗口变 (round21 后实测,
   WSLg 上 X11 窗口). QEMU 没编 SDL 时 (`Machine.displays` 看 `qemu-system -display help` 的列表) 默认退回 gtk 并提示一句; 明说 `--sdl` 而没有 SDL 时报错.
   `--viewer` 时是 acdev 自己的窗口 (`acdevtool view`, 取 `ACDEVTOOL`, 否则检出里 `crates/tool` 编出的,
@@ -69,11 +69,14 @@
   - 起的时候打一行 `3D: …` 说走了哪条路和原因, 同一行写进 `run/gl` 的第二行, `acdev vm status` 原样打出来; 第一行是 `off`、`virgl` 或 `venus`.
   - 客户机一侧: Mesa 的 venus 驱动 (Arch 的 `vulkan-virtio`) 已在镜像里, 客户机内核要 5.16 以上, Mesa 24.2 以上. `vulkaninfo --summary` 里
     看到 `Virtio-GPU Venus (…)` 就是开了; acdes 日志里 `render: wgpu vulkan on /dev/dri/renderD128` 是选中了它.
-- Windows 宿主上的 3D (2026-11-22 调研): QEMU 11.1.0 的 Windows 安装包 (Stefan Weil) 带着 `virtio-vga-gl`、
-  `-display sdl,gl=on|core|es`、`gtk,gl=on`、virglrenderer 和 ANGLE 的 `libEGL.dll` / `libGLESv2.dll` (把 OpenGL ES 翻成 D3D11), 社区报告 WHPX 下
-  `-device virtio-vga-gl -display sdl,gl=es` 能跑; acdev 在 Windows 上用 gtk、不带 GL, 还没接这条路, 也没验证, 所以起的时候说一句并不带 3D.
-  接了也只有 OpenGL / OpenGL ES (virgl): 客户机里的 Vulkan 要 venus, 它要宿主的 blob 内存共享, QEMU 文档只列了 Linux 宿主的条件; 页面的 WebGPU
-  只用 Vulkan, 所以 Windows 上的 virgl 帮不上 WebGPU (那时能用的只有客户机里 CPU 上的 lavapipe). `egl-headless` 要渲染节点, Windows 上没有.
+- Windows 宿主上的 3D (virgl, acdev-next#37): QEMU 的 Windows 安装包 (Stefan Weil, 11.1.0 起查过) 带着 `virtio-vga-gl`、
+  `-display sdl,gl=on|core|es`、virglrenderer 和 ANGLE 的 `libEGL.dll` / `libGLESv2.dll` (把 OpenGL ES 翻成 D3D11), 社区报告 WHPX 下
+  `-device virtio-vga-gl -display sdl,gl=es` 能跑. acdev 在 Windows 上有窗口时就用它: 显卡 `virtio-vga-gl`, 窗口 `sdl,gl=es` (不带 3D 仍是 gtk).
+  - `auto` 开、`virgl` 指定开; 不行时 `auto` 说一句不开, `virgl` 报错: `--headless` (`egl-headless` 要 Linux 的渲染节点, Windows 上没有);
+    `--outputs` 大于 1 (SDL 窗口只显示第一个输出); `-display help` 里没有 `sdl`; `-device help` 里没有 `virtio-vga-gl`. 不查渲染节点.
+  - 只有 OpenGL / OpenGL ES: 客户机里的 Vulkan 要 venus, 它要宿主的 blob 内存共享, QEMU 文档只列了 Linux 宿主的条件, 所以 `--3d venus` 在
+    Windows 上报错, `auto` 不探测 venus. 页面的 WebGPU 只用 Vulkan, Windows 上的 virgl 帮不上它; acdes 要在 OpenGL ES 上合成和光栅才用得上.
+  - 还没在 Windows 上实测 (没有设备), 测试说明交给有 Windows 的协作者.
   macOS 的 cocoa 显示能不能接 GL 没查.
 - 带 3D 时 `acdev vm screenshot` 截不出图, 窗口和 `egl-headless` 都一样: QMP `screendump` 读的是控制台的显示表面 (`ui/ui-qmp-cmds.c` 的
   `qmp_screendump` → `ui/console.c` 的 `qemu_console_surface`), 而 `qemu_console_surface` 在扫描输出是 GL 纹理 (virgl) 时返回空, 只在

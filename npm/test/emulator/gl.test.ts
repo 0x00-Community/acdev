@@ -7,8 +7,10 @@ import { tmp } from '../helpers.ts'
 
 const LINUX: GlFacts = {
   asked: undefined, platform: 'linux', vga: 'virtio', display: 'sdl', outputs: 1, device: 'virtio-vga-gl',
-  devices: () => ['virtio-vga', 'virtio-vga-gl'], renderNode: () => true,
+  devices: () => ['virtio-vga', 'virtio-vga-gl'], displays: () => ['gtk', 'sdl', 'egl-headless'], renderNode: () => true,
 }
+
+const WINDOWS: GlFacts = { ...LINUX, platform: 'win32', display: 'window', renderNode: () => false }
 
 describe('acdev vm start: 3D (virgl) by default', () => {
   test('is on in a window when nothing stands against it; off without a note for --3d off, --vga std and --headless in auto', () => {
@@ -27,11 +29,10 @@ describe('acdev vm start: 3D (virgl) by default', () => {
       expect(choice.gl).toBe(false)
       expect(choice.note).toContain(said)
     }
-    off({ platform: 'darwin' }, 'only on Linux hosts so far')
+    off({ platform: 'darwin' }, 'only on Linux and Windows hosts so far')
     off({ wslg: true, display: 'gtk' }, 'does not redraw what a resize adds')
     expect(glChoice({ ...LINUX, wslg: true, display: 'gtk', asked: true }).gl).toBe(true)
     expect(glChoice({ ...LINUX, wslg: true, display: 'sdl' }).gl).toBe(true)
-    off({ platform: 'win32' }, 'only on Linux hosts so far')
     off({ display: 'vnc' }, '--vnc')
     off({ display: 'viewer' }, '--viewer')
     off({ display: 'none', outputs: 2, asked: true }, '--headless with --outputs 2')
@@ -39,6 +40,20 @@ describe('acdev vm start: 3D (virgl) by default', () => {
     off({ renderNode: () => false }, 'no GPU render node')
     const untouched = () => { throw new Error('QEMU is not asked when the display already rules 3D out') }
     expect(glChoice({ ...LINUX, display: 'viewer', devices: untouched, renderNode: untouched }).gl).toBe(false)
+  })
+
+  test('on Windows: QEMU\'s SDL window with OpenGL ES (ANGLE), no render node needed; not headless, one display, SDL needed', () => {
+    expect(glChoice(WINDOWS)).toEqual({ gl: true, note: null })
+    const off = (facts: Partial<GlFacts>, said: string) => expect(glChoice({ ...WINDOWS, ...facts })).toEqual({ gl: false, note: said })
+    off({ display: 'none', asked: true }, 'on Windows there is no off-screen 3D (egl-headless needs a Linux GPU render node)')
+    expect(glChoice({ ...WINDOWS, display: 'none' })).toEqual({ gl: false, note: null })
+    off({ outputs: 2 }, "--outputs 2: 3D on Windows is QEMU's SDL window (sdl,gl=es), which shows only the first display")
+    off({ displays: () => ['gtk'] }, 'this QEMU has no SDL display (qemu-system -display help), which 3D on Windows needs (sdl,gl=es)')
+    off({ devices: () => ['virtio-vga'] }, 'this QEMU has no virtio-vga-gl device (qemu-system -device help)')
+    off({ display: 'vnc' }, '--vnc has no GL display')
+    const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, { platform: 'win32', arch: 'x64' })
+    expect(machine.args({ gl: true }, 'whpx').join(' ')).toContain('-device virtio-vga-gl,id=gpu0 -display sdl,gl=es')
+    expect(machine.args({ gl: false }, 'whpx').join(' ')).toContain('-device virtio-vga,id=gpu0 -display gtk')
   })
 
   test('the QEMU arguments: a GL window, egl-headless without one, the plain GPU without GL', () => {

@@ -575,7 +575,7 @@ export class Help {
           {
             flag: '--3d auto|venus|virgl|off',
             about: 'start: 3D in the guest: auto (default; virgl, OpenGL, in a window, none with --headless), venus (Vulkan as well; '
-              + 'needs QEMU 9.2+, host kernel 6.13+ and virglrenderer\'s render server), virgl, or off. venus and virgl stop with the reason '
+              + 'Linux only; needs QEMU 9.2+, host kernel 6.13+ and virglrenderer\'s render server), virgl, or off. venus and virgl stop with the reason '
               + 'when the host cannot; with them --headless renders off screen (egl-headless) and vm screenshot cannot read the screen',
           },
           { flag: '--detach', about: 'run: in the background; prints its process group id' },

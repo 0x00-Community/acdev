@@ -24,6 +24,7 @@ export interface GlFacts {
   readonly outputs: number
   readonly device: string
   readonly devices: () => readonly string[]
+  readonly displays: () => readonly string[]
   readonly renderNode: () => boolean
   readonly wslg?: boolean
 }
@@ -42,17 +43,30 @@ export function glChoice(facts: GlFacts): GlChoice {
   if (facts.asked === false) return { gl: false, note: null }
   if (facts.vga === 'std') return facts.asked ? OFF('--vga std (the standard VGA) has no 3D') : { gl: false, note: null }
   if (facts.display === 'none' && facts.asked !== true) return { gl: false, note: null }
-  if (facts.platform !== 'linux') return OFF(`acdev turns 3D on only on Linux hosts so far (QEMU's GL displays on ${facts.platform} are not wired up or tried)`)
+  if (facts.platform !== 'linux' && facts.platform !== 'win32') {
+    return OFF(`acdev turns 3D on only on Linux and Windows hosts so far (QEMU's GL displays on ${facts.platform} are not wired up or tried)`)
+  }
   if (facts.display === 'vnc') return OFF('--vnc has no GL display')
   if (facts.display === 'viewer') return OFF('--viewer (acdevtool view) shows no GL scanouts')
   if (facts.wslg && facts.display === 'gtk' && facts.asked !== true) {
     return OFF('on WSLg the GTK window with GL does not redraw what a resize adds (it stays black); --3d virgl turns 3D on anyway')
   }
   if (facts.display === 'none' && facts.outputs > 1) return OFF(`--headless with --outputs ${facts.outputs} uses the D-Bus display, without GL`)
+  if (facts.platform === 'win32') {
+    const windows = windowsGl(facts)
+    if (windows) return OFF(windows)
+  }
   if (!facts.devices().includes(facts.device)) return OFF(`this QEMU has no ${facts.device} device (qemu-system -device help)`)
-  if (!facts.renderNode()) return OFF('no GPU render node here (/dev/dri/renderD*)')
+  if (facts.platform === 'linux' && !facts.renderNode()) return OFF('no GPU render node here (/dev/dri/renderD*)')
   if (facts.display === 'none') return { gl: true, note: HEADLESS_GL }
   return { gl: true, note: null }
+}
+
+function windowsGl(facts: GlFacts): string | null {
+  if (facts.display === 'none') return 'on Windows there is no off-screen 3D (egl-headless needs a Linux GPU render node)'
+  if (facts.outputs > 1) return `--outputs ${facts.outputs}: 3D on Windows is QEMU's SDL window (sdl,gl=es), which shows only the first display`
+  if (!facts.displays().includes('sdl')) return 'this QEMU has no SDL display (qemu-system -display help), which 3D on Windows needs (sdl,gl=es)'
+  return null
 }
 
 export function qemuDevices(system: string): string[] {
@@ -176,13 +190,15 @@ export interface Chosen extends Required<Graphical> {
 
 const VIRGL = '3D: virgl (OpenGL), no venus (Vulkan) in the guest'
 
-function resolved(asked: GraphicsAsked, choice: GlChoice, venus: () => VenusFacts): Chosen {
+const VENUS_LINUX_ONLY: VenusChoice = { venus: null, why: 'QEMU forwards Vulkan (venus) only on Linux hosts' }
+
+function resolved(asked: GraphicsAsked, choice: GlChoice, venus: () => VenusChoice): Chosen {
   if (!choice.gl) {
     if (asked === 'virgl' || asked === 'venus') throw new Error(`vm start: --3d ${asked}: ${choice.note}`)
     return { gl: false, venus: null, status: choice.note ? `3D: off: ${choice.note}` : '3D: off' }
   }
   if (asked === 'virgl') return { gl: true, venus: null, status: `${VIRGL}: --3d virgl` }
-  const probed = venusChoice(venus())
+  const probed = venus()
   if (asked === 'venus') {
     if (!probed.venus) throw new Error(`vm start: --3d venus: ${probed.why}`)
     return { gl: true, venus: probed.venus, status: `3D: venus (Vulkan) and virgl (OpenGL): ${probed.why}` }
@@ -195,7 +211,7 @@ export function chooseGraphics(
   asked: GraphicsAsked, gl: Omit<GlFacts, 'asked'>, venus: () => VenusFacts, say: (line: string) => void,
 ): Chosen {
   const choice = glChoice({ ...gl, asked: asked === 'auto' ? undefined : asked !== 'off' })
-  const chosen = resolved(asked, choice, venus)
+  const chosen = resolved(asked, choice, () => (gl.platform === 'linux' ? venusChoice(venus()) : VENUS_LINUX_ONLY))
   if (chosen.gl && choice.note) say(choice.note)
   if (chosen.status !== '3D: off') say(chosen.status)
   return chosen
