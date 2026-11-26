@@ -64,8 +64,8 @@ export function glChoice(facts: GlFacts): GlChoice {
 
 function windowsGl(facts: GlFacts): string | null {
   if (facts.display === 'none') return 'on Windows there is no off-screen 3D (egl-headless needs a Linux GPU render node)'
-  if (facts.outputs > 1) return `--outputs ${facts.outputs}: 3D on Windows is QEMU's SDL window (sdl,gl=es), which shows only the first display`
-  if (!facts.displays().includes('sdl')) return 'this QEMU has no SDL display (qemu-system -display help), which 3D on Windows needs (sdl,gl=es)'
+  if (facts.outputs > 1) return `--outputs ${facts.outputs}: 3D on Windows is QEMU's SDL window (sdl,gl=core), which shows only the first display`
+  if (!facts.displays().includes('sdl')) return 'this QEMU has no SDL display (qemu-system -display help), which 3D on Windows needs (sdl,gl=core)'
   return null
 }
 

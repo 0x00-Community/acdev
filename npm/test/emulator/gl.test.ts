@@ -42,17 +42,17 @@ describe('acdev vm start: 3D (virgl) by default', () => {
     expect(glChoice({ ...LINUX, display: 'viewer', devices: untouched, renderNode: untouched }).gl).toBe(false)
   })
 
-  test('on Windows: QEMU\'s SDL window with OpenGL ES (ANGLE), no render node needed; not headless, one display, SDL needed', () => {
+  test('on Windows: QEMU\'s SDL window with desktop OpenGL (gl=core), no render node needed; not headless, one display, SDL needed', () => {
     expect(glChoice(WINDOWS)).toEqual({ gl: true, note: null })
     const off = (facts: Partial<GlFacts>, said: string) => expect(glChoice({ ...WINDOWS, ...facts })).toEqual({ gl: false, note: said })
     off({ display: 'none', asked: true }, 'on Windows there is no off-screen 3D (egl-headless needs a Linux GPU render node)')
     expect(glChoice({ ...WINDOWS, display: 'none' })).toEqual({ gl: false, note: null })
-    off({ outputs: 2 }, "--outputs 2: 3D on Windows is QEMU's SDL window (sdl,gl=es), which shows only the first display")
-    off({ displays: () => ['gtk'] }, 'this QEMU has no SDL display (qemu-system -display help), which 3D on Windows needs (sdl,gl=es)')
+    off({ outputs: 2 }, "--outputs 2: 3D on Windows is QEMU's SDL window (sdl,gl=core), which shows only the first display")
+    off({ displays: () => ['gtk'] }, 'this QEMU has no SDL display (qemu-system -display help), which 3D on Windows needs (sdl,gl=core)')
     off({ devices: () => ['virtio-vga'] }, 'this QEMU has no virtio-vga-gl device (qemu-system -device help)')
     off({ display: 'vnc' }, '--vnc has no GL display')
     const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, { platform: 'win32', arch: 'x64' })
-    expect(machine.args({ gl: true }, 'whpx').join(' ')).toContain('-device virtio-vga-gl,id=gpu0 -display sdl,gl=es')
+    expect(machine.args({ gl: true }, 'whpx').join(' ')).toContain('-device virtio-vga-gl,id=gpu0 -display sdl,gl=core')
     expect(machine.args({ gl: false }, 'whpx').join(' ')).toContain('-device virtio-vga,id=gpu0 -display gtk')
   })
 
