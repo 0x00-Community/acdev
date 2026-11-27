@@ -14,6 +14,39 @@ acdev 是 Dopame 的开发仓库, 方向是多平台模拟器: 内部用各平�
 - SDK `@acde/api` 在 libacde 的 `acde-api/`, 命令行以 `file:../vendor/libacde-next/acde-api` 引用; 清单规则在 libacde 的 `manifest/`, `npm/src/manifest/` 只是转出它的薄壳; Vite 插件在 `npm/src/vite-plugin.ts`.
 - 宿主窗口运行时的 `acde:` 一致性用 acde-RFC 的 `runner/` 验 (`acdev dev` 跑这个应用).
 
+## 文件放哪
+
+顶层目录各放什么:
+
+- `src/`: `acdev runtime` 本体 (Rust 根包, 产品二进制), 含 `build.rs` 和 macOS 的 `Info.plist`.
+- `crates/`: 其余 Rust crate, 目录名就是产物名: `hostwin` (宿主窗口, 根工作区成员)、`acdevd` (客户机守护进程)、`acdev-agent` (客户机代理)、
+  `acdevtool` (主机侧的套接字转发与客户机窗口). 后三个编 musl 或各自的目标, 是各带 `.cargo/config.toml` 的独立工作区.
+- `npm/`: 开发者命令行 `acdev` 这个 JS 包: `src/` 源码 (较大的功能各占一个子目录, 如 `vm/`、`mcp/`、`driver/`)、`test/` 测试 (按功能分子目录)、
+  `scripts/` 包自己的构建与打包脚本、`templates/` `acdev new` 的模板、`skills/acdev/` 随包发的 skill、`bin/` 入口、`create-acde/` `bun create acde`.
+- `scripts/`: 不随包发的脚本. `scripts/release/` 放发版用的安装器 (`install.sh`、`install.ps1`、`install.md`) 和发版检查 `release-guard.ts`;
+  开发用的直接放 `scripts/` (`scripts/vm.sh`).
+- `vendor/`: 子模块 `libacde-next`, 不在这里改.
+- `docs/`: `docs/agents/` 给 Agent, `docs/humans/` 给人.
+- 根目录只放入口、清单与配置: `Cargo.toml`、`rustfmt.toml`、`LICENSE`、README、本文件.
+
+新文件放哪: 先看它属于哪一层 (宿主运行时、客户机程序、命令行), 进那一层的目录; 命令行里属于已有功能的放进那个功能的子目录,
+一个新功能有几个文件就新开子目录. 测试放 `npm/test/` 下与源码功能对应的子目录; Rust 单元测试写在被测模块里.
+只给打包用的脚本进 `npm/scripts/`, 只给发版用的进 `scripts/release/`.
+
+不许放的地方:
+
+- 根目录 (新增配置要有工具规定它在根上).
+- `utils`、`common`、`misc`、`helpers` 这类杂物箱目录 (`npm/test/helpers.ts` 是测试共用的辅助, 只放测试辅助).
+- `logs/`、`target/`、`dist/`、`.vm/` 这类不进 Git 的目录: 脚本和要保留的数据不放进去.
+
+命名: Rust 文件、模块用 snake_case; TypeScript 文件、目录和脚本用小写加中划线; crate 目录与包产物同名; 名字说明用途, 改了用途就跟着改名.
+
+一个目录直接放的文件一般不超过 8 个, 多了按职责分子目录; `npm/skills/acdev/references/` 的 skill 文档按 skill 的约定平铺, 不受此限.
+
+以后再整理 (协作者正在改, 暂不搬): `npm/src` 根上平铺了四十多个文件, 计划把构建相关的 (`bundler.ts`、`frameworks.ts`、`inline-styles.ts`、
+`vite-plugin.ts`、`listen.ts`、`listen-bundle.ts`、`changes.ts`、`imports.ts`) 归到 `npm/src/build/`, 会话与连接的 (`ipc.ts`、`sessions.ts`、`sockets.ts`、
+`channel.ts`、`runtime.ts`) 归到 `npm/src/session/`. 在那之前新文件不再往 `npm/src` 根上加, 放进对应功能的子目录.
+
 ## 代码约定
 
 - 许可证 AGPL-3.0-only: 仓库根 `LICENSE` 和 `npm/LICENSE` 是同一份全文, Cargo.toml 写 `license = "AGPL-3.0-only"`, package.json 写 `"license": "AGPL-3.0-only"`. Rust 包 `publish = false`.
