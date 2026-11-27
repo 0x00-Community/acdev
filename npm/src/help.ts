@@ -145,11 +145,6 @@ export class Help {
               + 'protocol) and print where to attach; each backend gets a free port, or PORT in a session of one app',
           },
           { flag: '--lock', about: 'Open the lock page of the desktop project alone, with a stand-in acde:lock (see the lock page checks)' },
-          {
-            flag: '--keep',
-            about: 'Keep the folders that stand in for Documents, Downloads and the other shared places after the session '
-              + '(by default they are removed)',
-          },
         ],
         examples: ['acdev dev', 'acdev dev --headless', 'acdev dev ./app ./desk', 'acdev dev --inspect-backend=9229'],
       },

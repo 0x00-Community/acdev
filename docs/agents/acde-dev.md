@@ -23,7 +23,7 @@
 - 锁屏页预览 (`--lock`): 对一个桌面工程起 `<运行时> lock <桌面 id>`, 单应用启动器单独打开清单 `lock` 写的页面, 页面拿到的 `acde:lock` 是
   启动器的假实现 (`js/launcher/src/app/lock.ts`): 固定用户、头像 null; `right-password` 解锁, `wrong-password` 回 auth (403), `busy-password` 回 busy (409),
   `throttled-password` 回 throttled (429, `retryAfter` 3), 别的密码回 auth. 约定与 acde-dopame `docs/agents/verify.md` 的锁屏页无头检查一致.
-- 共享位置: 每次会话在系统临时目录建 `acdev-places-*`, 下有 desktop、documents、downloads、music、pictures、videos, 经 `XDG_<名>_DIR` 交给运行时 (运行时找公共位置先看这些变量, Windows 也一样), 另设 `ACDE_DEV_PLACES` 让单应用启动器按清单 `fs.roots` 授予这些位置; 应用碰不到本机真实的文档、下载等. 会话结束时删掉, `--keep` 时保留并打印路径. 应用私有目录仍是运行时的 `$XDG_DATA_HOME/acde/files/<应用 id>`.
+- 共享位置: `DevSession.places` 给 `$XDG_DATA_HOME/acdev/places` (没设时 `~/.local/share/acdev/places`), 下有 desktop、documents、downloads、music、pictures、videos, 每个用户一份、各会话共用、会话之间留着 (同网页存储; 新人走查 11-27: 每次会话一个临时目录时, 应用写的文稿重启就没了, `--keep` 也只是不删, 下次照旧是空的, 所以去掉了 `--keep`). `ACDE_STORAGE` 设成空 (`acdev test` 的每个测试、给 Agent 的会话) 时照旧在系统临时目录建 `acdev-places-*`, 会话结束时删掉. 启动时打印用的是哪个目录. 经 `XDG_<名>_DIR` 交给运行时 (运行时找公共位置先看这些变量, Windows 也一样), 另设 `ACDE_DEV_PLACES` 让单应用启动器按清单 `fs.roots` 授予这些位置; 应用碰不到本机真实的文档、下载等. 应用私有目录仍是运行时的 `$XDG_DATA_HOME/acde/files/<应用 id>`.
 - 没有显示 (`Runtime.noDisplay`: Linux 上 `WAYLAND_DISPLAY` 和 `DISPLAY` 都没有): 不带 `--headless` 的 `acdev dev` 和 `acdev test --headed`
   在构建前就报 `no display here (no WAYLAND_DISPLAY or DISPLAY): run acdev dev --headless` (test 说去掉 `--headed`) 并退出 1; 否则 acdev runtime 只报
   `acde_shell registry … Connection reset by peer` 和 libseat 的错. 不带 `--headless` 的 acdev runtime 非零退出 (不是信号, 码 < 128) 时

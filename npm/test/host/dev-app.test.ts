@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
@@ -241,7 +241,7 @@ describe.skipIf(skip)('acdev dev --app on the host, driven through the CLI again
     }
   })
 
-  test('acde:fs gives the declared documents place as a folder of the session, not the real Documents', async () => {
+  test('acde:fs gives the declared documents place as a folder of acdev that stays between sessions, not the real Documents', async () => {
     const file = `acdev-host-${process.pid}-${Date.now()}.txt`
     const code = `(async () => {
       const { fs } = await import('acde:fs')
@@ -254,9 +254,7 @@ describe.skipIf(skip)('acdev dev --app on the host, driven through the CLI again
     const answer = (await page(code)) as { text: string; private: boolean }
     expect(answer.text).toBe('hello places')
     expect(answer.private).toBe(true)
-    const sessions = readdirSync(tmpdir()).filter((name) => name.startsWith('acdev-places-'))
-    const written = sessions.map((name) => join(tmpdir(), name, 'documents', file)).filter((path) => existsSync(path))
-    expect(written.length).toBe(1)
+    expect(existsSync(join(env['XDG_DATA_HOME']!, 'acdev', 'places', 'documents', file))).toBe(true)
     expect(existsSync(join(homedir(), 'Documents', file))).toBe(false)
   })
 

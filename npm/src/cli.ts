@@ -38,7 +38,7 @@ class Cli {
     dev: {
       args: [0, Infinity],
       flags: ['out', 'app', 'desktop', 'inspect-backend'],
-      switches: ['headless', 'verbose', 'force', 'keep', 'lock', 'inspect-backend'],
+      switches: ['headless', 'verbose', 'force', 'lock', 'inspect-backend'],
     },
     doctor: { args: [0, 1], switches: ['json', 'online', 'fix', 'yes'] },
     webs: { args: [0, 0], flags: ['session'] },
@@ -246,7 +246,6 @@ class Cli {
         ...(flags.has('headless') && { headless: true }),
         ...(flags.has('verbose') && { verbose: true }),
         ...(flags.has('force') && { force: true }),
-        ...(flags.has('keep') && { keep: true }),
         ...(flags.has('lock') && { lock: true }),
         ...(flags.has('inspect-backend') && { inspectBackend: DevSession.inspectPort(flags.get('inspect-backend')!) }),
         ...(process.env[Sessions.TEST_ENV] === '1' && { test: true }),

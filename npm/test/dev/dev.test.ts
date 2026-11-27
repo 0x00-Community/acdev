@@ -1,6 +1,6 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import {
-  chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync,
+  chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync,
 } from 'node:fs'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
@@ -398,5 +398,33 @@ Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20_000)
     expect(Format.found({ text: '', windows, trees }, 'delete'))
       .toEqual(['w1 todo "To-do":', '- button "Delete" [w1.13]  in listitem "Buy milk" [w1.10]'])
     expect(Format.found({ text: '', windows, trees }, 'nothing')).toEqual([])
+  })
+})
+
+describe('the shared places of acdev dev', () => {
+  test('are one folder per user that stays between sessions, with every place in it', () => {
+    const data = tmp()
+    const first = DevSession.places({ XDG_DATA_HOME: data })
+    expect(first).toEqual({ dir: join(data, 'acdev', 'places'), temporary: false })
+    writeFileSync(join(first.dir, 'documents', 'note.md'), 'kept')
+    const again = DevSession.places({ XDG_DATA_HOME: data })
+    expect(again.dir).toBe(first.dir)
+    expect(readFileSync(join(again.dir, 'documents', 'note.md'), 'utf8')).toBe('kept')
+    for (const name of Object.keys(DevSession.PLACES)) expect(statSync(join(again.dir, name)).isDirectory()).toBe(true)
+    if (!WINDOWS) expect(statSync(first.dir).mode & 0o777).toBe(0o700)
+    const home = tmp()
+    expect(DevSession.places({ HOME: home }).dir).toBe(join(home, '.local', 'share', 'acdev', 'places'))
+  })
+
+  test('with ACDE_STORAGE empty (acdev test, an agent session) each session gets empty ones of its own', () => {
+    const data = tmp()
+    const one = DevSession.places({ XDG_DATA_HOME: data, ACDE_STORAGE: '' })
+    const two = DevSession.places({ XDG_DATA_HOME: data, ACDE_STORAGE: '' })
+    expect(one.temporary && two.temporary).toBe(true)
+    expect(one.dir).not.toBe(two.dir)
+    expect(one.dir.startsWith(join(data, 'acdev'))).toBe(false)
+    expect(readdirSync(join(one.dir, 'documents'))).toEqual([])
+    rmSync(one.dir, { recursive: true })
+    rmSync(two.dir, { recursive: true })
   })
 })

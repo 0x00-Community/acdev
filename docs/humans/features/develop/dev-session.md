@@ -55,7 +55,7 @@ By default `acdev dev` prints what your code prints (the pages' `console.*`, the
 
 ## Your files stay out of it
 
-Each session gets its own temporary folders that stand in for Desktop, Documents, Downloads, Music, Pictures and Videos, so an app that asks for them does not touch your real ones. They are deleted when the session ends; `--keep` keeps them and prints where. The app's private folder is the runtime's usual one.
+Desktop, Documents, Downloads, Music, Pictures and Videos are folders of their own, so an app that asks for them does not touch your real ones: `$XDG_DATA_HOME/acdev/places/<name>` (by default `~/.local/share/acdev/places`). They stay between sessions, like the app's storage, so files your app wrote are still there after a restart; `acdev dev` prints where they are when it starts. Delete the folder to start empty. With `ACDE_STORAGE=` (empty), as in a session for a coding agent and in `acdev test`, the session gets empty ones of its own instead, removed when it ends. The app's private folder is the runtime's usual one.
 
 Two sessions share some state under your user folders (web storage, window positions, folder grants, camera/microphone decisions). An agent's headless session can be separated the way `acdev test` does it (`ACDE_STORAGE=` keeps storage in memory).
 

@@ -1,6 +1,6 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { basename, delimiter, join, resolve } from 'node:path'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { basename, delimiter, isAbsolute, join, resolve } from 'node:path'
 import type { PackageManifest } from './manifest/index.ts'
 import type { StdioOptions } from 'node:child_process'
 import { createInterface } from 'node:readline'
@@ -20,6 +20,11 @@ import { TreeWatch, type Watching } from './watch.ts'
 const SETTLE_MS = 150
 const MARK_MS = 2_000
 
+export interface Places {
+  readonly dir: string
+  readonly temporary: boolean
+}
+
 export interface Target {
   readonly kind: 'app' | 'desktop' | 'lock'
   readonly id: string
@@ -33,7 +38,6 @@ export interface DevOptions {
   readonly headless?: boolean
   readonly verbose?: boolean
   readonly force?: boolean
-  readonly keep?: boolean
   readonly lock?: boolean
   readonly test?: boolean
   readonly inspectBackend?: number
@@ -120,7 +124,6 @@ export class DevSession {
   readonly #headless: boolean
   readonly #verbose: boolean
   readonly #force: boolean
-  readonly #keep: boolean
   readonly #lock: boolean
   readonly #test: boolean
   readonly #inspectBackend: number | undefined
@@ -154,7 +157,6 @@ export class DevSession {
     this.#headless = options.headless === true
     this.#verbose = options.verbose === true
     this.#force = options.force === true
-    this.#keep = options.keep === true
     this.#lock = options.lock === true
     if (this.#lock && (options.app !== undefined || this.multiple)) {
       throw new Error('--lock opens the lock page of one desktop project; leave out --app and other projects')
@@ -322,7 +324,7 @@ export class DevSession {
     const watchers: Watching[] = []
     const signals: [NodeJS.Signals, () => void][] = []
     const runtime: Running = { child: null, running: false, stopping: false }
-    let places: string | null = null
+    let places: Places | null = null
     try {
       places = DevSession.places()
       const paths = [...new Set(this.#units.map((u) => u.built!.dir)), process.env['ACDE_PATH']]
@@ -331,13 +333,14 @@ export class DevSession {
       const what = this.#units.map((u) => `${u.pkg.name} (${u.built!.dir})`).join(', ')
       const headless = this.#headless ? ' (headless)' : ''
       console.log(`acdev: dev ${target.kind} ${target.id}${headless}: ${what}; rebuilding and reloading on change`)
+      if (!places.temporary) console.log(`acdev: Documents, Downloads and the other shared places are folders in ${places.dir}; they stay between sessions`)
       const env: NodeJS.ProcessEnv = {
         ...process.env,
         ACDE_DEV: this.#endpoint,
         ACDE_PATH: paths,
         ACDE_RUNTIME: Runtime.bun ? 'bun' : 'node',
         ...(this.#headless && { ACDE_HEADLESS: '1' }),
-        ...DevSession.placesEnv(places),
+        ...DevSession.placesEnv(places.dir),
       }
       delete env[Sessions.TEST_ENV]
       delete env[DevSession.INSPECT_ENV]
@@ -418,17 +421,22 @@ export class DevSession {
       this.#link?.close()
       this.#link = null
       if (process.platform !== 'win32') rmSync(this.#endpoint, { force: true })
-      if (places && this.#keep) console.log(`acdev: kept the shared places of this session in ${places}`)
-      else if (places) rmSync(places, { recursive: true, force: true })
+      if (places?.temporary) rmSync(places.dir, { recursive: true, force: true })
     }
   }
 
   static readonly PLACES = { desktop: 'DESKTOP', documents: 'DOCUMENTS', downloads: 'DOWNLOAD', music: 'MUSIC', pictures: 'PICTURES', videos: 'VIDEOS' }
 
-  static places(): string {
-    const dir = mkdtempSync(join(tmpdir(), 'acdev-places-'))
-    for (const name of Object.keys(DevSession.PLACES)) mkdirSync(join(dir, name))
-    return dir
+  static places(env: NodeJS.ProcessEnv = process.env): Places {
+    const temporary = env['ACDE_STORAGE'] === ''
+    const data = env['XDG_DATA_HOME']
+    const dir = temporary
+      ? mkdtempSync(join(tmpdir(), 'acdev-places-'))
+      : join(data && isAbsolute(data) ? data : join(env['HOME'] || homedir(), '.local', 'share'), 'acdev', 'places')
+    mkdirSync(dir, { recursive: true, mode: 0o700 })
+    if (process.platform !== 'win32') chmodSync(dir, 0o700)
+    for (const name of Object.keys(DevSession.PLACES)) mkdirSync(join(dir, name), { recursive: true })
+    return { dir, temporary }
   }
 
   static placesEnv(dir: string): Record<string, string> {
