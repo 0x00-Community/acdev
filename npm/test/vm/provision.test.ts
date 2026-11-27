@@ -53,13 +53,13 @@ describe('acdev vm provision', () => {
     } finally {
       rmSync(withAgent, { recursive: true, force: true })
     }
-    const node = `install -Dm755 "$(_target)/release/libacdes_manager_node.so" "${['$', '{pkgdir}'].join('')}/usr/lib/acdes/manager.node"`
+    const node = `install -Dm755 "$(_target)/release/libacde_manager_node.so" "${['$', '{pkgdir}'].join('')}/usr/lib/acdes/manager.node"`
     writeFileSync(join(repo, 'acdes', 'packaging', 'arch', 'PKGBUILD'), `package() { ${node}; }\n`)
-    expect(() => stageProvision(sources)).toThrow('installs libacdes_manager_node.so from target/release')
+    expect(() => stageProvision(sources)).toThrow('installs libacde_manager_node.so from target/release')
     writeFileSync(join(repo, 'manager.so'), 'node module')
     const withNode = stageProvision({ ...sources, managerNode: join(repo, 'manager.so') })
     try {
-      expect(readFileSync(join(withNode, 'acdes/src/target/release/libacdes_manager_node.so'), 'utf8')).toBe('node module')
+      expect(readFileSync(join(withNode, 'acdes/src/target/release/libacde_manager_node.so'), 'utf8')).toBe('node module')
     } finally {
       rmSync(withNode, { recursive: true, force: true })
     }

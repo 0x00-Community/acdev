@@ -21,7 +21,7 @@ export interface ProvisionSources {
 
 const ACDES_BUILDS = [
   { file: 'system-agent', source: 'systemAgentBin', flag: '--system-agent-bin', build: 'cargo build -p acde-system-agent' },
-  { file: 'libacdes_manager_node.so', source: 'managerNode', flag: '--manager-node', build: 'cargo build -p acdes-manager-node' },
+  { file: 'libacde_manager_node.so', source: 'managerNode', flag: '--manager-node', build: 'cargo build -p acde-manager-node' },
   { file: 'proxy', source: 'proxyBin', flag: '--proxy-bin', build: 'cargo build -p acde-proxy' },
 ] as const
 

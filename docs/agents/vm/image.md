@@ -60,8 +60,8 @@ provision 里没停下的失败 (装不上包、单元起不来、`pacman -Sy` �
 `push` 一个文件时, 目标以 `/` 结尾或在客户机里是目录 (经 acdevd 跑 `test -d`) 就放进去 (`<目标>/<文件名>`), 和 `cp` 一样.
 acdes 的源码只暂存 `packaging/` 和 PKGBUILD 里用 `${srcdir}/acdes/<路径>` 点到的文件或目录 (带 `*` 的取它所在的目录; 点到的不存在时在宿主上报错), acdes 以后在 `package()` 里多装文件也不用改 provision.
 acdes 的 PKGBUILD 也装 `system-agent` (`cargo build --release --locked -p acde-system-agent`) 时要给 `--system-agent-bin FILE`, 它和 acdes 一起放进 `src/target/release/`; PKGBUILD 用到它而没给时 provision 先报错 (不让 `package()` 失败在客户机里). PKGBUILD 里没有它时照旧. 同样的规矩用于管家的 Node-API 模块: acdes 的 PKGBUILD 装
-`libacdes_manager_node.so` (到 `/usr/lib/acdes/manager.node`, 桌面后台服务经它连管家) 时要给
-`--manager-node FILE` (`cargo build -p acdes-manager-node` 的产物), 放进 `src/target/release/libacdes_manager_node.so`, 没给时 provision 先报错.
+`libacde_manager_node.so` (到 `/usr/lib/acdes/manager.node`, 桌面后台服务经它连管家) 时要给
+`--manager-node FILE` (`cargo build -p acde-manager-node` 的产物), 放进 `src/target/release/libacde_manager_node.so`, 没给时 provision 先报错.
 系统代理同样: acdes 的 PKGBUILD 装 `release/proxy` (到 `/usr/lib/acdes/proxy`, acdes-proxy) 时要给 `--proxy-bin FILE`
 (`cargo build -p acde-proxy` 的产物). 这三项在 `src/vm/provision.ts` 的 `ACDES_BUILDS` 里列着, acdes 再多一个这样的产物只加一行.
 现在一般给 `--acdes-bins DIR`: 目录里的全部程序原样放进 `src/target/release/`, 再按 PKGBUILD 里出现的
