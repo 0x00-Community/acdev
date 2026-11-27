@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { cleanup, collect, env, tmp } from '../helpers.ts'
 
@@ -70,6 +70,28 @@ describe('development builds keep the source', () => {
     expect(shipped.files.some((f) => f.endsWith('.map'))).toBe(false)
     expect(shipped.text.join('\n')).not.toContain('function explode(thing)')
     expect(readFileSync(join(release, 'backend', 'server.js'), 'utf8')).not.toContain('sourceMappingURL')
+  }, 60_000)
+  test('a project with its own Vite config: the dev build keeps names and maps to the source, acdev build does not', async () => {
+    const { AppPackage } = await import('../../src/package.ts')
+    const dir = project({
+      'package.json': '{"name": "mapped-vite", "devDependencies": {"vite": "8"}}',
+      'vite.config.js': 'export default {}\n',
+      'index.html': '<!doctype html><script type="module" src="./src/main.js"></script>',
+      'src/main.js': 'export function explode(thing) {\n  return thing.foo.bar\n}\nexplode({})\n',
+    })
+    symlinkSync(join(import.meta.dir, '../../node_modules'), join(dir, 'node_modules'), 'dir')
+    const scripts = (out: string) => {
+      const files = readdirSync(join(out, 'web'), { recursive: true, encoding: 'utf8' })
+      return { maps: files.filter((f) => f.endsWith('.map')), text: files.filter((f) => f.endsWith('.js')).map((f) => readFileSync(join(out, 'web', f), 'utf8')).join('\n') }
+    }
+    const dev = join(dir, '.acde-dev')
+    await new AppPackage(dir).build(dev, { dev: true })
+    expect(scripts(dev).maps.length).toBeGreaterThan(0)
+    expect(scripts(dev).text).toContain('function explode(thing)')
+    const release = join(dir, '.acde')
+    await new AppPackage(dir).build(release)
+    expect(scripts(release).maps).toEqual([])
+    expect(scripts(release).text).not.toContain('function explode(thing)')
   }, 60_000)
 })
 

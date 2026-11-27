@@ -166,6 +166,7 @@ export class Frameworks {
       const options = Number.parseInt(vite.version, 10) >= 8 ? 'rolldownOptions' : 'rollupOptions'
       const maps = b.dev && {
         sourcemap: true,
+        minify: false,
         [options]: { output: { sourcemapPathTransform: (source: string, map: string) => Frameworks.sourceUrl(b.dir, source, map) } },
       }
       await vite.build({ root: b.dir, base: '/', mode: 'production', logLevel: 'warn', plugins: [acdeVite()], build: { outDir: out, emptyOutDir: true, ...maps } })

@@ -38,7 +38,7 @@
   `devreload` 事件的 `data.backend = "same"`, 启动器整页重载时不重启还在跑的后端 (libacde `js/launcher/src/main.ts` `#devReload`); 原地换失败后页面自己要的
   重载 (`page.devreload`) 也不重启后端, 因为发 `hot` 时后端没变. 后端的构建要稳定: 包装入口 `acde-server.mjs` 是打包器里的虚拟模块
   (`Bundler.ENTRY`, bun 的 `acde-server` 命名空间、Vite 的 `\0acde-server.mjs`), 不落到随机的临时目录, 否则产物里的路径注释每次都变, 每次保存都成了后端变更.
-  Vite 工程的 dev 构建开 source map (`Frameworks.#vite`), `sourcemapPathTransform` 把来源写成工程根下的路径 (`/src/App.tsx`, `Frameworks.sourceUrl`;
+  Vite 工程的 dev 构建开 source map 并且不压缩 (`Frameworks.#vite`; 压缩时调用栈里的函数名是 `ne` 这类, 新人走查 11-27), `sourcemapPathTransform` 把来源写成工程根下的路径 (`/src/App.tsx`, `Frameworks.sourceUrl`;
   工程外的文件写 `file:` URL): Vite 默认按临时输出目录算相对路径, 搬进 `.acde` 后就对不上了.
   工程拍整个产物目录 (`.acde`); 手写的包 (`package.json` 的 `acdev`, 产物由仓库自己的脚本构建, 如 Dopame 的 `dist/`) 拍清单点名的目录
   (`Changes.served`: 桌面入口、`assets`、后端、服务所在的顶层目录, 加 `package.json`; 有落在包根上的就拍整个包), 这些目录即使叫 `dist` /
