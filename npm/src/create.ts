@@ -265,11 +265,15 @@ export class Creator {
     return file
   }
 
+  static readonly SERVER_RENDERED = ['@sveltejs/kit', 'astro', 'nuxt', 'next']
+
   static readonly VITE_CONFIGS = ['vite.config.ts', 'vite.config.mts', 'vite.config.js', 'vite.config.mjs']
 
-  static vite(dir: string): 'wired' | 'created' | 'manual' | null {
+  static vite(dir: string): 'wired' | 'created' | 'manual' | 'server' | null {
     const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as Record<string, Record<string, string> | undefined>
-    if (!pkg['dependencies']?.['vite'] && !pkg['devDependencies']?.['vite']) return null
+    const deps = { ...pkg['dependencies'], ...pkg['devDependencies'] }
+    if (Creator.SERVER_RENDERED.some((name) => deps[name])) return 'server'
+    if (!deps['vite']) return null
     writeFileSync(join(dir, STANDALONE_FILE), standalone())
     const config = Creator.VITE_CONFIGS.find((name) => existsSync(join(dir, name)))
     const from = `./${STANDALONE_FILE}`
@@ -279,24 +283,32 @@ export class Creator {
     }
     const file = join(dir, config)
     const text = readFileSync(file, 'utf8')
+    if (text.includes(`from '${from}'`)) return 'wired'
     if (text.split('plugins: [').length !== 2) return 'manual'
     const lines = text.split('\n')
     const last = lines.reduce((at, line, i) => (/^import\s/.test(line) ? i : at), -1)
-    lines.splice(last + 1, 0, `import acde from '${from}'`)
-    writeFileSync(file, lines.join('\n').replace('plugins: [', 'plugins: [acde(), '))
+    const semicolon = last >= 0 && lines[last]!.trimEnd().endsWith(';') ? ';' : ''
+    lines.splice(last + 1, 0, `import acde from '${from}'${semicolon}`)
+    const wired = lines.join('\n').replace(/plugins: \[([ \t]*\n[ \t]*)?/, (_, broken: string | undefined) =>
+      broken ? `plugins: [${broken}acde(),${broken}` : 'plugins: [acde(), ')
+    writeFileSync(file, wired)
     return 'wired'
   }
 
+  static readonly README_MARK = 'An acde app made with `acdev new`'
+
   static readme(label: string, framework: string, vite: ReturnType<typeof Creator.vite>, pm: string): string {
     const run = (script: string) => `\`${pm} run ${script}\``
-    const plugin = vite === 'manual'
+    const plugin = vite === 'server'
+      ? 'Pages render on a server too, where `acde:` modules do not exist: import them only in code that runs in the page (a dynamic `import()` in an effect or `onMount`).'
+      : vite === 'manual'
       ? `Add the plugin in \`${STANDALONE_FILE}\` to your Vite config (\`plugins: [acde(), …]\`) so they load pages that import \`acde:\`.`
       : vite ? `\`${STANDALONE_FILE}\` (in the Vite config) lets them load pages that import \`acde:\`; the calls fail there.`
       : 'Pages that import `acde:` work only under acdev.'
     return [
       `# ${label}`,
       '',
-      `An acde app made with \`acdev new\` on the ${framework} template: acde runs it as a desktop app, and the \`acde:\` modules`,
+      `${Creator.README_MARK} on the ${framework} template: acde runs it as a desktop app, and the \`acde:\` modules`,
       '(files, windows, the system) exist only there.',
       '',
       '| Run | What you get |',
@@ -318,6 +330,7 @@ export class Creator {
   static #readme(dir: string, label: string, framework: string, vite: ReturnType<typeof Creator.vite>): void {
     const file = join(dir, 'README.md')
     const theirs = existsSync(file) ? readFileSync(file, 'utf8').trim() : ''
+    if (theirs.includes(Creator.README_MARK)) return
     const pm = PackageManager.of(dir).name
     const ours = Creator.readme(label, framework, vite, pm)
     writeFileSync(file, theirs ? `${ours}\n## About the ${framework} template\n\n${theirs.replace(/^#\s.*\n+/, '').replace(/^#/gm, '##')}\n` : ours)

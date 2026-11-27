@@ -317,7 +317,15 @@ describe('framework templates: their own Vite scripts and editors know acde:', (
     expect(read(dir, STANDALONE_FILE)).toBe(standalone())
   })
 
-  test('no Vite config: one is made; two plugins lists: left alone; no Vite: nothing written', () => {
+  test('a plugins list over several lines gets acde() on a line of its own; semicolons follow the file', () => {
+    const config = "import { sveltekit } from '@sveltejs/kit/vite';\nimport { defineConfig } from 'vite';\n\nexport default defineConfig({\n\tplugins: [\n\t\tsveltekit()\n\t]\n});\n"
+    const dir = project({ 'vite.config.ts': config })
+    expect(Creator.vite(dir)).toBe('wired')
+    expect(read(dir, 'vite.config.ts')).toBe(
+      "import { sveltekit } from '@sveltejs/kit/vite';\nimport { defineConfig } from 'vite';\nimport acde from './acde.vite.ts';\n\nexport default defineConfig({\n\tplugins: [\n\t\tacde(),\n\t\tsveltekit()\n\t]\n});\n")
+  })
+
+  test('no Vite config: one is made; two plugins lists: left alone; no Vite or a server-rendered framework: nothing written', () => {
     const none = project({})
     expect(Creator.vite(none)).toBe('created')
     expect(read(none, 'vite.config.ts')).toContain('plugins: [acde()]')
@@ -326,8 +334,12 @@ describe('framework templates: their own Vite scripts and editors know acde:', (
     expect(Creator.vite(two)).toBe('manual')
     expect(read(two, 'vite.config.js')).toBe(odd)
     const next = project({}, { next: '^16.0.0' })
-    expect(Creator.vite(next)).toBeNull()
+    expect(Creator.vite(next)).toBe('server')
     expect(existsSync(join(next, STANDALONE_FILE))).toBe(false)
+    const kit = project({ 'vite.config.ts': 'export default { plugins: [sveltekit()] }\n' }, { vite: '^8.0.0', '@sveltejs/kit': '^2.0.0' })
+    expect(Creator.vite(kit)).toBe('server')
+    expect(Creator.vite(project({}, { react: '^19.0.0' }))).toBeNull()
+    expect(read(kit, 'vite.config.ts')).toBe('export default { plugins: [sveltekit()] }\n')
   })
 
   test('a TypeScript project gets the acde: module types: in src when there is one, else at the root', () => {
@@ -349,6 +361,13 @@ describe('framework templates: their own Vite scripts and editors know acde:', (
     expect(readme).toContain('`bun run dev` and `bun run build` are React\'s own')
     expect(readme).toContain('## About the React template\n\nThis template provides a minimal setup.\n\n### React Compiler')
     expect(readme).not.toContain('# React + TypeScript + Vite')
+    writeFileSync(join(dir, 'vite.config.ts'), "import { defineConfig } from 'vite'\nexport default defineConfig({ plugins: [] })\n")
+    Creator.adopt(dir, 'notes', 'Notes', 'React')
+    const config = read(dir, 'vite.config.ts')
+    Creator.adopt(dir, 'notes', 'Notes', 'React')
+    expect(read(dir, 'README.md')).toBe(readme)
+    expect(read(dir, 'vite.config.ts')).toBe(config)
+    expect(config.match(/acde\(\)/g)).toHaveLength(1)
   })
 
   test('the plugin written into a project behaves as the one acdev build adds', async () => {

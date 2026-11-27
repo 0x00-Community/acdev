@@ -16,7 +16,9 @@
   `acde:build` / `acde:check`. 脚本调 PATH 上全局装的 `acdev`, 工程里没有 `acdev` 依赖. 框架的脚本也要能用 (新人走查 11-27: React 模板自己的
   `build` 遇到 `acde:` 导入就失败, `tsc` 不认识 `acde:` 模块): 有 Vite 依赖的工程 `adopt` 写 `acde.vite.ts` (`vite-plugin.ts` 的 `standalone()`, 同 `acdeVite`
   的行为, 有测试比对; 不能放进 `@acde/api`, 那里只有类型), 接进 Vite 配置 (`Creator.vite`: 只有一个 `plugins: [` 时插在最前、import 加在 import 之后;
-  没有配置时新建 `vite.config.ts`; 别的写法不动, README 说怎么手动加), 用 `./acde.vite.ts` (模板的 `tsconfig.node.json` 是 nodenext, 要扩展名);
+  `plugins: [` 后换行的写法插成单独一行, 分号跟着文件走; 没有配置时新建 `vite.config.ts`; 别的写法不动, README 说怎么手动加; 已经接过的不再接, `adopt`
+  跑两遍结果不变), 用 `./acde.vite.ts` (模板的 `tsconfig.node.json` 是 nodenext, 要扩展名). 服务端渲染的框架 (`SERVER_RENDERED`: SvelteKit、Astro、Nuxt、Next)
+  不接: 页面也在服务端跑, 那里没有 `acde:` 模块, 接了只是把失败从 `vite build` 挪到 acdev 打后端的时候; README 改为说只在页面里跑的代码中导入;
   有 `tsconfig.json` 的工程写 `src/acde-env.d.ts` (没有 `src` 时放根上, `Creator.types`), 内容是 `/// <reference types="@acde/api/app" />`;
   README 换成先讲怎么在 acde 里跑 (`Creator.readme`), 模板原来的内容降一级放在「About the <框架> template」下. 建好后的下一步提示 (`Creator.next`)
   给含空白的目录加双引号, Windows 上不转义反斜杠. devDependencies: `@acde/api` (`Creator.api`); npm / pnpm / yarn 下自带模板另加 `vite: ^8` (`Creator.VITE`: Node 上用工程的 Vite 打包).
