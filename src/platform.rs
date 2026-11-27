@@ -1,5 +1,5 @@
 use acde::model::{Event, OpenRequest, SaveRequest, Waker};
-use acde::render::{RenderHandle, SurfaceCommand};
+use acde::render::{RenderHandle, SurfaceCommand, WindowFrame};
 use acde::{Platform, Window};
 
 pub struct Host;
@@ -53,7 +53,7 @@ impl Window for Surface {
 }
 
 impl Platform for Host {
-    fn claim(&self, token: u64, render: RenderHandle, frame: u32, app: Option<String>) -> Result<Box<dyn Window>, String> {
+    fn claim(&self, token: u64, render: RenderHandle, frame: WindowFrame, app: Option<String>) -> Result<Box<dyn Window>, String> {
         acde_hostwin::Surface::claim(token, render, frame, app).map(|s| Box::new(Surface(s)) as Box<dyn Window>)
     }
 

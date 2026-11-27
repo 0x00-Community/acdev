@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::thread::JoinHandle;
 
 use acde::model::{DoubleClick, Event, Inbox, Mode, Waker, WindowState};
-use acde::render::{RenderHandle, SurfaceCommand};
+use acde::render::{RenderHandle, SurfaceCommand, WindowFrame};
 
 use crate::app::server;
 use crate::output::gpu::guarded;
@@ -122,7 +122,7 @@ pub(crate) fn announce(id: u32, to: WindowState, from: WindowState) {
 }
 
 impl Surface {
-    pub fn claim(token: u64, render: RenderHandle, frame: u32, app: Option<String>) -> Result<Self, String> {
+    pub fn claim(token: u64, render: RenderHandle, frame: WindowFrame, app: Option<String>) -> Result<Self, String> {
         let server = server().ok_or("claimSurface: no host window")?;
         let inbox = Arc::new(Inbox::default());
         let (tx, rx) = mpsc::channel();
@@ -132,7 +132,7 @@ impl Surface {
             let id = state.tokens.remove(&token).ok_or("claimSurface: wrong or already used token")?;
             let (scale, refresh, unfocused, theme, focused) = (state.screen[2], state.refresh, state.focus.is_none(), state.theme, state.focus == Some(id));
             let entry = state.entries.get_mut(&id).ok_or("claimSurface: window is gone")?;
-            entry.frame = if !entry.window() || entry.host { 0.0 } else { f64::from(frame) };
+            entry.frame = if !entry.window() || entry.host { 0.0 } else { f64::from(frame.height()) };
             entry.inbox = Some(inbox.clone());
             entry.link = Some(link.clone());
             entry.app = app;
