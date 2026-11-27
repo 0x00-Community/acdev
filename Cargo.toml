@@ -25,7 +25,7 @@ build = "src/build.rs"
 [dependencies]
 libacde = { path = "vendor/libacde-next" }
 # acde-scene: Akira-TL/acde-scene, the commit vendor/libacde-next pins
-acde-scene = { git = "ssh://git@github.com/Akira-TL/acde-scene.git", rev = "d7a919d56800841ba1a78f7b8cb94a82178d699d" }
+acde-scene = { git = "ssh://git@github.com/Akira-TL/acde-scene.git", rev = "a506e54b99e0a4aa54212f12d5d15ff2cbf02f93" }
 acde-hostwin = { path = "crates/hostwin" }
 # doctor.rs: draws a test frame on the GPU
 log = "0"
