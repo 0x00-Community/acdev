@@ -261,7 +261,7 @@ Declared capabilities need no answer. Only the camera and the microphone ask the
 ```ts
 import { expect, test } from 'acdev/test'
 
-test('records once the user allows the microphone', async ({ app, acdev }) => {
+test('records once the user allows the microphone', async ({ app, acde }) => {
   await app!.getByRole('button', { name: 'Record' }).click()
   await acde.allow({ capability: 'microphone' })
   await expect(app!.getByText('Recording')).toBeVisible()
