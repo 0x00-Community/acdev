@@ -530,7 +530,7 @@ Keyboard (model, layouts, options, Num Lock), mouse and touchpad settings, and t
 
 ## acde:display
 
-Needs `display`. Its errors are [`AcdeError`s](#errors). In `acdev dev` the host window is the one display: its `id` is `host`, its size, scale and work area follow the window, and `configure`, brightness and the night light are refused.
+Needs `display`. Its errors are [`AcdeError`s](#errors). When `acdev dev` runs a desktop, the host window is the one display: its `id` is `host`, its size, scale and work area follow the window, and `configure`, brightness and the night light are refused. A single app under `acdev dev` has no `acde:display`.
 
 ```ts
 interface AcdeDisplay {

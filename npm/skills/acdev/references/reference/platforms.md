@@ -12,7 +12,8 @@ The host window used for development (`acdev dev`) runs on macOS, Windows, and L
 | `acde:terminal` (`terminal`) | ✓ | ✓ | ✓ | ✓ |
 | Camera and microphone (`camera`, `microphone`) | ✓ | | ✓ | Not yet: `getUserMedia()` rejects with `NotAllowedError` |
 | `acde:network`, `acde:office` (`network`, `office`) | | | ✓ | ✓ |
-| `acde:system`, `acde:bluetooth`, `acde:audio`, `acde:devices`, `acde:power`, `acde:input`, `acde:display` (capabilities of the same names) | | | ✓ | ✓ |
+| `acde:system`, `acde:bluetooth`, `acde:audio`, `acde:devices`, `acde:power`, `acde:input` (capabilities of the same names) | | | ✓ | ✓ |
+| `acde:display` (`display`) | In a desktop: the host window as one display | | ✓ | ✓ |
 | Idle detection (`idleDetection`) | | | ✓ | ✓ |
 | Native programs embedded in a window (`slots`) | | | | ✓ |
 | WebGPU, voice input | | | ✓ | ✓ |
