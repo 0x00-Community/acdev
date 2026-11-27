@@ -454,7 +454,7 @@ export class Devd {
   }
 
   static binary(root: string, env: NodeJS.ProcessEnv = process.env, guest: Guest = 'x86_64'): string {
-    const wanted = { crate: 'devd', name: 'acdevd', variable: 'ACDEV_DEVD', shared: 'acdev-devd', installed: Devd.shipped(guest) }
+    const wanted = { crate: 'acdevd', name: 'acdevd', variable: 'ACDEV_DEVD', shared: 'acdev-devd', installed: Devd.shipped(guest) }
     return crateBinary(root, wanted, env)
   }
 
@@ -463,7 +463,7 @@ export class Devd {
   }
 
   static checkVersion(binary: string, root: string): void {
-    const want = crateVersion(root, 'devd')
+    const want = crateVersion(root, 'acdevd')
     if (want === null) return
     const ran = spawnSync(binary, ['--version'], { encoding: 'utf8' })
     const got = /^acdevd (\S+)/.exec(ran.stdout ?? '')?.[1] ?? `unknown (${(ran.stderr || ran.error?.message || 'no answer').trim()})`
@@ -472,7 +472,7 @@ export class Devd {
   }
 
   static rebuild(root: string, want: string): string {
-    const crate = crateDir(root, 'devd')
+    const crate = crateDir(root, 'acdevd')
     return `Rebuild it: cd ${crate} && cargo build --release (the build lands in CARGO_TARGET_DIR if set, which acdev looks in `
       + `first, so point it at the shared logs/cargo-target/acdev-devd or unset it), or set ACDEV_DEVD to an acdevd ${want} binary`
   }

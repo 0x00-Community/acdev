@@ -13,7 +13,7 @@ export interface CrateBinary {
   readonly installed?: string
 }
 
-export const TOOL: CrateBinary = { crate: 'tool', name: 'acdevtool', variable: 'ACDEVTOOL' }
+export const TOOL: CrateBinary = { crate: 'acdevtool', name: 'acdevtool', variable: 'ACDEVTOOL' }
 
 export type Beside = (name: string) => string | null
 

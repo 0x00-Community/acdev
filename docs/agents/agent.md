@@ -1,4 +1,4 @@
-# 客户机代理 acdev-agent (`crates/agent`)
+# 客户机代理 acdev-agent (`crates/acdev-agent`)
 
 > 路径相对仓库根。
 
@@ -6,8 +6,8 @@
 (acdes `docs/agents/manager/dev.md`「开发钩子」) 和一条开发信任级 (`Trust::Dev`) 的合成器连接. 宿主一侧的 acdev 不用改: acdevd 的 `C` 隧道不带路径时先连
 `/run/acdev/agent.sock`, 连不上 (旧客户机没有代理) 再退回 `dev.sock` (见 `docs/agents/devd.md`).
 
-`crates/agent` 是独立的 Cargo 工作区 (根工作区 `exclude` 掉, 有自己的 `Cargo.lock`), 以 path 依赖 libacde 的 `acde-wire` (管家控制通道的帧、
-acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (注入的节奏), 以及 `crates/devd` 的库部分 (`acdevd::key` 读密钥、
+`crates/acdev-agent` 是独立的 Cargo 工作区 (根工作区 `exclude` 掉, 有自己的 `Cargo.lock`), 以 path 依赖 libacde 的 `acde-wire` (管家控制通道的帧、
+acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (注入的节奏), 以及 `crates/acdevd` 的库部分 (`acdevd::key` 读密钥、
 `acdevd::seat` 问 logind 的活动用户, 两个程序共用一份). 交叉编译同 acdevd (`.cargo/config.toml`, musl 加 rust-lld).
 
 - `acdev-agent serve [--socket PATH]`: 读 fw_cfg 密钥 (`acdevd::key::FW_CFG`), 没有就退出 (只在 acdev 起的客户机里跑); 在 `PATH`
@@ -92,7 +92,7 @@ acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (�
 
 ## 检查
 
-`cargo check --tests` (在 `crates/agent`; 子模块 `vendor/libacde-next` 要带 `wire/`). 单元测试: 时间线行的引号、答案的拼法、`open` / `appearance`
+`cargo check --tests` (在 `crates/acdev-agent`; 子模块 `vendor/libacde-next` 要带 `wire/`). 单元测试: 时间线行的引号、答案的拼法、`open` / `appearance`
 到 `dev.act`、逐页收日志的 `since` 与出错的行、窗口怎样对上、合成器的区域按窗口筛、缩小截图.
 
 ## acdev push 的叠加 (`src/overlay.rs`; 宿主一侧 `npm/src/push/index.ts`)

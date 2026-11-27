@@ -25,7 +25,7 @@
 - 窗口: Linux 上默认用 QEMU 的 SDL 窗口 (`-display sdl`; 默认带 3D, 即 `sdl,gl=on`, 见 [vm.md](../vm.md)「3D」), `--gtk` 换成 gtk 窗口; macOS 是 cocoa; Windows 是 gtk, 带 3D 时是 `sdl,gl=es` (见下面 Windows 宿主上的 3D).
   理由见下面两条: gtk 开窗就拿窗口尺寸盖掉客户机的首选分辨率, SDL 不会, 客户机直接以 1280×800 起来, 之后照样跟着拉动的窗口变 (round21 后实测,
   WSLg 上 X11 窗口). QEMU 没编 SDL 时 (`Machine.listed(…, '-display')` 看 `qemu-system -display help` 的列表) 默认退回 gtk 并提示一句; 明说 `--sdl` 而没有 SDL 时报错.
-  `--viewer` 时是 acdev 自己的窗口 (`acdevtool view`, 取 `ACDEVTOOL`, 否则检出里 `crates/tool` 编出的,
+  `--viewer` 时是 acdev 自己的窗口 (`acdevtool view`, 取 `ACDEVTOOL`, 否则检出里 `crates/acdevtool` 编出的,
   目前只有 Linux); 没有图形环境时用 `--headless` (截图照样能取) 或 `--vnc`.
 - gtk 窗口 (`--gtk`) 下客户机的分辨率跟着窗口大小走: QEMU 的 gtk 前端每次窗口大小变化都把窗口尺寸经 `dpy_set_ui_info` 报给显卡, 显卡改了首选分辨率再告诉客户机
   (`ui/gtk.c` `gd_configure` → `gd_set_ui_size`; virtio 显卡时 `zoom-to-fit` 自动打开, 窗口不再按画面调). 窗口初始大小由 GTK 按开机时的小画面定,
@@ -33,7 +33,7 @@
   Windows 上的 gtk 窗口 (带 3D 时窗口里是 GtkGLArea, 大小变化走 `gd_resize_event` → `gd_set_ui_size`) 开机后不报当前窗口大小, 要等窗口真的变了才报,
   客户机一直停在 640×480、被 GTK 放大显示 (拉窗口后立即跟上). QEMU 没有经 QMP 设 ui-info 的命令
   (`qapi/ui.json` 里没有), 能让 gtk 前端重报的只有窗口大小变化, 所以 `start` 在客户机就绪后跑 `acdevtool fit PID WxH` (`vm/command.ts` `fitWindow`,
-  `crates/tool/src/fit.rs`): 找 QEMU 进程可见的顶层窗口, 客户区仍小于 `--resolution` (默认 1280×800) 时改成它, 否则按当前大小,
+  `crates/acdevtool/src/fit.rs`): 找 QEMU 进程可见的顶层窗口, 客户区仍小于 `--resolution` (默认 1280×800) 时改成它, 否则按当前大小,
   先宽 1 像素再改回 (两次 `SetWindowPos`), 让 gtk 前端报出最终的大小. 失败只打一行, 拉一下窗口照样能跟上. `zoom-to-fit` 保持 QEMU 的默认 (virtio 显卡时开):
   关掉后窗口改按客户机画面定大小, 开机时的 640×480 会把窗口也缩成 640×480.
   测试和要固定分辨率时用 `--headless` (1280×800) 或 `--viewer` (`acdevtool view` 主动报 1280×800, 之后跟着窗口变).
@@ -111,16 +111,16 @@
   连接时遇到 10022 (或 `EINVAL`) 不再等满 `--wait` 的 300 秒: guest agent 的等待 (`GuestAgent.ping`) 直接报错, 说是哪个套接字.
   Windows 从 10 1803 起支持 AF_UNIX (微软 https://devblogs.microsoft.com/commandline/af_unix-comes-to-windows/ ), 而 WHPX 本来就要 2004.
   Node 在 Windows 上把 `connect(path)` 当命名管道, 连不了 AF_UNIX (Node 文档 net「IPC support」), 所以每次连接起一个 `acdevtool relay`
-  (`crates/tool`, 只用 std 加 `uds_windows`), 它把标准输入输出接到这个套接字上, 做法同 `acdevd connect`; 找它用 `ACDEVTOOL`, 否则
-  检出里 `crates/tool` 编出的. 它出错时 (连不上) 把标准错误的那行当错误交给调用方, acdev 不退出. Linux、macOS 照旧直接连.
+  (`crates/acdevtool`, 只用 std 加 `uds_windows`), 它把标准输入输出接到这个套接字上, 做法同 `acdevd connect`; 找它用 `ACDEVTOOL`, 否则
+  检出里 `crates/acdevtool` 编出的. 它出错时 (连不上) 把标准错误的那行当错误交给调用方, acdev 不退出. Linux、macOS 照旧直接连.
   - 不用 TCP: QMP 能关机、截屏、注入按键, guest agent 能以 root 在客户机里跑任何命令, 开在本机端口上等于给本机所有进程客户机的 root;
     不用 QEMU 的命名管道 (`-chardev pipe`): 8.2.2 的 `chardev/char-pipe.c` 只开一个实例, 初始化时阻塞到第一个客户端连上
     (`GetOverlappedResult(…, TRUE)`), 断开后不再接新连接; 不用 TLS 预共享密钥: Bun 1.4.4 的 `tls.connect` 不支持 `pskCallback`
     (实测 TLS 1.2、1.3 都失败).
   - 别的用户连不上靠的是 `%TEMP%` (在用户自己的 `AppData\Local\Temp` 下) 的访问控制 (默认只有本人、SYSTEM 和管理员), 套接字文件继承它〔未核实〕.
 - acdevd 要的是客户机 (Linux x86_64) 的程序, Windows、macOS 上既跑不了也编不出它: 不是 Linux 的宿主必须设 `ACDEV_DEVD` 指向一个在 Linux
-  上编好的 acdevd (`crates/devd` 里 `cargo build --release`, 或 `--target x86_64-unknown-linux-musl`), 否则 `start` 一开始就报错. 宿主上
-  跑不了 `acdevd --version`, 所以版本改在装进客户机后核对: 客户机里的 acdevd 回答的版本和 `crates/devd/Cargo.toml` 不同就报错 (所有平台).
+  上编好的 acdevd (`crates/acdevd` 里 `cargo build --release`, 或 `--target x86_64-unknown-linux-musl`), 否则 `start` 一开始就报错. 宿主上
+  跑不了 `acdevd --version`, 所以版本改在装进客户机后核对: 客户机里的 acdevd 回答的版本和 `crates/acdevd/Cargo.toml` 不同就报错 (所有平台).
 - `push` 的权限位: 别的平台按宿主文件有没有执行位定 755 或 644; Windows 的文件没有执行位 (Node 22.20 在 Windows 上 `stat` 出的 `mode` 连 `.exe` 都是 666),
   照它推进去的一律是 644, Linux 程序跑不起来. 所以 Windows 上看内容: 开头是 ELF 魔数 (`\x7fELF`) 或 `#!` 的给 755, 其余 644
   (`Devd.runnable`, `src/vm/devd.ts`).

@@ -8,7 +8,7 @@ acdev is where developers meet Dopame. It is heading towards a multi-platform em
 
 - **`acdev` CLI** (`npm/`): creates projects, builds packages, runs dev sessions and end-to-end tests, and offers the driver and MCP tools for agents. See [cli-overview.md](../../agents/cli-overview.md).
 - **`acdev runtime`** (`src/`, `crates/hostwin`): runs a desktop or one app in a native window on Linux, Windows and macOS. `acdev dev` starts it. See [architecture.md](../../agents/architecture.md) and [hostwin.md](../../agents/hostwin.md).
-- **The guest** (`npm/src/vm/`, `crates/devd`, `crates/agent`, `crates/tool`): `acdev vm` boots Dopame OS under QEMU and installs the session from your checkouts. See [vm.md](../../agents/vm.md).
+- **The guest** (`npm/src/vm/`, `crates/acdevd`, `crates/acdev-agent`, `crates/acdevtool`): `acdev vm` boots Dopame OS under QEMU and installs the session from your checkouts. See [vm.md](../../agents/vm.md).
 
 ## Where the runtime lives
 

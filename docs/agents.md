@@ -6,9 +6,9 @@
 | --- | --- |
 | 改说明或新增说明文档 | [agents/writing-docs.md](agents/writing-docs.md) |
 | 改运行时库 (libacde: V8、DOM、渲染、`acde:` 模块、存储、网页接口、清单规则、SDK、`protocol/`、C 接口、WPT) 或要弄清各仓的分工 | libacde 的 `AGENTS.md` 和它的 `docs/agents/` |
-| 改客户机设备守护进程 acdevd (`crates/devd`): vsock、推送、运行、停止的协议 | [agents/devd.md](agents/devd.md) |
-| 改客户机代理 acdev-agent (`crates/agent`): 管家开发钩子、合成器驱动、时间线进 journald | [agents/agent.md](agents/agent.md) |
-| 改 acdev 自己的客户机窗口 `acdevtool view` (`crates/tool`): QEMU 的 D-Bus 显示、画面、键鼠 | [agents/viewer.md](agents/viewer.md) |
+| 改客户机设备守护进程 acdevd (`crates/acdevd`): vsock、推送、运行、停止的协议 | [agents/devd.md](agents/devd.md) |
+| 改客户机代理 acdev-agent (`crates/acdev-agent`): 管家开发钩子、合成器驱动、时间线进 journald | [agents/agent.md](agents/agent.md) |
+| 改 acdev 自己的客户机窗口 `acdevtool view` (`crates/acdevtool`): QEMU 的 D-Bus 显示、画面、键鼠 | [agents/viewer.md](agents/viewer.md) |
 | 改 `acdev vm` (`npm/src/vm/`): 在 QEMU 里起 Dopame OS 客户机 (KVM)、把文件送进客户机、串口日志、截图 | [agents/vm.md](agents/vm.md) |
 | 起客户机缺 QEMU、固件或加速, 或改 Windows (WHPX)、macOS (HVF)、aarch64、WSL2 上的差别 | [agents/vm/host.md](agents/vm/host.md) |
 | 改客户机目录、镜像的取得与装出、`--fresh`、`acdev vm provision` | [agents/vm/image.md](agents/vm/image.md) |

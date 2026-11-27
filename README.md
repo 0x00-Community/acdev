@@ -125,9 +125,9 @@ item; `acdev doctor --fix` fixes what it can.
 | --- | --- | --- |
 | 🛠️ `acdev` CLI | `npm/` | TypeScript: projects, templates, the bundler, dev sessions, the e2e test runner, the driver and MCP, `acdev vm` |
 | 🖥️ `acdev runtime` | `src/`, `crates/hostwin` | Rust: the host window on Win32 (Windows) and winit (macOS, Linux), output, input, IME, clipboard and file dialogs |
-| 📡 `acdevd` | `crates/devd` | The guest device daemon of the emulator and the host's vsock relay to it, only std |
-| 🕵️ `acdev-agent` | `crates/agent` | The agent in the guest: the dev socket's protocol over the session's dev hooks |
-| 🔧 `acdevtool` | `crates/tool` | A host helper: a stdin/stdout relay to a Unix socket, and the window of a QEMU guest's D-Bus display |
+| 📡 `acdevd` | `crates/acdevd` | The guest device daemon of the emulator and the host's vsock relay to it, only std |
+| 🕵️ `acdev-agent` | `crates/acdev-agent` | The agent in the guest: the dev socket's protocol over the session's dev hooks |
+| 🔧 `acdevtool` | `crates/acdevtool` | A host helper: a stdin/stdout relay to a Unix socket, and the window of a QEMU guest's D-Bus display |
 | 🌱 `create-acde` | `npm/create-acde` | `bun create acde` / `npm create acde`, a thin launcher for `acdev new` |
 
 📚 The runtime itself (the `acde:` modules, the renderer and the V8 embedding) is the library

@@ -5,7 +5,7 @@ import { GUEST_HARDWARE, HW_DIR, hardwareFiles } from '../guesthw.ts'
 
 export const TOOLS = 'acdev-guest-tools'
 
-export const AGENT: CrateBinary = { crate: 'agent', name: 'acdev-agent', variable: 'ACDEV_AGENT', shared: 'rust' }
+export const AGENT: CrateBinary = { crate: 'acdev-agent', name: 'acdev-agent', variable: 'ACDEV_AGENT', shared: 'rust' }
 
 export const DEV_SUDOERS = '/etc/sudoers.d/acdev-dev'
 

@@ -125,7 +125,7 @@ acdev vm stop                                   # 让客户机自己关机 (acde
   否则装引导用的一份 (`/usr/local/bin/acdevd` 加 `/etc/systemd/system/acdevd.service`, 盖过包里的单元; 和宿主这份校验和不同才拷), 因为 provision 本身要经 acdevd 推文件、跑脚本.
   单元开机自启, 起之前 `modprobe qemu_fw_cfg`; 包旧了 (acdev 升级后还没重新 provision) 时也是引导的那份顶上, 重新 provision 后包里的接回来; 等它在调试通道上应答 (见 `docs/agents/devd.md`). vsock 时 QEMU 带 `vhost-vsock-pci`, 客户机的 CID 由
   `$ACDEV_VM_DIR` 的路径算出 (`Machine.cid()`, 3 起), 宿主要能读写 `/dev/vhost-vsock`. 宿主一侧的 acdevd 取 `ACDEV_DEVD`, 否则用检出里
-  `crates/devd/target/release/acdevd`, 没有就先 `cargo build --release` 编出来.
+  `crates/acdevd/target/release/acdevd`, 没有就先 `cargo build --release` 编出来.
 - `run`、`push`、`pull`、`kill` 走调试通道: `run` 经 `/bin/sh -c` 跑, 输出边跑边转回, 退出码就是它的; `--detach` 放后台、打印进程组号, 输出写到客户机
   `/var/log/acdevd/<进程组号>.log`; `kill PID` (`--force` 用 SIGKILL) 停掉整个进程组; 在宿主上按 Ctrl+C 断开时, 前台运行的程序被结束.
 - `shell` 在客户机里开一个伪终端 (pty): 本地终端切到原始模式, 按键原样送进去 (Ctrl+C 给客户机里的程序), 本地窗口改大小时跟着改,
@@ -154,7 +154,7 @@ acdev vm stop                                   # 让客户机自己关机 (acde
 设了 `ACDEV_VM_TEST_IMAGE` (一个 qcow2), 且有 QEMU 和 `/dev/kvm` 时, 再在临时目录里起一台真实客户机 (`start --headless` 等到 acdevd
 应答、`run` 的输出与退出码、`push`、`--detach` 加 `kill` 和日志、`status`、错的密钥被拒、`screenshot`、`stop`), 约 20 s.
 设 `ACDEV_VM_TRANSPORT=tcp` 再跑一遍就是端口转发 (`unix` 要满足上面的条件, QEMU 8.2.2 不行). 守护进程自己的进程内测试在
-`crates/devd` (`cargo test`).
+`crates/acdevd` (`cargo test`).
 
 ## 验证过的 (Ubuntu 24.04 的 WSL2, QEMU 8.2.2, OVMF 4M)
 

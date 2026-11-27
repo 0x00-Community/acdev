@@ -9,7 +9,7 @@ publish = false
 [workspace]
 
 [dependencies]
-acdevd = { path = "../devd" }
+acdevd = { path = "../acdevd" }
 acde-wire = { path = "../../vendor/libacde-next/wire", features = ["acompositor"] }
 acde-scene = { git = "ssh://git@github.com/Akira-TL/acde-scene.git", rev = "ddc9a179ae35f673c81205e3b983d6a4882e4596" }
 log = "0.4"

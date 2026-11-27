@@ -125,9 +125,9 @@ acdev install
 | --- | --- | --- |
 | 🛠️ 命令行 `acdev` | `npm/` | TypeScript: 工程、模板、打包、开发会话、端到端测试、driver 和 MCP、`acdev vm` |
 | 🖥️ `acdev runtime` | `src/`、`crates/hostwin` | Rust: 宿主窗口, Windows 上是 Win32, macOS 和 Linux 上是 winit; 出帧、输入、输入法、剪贴板、文件对话框 |
-| 📡 `acdevd` | `crates/devd` | 模拟器客户机里的设备守护进程, 以及宿主上到它的 vsock 中继, 只用 std |
-| 🕵️ `acdev-agent` | `crates/agent` | 客户机里的 agent: 在会话的开发钩子上实现开发套接字的协议 |
-| 🔧 `acdevtool` | `crates/tool` | 宿主小工具: stdin/stdout 到 Unix 套接字的中继, 以及 QEMU 客户机 D-Bus 显示的窗口 |
+| 📡 `acdevd` | `crates/acdevd` | 模拟器客户机里的设备守护进程, 以及宿主上到它的 vsock 中继, 只用 std |
+| 🕵️ `acdev-agent` | `crates/acdev-agent` | 客户机里的 agent: 在会话的开发钩子上实现开发套接字的协议 |
+| 🔧 `acdevtool` | `crates/acdevtool` | 宿主小工具: stdin/stdout 到 Unix 套接字的中继, 以及 QEMU 客户机 D-Bus 显示的窗口 |
 | 🌱 `create-acde` | `npm/create-acde` | `bun create acde` / `npm create acde`, 转去跑 `acdev new` 的薄壳 |
 
 📚 运行时本体 (`acde:` 模块、渲染器、V8 嵌入) 是库 [libacde](https://github.com/Akira-TL/libacde-next), acdev 以 path 依赖链它 (子模块 `vendor/libacde-next`).

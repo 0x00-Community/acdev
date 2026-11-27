@@ -658,7 +658,7 @@ export class Machine {
     const wanted = { ...AGENT, installed: `${AGENT.name}-${this.guest}` }
     if (this.#native()) {
       const libacde = join(Machine.ROOT, '..', 'vendor', 'libacde-next')
-      if (!this.env[AGENT.variable] && existsSync(crateDir(Machine.ROOT, 'agent')) && !existsSync(join(libacde, 'wire'))) {
+      if (!this.env[AGENT.variable] && existsSync(crateDir(Machine.ROOT, 'acdev-agent')) && !existsSync(join(libacde, 'wire'))) {
         throw new Error(`vm: acdev-agent builds against ${libacde}, which has no wire/: git submodule update --init, or set ${AGENT.variable}`)
       }
       return crateBinary(Machine.ROOT, wanted, this.env)
@@ -678,7 +678,7 @@ export class Machine {
     if (!given || !existsSync(given)) {
       throw new Error(`vm: no acdevd for the guest (Linux ${this.guest}) in the install's libexec: set ACDEV_DEVD to one; `
         + 'on Linux, cargo build --release '
-        + `in crates/devd (or --target ${this.guest}-unknown-linux-musl elsewhere); this host cannot run or build it for the guest`)
+        + `in crates/acdevd (or --target ${this.guest}-unknown-linux-musl elsewhere); this host cannot run or build it for the guest`)
     }
     return given
   }
@@ -734,7 +734,7 @@ export class Machine {
   }
 
   static #sameVersion(running: string): string {
-    const want = crateVersion(Machine.ROOT, 'devd')
+    const want = crateVersion(Machine.ROOT, 'acdevd')
     if (want !== null && running !== want) {
       throw new Error(`vm: the guest runs acdevd ${running}, this acdev needs ${want}. ${Devd.rebuild(Machine.ROOT, want)}; `
         + 'acdev vm start then installs it in the guest')

@@ -139,13 +139,13 @@ describe('the QEMU command line', () => {
   test('acdevd: ACDEV_DEVD, then CARGO_TARGET_DIR, then logs/cargo-target/acdev-devd above, then the crate\'s target', () => {
     const base = tmp()
     const root = join(base, 'repo', 'npm')
-    const wanted = { crate: 'devd', name: 'acdevd', variable: 'ACDEV_DEVD', shared: 'acdev-devd' }
+    const wanted = { crate: 'acdevd', name: 'acdevd', variable: 'ACDEV_DEVD', shared: 'acdev-devd' }
     const place = (dir: string) => {
       mkdirSync(join(dir, 'release'), { recursive: true })
       writeFileSync(join(dir, 'release', 'acdevd'), '')
       return join(dir, 'release', 'acdevd')
     }
-    const own = place(join(base, 'repo', 'crates', 'devd', 'target'))
+    const own = place(join(base, 'repo', 'crates', 'acdevd', 'target'))
     expect(crateBinary(root, wanted, {})).toBe(own)
     const shared = place(join(base, 'logs', 'cargo-target', 'acdev-devd'))
     expect(crateBinary(root, wanted, {})).toBe(shared)
@@ -161,7 +161,7 @@ describe('the QEMU command line', () => {
     mkdirSync(libexec, { recursive: true })
     for (const name of ['acdevd-aarch64', 'acdevtool']) writeFileSync(join(libexec, name), '')
     const beside = (name: string) => join(libexec, name)
-    const devd = { crate: 'devd', name: 'acdevd', variable: 'ACDEV_DEVD', installed: Devd.shipped('aarch64') }
+    const devd = { crate: 'acdevd', name: 'acdevd', variable: 'ACDEV_DEVD', installed: Devd.shipped('aarch64') }
     expect(Devd.shipped('x86_64')).toBe('acdevd-x86_64')
     expect(crateBinary(root, devd, {}, beside)).toBe(join(libexec, 'acdevd-aarch64'))
     expect(crateBinary(root, devd, { ACDEV_DEVD: CLI }, beside)).toBe(CLI)
@@ -177,7 +177,7 @@ describe('the QEMU command line', () => {
       writeFileSync(path, `#!/bin/sh\necho "acdevd ${version}"\n`, { mode: 0o755 })
       return path
     }
-    const want = crateVersion(Machine.ROOT, 'devd')!
+    const want = crateVersion(Machine.ROOT, 'acdevd')!
     expect(() => Devd.checkVersion(fake(want), Machine.ROOT)).not.toThrow()
     expect(() => Devd.checkVersion(fake('0.1.0'), Machine.ROOT)).toThrow(`is acdevd 0.1.0, this acdev needs ${want}. Rebuild it: cd `)
     expect(() => Devd.checkVersion(fake('0.1.0'), Machine.ROOT)).toThrow(`or set ACDEV_DEVD to an acdevd ${want} binary`)
@@ -315,7 +315,7 @@ describe('hosts other than Linux (only the parts that run here)', () => {
       writeFileSync(join(dir, 'release', 'acdevtool'), '')
       return join(dir, 'release', 'acdevtool')
     }
-    const own = place(join(base, 'repo', 'crates', 'tool', 'target'))
+    const own = place(join(base, 'repo', 'crates', 'acdevtool', 'target'))
     expect(crateBinary(root, wanted, {})).toBe(own)
     const configured = place(join(base, 'elsewhere'))
     expect(crateBinary(root, wanted, { CARGO_TARGET_DIR: join(base, 'elsewhere') })).toBe(configured)
