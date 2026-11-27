@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync }
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { compression, listFiles, shipLeaks, systemTar } from '../npm/scripts/shipped.ts'
+import { compression, listFiles, shipLeaks, systemTar } from '../../npm/scripts/shipped.ts'
 
 const { values } = parseArgs({
   options: {

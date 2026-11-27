@@ -5,7 +5,7 @@ import { Pkgs } from '../../src/pkgs.ts'
 
 const ROOT = join(import.meta.dir, '../..')
 const read = (file: string) => readFileSync(join(ROOT, file), 'utf8')
-const INSTALLERS = '../scripts'
+const INSTALLERS = '../scripts/release'
 
 describe('the download address', () => {
   test('the install scripts default to Pkgs.ACDEV', () => {

@@ -25,5 +25,5 @@ acdev 是 Dopame 的开发仓库, 方向是多平台模拟器. 本仓库有三�
 - 合成器: 现在直接用 libacde 的 acde-gpu (wgpu: Vulkan / OpenGL / Metal / DX12); libacde 抽出合成器接口后, wgpu (vello) 实现搬到本仓库,
   另加 detour 实现.
 
-目录: `src/` 是 acdev runtime 本体 (Rust, 仓库根的包); `crates/hostwin` 宿主窗口; `npm/` 是开发者 CLI `acdev` 这个 JS 包 (连同它自己的构建脚本 `npm/scripts/`); `scripts/` 是不随包发的安装器
+目录: `src/` 是 acdev runtime 本体 (Rust, 仓库根的包); `crates/hostwin` 宿主窗口; `npm/` 是开发者 CLI `acdev` 这个 JS 包 (连同它自己的构建脚本 `npm/scripts/`); `scripts/release/` 是不随包发的安装器
 (`install.sh` / `install.ps1` / `install.md`, 发版时传到 pkgs) 和发版检查 `release-guard.ts`.

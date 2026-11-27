@@ -2,8 +2,8 @@
 
 > CLI 相关路径相对 `npm/`, 安装器在仓库根 `scripts/`。
 
-仓库里没有 CI 工作流. 下面记的是仓库里已有的打包脚本 (`npm/scripts/dist.ts`)、安装器 (`scripts/install.sh`、`scripts/install.ps1`)、
-发布检查 (`scripts/release-guard.ts`) 和安装后的目录布局.
+仓库里没有 CI 工作流. 下面记的是仓库里已有的打包脚本 (`npm/scripts/dist.ts`)、安装器 (`scripts/release/install.sh`、`scripts/release/install.ps1`)、
+发布检查 (`scripts/release/release-guard.ts`) 和安装后的目录布局.
 
 一次发布、一个版本号, 把四个平台的 `acdevrt-<triple>` (运行时)、`acdevtools-<triple>` (宿主小工具 `acdevtool`)、客户机程序
 `acdev-guest-<版本>.tar.gz` (两个架构的 acdevd 和客户机代理)、SDK `acde-api-<版本>.tar.gz`、`acdev` 命令行和安装器一起放进
@@ -15,7 +15,7 @@ SDK 随 acdev 一起发, 版本号也是 acdev 的: `dist.ts --sdk <版本>` 把
 `acdev check` 提示更新, 靠的就是它每版都变. 页面资源和启动器已嵌进 acdev 二进制, 没有单独的 `acde-host` 包和 `libexec/app`.
 TLS 的加密底层是 ring, 不是 aws-lc: aws-lc-sys 在 Windows x86_64 上要 NASM, 每个平台都多编一个大 C 库; ring 的 Windows 汇编是预生成好的.
 
-## 分发 (仓库根 `scripts/install.sh`, `scripts/install.ps1`, `npm/scripts/dist.ts`)
+## 分发 (仓库根 `scripts/release/install.sh`, `scripts/release/install.ps1`, `npm/scripts/dist.ts`)
 
 两种装法: 安装器 (下面说的这一种) 把 acdev 和同一次发布的调试运行时 acdev runtime 一起装, 不经 npm, 不要 root, 不带也不下载 bun / Node. 下载地址 `ACDEV_DIST`
 (默认 `Pkgs.ACDEV`), 两个脚本开头各一处, 末尾的 `/` 去掉. 地址只有一处: `src/pkgs.ts` 的 `Pkgs.BASE`
@@ -62,7 +62,7 @@ lib/acde-api/       @acde/api 的构建产物 (压缩的 js、d.ts、package.jso
   `../vendor/libacde-next/acde-api` (子模块里 libacde 的 SDK); 现在对不上: 新的 SDK 只有类型声明, 没有下面要求的 `src/index.js`, 见 libacde 的 `docs/agents/acde-api.md`; 没有 `package.json` 和 `src/index.js`, 或包名不是
   `@acde/api` 时报错; `--sdk` 是 SDK 发出去的版本号, 写进两份拷贝的 `package.json`, 不给时用 `--api` 自己的). 它把 `--api` 打成 `acde-api-<SDK 版本>.tar.gz`, 把 `--runtime` 目录里的文件 (发布时是各平台的
   `acdevrt-<triple>`、`acdevtools-<triple>` 和 `acdev-guest-<版本>` 包) 拷进版本目录, 最后按版本目录里的全部文件写 `SHA256SUMS`. Windows 上打的归档
-  没有 unix 的可执行位, 只供 Windows 和测试用 (`.gitattributes` 让 `skills/**`、`bin/acdev.sh` 和仓库根 `scripts/` 的 `install.sh`、`install.md` 在 Windows 检出里也是 LF); 发布在 Linux 上打. 归档前检查 (`scripts/shipped.ts` 的 `shipLeaks()`):
+  没有 unix 的可执行位, 只供 Windows 和测试用 (`.gitattributes` 让 `skills/**`、`bin/acdev.sh` 和仓库根 `scripts/release/` 的 `install.sh`、`install.md` 在 Windows 检出里也是 LF); 发布在 Linux 上打. 归档前检查 (`scripts/shipped.ts` 的 `shipLeaks()`):
   不许有 `lib/acdev/src`、`lib/acdev/test`、`lib/acde-api/test`、`.map`、`sourcesContent`、任何 `.js`/`.mjs`/`.d.ts` 里的 `sourceMappingURL`、
   模板之外的 `.ts` 源码, 也不许有符号链接、点文件、密钥和本机构建路径; 覆盖整个包. 有就不出包. 内容规则不查别人构建好的二进制
   (`THIRD_PARTY_BUILDS`, 现在只有 `CSS_WASM`): 里面是上游 CI 的路径, 不是我们的.
@@ -80,7 +80,7 @@ lib/acde-api/       @acde/api 的构建产物 (压缩的 js、d.ts、package.jso
   macOS 的仍是 `.tar.xz` (macOS 自带的 bsdtar 3.5.3 / libarchive 3.7.4 没有 libzstd, 解 `.tar.zst` 要调外部 `zstd`, 普通 Mac 上没有; 本机 macOS 27.2 验过);
   Windows 的仍是 `.tar.gz` (Windows 10 自带的 `tar.exe` 是 bsdtar 3.5.2, 只有 zlib, 不认 xz 也不认 zstd; Windows 11 较新的版本带 libzstd, 但不是每台都有);
   两个平台都用的命令行 `acdev-<版本>.tar.gz` 和 `acdev-guest-<版本>.tar.gz` 因此仍是 gzip; SDK `acde-api-<版本>.tar.gz` 必须是 gzip (包管理器按 URL 装 tarball, 只认 gzip).
-  格式按 triple 定, `scripts/release-guard.ts` 和测试按同一规则取名 (`shipped.ts` 的 `compression` 给出 tar 的压缩参数).
+  格式按 triple 定, `scripts/release/release-guard.ts` 和测试按同一规则取名 (`shipped.ts` 的 `compression` 给出 tar 的压缩参数).
 - **install.sh** (sh / dash / `bash --posix`): 认 triple (Rosetta 里按 `sysctl.proc_translated` 换 aarch64; 有 `/lib/ld-musl-*` 是 musl; MSYS 叫去用
   install.ps1), 按 triple 选 `acdevrt-<triple>` (SHA256SUMS 里列着 `.tar.zst` 就取它, 否则 `.tar.xz`; tools 包同理); 解 `.tar.zst` 先用 `zstd` 解到临时目录再 `tar -xf`, 没有 `zstd` 时
   要 tar 自带 libzstd (`tar --version` 里有), 都没有时在下载 acdev runtime 之前就失败并提示装 zstd; 解 `.tar.xz` 要 tar 认 xz: bsdtar (macOS) 自带, GNU tar 调 `xz`,

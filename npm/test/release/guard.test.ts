@@ -88,7 +88,7 @@ function release(plant: Plant[] = [], tamper = false, runtimeMember = ''): strin
 
 function guard(out: string): { code: number | null; out: string } {
   const child = Bun.spawnSync([
-    process.execPath, '../scripts/release-guard.ts', '--dir', out, '--version', VERSION, '--targets', TARGETS.join(','),
+    process.execPath, '../scripts/release/release-guard.ts', '--dir', out, '--version', VERSION, '--targets', TARGETS.join(','),
   ], { cwd: ROOT, stdout: 'pipe', stderr: 'pipe' })
   return { code: child.exitCode, out: child.stdout.toString() + child.stderr.toString() }
 }

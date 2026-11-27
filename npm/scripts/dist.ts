@@ -17,7 +17,7 @@ import { CSS_WASM, shipLeaks } from './shipped.ts'
 import { skillProblems } from './skill.ts'
 
 const ROOT = resolve(import.meta.dirname, '..')
-const INSTALLERS = resolve(ROOT, '..', 'scripts')
+const INSTALLERS = resolve(ROOT, '..', 'scripts', 'release')
 const SELF = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as {
   version: string
   description: string

@@ -24,5 +24,5 @@ pacman 不认的字符换成 `_`, 包修订号 1). 内容:
 5. 跑 `acdev-dev-sudo`, 再接着装模拟硬件.
 
 打包: 两个架构的 acdevd 和 acdev-agent 一起放进 `acdev-guest-<版本>.tar.gz`; 安装器把它们放成
-`libexec/acdev-agent-<架构>`, Windows、macOS 上的 acdev 也就带上代理 (`scripts/release-guard.ts` 核对这四个程序都在).
+`libexec/acdev-agent-<架构>`, Windows、macOS 上的 acdev 也就带上代理 (`scripts/release/release-guard.ts` 核对这四个程序都在).
 代理没有 V8 和 blitz (依赖是 wayland-client、serde_json、png、rustix、kurbo、peniko), 静态 musl、`opt-level = "s"`、strip 后每个约 1.5 到 2.5 MB.

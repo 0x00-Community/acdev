@@ -157,7 +157,7 @@ describe.skipIf(NO_INSTALL_SH)('dist and install.sh', () => {
       'acdev-0.0.2/lib/acde-api/package.json', 'acdev-0.0.2/lib/acde-api/src/index.d.ts',
       'acdev-0.0.2/lib/acdev/skills/acdev/SKILL.md', 'acdev-0.0.2/lib/acdev/skills/acdev/references/reference/cli.md',
     ]) expect(listed).toContain(path)
-    expect(readFileSync(join(out, 'install.md'), 'utf8')).toBe(readFileSync(join(ROOT, '..', 'scripts', 'install.md'), 'utf8'))
+    expect(readFileSync(join(out, 'install.md'), 'utf8')).toBe(readFileSync(join(ROOT, '..', 'scripts', 'release', 'install.md'), 'utf8'))
     expect(listed.some((path) => /\/(bin\/acdert|bin\/acdebin-dbg|bin\/app|libexec|lib\/acdev\/src)\b/.test(path))).toBe(false)
     expect(listed.some((path) => path.endsWith('.map') || path.includes('/._'))).toBe(false)
     expect(listed.some((path) => /\/lib\/acdev\/dist\/chunk-\w+\.js$/.test(path))).toBe(true)
