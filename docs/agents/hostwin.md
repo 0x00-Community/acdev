@@ -82,6 +82,13 @@
   合成一条 `screen` 再发给 web, 页面的 `on('output')` 只收到一次、尺寸和工作区对得上. web 的文档先按 Broker 给的 800 × 600 建, `claimSurface` 时
   (src/host `webnative.rs`, hostwin `Surface::size`) 立刻换成窗口表里这个窗口的内容尺寸, 在页面脚本运行之前; 不然加载期间
   (`Host.run` 开始 pump 之前) 页面一直是 800 × 600. 出帧线程起来后照常发一次 `resize`.
+- **壁纸层与屏幕** (libacde-next #57): grant 带 `background: true` 的窗口 (本地会话给后台壁纸页的那种, 见 libacde `docs/agents/runtime/layout.md`「壁纸」)
+  是背景窗口 (`Entry::background`): 总是全屏、随屏改尺寸, 排在桌面页下面 (`State::rank`: 背景 < 桌面 < 普通窗口 < 钉住的), 不是窗口 (`Entry::window()` 为 false):
+  没有标题栏、不进 `windows()` / `window_rects`、不拿焦点 (`focus_target` 为 None)、不接指针、不能最小化. 桌面页 (窗口 0) 画在透明上
+  (`Presenter::paint`, 别的窗口仍是白底, 同 acdes), 白底改由合成器给: 桌面页显示着而没有显示着的背景窗口时 (`compose::bare_desktop`), 合成清屏用白色
+  (`BARE_DESKTOP`), 看起来和以前一样; 有壁纸 (它出了第一帧) 时清成 `BACKGROUND`, 壁纸从透明处透出. 每次合成都按窗口表算, 壁纸来去不必等桌面页重画.
+  `acde:display` 的输出表由这里给 (`display.rs` `HostDisplay`, 接到 `Platform::display()`): 只有一块 `host` (宿主窗口本身; 宿主 shell 的 `outputs()`
+  也是它), `mode` 是物理像素、`bounds` 是逻辑坐标的整屏、`workArea` 同 `State::work_area`; 屏幕改尺寸、工作区或刷新率变了推给 `watch`. `configure` 拒绝.
 - **输入**: 平台事件变成 evdev 码 (`keys.rs`) 和逻辑坐标. 按下命中最上面的窗口 (`State::hit`; 面板按 input 区域, 落到 owner; 窗口有模态子窗口时 `Hit.blocked`, 只激活模态子窗口, 指针、滚轮、拖放都不给它), 给它焦点、提前,
   之后的移动和抬起都发给它 (隐式 grab); 按在 grab hint 上由 hostwin 自己拖动 / 改大小. 滚轮发 `wheel` 给指针下的窗口, 同时交给它的出帧线程
   (`Msg::Scroll` → `RenderHandle::scroll_at`) 做默认滚动, 和会话里 crates/window 一样; 指针的位置也交给它 (`Msg::Pointer` →

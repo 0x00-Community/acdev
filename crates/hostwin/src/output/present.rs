@@ -302,7 +302,8 @@ impl Presenter {
             scratch.drawn = false;
         }
         let plane = Self::in_layers(frame.plane, frame.size);
-        let mut result = self.layered(self.id, size, &plane, top, decoration, Color::WHITE);
+        let base = if self.id == 0 { Color::TRANSPARENT } else { Color::WHITE };
+        let mut result = self.layered(self.id, size, &plane, top, decoration, base);
         for panel in frame.panels {
             let Some(&window) = self.panels.get(&panel.id) else { continue };
             let size = (panel.size.0.max(1), panel.size.1.max(1));

@@ -530,7 +530,7 @@ Keyboard (model, layouts, options, Num Lock), mouse and touchpad settings, and t
 
 ## acde:display
 
-Linux only. Needs `display`. Its errors are [`AcdeError`s](#errors).
+Needs `display`. Its errors are [`AcdeError`s](#errors). In `acdev dev` the host window is the one display: its `id` is `host`, its size, scale and work area follow the window, and `configure`, brightness and the night light are refused.
 
 ```ts
 interface AcdeDisplay {

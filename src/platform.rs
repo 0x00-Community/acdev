@@ -77,4 +77,8 @@ impl Platform for Host {
     fn save_file(&self, request: SaveRequest) -> Result<Option<String>, String> {
         crate::chooser::save(request)
     }
+
+    fn display(&self) -> Option<std::sync::Arc<dyn acde::Display>> {
+        Some(acde_hostwin::HostDisplay::shared())
+    }
 }

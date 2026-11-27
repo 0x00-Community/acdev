@@ -24,6 +24,7 @@ const DEFAULT_SIZE: [f64; 2] = [800.0, 600.0];
 #[derive(Default)]
 pub struct Grant {
     pub desktop: bool,
+    pub background: bool,
     pub hidden: bool,
     pub window: Option<u32>,
     pub mode: Option<Mode>,
@@ -51,6 +52,7 @@ pub struct WindowInfo {
 #[derive(Default)]
 pub(crate) struct Entry {
     pub desktop: bool,
+    pub background: bool,
     pub panel: bool,
     pub mode: Mode,
     pub rect: [f64; 4],
@@ -135,7 +137,11 @@ impl Entry {
     }
 
     pub fn minimizable(&self) -> bool {
-        self.host || (self.minimize && !self.desktop && !self.panel && WindowState::Minimized.allowed(self.mode))
+        self.host || (self.minimize && self.window() && WindowState::Minimized.allowed(self.mode))
+    }
+
+    pub fn window(&self) -> bool {
+        !self.desktop && !self.panel && !self.background
     }
 }
 
@@ -215,6 +221,7 @@ impl State {
 
     pub fn focus_target(&self, id: u32) -> Option<u32> {
         let id = match self.entries.get(&id) {
+            Some(e) if e.background => return None,
             Some(e) if e.panel => e.owner?,
             _ => id,
         };
@@ -293,6 +300,7 @@ impl State {
     }
 
     pub fn grant(&mut self, grant: Grant) -> (u32, u64) {
+        let grant = Grant { background: grant.background && !grant.desktop, ..grant };
         let id = if grant.desktop {
             0
         } else if let Some(w) = grant.window {
@@ -303,10 +311,9 @@ impl State {
             self.next += 1;
             id
         };
-        let parent = grant
-            .parent
-            .filter(|&p| p != id && !grant.desktop && self.entries.get(&p).is_some_and(|e| !e.desktop && !e.panel) && !self.descendants(id).contains(&p));
-        let mode = grant.mode.unwrap_or(if grant.desktop { Mode::Fullscreen } else { Mode::Free });
+        let parent =
+            grant.parent.filter(|&p| p != id && !grant.desktop && self.entries.get(&p).is_some_and(Entry::window) && !self.descendants(id).contains(&p));
+        let mode = if grant.background { Mode::Fullscreen } else { grant.mode.unwrap_or(if grant.desktop { Mode::Fullscreen } else { Mode::Free }) };
         let placed = grant.rect.is_some();
         let rect = if mode == Mode::Fullscreen {
             let [w, h, _] = self.screen;
@@ -318,13 +325,14 @@ impl State {
         let token = Self::token();
         self.tokens.insert(token, id);
         let panel = mode == Mode::Pinned && !grant.desktop;
+        let (desktop, background) = (grant.desktop, grant.background);
         let entry =
-            self.entries.entry(id).or_insert_with(|| Entry { desktop: grant.desktop, panel, mode, rect, placed, hidden: grant.hidden, ..Entry::default() });
+            self.entries.entry(id).or_insert_with(|| Entry { desktop, background, panel, mode, rect, placed, hidden: grant.hidden, ..Entry::default() });
         entry.mode = mode;
         entry.parent = parent;
         entry.modal = grant.modal && parent.is_some();
-        entry.host = grant.host && self.controls && !grant.desktop;
-        entry.primary |= grant.host && !grant.desktop && !self.standalone;
+        entry.host = grant.host && self.controls && !grant.desktop && !grant.background;
+        entry.primary |= grant.host && !grant.desktop && !grant.background && !self.standalone;
         self.standalone |= grant.host;
         if grant.desktop {
             acde::render::FrameStyle::follow_session();
@@ -335,17 +343,21 @@ impl State {
             entry.rect = rect;
             entry.placed = placed;
         }
-        self.raise(id);
+        if !background {
+            self.raise(id);
+        }
         (id, token)
     }
 
     fn rank(id: u32, e: &Entry) -> (u8, u64) {
-        if id == 0 {
-            (0, 0)
+        if e.background {
+            (0, e.z)
+        } else if id == 0 {
+            (1, 0)
         } else if e.panel || e.mode == Mode::Pinned {
-            (2, e.z)
+            (3, e.z)
         } else {
-            (1, e.z)
+            (2, e.z)
         }
     }
 
@@ -366,12 +378,20 @@ impl State {
         shown.sort_by_key(|(id, e)| Self::rank(**id, e));
         shown
             .into_iter()
-            .map(|(&id, e)| Layer { id, rect: e.rect, backdrop: e.backdrop, material: e.material.clone(), frame: e.frame, look: self.look(id) })
+            .map(|(&id, e)| Layer {
+                id,
+                rect: e.rect,
+                backdrop: e.backdrop,
+                material: e.material.clone(),
+                frame: e.frame,
+                look: self.look(id),
+                background: e.background,
+            })
             .collect()
     }
 
     pub fn window_rects(&self) -> Vec<(u32, [f64; 4])> {
-        self.entries.iter().filter(|(_, e)| e.opened && !e.desktop && !e.panel).map(|(&id, e)| (id, e.rect)).collect()
+        self.entries.iter().filter(|(_, e)| e.opened && e.window()).map(|(&id, e)| (id, e.rect)).collect()
     }
 
     pub fn host_entry(&self) -> Option<u32> {
@@ -442,7 +462,7 @@ impl State {
 
     pub fn change_state(&mut self, id: u32, to: Option<WindowState>) -> Option<Change> {
         let (screen, work) = (self.screen_rect(), self.work_area());
-        let entry = self.entries.get_mut(&id).filter(|e| !e.desktop && !e.panel)?;
+        let entry = self.entries.get_mut(&id).filter(|e| e.window())?;
         let to = to.unwrap_or_else(|| entry.restore.back(entry.state));
         if to == WindowState::Minimized && !entry.minimize {
             return None;
@@ -464,7 +484,7 @@ impl State {
 
     fn centered(&self, [w, h]: [f64; 2]) -> [f64; 4] {
         let [sw, sh, _] = self.screen;
-        let shown = self.entries.values().filter(|e| !e.desktop && !e.panel).count() as f64;
+        let shown = self.entries.values().filter(|e| e.window()).count() as f64;
         let (w, h) = (w.min(sw.max(320.0)), h.min(sh.max(240.0)));
         [((sw - w) / 2.0 + shown * 32.0).max(0.0), ((sh - h) / 2.0 + shown * 32.0).max(0.0), w, h]
     }
@@ -654,7 +674,7 @@ impl Shell {
         let mut list: Vec<WindowInfo> = state
             .entries
             .iter()
-            .filter(|(_, e)| e.opened || e.panel)
+            .filter(|(_, e)| (e.opened || e.panel) && !e.background)
             .map(|(&id, e)| WindowInfo {
                 id,
                 mode: e.mode,
@@ -735,6 +755,40 @@ pub(crate) mod tests {
 
     fn order(state: &State) -> Vec<u32> {
         state.layers().iter().map(|l| l.id).collect()
+    }
+
+    #[test]
+    fn a_background_window_lies_under_the_desktop_fills_the_screen_and_is_no_window() {
+        let mut s = screen();
+        let desktop = open(&mut s, Grant { desktop: true, ..Grant::default() });
+        let app = open(&mut s, Grant { rect: Some([100.0, 100.0, 400.0, 200.0]), ..Grant::default() });
+        let wall = open(&mut s, Grant { background: true, mode: Some(Mode::Free), rect: Some([5.0, 5.0, 10.0, 10.0]), ..Grant::default() });
+        assert_eq!(order(&s), vec![wall, desktop, app]);
+        assert_eq!(s.entries[&wall].rect, [0.0, 0.0, 1000.0, 800.0]);
+        assert!(!s.entries[&wall].window() && !s.entries[&wall].minimizable());
+        assert_eq!(s.window_rects().iter().map(|(id, _)| *id).collect::<Vec<_>>(), vec![app]);
+        assert_eq!(s.focus_target(wall), None);
+        assert!(s.change_state(wall, Some(WindowState::Minimized)).is_none());
+        assert_eq!(s.hit(500.0, 400.0).map(|h| h.target), Some(desktop));
+        let resized = s.resize([1200.0, 900.0], 2.0);
+        assert!(resized.rects.contains(&(wall, [0.0, 0.0, 1200.0, 900.0])));
+        let (desktop_grant, _) = s.grant(Grant { desktop: true, background: true, ..Grant::default() });
+        assert!(!s.entries[&desktop_grant].background, "the desktop is never a background");
+    }
+
+    #[test]
+    fn the_bare_desktop_sits_on_white_until_a_background_window_is_shown() {
+        let mut s = screen();
+        let bare = |s: &State| crate::output::compose::bare_desktop(&s.layers().iter().collect::<Vec<_>>());
+        assert!(!bare(&s), "no desktop: the compositor's own background");
+        open(&mut s, Grant { desktop: true, ..Grant::default() });
+        assert!(bare(&s));
+        let wall = open(&mut s, Grant { background: true, ..Grant::default() });
+        assert!(!bare(&s));
+        s.entries.get_mut(&wall).expect("granted").hidden = true;
+        assert!(bare(&s), "a hidden wallpaper leaves the desktop bare");
+        s.forget(wall);
+        assert!(bare(&s));
     }
 
     #[test]

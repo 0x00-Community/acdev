@@ -132,12 +132,12 @@ impl Surface {
             let id = state.tokens.remove(&token).ok_or("claimSurface: wrong or already used token")?;
             let (scale, refresh, unfocused, theme, focused) = (state.screen[2], state.refresh, state.focus.is_none(), state.theme, state.focus == Some(id));
             let entry = state.entries.get_mut(&id).ok_or("claimSurface: window is gone")?;
-            entry.frame = if entry.desktop || entry.panel || entry.host { 0.0 } else { f64::from(frame) };
+            entry.frame = if !entry.window() || entry.host { 0.0 } else { f64::from(frame) };
             entry.inbox = Some(inbox.clone());
             entry.link = Some(link.clone());
             entry.app = app;
             entry.opened = true;
-            let focus = !entry.hidden && (!entry.desktop || unfocused);
+            let focus = !entry.hidden && !entry.background && (!entry.desktop || unfocused);
             let bar = entry.bar(theme, focused);
             (id, state.content(&state.entries[&id]), scale, refresh, focus, bar)
         };
@@ -445,7 +445,7 @@ impl Drop for Surface {
         }
         server.relayout();
         let Some(entry) = gone else { return };
-        if entry.desktop || entry.panel || entry.mode == Mode::Pinned {
+        if !entry.window() || entry.mode == Mode::Pinned {
             return;
         }
         let [x, y, w, h] = entry.restore.normal_rect(entry.state, entry.rect);

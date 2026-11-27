@@ -10,7 +10,7 @@ use crate::output::gpu::Gpu;
 use crate::output::surface::Msg;
 use crate::platform::{self, Cmd, Handler, Host, HostEvent, Monitor, Proxy};
 use crate::shell::menu::{self, Open};
-use crate::shell::{Press, State};
+use crate::shell::{Entry, Press, State};
 
 const DESKTOP: [f64; 2] = [1440.0, 900.0];
 const MIN_SIZE: (f64, f64) = (160.0, 100.0);
@@ -87,7 +87,7 @@ impl Server {
         let (id, previous) = {
             let mut state = self.state();
             let Some(id) = state.focus_target(id) else { return };
-            let raise = state.entries.get(&id).is_some_and(|e| !e.desktop && !e.panel);
+            let raise = state.entries.get(&id).is_some_and(Entry::window);
             if raise {
                 state.raise(id);
             }
@@ -114,7 +114,7 @@ impl Server {
     pub fn focus_top(&self) {
         let top = {
             let state = self.state();
-            state.layers().iter().rev().map(|l| l.id).find(|id| state.entries.get(id).is_some_and(|e| !e.panel && e.mode != Mode::Pinned))
+            state.layers().iter().rev().map(|l| l.id).find(|id| state.entries.get(id).is_some_and(|e| !e.panel && !e.background && e.mode != Mode::Pinned))
         };
         match top {
             Some(id) => self.activate(id),
@@ -154,6 +154,7 @@ impl Server {
             self.set_rect(id, work);
         }
         self.broker.push(Self::work_event(work));
+        crate::display::changed();
     }
 
     fn work_event([x, y, w, h]: [f64; 4]) -> Event {
@@ -183,6 +184,7 @@ impl Server {
         for link in links {
             link.send(Msg::Refresh(hz));
         }
+        crate::display::changed();
     }
 }
 
@@ -321,6 +323,7 @@ impl Handler for App {
             scale: Some(scale),
             ..Default::default()
         });
+        crate::display::changed();
         crate::dev::listen(proxy.clone());
         let spawned = std::thread::Builder::new().name("acde".into()).stack_size(64 << 20).spawn(move || {
             let code = main();
@@ -484,6 +487,7 @@ impl App {
         }
         let output = Event { kind: "output".into(), width: Some(f64::from(size.0)), height: Some(f64::from(size.1)), scale: Some(scale), ..Default::default() };
         server.broker.push_all(resized.work.map(Server::work_event).into_iter().chain([output]));
+        crate::display::changed();
     }
 
     fn host_state(server: &Server, to: WindowState) {

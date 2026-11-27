@@ -66,6 +66,7 @@ fn grant_of(options: Option<&Json>) -> Grant {
     let Some(options) = options.and_then(Json::as_object) else { return wanted };
     let number = |name: &str| options.get(name).and_then(Json::as_f64).filter(|n| n.is_finite());
     wanted.desktop = truthy(options.get("desktop"));
+    wanted.background = truthy(options.get("background"));
     wanted.hidden = truthy(options.get("hidden"));
     wanted.window = number("window").map(|n| n as u32);
     wanted.mode = options.get("mode").and_then(Json::as_str).and_then(|m| m.parse().ok());
@@ -220,6 +221,7 @@ acde::natives! { BROKER:
         let list = with(Shell::windows)?;
         Ok(Value::Array(list.into_iter().map(|w| window_value(w, pid)).collect()))
     }
+    "outputs" => fn outputs(args) { Ok(Value::Array(vec![Value::String(acde_hostwin::HOST_OUTPUT.to_owned())])) }
     "animate" => fn animate(args) {
         let (window, spec) = (window(args, 0), animation(args.json(1).as_ref()));
         with(|shell| shell.animate(window, spec)).map(undefined)

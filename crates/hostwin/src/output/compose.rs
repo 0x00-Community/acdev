@@ -57,6 +57,7 @@ const METER_MARGIN: f64 = 8.0;
 const BANNER_MARGIN: f64 = 8.0;
 const BANNER_MIN_WIDTH: f64 = 120.0;
 const BACKGROUND: wgpu::Color = wgpu::Color { r: 0.12, g: 0.12, b: 0.13, a: 1.0 };
+const BARE_DESKTOP: wgpu::Color = wgpu::Color::WHITE;
 
 pub(crate) struct Page {
     pub size: (u32, u32),
@@ -67,6 +68,10 @@ pub(crate) struct Page {
     pub owner: Arc<acde::gpu::Gpu>,
 }
 
+pub(crate) fn bare_desktop(shown: &[&Layer]) -> bool {
+    shown.iter().any(|l| l.id == 0) && !shown.iter().any(|l| l.background)
+}
+
 pub(crate) struct Layer {
     pub id: u32,
     pub rect: [f64; 4],
@@ -74,6 +79,7 @@ pub(crate) struct Layer {
     pub material: Option<acde::render::WindowMaterial>,
     pub frame: f64,
     pub look: acde::model::Look,
+    pub background: bool,
 }
 
 struct Canvas {
@@ -268,6 +274,7 @@ struct Thread {
     banners: Option<Banners>,
     geometry: HashMap<u32, [f64; 4]>,
     wide: bool,
+    bare: bool,
 }
 
 fn configuration(gpu: &Gpu, surface: &wgpu::Surface<'static>, size: (u32, u32)) -> Result<wgpu::SurfaceConfiguration, String> {
@@ -325,6 +332,7 @@ pub(crate) fn start(gpu: Arc<Gpu>, surface: Option<wgpu::Surface<'static>>, size
         banners: None,
         geometry: HashMap::new(),
         wide: false,
+        bare: false,
     };
     let run = move || guarded(|| thread.run(&rx));
     let handle = std::thread::Builder::new().name("acde-compose".into()).spawn(run).map_err(|e| format!("compose thread: {e}"))?;
@@ -500,6 +508,7 @@ impl Thread {
         let screen = [self.size.0 as f32, self.size.1 as f32];
         let relaxed = std::sync::atomic::Ordering::Relaxed;
         self.wide = shown.iter().any(|l| self.pages[&l.id].page.p3.load(relaxed));
+        self.bare = bare_desktop(&shown);
         for layer in &shown {
             let bound = &self.pages[&layer.id];
             let (w, h) = (f64::from(bound.page.size.0), f64::from(bound.page.size.1));
@@ -625,7 +634,8 @@ impl Thread {
         let canvas = self.canvas();
         let mut from = 0;
         let mut clear = true;
-        let background = if self.wide { crate::output::wide::color_to_p3(BACKGROUND) } else { BACKGROUND };
+        let base = if self.bare { BARE_DESKTOP } else { BACKGROUND };
+        let background = if self.wide { crate::output::wide::color_to_p3(base) } else { base };
         let (pages, banners, composer, offscreen) = (&self.pages, &self.banners, &mut self.composer, &self.offscreen);
         let over = |above: Option<u32>| banners.iter().flat_map(|b| &b.shown).filter(move |b| b.above == above).map(|b| &b.layer.bind);
         let binds = |range: std::ops::Range<usize>| layers[range].iter().flat_map(move |(id, _)| std::iter::once(&pages[id].bind).chain(over(Some(*id))));
@@ -663,7 +673,7 @@ impl Thread {
                 Some(app) => state
                     .entries
                     .iter()
-                    .filter(|(_, e)| e.shown() && !e.panel && !e.desktop && e.app.as_deref() == Some(app))
+                    .filter(|(_, e)| e.shown() && e.window() && e.app.as_deref() == Some(app))
                     .map(|(&id, e)| (id, e.rect, e.frame))
                     .collect(),
                 None => Vec::new(),

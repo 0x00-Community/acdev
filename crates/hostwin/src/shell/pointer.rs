@@ -19,7 +19,7 @@ pub(crate) struct Hit {
 impl State {
     pub fn hit(&self, x: f64, y: f64) -> Option<Hit> {
         self.layers().into_iter().rev().find_map(|layer| {
-            let e = self.entries.get(&layer.id)?;
+            let e = self.entries.get(&layer.id).filter(|e| !e.background)?;
             let [rx, ry, rw, rh] = e.rect;
             let (x, y) = layer.look.unmap(&acde::model::Rect::new(rx, ry, rw, rh), 1.0, x, y);
             let inside = |[ax, ay, aw, ah]: [f64; 4]| x >= ax && y >= ay && x < ax + aw && y < ay + ah;
@@ -42,7 +42,7 @@ impl State {
     }
 
     pub fn press(&mut self, id: u32, at: [f64; 2], now_ms: f64, settings: ClickSettings) -> Press {
-        let Some(e) = self.entries.get(&id).filter(|e| !e.desktop && !e.panel && e.owner.is_none()) else {
+        let Some(e) = self.entries.get(&id).filter(|e| e.window() && e.owner.is_none()) else {
             self.clicks.reset();
             return Press::Plain;
         };
@@ -142,11 +142,8 @@ mod tests {
         let settings = ClickSettings::default();
         let w = open(&mut s, Grant { rect: Some([100.0, 100.0, 400.0, 300.0]), ..Grant::default() });
         s.entries.get_mut(&w).expect("framed").frame = 32.0;
-        s.theme = acde::render::FrameTheme {
-            style: Some(acde::render::FrameStyle::Windows),
-            side: Some(acde::render::ButtonSide::Right),
-            ..Default::default()
-        };
+        s.theme =
+            acde::render::FrameTheme { style: Some(acde::render::FrameStyle::Windows), side: Some(acde::render::ButtonSide::Right), ..Default::default() };
         assert!(matches!(s.press(w, [120.0, 115.0], 0.0, settings), Press::Drag(0, _)));
         assert!(matches!(s.press(w, [480.0, 115.0], 1000.0, settings), Press::Plain), "the close button");
         assert_eq!(s.entries[&w].bar(s.theme, true).button_at(380.0, 15.0), Some(acde::render::FrameButton::Close));

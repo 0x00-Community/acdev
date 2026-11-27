@@ -2,6 +2,7 @@ mod app;
 #[cfg(not(windows))]
 mod clipimage;
 mod dev;
+mod display;
 mod keys;
 mod output;
 mod platform;
@@ -10,6 +11,7 @@ mod system;
 
 pub use acde::model::{DoubleClick, Event, FileFilter, Inbox, InjectEvent, Injected, Mode, OpenRequest, SaveRequest, Waker, WindowState};
 pub use dev::event as dev_event;
+pub use display::{HostDisplay, OUTPUT as HOST_OUTPUT};
 pub use dev::respond as dev_respond;
 pub use output::surface::{Shot, Surface};
 pub use shell::{Animate, Grant, Shell, WindowInfo};
