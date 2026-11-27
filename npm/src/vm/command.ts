@@ -1,7 +1,9 @@
+import { spawnSync } from 'node:child_process'
 import { rmSync } from 'node:fs'
+import { CHECKOUT, TOOL, crateBinary } from './binary.ts'
 import { LineFilter, logCommand } from './logs.ts'
 import { DevLoop } from './loop.ts'
-import { audioOf, resolutionOf, vgaOf } from './hardware.ts'
+import { audioOf, resolutionOf, vgaOf, type Resolution } from './hardware.ts'
 import { graphicsAskedOf } from './gl.ts'
 import { Usb } from './usb.ts'
 import { WAIT_EVERY } from './channel.ts'
@@ -113,10 +115,27 @@ async function afterStart(machine: Machine, options: StartOptions, wait: number)
   if (await machine.ready(wait, say)) {
     await machine.checkCpu()
     say(`the guest is ready; acdevd ${await machine.installDevd(say)} answers over ${machine.describeLink()}`)
+    fitWindow(machine, options)
     return 0
   }
   say(machine.notReadyLine(wait))
   return 1
+}
+
+export const FIT_SIZE: Resolution = [1280, 800]
+
+export function fitsWindow(platform: NodeJS.Platform, display: StartOptions['display']): boolean {
+  return platform === 'win32' && Machine.windowed(display)
+}
+
+function fitWindow(machine: Machine, options: StartOptions): void {
+  const pid = machine.pid()
+  if (pid === null || !fitsWindow(machine.host.platform, options.display)) return
+  const [width, height] = options.resolution ?? FIT_SIZE
+  const tool = crateBinary(CHECKOUT, TOOL, machine.env)
+  const fitted = spawnSync(tool, ['fit', String(pid), `${width}x${height}`], { encoding: 'utf8', timeout: 10_000 })
+  if (fitted.status === 0) say(`the guest display follows QEMU's window (${fitted.stdout.trim()})`)
+  else say(`acdevtool fit: ${(fitted.stderr || fitted.error?.message || 'failed').trim()}; drag QEMU's window once and the guest follows it`)
 }
 
 async function status(machine: Machine, rest: readonly string[]): Promise<number> {

@@ -6,7 +6,7 @@ import { Devd } from '../../src/vm/devd.ts'
 import { TOOL, crateBinary, crateVersion } from '../../src/vm/binary.ts'
 import { accelArgs, bundledFirmware, clearSockets, findQemu, guestArch, guestDevices, missingFeatures, preferredAccel, qemuDirs } from '../../src/vm/host.ts'
 import { defaultLink, Machine } from '../../src/vm/machine.ts'
-import { displayOf, interruptedLine } from '../../src/vm/command.ts'
+import { displayOf, FIT_SIZE, fitsWindow, interruptedLine } from '../../src/vm/command.ts'
 import { audioDriver, audioOf, gpuArgs, hardwareArgs, resolutionOf, vgaOf } from '../../src/vm/hardware.ts'
 import { Usb } from '../../src/vm/usb.ts'
 import { cleanup, collect, env, tmp } from '../helpers.ts'
@@ -463,4 +463,11 @@ describe('emulated hardware', () => {
     expect(machine.window('none', ['sdl'], () => undefined, 2)).toBe('none')
     expect(machine.args({ display: 'gtk', outputs: 2 }, 'kvm').join(' ')).toContain('virtio-vga,id=gpu0,max_outputs=2 -display gtk')
   })
+})
+
+test('only a QEMU window on Windows is fitted once the guest is up', () => {
+  expect(fitsWindow('win32', 'window')).toBe(true)
+  expect(fitsWindow('win32', 'none')).toBe(false)
+  expect(fitsWindow('linux', 'window')).toBe(false)
+  expect(FIT_SIZE).toEqual([1280, 800])
 })

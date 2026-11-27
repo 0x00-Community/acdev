@@ -30,6 +30,12 @@
 - gtk 窗口 (`--gtk`) 下客户机的分辨率跟着窗口大小走: QEMU 的 gtk 前端每次窗口大小变化都把窗口尺寸经 `dpy_set_ui_info` 报给显卡, 显卡改了首选分辨率再告诉客户机
   (`ui/gtk.c` `gd_configure` → `gd_set_ui_size`; virtio 显卡时 `zoom-to-fit` 自动打开, 窗口不再按画面调). 窗口初始大小由 GTK 按开机时的小画面定,
   所以客户机常常一上来是 640×480, 把窗口拉大就行; 显卡的 `xres` / `yres` (默认就是 1280×800) 会被窗口尺寸盖掉, 设了也没用.
+  Windows 上的 gtk 窗口 (带 3D 时窗口里是 GtkGLArea, 大小变化走 `gd_resize_event` → `gd_set_ui_size`) 开机后不报当前窗口大小, 要等窗口真的变了才报,
+  客户机一直停在 640×480、被 GTK 放大显示 (2026-11-27 用户的 Windows 实测, 拉窗口后立即跟上). QEMU 没有经 QMP 设 ui-info 的命令
+  (`qapi/ui.json` 里没有), 能让 gtk 前端重报的只有窗口大小变化, 所以 `start` 在客户机就绪后跑 `acdevtool fit PID WxH` (`vm/command.ts` `fitWindow`,
+  `crates/tool/src/fit.rs`): 找 QEMU 进程可见的顶层窗口, 客户区仍小于 `--resolution` (默认 1280×800) 时改成它, 否则按当前大小,
+  先宽 1 像素再改回 (两次 `SetWindowPos`), 让 gtk 前端报出最终的大小. 失败只打一行, 拉一下窗口照样能跟上. `zoom-to-fit` 保持 QEMU 的默认 (virtio 显卡时开):
+  关掉后窗口改按客户机画面定大小, 开机时的 640×480 会把窗口也缩成 640×480.
   测试和要固定分辨率时用 `--headless` (1280×800) 或 `--viewer` (`acdevtool view` 主动报 1280×800, 之后跟着窗口变).
 - QEMU 没给 `-parallel` 时会给图形显示配一个默认并口, 接到一个文字控制台 (`system/vl.c` 的 `qemu_create_default_devices`: 图形显示时
   `add_device_config(DEV_PARALLEL, vc)`); gtk 把它放进标签页, SDL 给每个控制台开一个窗口, 就多出一个 640×384 的 `QEMU (acdev-1)`. 所以总是加
