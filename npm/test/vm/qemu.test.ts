@@ -7,7 +7,7 @@ import { TOOL, crateBinary, crateVersion } from '../../src/vm/binary.ts'
 import { accelArgs, bundledFirmware, clearSockets, findQemu, guestArch, guestDevices, missingFeatures, preferredAccel, qemuDirs } from '../../src/vm/host.ts'
 import { defaultLink, Machine } from '../../src/vm/machine.ts'
 import { displayOf, interruptedLine } from '../../src/vm/command.ts'
-import { audioOf, gpuArgs, hardwareArgs, resolutionOf, vgaOf } from '../../src/vm/hardware.ts'
+import { audioDriver, audioOf, gpuArgs, hardwareArgs, resolutionOf, vgaOf } from '../../src/vm/hardware.ts'
 import { Usb } from '../../src/vm/usb.ts'
 import { cleanup, collect, env, tmp } from '../helpers.ts'
 import { CLI } from './helpers.ts'
@@ -108,7 +108,7 @@ describe('the QEMU command line', () => {
   test('the displays a QEMU has come from -display help', () => {
     const fake = join(tmp(), 'qemu-system-x86_64')
     writeFileSync(fake, '#!/bin/sh\nprintf "Available display backend types:\\nnone\\ngtk\\nsdl\\negl-headless\\n"\n', { mode: 0o755 })
-    expect(Machine.displays(fake)).toEqual(['none', 'gtk', 'sdl', 'egl-headless'])
+    expect(Machine.listed(fake, '-display')).toEqual(['none', 'gtk', 'sdl', 'egl-headless'])
   })
 
   test('--viewer gives QEMU a peer-to-peer D-Bus display; acdevtool comes from ACDEVTOOL', () => {
@@ -398,12 +398,25 @@ describe('emulated hardware', () => {
       '-audiodev', 'wav,id=snd0,path=/l/audio.wav', '-device', 'ich9-intel-hda,id=sound0', '-device', 'hda-duplex,bus=sound0.0,audiodev=snd0',
       '-device', 'qemu-xhci,id=xhci',
     ])
-    expect(audioOf(undefined)).toBe('none')
-    expect(() => audioOf('pa')).toThrow('--audio pa: one of none, wav')
+    expect(audioOf(undefined)).toBe('host')
+    expect(() => audioOf('pa')).toThrow('--audio pa: one of host, none, wav')
     const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' })
-    const args = machine.args({ display: 'none', audio: 'wav' }, 'kvm').join(' ')
+    const args = machine.args({ display: 'none', audioDriver: 'wav' }, 'kvm').join(' ')
     expect(args).toContain(`-audiodev wav,id=snd0,path=${join(machine.logs, 'audio.wav')}`)
     expect(args).toContain('-device qemu-xhci,id=xhci -global ICH9-LPC.disable_s3=0')
+  })
+
+  test('--audio host takes the host platform\'s sound driver, pipewire before pa on Linux', () => {
+    const none = () => ['none', 'wav']
+    expect(audioDriver('host', 'win32', none)).toEqual({ driver: 'dsound' })
+    expect(audioDriver('host', 'darwin', none)).toEqual({ driver: 'coreaudio' })
+    expect(audioDriver('host', 'linux', () => ['none', 'alsa', 'pa', 'pipewire'])).toEqual({ driver: 'pipewire' })
+    expect(audioDriver('host', 'linux', () => ['none', 'pa'])).toEqual({ driver: 'pa' })
+    const silent = audioDriver('host', 'linux', none)
+    expect(silent.driver).toBe('none')
+    expect(silent.note).toContain('neither the pipewire nor the pa audio driver')
+    expect(audioDriver('wav', 'win32', none)).toEqual({ driver: 'wav' })
+    expect(hardwareArgs('x86_64', 'pipewire', '/l').slice(0, 2)).toEqual(['-audiodev', 'pipewire,id=snd0'])
   })
 
   test('usb add plugs an image in over QMP and remove pulls it, waiting until the guest lets go', async () => {

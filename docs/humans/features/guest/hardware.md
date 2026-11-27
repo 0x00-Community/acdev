@@ -9,9 +9,12 @@ Some features of Dopame OS only make sense with hardware: plugging a USB stick, 
 The guest always has an Intel HDA sound card with one output and one input (a driver every kernel has).
 
 ```sh
-acdev vm start                  # --audio none (default): the guest plays, the sound goes nowhere
+acdev vm start                  # --audio host (default): the guest plays on the host and records the host's microphone
+acdev vm start --audio none     # the guest plays, the sound goes nowhere, and it records silence
 acdev vm start --audio wav      # the sound is written to <vm folder>/logs/audio.wav
 ```
+
+`host` uses the host's own sound system: DirectSound on Windows, Core Audio on macOS, PipeWire on Linux (PulseAudio when this QEMU has no PipeWire driver; with neither, the guest stays silent and `start` says so). Speech input in the guest (`acde:voice`) needs it. On Windows, allow desktop apps to use the microphone (Settings > Privacy & security > Microphone) the first time, or the guest records silence. A changed `--audio` takes effect when the guest starts again.
 
 ## USB sticks
 

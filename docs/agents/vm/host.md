@@ -24,7 +24,7 @@
   cmd 还是 WSL 里的 `powershell.exe` 起, 窗口都在用户桌面上〔修复后未在 Windows 上复测〕.
 - 窗口: Linux 上默认用 QEMU 的 SDL 窗口 (`-display sdl`; 默认带 3D, 即 `sdl,gl=on`, 见 [vm.md](../vm.md)「3D」), `--gtk` 换成 gtk 窗口; macOS 是 cocoa; Windows 是 gtk, 带 3D 时是 `sdl,gl=es` (见下面 Windows 宿主上的 3D).
   理由见下面两条: gtk 开窗就拿窗口尺寸盖掉客户机的首选分辨率, SDL 不会, 客户机直接以 1280×800 起来, 之后照样跟着拉动的窗口变 (round21 后实测,
-  WSLg 上 X11 窗口). QEMU 没编 SDL 时 (`Machine.displays` 看 `qemu-system -display help` 的列表) 默认退回 gtk 并提示一句; 明说 `--sdl` 而没有 SDL 时报错.
+  WSLg 上 X11 窗口). QEMU 没编 SDL 时 (`Machine.listed(…, '-display')` 看 `qemu-system -display help` 的列表) 默认退回 gtk 并提示一句; 明说 `--sdl` 而没有 SDL 时报错.
   `--viewer` 时是 acdev 自己的窗口 (`acdevtool view`, 取 `ACDEVTOOL`, 否则检出里 `crates/tool` 编出的,
   目前只有 Linux); 没有图形环境时用 `--headless` (截图照样能取) 或 `--vnc`.
 - gtk 窗口 (`--gtk`) 下客户机的分辨率跟着窗口大小走: QEMU 的 gtk 前端每次窗口大小变化都把窗口尺寸经 `dpy_set_ui_info` 报给显卡, 显卡改了首选分辨率再告诉客户机

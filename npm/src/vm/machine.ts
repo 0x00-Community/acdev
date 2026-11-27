@@ -17,7 +17,7 @@ import {
 import { CHECKOUT, TOOL, crateBinary, crateDir, crateVersion } from './binary.ts'
 import { Devd, PORT, RelayTransport, SocketTransport, type Transport } from './devd.ts'
 import { AGENT, devdUnit } from './guesttools/index.ts'
-import { gpuArgs, hardwareArgs, type Audio, type Resolution, type Vga } from './hardware.ts'
+import { audioDriver, gpuArgs, hardwareArgs, type Audio, type AudioDriver, type Resolution, type Vga } from './hardware.ts'
 import { Usb } from './usb.ts'
 import { getImage, newestImage, type FetchFrom } from './image/fetch.ts'
 import {
@@ -34,6 +34,7 @@ export interface StartOptions {
   readonly venus?: Venus | null
   readonly outputs?: number
   readonly audio?: Audio
+  readonly audioDriver?: AudioDriver
   readonly vga?: Vga
   readonly resolution?: Resolution | null
 }
@@ -284,7 +285,7 @@ export class Machine {
       '-parallel', 'none',
       '-pidfile', join(this.run, 'qemu.pid'),
       ...Machine.HOTPLUG.flatMap((port, i) => ['-device', `pcie-root-port,id=${port},bus=pcie.0,chassis=${11 + i},slot=${11 + i}`]),
-      ...hardwareArgs(this.guest, options.audio ?? 'none', this.logs),
+      ...hardwareArgs(this.guest, options.audioDriver ?? 'none', this.logs),
       ...gpu, ...shown, ...share,
     ]
   }
@@ -333,8 +334,8 @@ export class Machine {
     if (this.host.platform !== 'linux' && viewer) throw new Error('vm: acdevtool view (--viewer, or --headless with --outputs) is Linux only for now')
   }
 
-  static displays(system: string): string[] {
-    const listed = spawnSync(system, ['-display', 'help'], { encoding: 'utf8', timeout: 30_000 })
+  static listed(system: string, option: '-display' | '-audiodev'): string[] {
+    const listed = spawnSync(system, [option, 'help'], { encoding: 'utf8', timeout: 30_000 })
     return (listed.stdout ?? '').split('\n').map((line) => line.trim()).filter((line) => /^[a-z][a-z0-9-]*$/.test(line))
   }
 
@@ -365,7 +366,7 @@ export class Machine {
     if (already !== null) throw new Error(`vm: a guest is already running from ${this.dir} (pid ${already})`)
     this.refuse(given)
     const qemu = this.qemu()
-    const displays = Machine.displays(qemu.system)
+    const displays = Machine.listed(qemu.system, '-display')
     const display = this.window(given.display ?? 'window', displays, say, given.outputs ?? 1)
     const devices = guestDevices(this.guest, 'kvm')
     const asked = given.graphics ?? 'auto'
@@ -373,7 +374,9 @@ export class Machine {
       platform: this.host.platform, vga: given.vga ?? 'virtio', display, outputs: given.outputs ?? 1, device: devices.gpuGl,
       devices: () => qemuDevices(qemu.system), displays: () => displays, renderNode: () => renderNode(), wslg: Machine.wslg(this.env),
     }, () => hostVenus(qemu.system, this.env), say)
-    let options: StartOptions = { ...given, display, gl: graphics.gl, venus: graphics.venus }
+    const audio = audioDriver(given.audio ?? 'host', this.host.platform, () => Machine.listed(qemu.system, '-audiodev'))
+    if (audio.note) say(audio.note)
+    let options: StartOptions = { ...given, display, gl: graphics.gl, venus: graphics.venus, audioDriver: audio.driver }
     const image = realpathSync(options.image ?? this.image() ?? join(this.images, 'latest.qcow2'))
     mkdirSync(this.run, { recursive: true })
     mkdirSync(this.logs, { recursive: true })

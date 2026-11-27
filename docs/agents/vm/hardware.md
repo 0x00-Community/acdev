@@ -13,9 +13,15 @@
 q35 本身就是 ICH9, aarch64 的 virt 上走 PCIe 也能用. 后端由 `--audio` 选 (`-audiodev ...,id=snd0`):
 
 ```sh
-acdev vm start                       # 默认 --audio none: 客户机有声卡, 声音哪里也不去
-acdev vm start --audio wav           # 声音写进 <vm 目录>/logs/audio.wav (QEMU 的 wav 后端), 用来核对确实有输出
+acdev vm start                       # 默认 --audio host: 客户机的声音放到宿主上, 麦克风录宿主的麦克风
+acdev vm start --audio none          # 客户机有声卡, 声音哪里也不去, 录到的全是静音
+acdev vm start --audio wav           # 声音写进 <vm 目录>/logs/audio.wav (QEMU 的 wav 后端), 用来核对确实有输出; 录音同 none
 ```
+
+`host` 按宿主平台选 QEMU 的声音后端 (`hardware.ts` 的 `audioDriver`, 在 `start` 里定下, 和 3D 一样记进 `StartOptions`): Windows `dsound`,
+macOS `coreaudio`, 别处问 `qemu-system -audiodev help`, 有 `pipewire` 用它, 没有就用 `pa`, 两个都没有时打一行说明、退回 `none`. 这几个后端
+都同时接放音和录音, `hda-duplex` 不用改; 客户机里的语音识别 (`acde:voice`) 靠这一路录到宿主的麦克风. Windows 第一次录音时要在
+设置 → 隐私和安全性 → 麦克风里允许桌面应用使用麦克风, 否则 QEMU 录到的是静音. 改了 `--audio` 要重启客户机才生效.
 
 ### U 盘
 

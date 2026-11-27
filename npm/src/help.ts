@@ -559,7 +559,7 @@ export class Help {
           { flag: '--no-battery', about: 'provision: no simulated battery (by default acdev-battery.service sets a test_power battery to 100%, charging)' },
           { flag: '--wifi, --bluetooth, --battery', about: 'provision: deprecated, change nothing (all three are on by default)' },
           { flag: '--wait SECONDS', about: 'start: how long to wait until the guest is ready (default 300; 0: not)' },
-          { flag: '--audio none|wav', about: 'start: where the guest sound card plays: nowhere (default) or <logs>/audio.wav' },
+          { flag: '--audio host|none|wav', about: 'start: the guest sound card: the host\'s speakers and microphone (default), nowhere, or <logs>/audio.wav' },
           {
             flag: '--vga virtio|std',
             about: 'start: the display device: virtio (default; resizes with the window, more displays, 3D) or std, the standard '

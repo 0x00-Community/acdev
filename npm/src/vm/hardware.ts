@@ -2,23 +2,35 @@ import { join } from 'node:path'
 import type { Guest } from './host.ts'
 import type { Venus } from './gl.ts'
 
-export type Audio = 'none' | 'wav'
+export type Audio = 'host' | 'none' | 'wav'
+export type AudioDriver = 'none' | 'wav' | 'dsound' | 'coreaudio' | 'pipewire' | 'pa'
 
-export const AUDIOS: readonly Audio[] = ['none', 'wav']
+export const AUDIOS: readonly Audio[] = ['host', 'none', 'wav']
 export const XHCI = 'xhci'
 export const SOUND = 'sound0'
 export const AUDIODEV = 'snd0'
 export const WAV = 'audio.wav'
 
 export function audioOf(text: string | undefined): Audio {
-  if (text === undefined || text === '') return 'none'
+  if (text === undefined || text === '') return 'host'
   const found = AUDIOS.find((audio) => audio === text)
   if (!found) throw new Error(`vm start: --audio ${text}: one of ${AUDIOS.join(', ')}`)
   return found
 }
 
-export function audioArgs(audio: Audio, logs: string): string[] {
-  const backend = audio === 'wav' ? `wav,id=${AUDIODEV},path=${join(logs, WAV)}` : `none,id=${AUDIODEV}`
+export function audioDriver(audio: Audio, platform: NodeJS.Platform, drivers: () => readonly string[]): { driver: AudioDriver; note?: string } {
+  if (audio !== 'host') return { driver: audio }
+  if (platform === 'win32') return { driver: 'dsound' }
+  if (platform === 'darwin') return { driver: 'coreaudio' }
+  const listed = drivers()
+  const found = (['pipewire', 'pa'] as const).find((driver) => listed.includes(driver))
+  if (found) return { driver: found }
+  const missing = '--audio host: this QEMU has neither the pipewire nor the pa audio driver (qemu-system -audiodev help)'
+  return { driver: 'none', note: `${missing}: the guest sound card is silent` }
+}
+
+export function audioArgs(driver: AudioDriver, logs: string): string[] {
+  const backend = driver === 'wav' ? `wav,id=${AUDIODEV},path=${join(logs, WAV)}` : `${driver},id=${AUDIODEV}`
   return ['-audiodev', backend, '-device', `ich9-intel-hda,id=${SOUND}`, '-device', `hda-duplex,bus=${SOUND}.0,audiodev=${AUDIODEV}`]
 }
 
@@ -30,7 +42,7 @@ export function sleepArgs(guest: Guest): string[] {
   return guest === 'x86_64' ? ['-global', 'ICH9-LPC.disable_s3=0'] : []
 }
 
-export function hardwareArgs(guest: Guest, audio: Audio, logs: string): string[] {
+export function hardwareArgs(guest: Guest, audio: AudioDriver, logs: string): string[] {
   return [...audioArgs(audio, logs), ...usbArgs(), ...sleepArgs(guest)]
 }
 
