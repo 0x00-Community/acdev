@@ -13,7 +13,12 @@
   只对打好的 `cli.js`, `cli.ts` 只能 bun 跑); 那个运行时不在 PATH 上就打一行, 接着在现在的上面跑.
   yarn 的工程写 `.yarnrc.yml` `nodeLinker: node-modules` (PnP 下 bun 和框架的构建找不到依赖).
 - **package.json** (`Creator.lay` / `adopt`): 自带模板的脚本 `dev` / `build` / `check` 是 `acdev <同名>`; 框架模板不动框架的脚本, 加 `acde:dev` /
-  `acde:build` / `acde:check`. 脚本调 PATH 上全局装的 `acdev`, 工程里没有 `acdev` 依赖. 建好后的下一步提示 (`Creator.next`)
+  `acde:build` / `acde:check`. 脚本调 PATH 上全局装的 `acdev`, 工程里没有 `acdev` 依赖. 框架的脚本也要能用 (新人走查 11-27: React 模板自己的
+  `build` 遇到 `acde:` 导入就失败, `tsc` 不认识 `acde:` 模块): 有 Vite 依赖的工程 `adopt` 写 `acde.vite.ts` (`vite-plugin.ts` 的 `standalone()`, 同 `acdeVite`
+  的行为, 有测试比对; 不能放进 `@acde/api`, 那里只有类型), 接进 Vite 配置 (`Creator.vite`: 只有一个 `plugins: [` 时插在最前、import 加在 import 之后;
+  没有配置时新建 `vite.config.ts`; 别的写法不动, README 说怎么手动加), 用 `./acde.vite.ts` (模板的 `tsconfig.node.json` 是 nodenext, 要扩展名);
+  有 `tsconfig.json` 的工程写 `src/acde-env.d.ts` (没有 `src` 时放根上, `Creator.types`), 内容是 `/// <reference types="@acde/api/app" />`;
+  README 换成先讲怎么在 acde 里跑 (`Creator.readme`), 模板原来的内容降一级放在「About the <框架> template」下. 建好后的下一步提示 (`Creator.next`)
   给含空白的目录加双引号, Windows 上不转义反斜杠. devDependencies: `@acde/api` (`Creator.api`); npm / pnpm / yarn 下自带模板另加 `vite: ^8` (`Creator.VITE`: Node 上用工程的 Vite 打包).
 - 框架脚手架的“save to test HMR”(`Creator.reloading` / `readmeReloading`): `adopt` 最后遍历工程 (跳过 `SKIPPED` 目录). 页面源码里
   `save to test HMR` / `to test HMR` 改成 `(and) save to reload the page`, `HMR` 可以包在 `<code>` 里、和前文隔着换行 (create-vite 9 的写法:

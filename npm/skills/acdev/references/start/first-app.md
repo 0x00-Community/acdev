@@ -44,7 +44,7 @@ acdev dev
 
 Press Ctrl+C or close the window to stop, or run `acdev stop` from another terminal in the project directory.
 
-> In the built-in templates, `package.json` has three scripts, `dev`, `build`, and `check`, which run `acdev dev` / `acdev build` / `acdev check`. Framework templates leave the framework's own scripts alone and add `acde:dev`, `acde:build`, and `acde:check` instead.
+> In the built-in templates, `package.json` has three scripts, `dev`, `build`, and `check`, which run `acdev dev` / `acdev build` / `acdev check`. Framework templates leave the framework's own scripts alone and add `acde:dev`, `acde:build`, and `acde:check` instead. The Vite-based ones also get `acde.vite.ts` in their Vite config, so their own `dev` and `build` load pages that import `acde:` (the calls fail outside acde), and `src/acde-env.d.ts`, so the editor and `tsc` know the `acde:` modules; their README starts with how to run the app in acde.
 
 ## Add a capability
 

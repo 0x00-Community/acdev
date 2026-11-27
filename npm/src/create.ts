@@ -10,6 +10,7 @@ import { AppPackage } from './package.ts'
 import { SKIPPED, up } from './paths.ts'
 import { PackageManager, type PmName } from './pm.ts'
 import { Runtime } from './runtime.ts'
+import { STANDALONE_FILE, standalone } from './vite-plugin.ts'
 import { Sdk } from './sdk.ts'
 import { STARTERS, type Kind, type Starter } from './starters.ts'
 
@@ -250,6 +251,76 @@ export class Creator {
     Creator.#title(dir, label)
     Creator.#reloads(dir)
     Creator.ignoreBuild(dir)
+    Creator.#readme(dir, label, framework, Creator.vite(dir))
+    Creator.types(dir)
+  }
+
+  static readonly TYPES_FILE = 'acde-env.d.ts'
+
+  static types(dir: string): string | null {
+    if (!existsSync(join(dir, 'tsconfig.json'))) return null
+    const file = join(dir, existsSync(join(dir, 'src')) ? 'src' : '', Creator.TYPES_FILE)
+    if (existsSync(file)) return null
+    writeFileSync(file, '/// <reference types="@acde/api/app" />\n')
+    return file
+  }
+
+  static readonly VITE_CONFIGS = ['vite.config.ts', 'vite.config.mts', 'vite.config.js', 'vite.config.mjs']
+
+  static vite(dir: string): 'wired' | 'created' | 'manual' | null {
+    const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as Record<string, Record<string, string> | undefined>
+    if (!pkg['dependencies']?.['vite'] && !pkg['devDependencies']?.['vite']) return null
+    writeFileSync(join(dir, STANDALONE_FILE), standalone())
+    const config = Creator.VITE_CONFIGS.find((name) => existsSync(join(dir, name)))
+    const from = `./${STANDALONE_FILE}`
+    if (!config) {
+      writeFileSync(join(dir, 'vite.config.ts'), `import { defineConfig } from 'vite'\nimport acde from '${from}'\n\nexport default defineConfig({\n  plugins: [acde()],\n})\n`)
+      return 'created'
+    }
+    const file = join(dir, config)
+    const text = readFileSync(file, 'utf8')
+    if (text.split('plugins: [').length !== 2) return 'manual'
+    const lines = text.split('\n')
+    const last = lines.reduce((at, line, i) => (/^import\s/.test(line) ? i : at), -1)
+    lines.splice(last + 1, 0, `import acde from '${from}'`)
+    writeFileSync(file, lines.join('\n').replace('plugins: [', 'plugins: [acde(), '))
+    return 'wired'
+  }
+
+  static readme(label: string, framework: string, vite: ReturnType<typeof Creator.vite>, pm: string): string {
+    const run = (script: string) => `\`${pm} run ${script}\``
+    const plugin = vite === 'manual'
+      ? `Add the plugin in \`${STANDALONE_FILE}\` to your Vite config (\`plugins: [acde(), …]\`) so they load pages that import \`acde:\`.`
+      : vite ? `\`${STANDALONE_FILE}\` (in the Vite config) lets them load pages that import \`acde:\`; the calls fail there.`
+      : 'Pages that import `acde:` work only under acdev.'
+    return [
+      `# ${label}`,
+      '',
+      `An acde app made with \`acdev new\` on the ${framework} template: acde runs it as a desktop app, and the \`acde:\` modules`,
+      '(files, windows, the system) exist only there.',
+      '',
+      '| Run | What you get |',
+      '| --- | --- |',
+      `| ${run('acde:dev')} | The app in acdev runtime, rebuilt and reloaded on every save |`,
+      `| ${run('acde:build')} | The acde package, in \`.acde/\` |`,
+      `| ${run('acde:check')} | Checks \`acde.config.jsonc\`: the app's id, name, icon and capabilities |`,
+      '| `acdev test` | The `*.e2e.ts` tests, end to end, each in its own session |',
+      '| `acdev install` | Builds it and adds it to the acde desktop of this machine |',
+      '',
+      `${run('dev')} and ${run('build')} are ${framework}'s own: a page in your browser and plain web files. ${plugin}`,
+      '',
+      'While it runs, `acdev shot`, `acdev console`, `acdev eval` and `acdev inspect` look into it; `acdev help` lists every command.',
+      'The full guide is the acdev skill: `acdev skills path` prints where it is.',
+      '',
+    ].join('\n')
+  }
+
+  static #readme(dir: string, label: string, framework: string, vite: ReturnType<typeof Creator.vite>): void {
+    const file = join(dir, 'README.md')
+    const theirs = existsSync(file) ? readFileSync(file, 'utf8').trim() : ''
+    const pm = PackageManager.of(dir).name
+    const ours = Creator.readme(label, framework, vite, pm)
+    writeFileSync(file, theirs ? `${ours}\n## About the ${framework} template\n\n${theirs.replace(/^#\s.*\n+/, '').replace(/^#/gm, '##')}\n` : ours)
   }
 
   static reloading(text: string): string {

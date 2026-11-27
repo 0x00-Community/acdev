@@ -3,6 +3,8 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, w
 import { join } from 'node:path'
 import { API_LEVEL, Manifest, SHARED_PLACES, type PackageManifest } from '../../src/manifest/index.ts'
 import { Creator } from '../../src/create.ts'
+import acdeVite, { STANDALONE_FILE, standalone } from '../../src/vite-plugin.ts'
+import type { Plugin as VitePlugin } from 'vite'
 import { AppPackage } from '../../src/package.ts'
 import { Jsonc } from '../../src/runtime.ts'
 import { cleanup, collect, env, tmp } from '../helpers.ts'
@@ -291,5 +293,80 @@ describe('the package check of a desktop', () => {
     expect(AppPackage.check(dir, manifest('desktop/lock.html')).errors).toEqual(['desktop "dopame": no lock desktop/lock.html'])
     writeFileSync(join(dir, 'desktop', 'lock.html'), '<!doctype html>')
     expect(AppPackage.check(dir, manifest('desktop/lock.html')).errors).toEqual([])
+  })
+})
+
+describe('framework templates: their own Vite scripts and editors know acde:', () => {
+  const project = (files: Record<string, string>, deps: Record<string, string> = { vite: '^8.0.0' }) => {
+    const dir = tmp()
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'made-by-vite', devDependencies: deps }))
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(join(dir, path, '..'), { recursive: true })
+      writeFileSync(join(dir, path), text)
+    }
+    return dir
+  }
+  const read = (dir: string, path: string) => readFileSync(join(dir, path), 'utf8')
+
+  test('a Vite config with one plugins list gets the acde plugin first, imported after the other imports', () => {
+    const config = "import react from '@vitejs/plugin-react'\nimport { defineConfig } from 'vite'\n\n// https://vite.dev/config/\nexport default defineConfig({\n  plugins: [react()],\n})\n"
+    const dir = project({ 'vite.config.ts': config })
+    expect(Creator.vite(dir)).toBe('wired')
+    expect(read(dir, 'vite.config.ts')).toBe(
+      "import react from '@vitejs/plugin-react'\nimport { defineConfig } from 'vite'\nimport acde from './acde.vite.ts'\n\n// https://vite.dev/config/\nexport default defineConfig({\n  plugins: [acde(), react()],\n})\n")
+    expect(read(dir, STANDALONE_FILE)).toBe(standalone())
+  })
+
+  test('no Vite config: one is made; two plugins lists: left alone; no Vite: nothing written', () => {
+    const none = project({})
+    expect(Creator.vite(none)).toBe('created')
+    expect(read(none, 'vite.config.ts')).toContain('plugins: [acde()]')
+    const odd = "export default { plugins: [a()], worker: { plugins: [b()] } }\n"
+    const two = project({ 'vite.config.js': odd })
+    expect(Creator.vite(two)).toBe('manual')
+    expect(read(two, 'vite.config.js')).toBe(odd)
+    const next = project({}, { next: '^16.0.0' })
+    expect(Creator.vite(next)).toBeNull()
+    expect(existsSync(join(next, STANDALONE_FILE))).toBe(false)
+  })
+
+  test('a TypeScript project gets the acde: module types: in src when there is one, else at the root', () => {
+    const app = project({ 'tsconfig.json': '{}', 'src/main.ts': '' })
+    expect(Creator.types(app)).toBe(join(app, 'src', 'acde-env.d.ts'))
+    expect(read(app, 'src/acde-env.d.ts')).toBe('/// <reference types="@acde/api/app" />\n')
+    expect(Creator.types(app)).toBeNull()
+    const root = project({ 'tsconfig.json': '{}' })
+    expect(Creator.types(root)).toBe(join(root, 'acde-env.d.ts'))
+    expect(Creator.types(project({}))).toBeNull()
+  })
+
+  test('the README starts with how to run it in acde; the template\'s own text follows, one heading level down', () => {
+    const dir = project({ 'README.md': '# React + TypeScript + Vite\n\nThis template provides a minimal setup.\n\n## React Compiler\n\nNot enabled.\n' })
+    Creator.adopt(dir, 'notes', 'Notes', 'React')
+    const readme = read(dir, 'README.md')
+    expect(readme.startsWith('# Notes\n')).toBe(true)
+    expect(readme).toContain('| `bun run acde:dev` |')
+    expect(readme).toContain('`bun run dev` and `bun run build` are React\'s own')
+    expect(readme).toContain('## About the React template\n\nThis template provides a minimal setup.\n\n### React Compiler')
+    expect(readme).not.toContain('# React + TypeScript + Vite')
+  })
+
+  test('the plugin written into a project behaves as the one acdev build adds', async () => {
+    const dir = tmp()
+    writeFileSync(join(dir, STANDALONE_FILE), standalone())
+    const written = ((await import(join(dir, STANDALONE_FILE))) as { default: () => VitePlugin }).default()
+    for (const command of ['serve', 'build'] as const) {
+      const [ours, theirs] = [acdeVite(), written]
+      for (const plugin of [ours, theirs]) (plugin.configResolved as (config: { command: string }) => void)({ command })
+      for (const id of ['acde:window', 'acde:fs', 'react']) {
+        const resolve = (plugin: VitePlugin) => (plugin.resolveId as (id: string) => unknown)(id)
+        expect(resolve(theirs)).toEqual(resolve(ours))
+        const resolved = resolve(ours)
+        if (typeof resolved === 'string') {
+          const load = (plugin: VitePlugin) => (plugin.load as (id: string) => unknown)(resolved)
+          expect(load(theirs)).toBe(load(ours))
+        }
+      }
+    }
   })
 })
