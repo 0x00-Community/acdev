@@ -5,7 +5,7 @@ import {
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import type {
-  AcdeConfig, AppManifest as AppEntry, DesktopConfig, DesktopManifest, PackageManifest, ServiceManifest,
+  AcdeConfig, AppFrame, AppManifest as AppEntry, DesktopConfig, DesktopManifest, PackageManifest, ServiceManifest,
   WindowAppConfig,
 } from '@acde/api'
 import { API_LEVEL, Manifest, type ConfiguredService } from './manifest/index.ts'
@@ -26,7 +26,7 @@ interface BuiltApp {
   readonly heapMb?: number
   readonly size?: readonly [number, number]
   readonly multiple?: boolean
-  readonly frame?: boolean
+  readonly frame?: AppFrame
   readonly window?: AppEntry['window']
   readonly lifecycle?: AppEntry['lifecycle']
   readonly actions?: AppEntry['actions']
