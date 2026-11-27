@@ -26,7 +26,7 @@
 要复制的命令、路径、网址不折断 (折在中间, 复制下来就成了两条命令, 比如 `curl -fsSL` 单独一行), 长了交给终端软换行 (复制时仍是一行):
 `acdev doctor` (`Doctor.format`) 在终端里把 `title: summary` 折到终端宽度, 续行缩进 7 列; `fix:` 一行不折 (是命令). summary 里随处插着路径
 (带空格的也有), 所以按 `Help.unbroken` 拆片段: 含 `/` 或 `\` 的词和它后面那个词粘成一片不拆, 带空格的路径因此整段留在一行, 长于一行时
-由终端软换行 (80 列终端里 doctor 原来有 195 列的行). 顶层的错误 (`Output.fail`) 第一行同样按 stderr 的宽度折, 续行缩进 6 列
+由终端软换行 (80 列终端里 doctor 的长行不再超宽). 顶层的错误 (`Output.fail`) 第一行同样按 stderr 的宽度折, 续行缩进 6 列
 (对齐 `acdev: ` 之后), 第二行起 (代码框、插入符) 原样; stderr 不是终端时不折. `Help.block` / `Help.wrap` 收文字 (按空白拆成词, `Help.words`) 或一组不可拆的片段, `acdev skills` 状态表的路径是一个片段,
 带空格也不拆, 只折后面的 agent 名单. 宽度按终端列数算 (`Color.width`, 依赖 `string-width`: 按字素簇, 中日韩和全角字符 2 列, 组合符号和零宽字符
 0 列, 颜色码不算); 只在空白处折, 中文之间不断开 (帮助是英文, 而路径里的中文也不能断). `--agent` 写错时只列 `Agents.COMMON` 几个, 其余写成 `and N more`.
@@ -59,7 +59,7 @@ stderr 输出 (`src/output.ts` `Output`): `cli.ts` 一开始 `Output.install()` 
 `Manifest.importRule(名字, 应用清单, {system})` (`src/manifest/`, 原 SDK 的 `validate.ts`) 判: 不许时报 `<文件>:<行>: app "<id>": <原因>`
 (原因里有缺的声明). 许了的再用去掉 `optional` 那些能力的清单判一次, 不许说明它只能经可选能力拿到: 静态导入报
 `acde:<名字> is optional (…): import it dynamically, await import('acde:<名字>') …`, 动态 `import()` 放行 (平台没有时它 reject;
-SDK 原来的 `load()` 随 2026-11-17 改成只有声明而去掉, 动态导入是它的替代).
+SDK 只有声明, 没有 `load()`, 动态导入就是可选模块的写法).
 - 谁的源码: 工程的应用从 `entry` (默认 `index.html`) 起; 框架应用 (没有单一入口) 是工程里除 `SKIPPED` 目录、e2e 文件、`.d.ts` 外的全部源码;
   桌面工程是 `apps` 各自的 `entry`, 都是系统应用 (`system: true`); 手写的包按 `assets` 把应用的 `entry` URL 换成文件, 有 `desktops` 的包是系统应用.
   桌面页 (`app` 为 null, 什么都许) 和桌面服务 (经 `ctx.import`, 按桌面清单的 `services` 授权) 不查;

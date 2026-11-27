@@ -5,7 +5,7 @@
 ## 要什么
 
 - `qemu-system-x86_64`、`qemu-img` 和 UEFI 固件. 找 QEMU 的顺序 (`src/vm/host.ts` `qemuDirs`): `ACDEV_QEMU_DIR`、`PATH`, 再按平台:
-  - Linux: 只看 `PATH` (Debian / Ubuntu: `qemu-system-x86 qemu-utils`; Arch: `qemu-full`, 或 `qemu-base` 加 `qemu-hw-display-virtio-vga`、`qemu-hw-display-virtio-gpu` (只有 `qemu-base` 时 `vm start` 报 `'virtio-vga' is not a valid device model name`, 2026-11-24 在 .243 上遇到)); 固件 OVMF (`ovmf` / `edk2-ovmf`),
+  - Linux: 只看 `PATH` (Debian / Ubuntu: `qemu-system-x86 qemu-utils`; Arch: `qemu-full`, 或 `qemu-base` 加 `qemu-hw-display-virtio-vga`、`qemu-hw-display-virtio-gpu` (只有 `qemu-base` 时 `vm start` 报 `'virtio-vga' is not a valid device model name`)); 固件 OVMF (`ovmf` / `edk2-ovmf`),
     没有时用 QEMU 自带的 `share/qemu/edk2-x86_64-code.fd`;
   - Windows: 注册表 `HKLM\SOFTWARE\QEMU` 的 `Install_Dir` (QEMU 官方安装包 `qemu.nsi` 写的)、`%ProgramFiles%\qemu` (安装包的默认目录,
     `InstallDir $PROGRAMFILES64\qemu`)、MSYS2 的 `C:\msys64\ucrt64\bin`、`mingw64\bin`; 固件用安装目录下的 `share\edk2-x86_64-code.fd` 和
@@ -18,7 +18,7 @@
   退回 TCG 重起一次; 慢得多. `start` 和 `status` 会说.
 - QEMU 进程用分离的子进程起 (Node 的 `detached`: POSIX 上是新会话, Windows 上不挂在当前控制台), 不随 `acdev` 退出, 不再要 `setsid`.
   Windows 上 `windowsHide` 只在没有窗口时打开 (`--headless`、`--vnc`、`--viewer`, `Machine.windowed`): 它让 libuv 在 `STARTUPINFO` 里写
-  `SW_HIDE`, 而一个进程第一次 `ShowWindow` 时 Windows 用的是这个值, 不管程序自己要什么, 所以原来 QEMU 的 gtk 窗口一建出来就是隐藏的
+  `SW_HIDE`, 而一个进程第一次 `ShowWindow` 时 Windows 用的是这个值, 不管程序自己要什么, 所以一直开着它的话 QEMU 的 gtk 窗口一建出来就是隐藏的
   (qemu 在交互会话里, 可 `MainWindowHandle` 是 0, 桌面上找不到窗口). 不加它也不会多出
   控制台窗口: `detached` 在 Windows 上是 `DETACHED_PROCESS`, 控制台程序 `qemu-system-x86_64.exe` 不分配控制台. 不论从 PowerShell、
   cmd 还是 WSL 里的 `powershell.exe` 起, 窗口都在用户桌面上〔修复后未在 Windows 上复测〕.
@@ -31,7 +31,7 @@
   (`ui/gtk.c` `gd_configure` → `gd_set_ui_size`; virtio 显卡时 `zoom-to-fit` 自动打开, 窗口不再按画面调). 窗口初始大小由 GTK 按开机时的小画面定,
   所以客户机常常一上来是 640×480, 把窗口拉大就行; 显卡的 `xres` / `yres` (默认就是 1280×800) 会被窗口尺寸盖掉, 设了也没用.
   Windows 上的 gtk 窗口 (带 3D 时窗口里是 GtkGLArea, 大小变化走 `gd_resize_event` → `gd_set_ui_size`) 开机后不报当前窗口大小, 要等窗口真的变了才报,
-  客户机一直停在 640×480、被 GTK 放大显示 (2026-11-27 用户的 Windows 实测, 拉窗口后立即跟上). QEMU 没有经 QMP 设 ui-info 的命令
+  客户机一直停在 640×480、被 GTK 放大显示 (拉窗口后立即跟上). QEMU 没有经 QMP 设 ui-info 的命令
   (`qapi/ui.json` 里没有), 能让 gtk 前端重报的只有窗口大小变化, 所以 `start` 在客户机就绪后跑 `acdevtool fit PID WxH` (`vm/command.ts` `fitWindow`,
   `crates/tool/src/fit.rs`): 找 QEMU 进程可见的顶层窗口, 客户区仍小于 `--resolution` (默认 1280×800) 时改成它, 否则按当前大小,
   先宽 1 像素再改回 (两次 `SetWindowPos`), 让 gtk 前端报出最终的大小. 失败只打一行, 拉一下窗口照样能跟上. `zoom-to-fit` 保持 QEMU 的默认 (virtio 显卡时开):
@@ -42,7 +42,7 @@
   `-parallel none`. 默认监视器不会出来: 给了 `-qmp` 就不再配 (`default_monitor = 0`); 串口已经接到 `serial.log`.
 - 转发方式 `--3d auto|venus|virgl|off` (`src/vm/gl.ts` 的 `chooseGraphics`), 默认 `auto`:
   - `auto`: 有窗口时开 3D, `--headless` 不开 (原因见下面截图一条): 宿主能开 venus 就开 venus (连同 virgl), 不能就只开 virgl, `3D: …` 一行写明原因
-    (acdes#43, 2026-11-27 起; acdes main 221e3ea 起在 venus 上不再崩). 下面列的宿主或显示不行时说一句并不开 3D; 起了以后 QEMU 报 GL 错时不带 3D 再起一次,
+    (acdes 在 venus 上要 221e3ea 及以后). 下面列的宿主或显示不行时说一句并不开 3D; 起了以后 QEMU 报 GL 错时不带 3D 再起一次,
     venus 不另有“起不来再退回 virgl”: 是否开 venus 只看起机前的探测.
   - `venus`、`virgl`: 指定什么开什么, `--headless` 也开 (用 `egl-headless`, 起的时候说一句截图用不了). 宿主或显示不支持时报错退出并写明原因,
     不悄悄降级; 起了以后 QEMU 失败也不再换方式重起, 直接报 QEMU 的日志. `--vga std` 加 `venus` / `virgl` 报错. `off` 不开.
@@ -56,7 +56,7 @@
   `egl-headless`、`dbus`、`sdl`、`gtk`; `-device help` 有 `virtio-vga-gl`、`virtio-gpu-gl-pci`; Ubuntu 的包里 `-device virtio-vga-gl,help`
   单独跑会因为 GL 模块的符号 (`qemu_egl_display`) 没载入而报错, 所以只看 `-device help` 的列表.
   WSL2 的 `renderD128` 挂在 `faux_driver` 上, 不是能开 GBM 的真显卡节点: `--headless --3d virgl` 的 `egl-headless` 起不来 (QEMU 报
-  `egl: no drm render node available`), `auto` 下退回不带 3D (2026-11-26 pc4080 实测). WSL 里的 3D 只有经 WSLg 的窗口 (`sdl,gl=on`).
+  `egl: no drm render node available`), `auto` 下退回不带 3D. WSL 里的 3D 只有经 WSLg 的窗口 (`sdl,gl=on`).
 - venus (客户机里的 Vulkan, 也在 `src/vm/gl.ts`): `--3d venus` 和 `auto` 时判断宿主能不能同时开 venus, 能就给 GL 显卡加 `blob=true,hostmem=4G,venus=true`,
   不能就报错写明原因; `auto` 能开就开, 不能就只开 virgl. acdes 的合成器和网页光栅只用 Vulkan (`wgpu:vulkan`), 只有 virgl 时客户机里没有 Vulkan 设备, acdes 退回 CPU.
   - 判断 (QEMU 文档《VirtIO GPU》的宿主要求, https://www.qemu.org/docs/master/system/devices/virtio/virtio-gpu.html ), 按顺序, 第一个不满足的写进说明:
@@ -76,7 +76,7 @@
 - Windows 宿主上的 3D (virgl, acdev-next#37): QEMU 的 Windows 安装包 (Stefan Weil, 11.1.0 起查过) 带着 `virtio-vga-gl`、
   `-display sdl,gl=on|core|es`、`gtk,gl=on`、virglrenderer 和 ANGLE 的 `libEGL.dll` / `libGLESv2.dll`. acdev 在 Windows 上有窗口时用显卡
   `virtio-vga-gl`、窗口 `gtk,gl=on` (和不带 3D 时一样是 gtk 窗口, 只多了 GL).
-  - 实测 (2026-11-26, 用户的 Windows, QEMU 11.1.0 weilnetz 20260811, WHPX, RTX 2080 Ti): `gtk,gl=on` 下客户机是 `+virgl`, acdes 的合成器和
+  - 实测 (Windows, QEMU 11.1.0 weilnetz 20260811, WHPX, RTX 2080 Ti): `gtk,gl=on` 下客户机是 `+virgl`, acdes 的合成器和
     网页光栅都走 OpenGL ES (virgl), 画面正常 (窗口一开始 640×480, 同 Linux 的 gtk), 起机和 `acdev vm stop` 5/5 正常 (关机 18 到 19 秒).
   - 不用 SDL 窗口: `sdl,gl=es` (经 ANGLE) 起机即崩 (0xc0000005, 空函数指针), 设 `SDL_OPENGL_ES_DRIVER` 等变量也一样; `sdl,gl=core` 和
     `sdl,gl=on` 能起、客户机也是 `+virgl`, 但 `vm stop` 10/10 关不了机 (客户机关了, QEMU 不退, acdev 等满超时后 SIGTERM), 另见过 2 次起机卡在
@@ -121,8 +121,8 @@
 - acdevd 要的是客户机 (Linux x86_64) 的程序, Windows、macOS 上既跑不了也编不出它: 不是 Linux 的宿主必须设 `ACDEV_DEVD` 指向一个在 Linux
   上编好的 acdevd (`crates/devd` 里 `cargo build --release`, 或 `--target x86_64-unknown-linux-musl`), 否则 `start` 一开始就报错. 宿主上
   跑不了 `acdevd --version`, 所以版本改在装进客户机后核对: 客户机里的 acdevd 回答的版本和 `crates/devd/Cargo.toml` 不同就报错 (所有平台).
-- `push` 的权限位: 别的平台按宿主文件有没有执行位定 755 或 644; Windows 的文件没有执行位 (Node 22.20 在 Windows 上 `stat` 出的 `mode` 连 `.exe` 都是 666, 2026-11-22 实测),
-  原来推进去的一律是 644, 推进去的 Linux 程序跑不起来. 所以 Windows 上看内容: 开头是 ELF 魔数 (`\x7fELF`) 或 `#!` 的给 755, 其余 644
+- `push` 的权限位: 别的平台按宿主文件有没有执行位定 755 或 644; Windows 的文件没有执行位 (Node 22.20 在 Windows 上 `stat` 出的 `mode` 连 `.exe` 都是 666),
+  照它推进去的一律是 644, Linux 程序跑不起来. 所以 Windows 上看内容: 开头是 ELF 魔数 (`\x7fELF`) 或 `#!` 的给 755, 其余 644
   (`Devd.runnable`, `src/vm/devd.ts`).
 - 没有 9p: `--share` 直接报错, 用 `acdev vm push`. 没有 acdevtool view: `--viewer`、`--headless --outputs N` 报错.
 - `fetch` 不建 `latest.qcow2` 符号链接 (Windows 上要管理员或开发者模式), 最新镜像的名字写在 `images/latest` (所有平台都写).
@@ -142,12 +142,11 @@
 
 Windows 11 上 WSL2 默认开嵌套虚拟化 (`.wslconfig` 的 `nestedVirtualization`, 默认 `true`, 只在 Windows 11: 微软
 https://learn.microsoft.com/en-us/windows/wsl/wsl-config ). 在 WSL2 的 Linux 发行版里装 Linux 版的 acdev 和 QEMU, 就是 Linux 路径
-(KVM、vsock、9p 都有); 窗口经 WSLg 显示. 本机 2026-11-17 起就是这样跑的. 只是要装 WSL, Windows 10 上没有嵌套虚拟化.
+(KVM、vsock、9p 都有); 窗口经 WSLg 显示. 只是要装 WSL, Windows 10 上没有嵌套虚拟化.
 
-WSLg 上的窗口 (2026-11-24): 带 3D 的 GTK 窗口 (`gtk,gl=on`) 在 Wayland 上走 GtkGLArea, WSLg 的 EGL (d3d12) 没有 DMABUF,
+WSLg 上的窗口: 带 3D 的 GTK 窗口 (`gtk,gl=on`) 在 Wayland 上走 GtkGLArea, WSLg 的 EGL (d3d12) 没有 DMABUF,
 QEMU 日志里是 `GtkGLArea console lacks DMABUF support`, 画面交不出去, 窗口在 WSLg 上根本不出现. 改走 X11 (gtk-egl) 后窗口出来了,
-可拉大窗口后多出来的那块一直是黑的: 客户机已经按新尺寸画好 (客户机里截图完整), 是 gtk-egl 没把新尺寸的画面画上去 (2026-11-24 `logs/resize-black/`,
-不带 3D 加 X11 就不黑). 所以在 WSL 里 (有 `WSL_DISTRO_NAME` 和 `DISPLAY`): GTK 窗口默认不带 3D (`glChoice` 说一句; 明说 `--3d virgl` 仍然开, 自己承担发黑),
+可拉大窗口后多出来的那块一直是黑的: 客户机已经按新尺寸画好 (客户机里截图完整), 是 gtk-egl 没把新尺寸的画面画上去 (不带 3D 加 X11 就不黑). 所以在 WSL 里 (有 `WSL_DISTRO_NAME` 和 `DISPLAY`): GTK 窗口默认不带 3D (`glChoice` 说一句; 明说 `--3d virgl` 仍然开, 自己承担发黑),
 并且 GTK 窗口不论带不带 3D 都给 QEMU 设 `GDK_BACKEND=x11` (在 Wayland 上不带 3D 的窗口 xdotool 找不到, 也拉不动); 已经设了 `GDK_BACKEND` 时照用户的.
 单屏的默认窗口是 SDL, 带 3D, 不受影响.
 让人亲眼看到客户机窗口的起法: 在 WSL 的终端里 (要有 `DISPLAY`, `echo $DISPLAY` 应为 `:0`): 单屏 `acdev vm start` (SDL 加 3D);

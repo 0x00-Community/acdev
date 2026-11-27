@@ -20,8 +20,8 @@
   (`Follower::want(Pacer::wants())`), 收到就 `Pacer::vsync` 出一帧. 没人想要 1 秒后 `acde-vsync` 线程停掉 display link, 有人想要时再开.
   定时器 (`pace`: 显示器刷新率的 0.9 倍周期, 不知道时按 60 Hz) 只在三种情况下出帧: 停了一阵后的第一帧 (不等 vsync), vsync 停了 (4 个周期没来),
   没有 display link (别的平台、建不出来、`ACDE_NO_VSYNC=1`、设了 `ACDE_WEB_FPS`). 跟 vsync 走时 surface 的 `desired_maximum_frame_latency` 是 1
-  (CAMetalLayer 两个 drawable), 否则 2. 原来的定时器每 15 ms 一帧比 60 Hz 的显示器快 (计时器还会晚 1–3 ms, 实际 55–66 帧/秒不定), 合成线程在
-  `nextDrawable` 上等, 三个 drawable 的队列一直是满的, 每帧多等一个刷新周期 (上屏比交出晚 48.7 ms, 现在 32 ms); 另外每 5 秒有 14–27 帧画了没上屏.
+  (CAMetalLayer 两个 drawable), 否则 2. 只用每 15 ms 一帧的定时器会比 60 Hz 的显示器快 (计时器还会晚 1–3 ms, 实际 55–66 帧/秒不定), 合成线程在
+  `nextDrawable` 上等, 三个 drawable 的队列一直是满的, 每帧多等一个刷新周期 (上屏比交出晚 48.7 ms; 跟 vsync 是 32 ms), 还有帧画了没上屏.
   页面 / 面板都走 `Presenter::layered` (没有 layers 的 plane 当成一层, `in_layers`), 照 `acde_gpu::Raster::draw_pass` 用 `Composer` 做
   backdrop、投影、模糊和颜色矩阵 (Raster 要 dmabuf, 只在 Linux): 画进每个窗口自己的草稿纹理, 最后一次提交里拷进页面纹理 (分几次提交直接画,
   合成线程会读到只铺了底色的半成品). 草稿留着上一帧: 只重画 plane 的损坏区 (被 backdrop 读到的区域并进来; 超过一半面积就整张重画), 只画
@@ -41,7 +41,7 @@
   矩形裁剪 (不透明度 1、普通混合), 而且这块范围里的场景除了这张图片是哪一张以外和上一帧完全一样 (`Kept::matches`: 逐条命令比, 别的 GPU 图片还比
   `generation`; 标题栏场景也比): 不画 vello, 把 canvas 的纹理直接拷进草稿的那个矩形 (`copy_texture_to_texture`), 再把盖在 canvas 上面的内容
   (`Hole::above`: 图片之后的命令, 套上同样的裁剪) 贴上去 (`Composer::place_from`, 预乘 over), 拷到页面纹理. 上层内容在场景第二次相同的那一帧用
-  vello 画一次, 留在 `acde host above` 纹理里 (矩形大小), 之后的帧直接用; 场景一变、窗口改大小、标题栏或菜单变了 (`invalidate`) 都扔掉, 走原来的路.
+  vello 画一次, 留在 `acde host above` 纹理里 (矩形大小), 之后的帧直接用; 场景一变、窗口改大小、标题栏或菜单变了 (`invalidate`) 都扔掉, 照常整帧画.
   拷完 `GpuImage::mark_copied`, 页面那边才复用这张图片 (和 vello 拷进图集后一样). 条件不满足 (半透明 canvas、带圆角或变换、
   两个 WebGPU canvas、DOM 也在变) 时照旧整块用 vello 画. 和 vello 画的结果比, 只在上层内容半透明的像素 (抗锯齿边、阴影) 上差 1 (多量化一次).
 - **窗口之间的毛玻璃**: 钉住的面板里 backdrop-filter 最大的那块 (同 window crate 的 `Panel::backdrops`) 和页面的 `acde.window.setBackdrop`
@@ -78,7 +78,7 @@
   所在显示器的工作区, 在工作区里居中, 改完由 `WM_SIZE` 报; winit `request_inner_size`: 它回 `Some` 时 (Wayland 总是, 之后不再发 `Resized`)
   `Host::set_size` 把这个尺寸交回, `App` 当场按它 `resized`, 不然合成器和屏幕留在默认尺寸), 之后照常 `output`. 设了 `ACDE_SIZE` 时以它为准不改; 宿主窗口先按默认尺寸
   显示, Broker 发出 grant 后才改. 没设 `size` 的照旧. headless 不改 (屏幕只看 `ACDE_SIZE`). 宿主窗口改尺寸 / 换缩放时桌面和全屏窗口跟着改 (`State::resize`), 工作区跟着重算: 变了就把 `workarea` 和 `output` 一起交给 Broker
-  (`Inbox::push_all`, 同一批取走; 以前只发 `output`, 按 `size` 改过尺寸的单应用窗口 `output.workArea` 还是开窗时的 1361 × 835). Broker (`Outputs.take`) 把一批事件里对输出的改动
+  (`Inbox::push_all`, 同一批取走, 按 `size` 改过尺寸的单应用窗口 `output.workArea` 才对得上). Broker (`Outputs.take`) 把一批事件里对输出的改动
   合成一条 `screen` 再发给 web, 页面的 `on('output')` 只收到一次、尺寸和工作区对得上. web 的文档先按 Broker 给的 800 × 600 建, `claimSurface` 时
   (src/host `webnative.rs`, hostwin `Surface::size`) 立刻换成窗口表里这个窗口的内容尺寸, 在页面脚本运行之前; 不然加载期间
   (`Host.run` 开始 pump 之前) 页面一直是 800 × 600. 出帧线程起来后照常发一次 `resize`.
@@ -86,7 +86,7 @@
   是背景窗口 (`Entry::background`): 总是全屏、随屏改尺寸, 排在桌面页下面 (`State::rank`: 背景 < 桌面 < 普通窗口 < 钉住的), 不是窗口 (`Entry::window()` 为 false):
   没有标题栏、不进 `windows()` / `window_rects`、不拿焦点 (`focus_target` 为 None)、不接指针、不能最小化. 桌面页 (窗口 0) 画在透明上
   (`Presenter::paint`, 别的窗口仍是白底, 同 acdes), 白底改由合成器给: 桌面页显示着而没有显示着的背景窗口时 (`compose::bare_desktop`), 合成清屏用白色
-  (`BARE_DESKTOP`), 看起来和以前一样; 有壁纸 (它出了第一帧) 时清成 `BACKGROUND`, 壁纸从透明处透出. 每次合成都按窗口表算, 壁纸来去不必等桌面页重画.
+  (`BARE_DESKTOP`); 有壁纸 (它出了第一帧) 时清成 `BACKGROUND`, 壁纸从透明处透出. 每次合成都按窗口表算, 壁纸来去不必等桌面页重画.
   `acde:display` 的输出表由这里给 (`display.rs` `HostDisplay`, 接到 `Platform::display()`): 只有一块 `host` (宿主窗口本身; 宿主 shell 的 `outputs()`
   也是它), `mode` 是物理像素、`bounds` 是逻辑坐标的整屏、`workArea` 同 `State::work_area`; 屏幕改尺寸、工作区或刷新率变了推给 `watch`. `configure` 拒绝.
 - **输入**: 平台事件变成 evdev 码 (`keys.rs`) 和逻辑坐标. 按下命中最上面的窗口 (`State::hit`; 面板按 input 区域, 落到 owner; 窗口有模态子窗口时 `Hit.blocked`, 只激活模态子窗口, 指针、滚轮、拖放都不给它), 给它焦点、提前,
@@ -194,7 +194,7 @@
 - **独立应用的主窗口用宿主的控件** (`acdev runtime app`, 平台层 `Host::controls()` 为真时: Win32 和 winit (macOS / Linux), headless 没有): Broker 给 `acdev runtime app <id>` 起的那个窗口的
   `grant` 带 `host: true`, 窗口表记 `Entry.host`. 它没有运行时的窗框 (`frame` 按 0), 宿主窗口自己的标题栏和按钮是唯一的一套; 标题交给宿主窗口.
   没有宿主控件的平台 (headless) 也把第一个这样的窗口记成 `Entry.primary`, 它画运行时的窗框, 标题同样交给宿主窗口 (`Cmd::Title`),
-  所以 Dock、⌘Tab、任务栏显示应用的标题, 不是 `acdev`. (2026-11-19 之前 macOS / Linux 也这样, 宿主窗口的系统标题栏下面还有一条运行时的窗框, 两层.)
+  所以 Dock、⌘Tab、任务栏显示应用的标题, 不是 `acdev`.
   它的状态落到宿主窗口上 (`request_state` 发 `Cmd::HostState`, `platform/win32/frame.rs`): 最小化是最小化宿主窗口, `filled` 是最大化 (平台工作区),
   全屏是去掉边框铺满所在显示器 (记下样式和位置, 回去时还原), `normal` 还原. 用户在平台上做的 (任务栏最小化、`Win+Down`、Snap、标题栏最大化)
   由 `WM_SIZE` 变成 `HostEvent::State`, 运行时照收并照常发 `state` / `windowstate`; Snap 后是 `normal` 加新尺寸. 页面的 grab hint 变成
@@ -233,7 +233,7 @@
   - headless (`platform/headless.rs`): 进程里一张条目表, 读和列类型直接查它; 开发通道的 `clipboard` (`acde_hostwin::clipboard_text` /
     `set_clipboard_text`) 用的是同一张表 (只看 `text/plain`), 没有第二份.
 - **系统能力**: fs、选文件夹、声音、剪贴板到处都有; 打开 / 保存文件在 Linux (portal)、macOS (`NSOpenPanel` / `NSSavePanel`) 和 Windows (Common Item Dialog, `platform/win32/dialog.rs`) 有; 应用后端的 unix socket 只在 unix; network、office、runtime 的 IME、语音、
-  WebGPU 只在 Linux (WebGL 到处都有, 见「WebGL」). TLS 用 rustls (加密底层 ring, 三个平台一样; 2026-11-18 先定 aws-lc-rs, 同日为省掉 Windows 的 NASM 和 aws-lc 的 C 构建改成 ring; ring 没有后量子混合密钥交换),
+  WebGPU 只在 Linux (WebGL 到处都有, 见「WebGL」). TLS 用 rustls (加密底层 ring, 三个平台一样; 不用 aws-lc-rs, 省掉 Windows 的 NASM 和 aws-lc 的 C 构建; ring 没有后量子混合密钥交换),
   证书校验交给 rustls-platform-verifier (runtime `http.rs` 的 `tls()`): Linux 读系统证书库 (发行版的 ca-certificates), macOS 用
   Security.framework, Windows 用系统的证书链校验 (`CertGetCertificateChain`, 会按需下载缺的根证书, 认组策略下发的证书). 不用内置的
   Mozilla 根证书列表. 二进制不再链接系统的 libssl.

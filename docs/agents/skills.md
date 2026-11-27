@@ -9,14 +9,14 @@
 - 命令、参数、配置字段、清单、`acde:` 模块、测试 API、MCP 工具、对外可见的行为变了, **同一个提交里改 skill**. 不去改 www 里生成的英文页
   (那边的检查会拦). libacde 一侧的变化 (模块、平台差异、Web 兼容性) 也改在这里.
 - skill 只写对外的用法 (怎么用、会看到什么), 不写实现; 实现和取舍写在本仓 `docs/agents/` 的对应文件.
-- skill 里引的输出要是工具真的打出来的, 按它出现的场合逐字引 (2026-11-11 对着 acdert 0.0.9 加当天宿主层的修复重跑过, macOS, headless): 拒绝必需能力时
-  单应用的 `acdev dev` 日志是 `acdert app <id>: <名字>: "<能力>" is denied by the user; acdert app asks for it again the next time it runs`, 桌面里
+- skill 里引的输出要是工具真的打出来的, 按它出现的场合逐字引: 拒绝必需能力时
+  单应用的 `acdev dev` 日志里是 `<名字>: "<能力>" is denied by the user` (单应用下次运行会再问), 桌面里
   `apps.open()` (触发提示的那次和之后每一次) 以 `<名字>: "<能力>" is denied by the user` (403 `denied`) 拒绝, 不再有 `<名字> needs "<能力>" (denied by
   the user)` (404) 这一句; `needs "…" (…)` 只剩平台没有和服务没跑两种 (404 `unsupported_app`). 要批准的能力按状态分开说 (`acde:capabilities` 的
   `not-asked` / `asking` / `available` / `denied`): 被批准挡住的调用都是 403 带 `capability`, `code` 是 `not_asked` (`… is not asked for yet; ask for it
   with acde:capabilities request("…")`)、`asking` (`… is waiting for the user's answer`) 或 `denied` (`… is denied by the user`); 可选模块的动态
   `import()` 以同样三句拒绝 (前面是 `acde:<模块>: `), 拒绝的是 `AcdeError` (`code: 'forbidden'`、`status: 403`、`module`; 提供它的服务停了时是
-  `service_not_running` / 503, 见 libacde `src/host/modules.rs` 的 `import_error`), `load()` 只给 `null`.
+  `service_not_running` / 503, 见 libacde `src/host/modules.rs` 的 `import_error`).
   **摄像头和麦克风** (`reference/web.md`): 用运行时的假设备 `ACDE_CAPTURE=fake` 验的 (`Fake camera` / `Fake microphone`, `reference/env.md` 列了它):
   可选的由 `getUserMedia()` 自己触发提示 (先麦克风后摄像头), `permissions.query` 没答之前是 `prompt`, 拒绝或撤销后 `denied`. 「批准之后回答的是系统
   自己对设备的权限」这半句照 libacde 的 `permits.ts` 写 (批准后转给原生的 `permission()`), 本机上假设备和真设备看到的都是 `granted`; macOS 系统自己的
@@ -29,12 +29,10 @@
   (`state` 是运行时的状态), 点名它时树是空的加一行 `(minimized; act restore on it to see its elements)`, 对它的指针动作回
   `w1 is minimized; act restore on it first` (退出码 1), `query` 照样找它的元素但 `visible` 为假 (`Format.matches` 标 `[hidden]`), `act w1 restore`
   让它回来. 所以 driver 的 Locator 在最小化的窗口里一个元素都找不到 (按角色的走语义树, 按 CSS 的只留 `visible` 的), `restore()` 之后又有.
-  (2026-11-11 libacde 的 `fix(inspect): mark a window the runtime minimized` 之前运行时只看隐藏标记: 宿主窗口会话里 `act w1 minimize` 后窗口
-  没有标记, `--all` 照列, Locator 照样找得到.)
-- 窗口 ref 的 `fill` / `fullscreen` (运行时 acdert 0.0.9 起, 提交 0bfaafa): `ACTIONS`、帮助的 `WINDOW_ACTIONS`、MCP 的 act 说明、
+- 窗口 ref 的 `fill` / `fullscreen`: `ACTIONS`、帮助的 `WINDOW_ACTIONS`、MCP 的 act 说明、
   `AppWindow.fill()` / `fullscreen()` 都有; `restore` 把这两种状态设回 `normal`. 桌面和铺满宿主的窗口 (单应用会话) 由运行时拒绝, acdev 照转原因.
   `acdev check` 的错误里应用 id 有的带引号有的不带 (`app "notes":` / `app notes:`), 两种都出自 SDK (`Manifest.check` 带, `Manifest.app` 不带), 文档照实.
-  **Windows 上的后端**: skill 现在写「能跑」, 依据是两边的源码和说明 (`docs/agents/contract-with-libacde.md` 的「Windows 后端契约」、libacde AGENTS.md 同名一节和它的验收脚本
+  **Windows 上的后端**: skill 现在写「能跑」, 依据是两边的源码和说明 (`docs/agents/contract-with-libacde.md` 的「Windows 后端契约」、libacde-next `docs/agents/web/backend.md` 同名一节和它的验收脚本
   `scripts/check-backends.sh`), 没有在 Windows 上重跑; `tools.md` 里 cmd 的引号写法 (`\"`) 也只是按 MSVC 的命令行规则写的, 没在 Windows 上试.
 
 **结构**
@@ -66,7 +64,7 @@ skills/acdev/references/<组>/<页>.md     组是 start / guide / reference / pa
 - skill 在哪: `Skills.SOURCE` 是 `cli` 上一级的 `skills/acdev` (检出时是仓库里的, 安装后是 `lib/acdev/skills/acdev`). 链接的目标是 `Skills.stable()`:
   全局安装时换成经 `<安装根>/current/` 的路径, 所以升级 acdev (换 `current`) 后装过的链接自动指向新版本的 skill.
 - 装到哪 (`src/agents.ts` 的 `Agents.all()`): 一张表, 每行是 agent 的 id、名字、全局 skills 目录、「有这些目录之一就算装了这个 agent」的目录.
-  表取自 [vercel-labs/skills](https://github.com/vercel-labs/skills) 的 `src/agents.ts` (MIT, 2026-11-10 的版本), 含它认的环境变量
+  表取自 [vercel-labs/skills](https://github.com/vercel-labs/skills) 的 `src/agents.ts` (MIT), 含它认的环境变量
   (`CLAUDE_CONFIG_DIR`、`CODEX_HOME`、`XDG_CONFIG_HOME` 等). 第一行 `agents` 是 `~/.agents/skills` (Codex、Cline、Zed 等共用的约定目录), 总是装;
   其余只装检测到的. 同一个目录的几行并成一处. `--agent a,b`: 只装这些, 不管检测没检测到; `--dir D`: 只装进 `D/acde` (表里没有的 agent, 或工程自己的
   `.agents/skills`). 要支持新的 agent 就在表里加一行.

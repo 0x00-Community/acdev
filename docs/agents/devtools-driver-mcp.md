@@ -36,7 +36,7 @@
   `reloaded` 起: acdev dev 每次重建后、发 `reload` 之前用自己的连接问 `console` / `network {limit: 1}` 的 `next` (最多等 2 s, 问不到沿用上一次),
   写进会话文件 `reloaded: {console, network}`. 运行时的记录不随页面重载清空, 也不标重载 (同一窗口重载后 web 名不变, 不能按 web 名分), 所以只认
   acdev dev 发的重载, 页面自己的 `location.reload()` 不算; 还没重载过时是全部). 格式在 `src/driver/format.ts`. 出错 `acdev: <原因>`, 退出码 1; 动作名、`--level` 这类不用连会话就能查的参数先查, 错误一行, 末尾指向 `acdev <命令> --help`.
-- **批准的命令** (`src/approvals.ts` `Approvals`, CLI 和 MCP 共用; 运行时一侧见 libacde AGENTS.md 的「批准」): 第 1 级下要批准的必需能力
+- **批准的命令** (`src/approvals.ts` `Approvals`, CLI 和 MCP 共用; 运行时一侧见 libacde-next `docs/agents/runtime/webs.md` 的「批准」): 第 1 级下要批准的必需能力
   (`terminal`、`network`、`camera`、`microphone`、`launch`、`slots`、`fs.roots` 里的公共位置) 没答之前应用不开窗口, macOS / Linux 的宿主窗口和 headless
   没有对话框, 只能经 dev IPC 答. `acdev permissions` 打两段 (`Format.permissions`): `pending:` 下每行 `<id>  <app>  <能力>  (<launch|request>)`,
   `decisions:` 下每行 `<app>  <能力>  <granted|denied>`, 空的一段是 `pending: none` / `decisions: none`. `acdev allow` / `acdev deny`
@@ -45,9 +45,8 @@
   `allowed|denied <app> <能力> (prompt <id>)`. 没有待答的、点名的不在待答里 (已有决定时说 `it is already granted|denied (revoke takes that back)`) 退出 1.
   `acdev revoke <app> <能力>` 是 driver 的 `revoke`, 打 `revoked <app> <能力>`, 没有那条决定时退出 1. `acdev webs` 的表是空的时候 (单应用会话的应用在等批准)
   每个待答提示再打一行 `<app> waits for approval of <能力>: acdev allow (or acdev deny)` (`Approvals.waiting`, `Format.waiting`; MCP 的 `webs` / `start`
-  同理, 后半句是 `the answer tool allows or denies it`); 桌面会话里 `webs` 总有桌面页, 不打这行, 看 `acdev permissions`. 实测 (acdert 0.0.9
-  加当天的修复): 单应用会话里拒绝必需能力后 acdev runtime 记一行 `acdert app <id>: <名字>: "<能力>" is denied by the user; acdert app asks for it again the next
-  time it runs` 退出 1, 下次 `acdev dev` 再问 (`… was denied "<能力>" in an earlier run: asking again`); 撤销必需能力后应用照常跑到下一次 reload,
+  同理, 后半句是 `the answer tool allows or denies it`); 桌面会话里 `webs` 总有桌面页, 不打这行, 看 `acdev permissions`. 单应用会话里拒绝必需能力后
+  acdev runtime 记一行 `<名字>: "<能力>" is denied by the user` 退出 1, 下次 `acdev dev` 再问 (`… was denied "<能力>" in an earlier run: asking again`); 撤销必需能力后应用照常跑到下一次 reload,
   reload 时 acdev runtime 记同一行退出 1; 桌面里拒绝会留着 (跨会话), 应用不进列表 (`acde:apps` 发 `changed`), 撤销已批准的必需能力后应用同样出列表,
   开着的窗口留到下一次 reload (日志 `acdev dev: reload: <名字>: "<能力>" is denied by the user`, 窗口关掉); 撤销之后这一次运行里一直算被拒, 下次起运行时再问.
 - **坐标命中与渲染路径** (`acdev hit <x> <y>`、`acdev render [--web] [--window]`, driver `acde.hit(x, y)`、`acde.render(web)`, `src/driver/probe/`): 照 UI Automation 的 `ElementFromPoint` 和安卓的 `dumpsys gfxinfo`. 两个开发请求都由 libacde 启动器的开发通道回答 (形状见 libacde `docs/agents/dev/dev-ipc.md` 的 `hit`、`render`), 这里只取回和排版. `hit` 回最上层的窗口、部位 (`page`、`decoration`、`panel`、`native`、`none`)、窗口内坐标, 落在页面上时再回事件真正到达的元素 (已按 `pointer-events: none` 穿透) 与它的祖先链和被穿透的元素, 都是快照 ref; `gone` 时提示重问. `render` 不给 `--web` 时逐个页面问 (`webs` 列出的), `--window` 按回答里的窗口 ref 留下; 打印光栅 (gpu 带适配器、后端、驱动, 软件适配器注明; cpu、lost、none、pending)、玻璃由谁合成, 每块带 `backdrop-filter` 的图层一行 (窗口或面板、元素、玻璃或磨砂、组、矩形、页面一侧的画法、合成器一侧、退化原因); 合成器一侧要等 acdev 的客户机代理接上合成器的 `render-state` 才有, 现在宿主写 `-`、客户机写 `not asked yet`. `--json` 原样打印回答. 排版是纯函数 (`renderText`、`hitText`), 单测在 `test/driver/probe/`.
@@ -55,7 +54,7 @@
 - **审计解释** (`acdev explain <审计号>`、MCP `explain`, `src/explain/`): 经旧的开发连接 (`dev.sock`) 的 `call` 调管家白名单里的 `audit.show {id}`; 管家读宿主密钥, 另起线程问系统总管 (`audit_explain`), 把 `explained` (`facts`、`checks: [{rule, text, hit, why}]`、`action: {do, fallback, rule}`、`review?`、`note?`) 原样交回. `Explain.text` 排成给人看的几段 (事实、逐条规则、动作、复核、说明), `--json` 原样. 只有 acdev 起的客户机有: 系统总管只在宿主密钥对上时回答, 正式系统一律拒绝; 宿主会话没有管家, `call` 本身就拒绝 (`call: only in a session in the guest`). S2 的代理做好后改走代理的 `dev.call`, 形状不变.
 - **合并时间线** (`acdev timeline`、MCP `timeline`, `src/timeline/`): 每条事件 `{at, source, from, kind, text, clockMoved?}`, `at` 是宿主的毫秒时间. 来源: 客户机 journald (`guest.ts`: 经 acdevd 跑 `journalctl -o json`, 取 `__REALTIME_TIMESTAMP`、`__MONOTONIC_TIMESTAMP`、`_BOOT_ID`、`SYSLOG_IDENTIFIER`; 消息里有 `event=<类型>` 的取它作 `kind`, 否则 `log`; 同一次开机里实时和单调时间的差值变了超过 1 秒的行标 `clockMoved`)、页面的 console 和 network (多页合并时 `PageLogs` 给每条加 `at = origin + time`, 即页面所在机器的 REALTIME)、acdev 宿主一侧的动作 (`hostlog.ts`: `Trace` 每记一步调 `onStep`, 命令行和 MCP 接上它, 连同命令行的 `wait`, 按会话追加到会话目录旁边的 `<会话目录>-timeline/<pid 或 vm>.jsonl` (会话目录里只放会话文件), 所以前后几条 acdev 命令的动作都在). 时钟: 开始时经 acdevd 跑一次 `date +%s%N`, 取往返中点算客户机相对宿主的偏移, 客户机来源一律减掉它; 偏移和往返写进头部. 宿主会话没有 journald, 偏移为 0. 管家与合成器经开发代理订阅的事件 (`timeline` 事件、acompositor_desktop_v1 v11 的开发事件) 留了 `Feed` 插槽 (`gather({feeds})`, 来源名 `manager`、`compositor`), 代理做好后接上, 现在不连管家. 过滤: 时间段、来源、类型、窗口 (`wN` 对 journald 行里的 `window=N`, 页面名或应用 id 对 console / network). 读不到的来源记进 `missing`, 其余照出. 留证包多一个 `timeline.txt` (`Capture.timeline`).
 - **留证遮盖** (`src/evidence/redact.ts`, 规则是 `src/redaction/index.ts` 里的纯数据, 发布检查 `scripts/shipped.ts` 的令牌形状也取自那里, 只此一份; 以后整体挪进 libacde 的 acde-diag): 在采集的那一处遮, 不等外发前再扫. `Evidence.write` 一次采集里先取一份 `snapshot({all, offscreen})`, 对每个页面窗口 (不是原生窗口、锁屏页、确认页) `query('[data-user-only]')`; `screen.png` 不再让会话直接写文件, 取回 PNG 后把 `data-user-only` 元素的框 (屏幕逻辑坐标按截图宽高与桌面窗口的比例换成像素)、`mode` 为 `confirm` 和 `lock` 的整扇窗口涂成实色块再写; `snapshot.txt` 里这些元素子树和确认页、锁屏页上每个节点那一行的引号内容 (名字和值) 换成 `[redacted]`; 所有文字文件 (`console.txt`、`network.txt`、`journal.txt`、`timeline.txt`、`error.txt`、`output.log`、`webs.txt`、`windows.json`、`<文件>.error.txt`) 写之前把 `secret://…` 引用和令牌形状 (GitHub、AWS 访问键、私钥块) 换掉. 遮了几处按类记进 `redacted.json` (`screen: data-user-only`、`snapshot: confirm`、`text: GitHub token` …). 手动 `acdev evidence`、`acdev wait` 超时、MCP `evidence` 和测试失败时的自动留证都走 `Evidence.write`, 测试失败的留证也带 `timeline.txt`. 日常的 `acdev shot` / `screen` / `inspect` 不遮.
-- **留证** (`acdev evidence [label]`, `src/evidence/`): 照安卓 bugreport / 问题步骤记录器, 出事当下一次留证. `Evidence.folder` 在 `-o` (缺省 `./.acde/evidence`) 下建 `<UTC 时间到毫秒>-<label>` (label 经 `paths.ts` 的 `slug`, 空了用 `evidence`), 用不带 `recursive` 的 `mkdir`, `EEXIST` 时加 `-2`、`-3` …, 所以并发和重跑都不覆盖. `Evidence.keep(scene, capture)` 按顺序采 (2026-11-24 起最需要的在前): `error.txt` (有失败原因时)、`output.log` (有 acdev dev 输出时)、`webs.txt` (`Format.webs`)、`snapshot.txt` (`snapshot({all, offscreen})`, 旁边 `windows.json` 是它的 `windows`)、`journal.txt` (只在客户机会话: `guestJournal` 经 acdevd 跑 `journalSince`, 即 `journalctl -o short-iso-precise -n 20000 --since @<秒>`, 全部单元一起, 按 journald 的 REALTIME 排好)、`timeline.txt`、`console.txt` / `network.txt` (各最多 5000 条)、`screen.png`. 总时限 30 s (`BUDGET_MS`), 每项另限 10 s (`ITEM_MS`), 一项卡住不再吃掉其余各项的时间; 一项失败或超时写 `<文件>.error.txt`, 不影响别的项. 遮盖用的那份快照有自己的时限: `snapshot({all, offscreen})` 6 s 内没回 (有页面停住) 就改取只有窗口表的 `snapshot({tree: false})`, 每个页面窗口的 `[data-user-only]` 查询并行、各 3 s, 没回的页面在 `screen.png` 上整扇窗口涂掉 (`redacted.json` 记 `screen: a page that did not answer`), 所以截图不再等停住的页面. 最后写 `manifest.json` (`label`、`at`、`since`、每项 `{file, ok, ms, error?, late?}`): 以目录里实际有的为准, 超时后才写出来的项记 `ok: true, late: true` 并删掉它的 `.error.txt`, 标准错误的总结也照此说. `--since` 认 `@<unix 秒>`、ISO 时间、`<n>s` / `<n>m` 之前, 缺省两分钟前 (`RECENT_S`). 会话连不上 (`Acde.attach` 失败) 时 scene 为 null, 照样留 `error.txt` (连不上的原因) 和客户机日志. 退出码: 有一项采到就 0, 否则 1. 宿主会话没有 journald 那一项, acdev dev 的输出要用 `acdev test` 的 `output.log`. 客户机会话里最先采 `stuck/` (卡住页面的线程、栈、fd、套接字, 见 `agent.md`「卡住时取证」), 有自己的 45 s.
+- **留证** (`acdev evidence [label]`, `src/evidence/`): 照安卓 bugreport / 问题步骤记录器, 出事当下一次留证. `Evidence.folder` 在 `-o` (缺省 `./.acde/evidence`) 下建 `<UTC 时间到毫秒>-<label>` (label 经 `paths.ts` 的 `slug`, 空了用 `evidence`), 用不带 `recursive` 的 `mkdir`, `EEXIST` 时加 `-2`、`-3` …, 所以并发和重跑都不覆盖. `Evidence.keep(scene, capture)` 按顺序采 (最需要的在前): `error.txt` (有失败原因时)、`output.log` (有 acdev dev 输出时)、`webs.txt` (`Format.webs`)、`snapshot.txt` (`snapshot({all, offscreen})`, 旁边 `windows.json` 是它的 `windows`)、`journal.txt` (只在客户机会话: `guestJournal` 经 acdevd 跑 `journalSince`, 即 `journalctl -o short-iso-precise -n 20000 --since @<秒>`, 全部单元一起, 按 journald 的 REALTIME 排好)、`timeline.txt`、`console.txt` / `network.txt` (各最多 5000 条)、`screen.png`. 总时限 30 s (`BUDGET_MS`), 每项另限 10 s (`ITEM_MS`), 一项卡住不再吃掉其余各项的时间; 一项失败或超时写 `<文件>.error.txt`, 不影响别的项. 遮盖用的那份快照有自己的时限: `snapshot({all, offscreen})` 6 s 内没回 (有页面停住) 就改取只有窗口表的 `snapshot({tree: false})`, 每个页面窗口的 `[data-user-only]` 查询并行、各 3 s, 没回的页面在 `screen.png` 上整扇窗口涂掉 (`redacted.json` 记 `screen: a page that did not answer`), 所以截图不再等停住的页面. 最后写 `manifest.json` (`label`、`at`、`since`、每项 `{file, ok, ms, error?, late?}`): 以目录里实际有的为准, 超时后才写出来的项记 `ok: true, late: true` 并删掉它的 `.error.txt`, 标准错误的总结也照此说. `--since` 认 `@<unix 秒>`、ISO 时间、`<n>s` / `<n>m` 之前, 缺省两分钟前 (`RECENT_S`). 会话连不上 (`Acde.attach` 失败) 时 scene 为 null, 照样留 `error.txt` (连不上的原因) 和客户机日志. 退出码: 有一项采到就 0, 否则 1. 宿主会话没有 journald 那一项, acdev dev 的输出要用 `acdev test` 的 `output.log`. 客户机会话里最先采 `stuck/` (卡住页面的线程、栈、fd、套接字, 见 `agent.md`「卡住时取证」), 有自己的 45 s.
 - **客户机里的 DevTools** (`acdev devtools [web] --session vm`): 客户机的 `devtools` 回 `{ports: [{web, app, port}]}` (每个页面进程一个端口),
   宿主的回 `{port}`, `Devtools.ports` 两种都认; `Devtools.portFor` 按 web 名或应用 id 挑 (只有一个时就用它). 挑中的端口经
   `Forward` (`src/vm/forward.ts`) 转到宿主: 本机 `127.0.0.1` 上开一个随机端口, 每条连接开一条 `T` 隧道 (`Devd.tcp(port)`) 接过去;
@@ -106,8 +105,8 @@
   acdev runtime 不随它结束, 所以只在发过 `quit` 时等它自己退 10 s, 否则或到时就 `Runtime.killTree` (`taskkill /T /F` 连 acdev runtime 一起结束, 再 SIGKILL).
   等的是进程退出 (`Child.gone`, `exit` 事件) 而不是管道关闭 (`Child.exited`,
   `close` 事件): 构建卡住时 acdev dev 被结束后它的构建子进程还拿着管道, 等 `close` 永远等不到, 测试只能由 bun 在限时加宽限期后杀掉, 什么都不留
-  (实测过). 之后等输出读完 (最多 1 s) 再销毁两根管道. 等待用可取消的定时器: 原来 `close()` 里没取消的 10 s 定时器让只用 driver 的脚本在
-  `close()` 之后还要等 10 s 才退出. 没解决的: acdev dev 在构建中被结束时, 构建工具的子进程不随它结束 (没有进程组; `acdev test` 里用进程组会让
+  (实测过). 之后等输出读完 (最多 1 s) 再销毁两根管道. 等待用可取消的定时器, 只用 driver 的脚本在
+  `close()` 之后不必等满 10 s 才退出. 没解决的: acdev dev 在构建中被结束时, 构建工具的子进程不随它结束 (没有进程组; `acdev test` 里用进程组会让
   终端的 Ctrl+C 到不了 acdev dev 和 acdev runtime), 会留到它自己跑完.
   方法和 op 一一对应 (`chooseFolder` / `chooseFiles` / `chooseSaveFile` 都是 `choose`, 分别给 `folder` / `open` / `save`; 相对路径按当前目录解析;
   `route(url, 回应, {method, web, times})` 是 `route`, url 是 glob (同 libacde: `**` 任意, `*` 不含 `/`, `/` 开头比路径加查询) 或 RegExp, 回应
@@ -124,11 +123,11 @@
   客户机会话 (`--session vm`) 里宿主的文件客户机里没有: `Acde.drop` 先经 acdevd 推进客户机 (`stageInGuest`, `src/vm/guest.ts`): 从 logind 取
   活动会话的用户和 uid, 推到 `/run/user/<uid>/acdev-drop/<随机名>/<原文件名>` (文件夹整个推), 再 `chown -R <用户>:` 并 `chmod 700`
   `acdev-drop`, 应用以用户身份才读得到; 然后用客户机里的路径 drop. 推不进去时报 `drop: could not put the files into the guest: …`, 不发 drop.
-  客户机管家回 `{window, files, ms}` (不带 web), `Acde.dropped` 两种回答都认, 没有 web 时用请求里的 (默认 desktop); 原来按宿主形状严格检查,
-  客户机的回答被当成坏回答报错 (`acdev runtime answered drop with …`, 退出码 1), 那就是「回了 answered 退出码却是 1」. 命令行和 driver 同经
+  客户机管家回 `{window, files, ms}` (不带 web), `Acde.dropped` 两种回答都认, 没有 web 时用请求里的 (默认 desktop); 只按宿主形状检查的话,
+  客户机的回答会被当成坏回答 (`acdev runtime answered drop with …`, 退出码 1). 命令行和 driver 同经
   `Acde.drop`; MCP 没有 drop 工具.
   **关窗口结束会话** (命令行、MCP、driver 共用 `Acde.act` 这一处): 单应用会话 (`acdev runtime app`, 会话文件 `desktop` 为 null) 里关掉应用的窗口,
-  acdev runtime 按设计随之退出, 不回答这个 `act` (实测 acdert 0.0.9: 日志 `ended (close), exit 0`, 连接直接断). `act(窗口 ref, 'close')` 发出时连接还在、
+  acdev runtime 按设计随之退出, 不回答这个 `act` (实测: 日志 `ended (close), exit 0`, 连接直接断). `act(窗口 ref, 'close')` 发出时连接还在、
   等回答时连接断了 (`DevClient.ended`, 在 socket 的 `close` 事件里同步置位, 先于在途请求被拒)、会话是单应用的、不是自己 `close()` 断的, 就算成功:
   回 `{ok: true, ended: true, text: 'closed <ref>; acdev runtime exited with it, so acdev dev <pid> ended'}` (`Acde.endedBy`); `Acde.closed` 就是
   `DevClient.ended`. `AppWindow.close()` 见到 `ended` 不再等窗口消失; acdev runtime 先回答再退出时 (等窗口消失的轮询中连接断了) 同样回这个结果.
@@ -221,5 +220,5 @@
 **客户机会话里页面没了** : 不带 ref 的 snapshot、webs、query、console、network、permissions 由管家交给当时的前台进程; 这个进程恰好在请求途中退出 (比如测试刚杀了它) 时回 `the page went away`. driver 对这几种只读请求在客户机会话里再问一次, 这时管家会换一个进程回答; act、eval 这类有副作用的不重试.
 **页面暂时不在** (`npm/src/driver/gone/`): 管家找不到页面时不转发请求, 直接回 `<op>: no page <web>` (acdes 的桌面进程崩溃或连接先断后由会话重新拉起, 热客户机上 1 到 3 秒,
 没有 GPU 的客户机冷启动更久); 宿主窗口的页面还没起来时 shot 回 `window N has no page`. 这两种请求都没送到页面, 所以 driver 对所有请求 (含 act、eval) 每 200 ms 再发一次,
-最多等 20 秒 (`Gone.WAIT_MS`), 超过时报原来的错并写明等了几秒、页面没回来. 上面那条"再问一次"也在同一处 (`Gone.ask`): 只对客户机里的只读请求、只问一次;
-送到页面之后失败的 act、eval 不重发. 原来 screenshot 自己等 5 秒的循环并进了这里.
+最多等 20 秒 (`Gone.WAIT_MS`), 超过时报最初的错并写明等了几秒、页面没回来. 上面那条"再问一次"也在同一处 (`Gone.ask`): 只对客户机里的只读请求、只问一次;
+送到页面之后失败的 act、eval 不重发. screenshot 的等待也走这里.

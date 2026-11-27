@@ -105,7 +105,7 @@ acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (�
   的照推, 提示要重开会话才跑新的.
 - `acdev-agent overlay mount NAME`: 包名只许一段 (`[A-Za-z0-9._@-]`); 叠加目录 0755、其中 `package.json` 0644 (管家要求包目录与清单 root 所有、
   组和其他人不可写). 包已装就挂在它上面: 先在 `/usr/local/share/acde/packages/*`、`/usr/share/acde/packages/*` 里找 `package.json` 的 `name` 和推来的相同的目录
-  (2026-11-24: dopame 装在 `dopame/`, 包名是 `@dopame/acde-dopame`, 按目录名找不到, push 的覆盖原来落在一个没人读的新目录里), 找不到再按 `<名>` 目录找;
+  (dopame 装在 `dopame/`, 包名是 `@dopame/acde-dopame`, 按目录名找不到), 找不到再按 `<名>` 目录找;
   没装就建 `/usr/local/share/acde/packages/<名>` 再挂. 推来的清单 (`package.json` 的 `acde`) 和装着的不同就拒绝 (退出码 2, 说改装包).
   已挂着时只核对清单. 挂好后各开一条到管家的开发连接调 `dev.act({action: "reload", app})` (`--desktop` 不带 `app`), 打印 `{target, mounted, reloaded}`.
 - 记账: `/run/acdev/overlay.json` 记每个挂上的包 `{target, created, acde}` (`acde` 是挂之前装着的清单, 挂上后原包被盖住, 读不到了). 重启后挂载和这份记录一起没有.
@@ -115,7 +115,7 @@ acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (�
 
 ## 卡住时取证 (`src/stuck/`; 宿主一侧 `npm/src/evidence/`)
 
-页面“不回答”时, 以前要手动装 gdb、读 `/proc`、跑 `ss -xp` 才能定位 (壁纸卡死、文件页挂起).
+页面“不回答”时 (壁纸卡死、文件页挂起), 一条命令取到手动装 gdb、读 `/proc`、跑 `ss -xp` 才能拿到的东西.
 
 - `acdev-agent stuck [--stalled] [--within 秒] [名字|pid]...` (root, 经 acdevd 跑, 不经代理的套接字和管家会话: 会话卡住时照样能用), 也可经行协议 `{op: "stuck", targets, stalled, within}` 调.
   打印 `{targets: [{name, pid, text} | {name, error}]}`.

@@ -141,7 +141,7 @@ NetworkManager 不会自己连上它们, 包括开放的那个: NetworkManager �
   btvirt 走的就是 `/dev/vhci` (`-l` 每个控制器 `vhci_open` 一次), 不是它的 server 模式.
 - `up` 起 bluetoothd 后等最多 6 秒, 要管理接口 (`btmgmt info`) 看到两个控制器才算起来; 看不到时以 4 退出, 并带上 dmesg 里最后两行
   `Bluetooth: hci…`, 下次一眼就能看出是哪条命令卡住.
-`btvirt` 从哪来 (2026-11-19 查): Arch 官方仓库里没有它, 已核实 `bluez-utils` 和 `bluez-deprecated-tools` 的文件列表 (archlinux.org
+`btvirt` 从哪来: Arch 官方仓库里没有它, 已核实 `bluez-utils` 和 `bluez-deprecated-tools` 的文件列表 (archlinux.org
 的包页面) 都没有; 客户机里也找不到. 它是 BlueZ 源码 `emulator/btvirt`, 只在 `--enable-testing` 时编. AUR 有没有现成的包没查到
 (网页被拦), 也不想让 provision 依赖 AUR 助手. 所以 provision 按顺序:
 1. 给了 `acdev vm provision --btvirt FILE` (在别处编好的 btvirt) 就装到 `/usr/local/bin/btvirt`;

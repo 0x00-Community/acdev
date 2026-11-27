@@ -22,13 +22,13 @@
 - 环境: `ACDE_PATH` (所有构建结果加继承的; 不装)、`ACDE_DEV` (acdev runtime 要听的地址)、`--headless` 时 `ACDE_HEADLESS=1`.
 - 锁屏页预览 (`--lock`): 对一个桌面工程起 `<运行时> lock <桌面 id>`, 单应用启动器单独打开清单 `lock` 写的页面, 页面拿到的 `acde:lock` 是
   启动器的假实现 (`js/launcher/src/app/lock.ts`): 固定用户、头像 null; `right-password` 解锁, `wrong-password` 回 auth (403), `busy-password` 回 busy (409),
-  `throttled-password` 回 throttled (429, `retryAfter` 3), 别的密码回 auth. 约定与 acde-dopame `docs/agents/verify.md` 的锁屏页无头检查一致.
-- 共享位置: `DevSession.places` 给 `$XDG_DATA_HOME/acdev/places` (没设时 `~/.local/share/acdev/places`), 下有 desktop、documents、downloads、music、pictures、videos, 每个用户一份、各会话共用、会话之间留着 (同网页存储; 新人走查 11-27: 每次会话一个临时目录时, 应用写的文稿重启就没了, `--keep` 也只是不删, 下次照旧是空的, 所以去掉了 `--keep`). `ACDE_STORAGE` 设成空 (`acdev test` 的每个测试、给 Agent 的会话) 时照旧在系统临时目录建 `acdev-places-*`, 会话结束时删掉. 启动时打印用的是哪个目录. 经 `XDG_<名>_DIR` 交给运行时 (运行时找公共位置先看这些变量, Windows 也一样), 另设 `ACDE_DEV_PLACES` 让单应用启动器按清单 `fs.roots` 授予这些位置; 应用碰不到本机真实的文档、下载等. 应用私有目录仍是运行时的 `$XDG_DATA_HOME/acde/files/<应用 id>`.
+  `throttled-password` 回 throttled (429, `retryAfter` 3), 别的密码回 auth. 约定与 dopame `docs/agents/verify.md` 的锁屏页无头检查一致.
+- 共享位置: `DevSession.places` 给 `$XDG_DATA_HOME/acdev/places` (没设时 `~/.local/share/acdev/places`), 下有 desktop、documents、downloads、music、pictures、videos, 每个用户一份、各会话共用、会话之间留着 (同网页存储: 应用写的文稿重启后还在). `ACDE_STORAGE` 设成空 (`acdev test` 的每个测试、给 Agent 的会话) 时照旧在系统临时目录建 `acdev-places-*`, 会话结束时删掉. 启动时打印用的是哪个目录. 经 `XDG_<名>_DIR` 交给运行时 (运行时找公共位置先看这些变量, Windows 也一样), 另设 `ACDE_DEV_PLACES` 让单应用启动器按清单 `fs.roots` 授予这些位置; 应用碰不到本机真实的文档、下载等. 应用私有目录仍是运行时的 `$XDG_DATA_HOME/acde/files/<应用 id>`.
 - 没有显示 (`Runtime.noDisplay`: Linux 上 `WAYLAND_DISPLAY` 和 `DISPLAY` 都没有): 不带 `--headless` 的 `acdev dev` 和 `acdev test --headed`
   在构建前就报 `no display here (no WAYLAND_DISPLAY or DISPLAY): run acdev dev --headless` (test 说去掉 `--headed`) 并退出 1; 否则 acdev runtime 只报
   `acde_shell registry … Connection reset by peer` 和 libseat 的错. 不带 `--headless` 的 acdev runtime 非零退出 (不是信号, 码 < 128) 时
   再补一行 `DevSession.WINDOW_HINT`. 测试的 `env()` 在没有显示的机器上补 `WAYLAND_DISPLAY=acde-test`, 假运行时 照常起.
-- 监听每个工程 (`TreeWatch.start`, `src/watch.ts`): macOS、Windows 用 `fs.watch(工程, {recursive: true})`, 事件先过 `Settled` (`src/watch.ts`): 文件的 inode、大小、mtime、ctime 和上次看到的一样就不算改动, 第一次看到的文件只要 mtime 和 ctime 都早于监听开始也不算 (macOS 上构建复制 `public/` 用的是 APFS 克隆 (`copyFileSync` / `cpSync`), FSEvents 会给**源文件**报一次 rename, 以前于是复制一次就重建一次, 停不下来: 带原生二进制的 `public/bin/…` 每 200 ms 重载一次); 改名、删除、原子保存和就地写都会改 ctime 或 mtime, 照常报出. Linux 不经过它 (inotify 不给克隆的源报事件, 而且新目录里已有的文件要当作改动报); Linux 上递归监听挂在文件的 inode 上, 原子保存 (写临时文件再改名盖过去, vim、JetBrains、`sed -i`、`git checkout`、多数编码 agent 都这样) 之后新文件不再被监听, 所以改为每个目录一个 非递归 `fs.watch` (目录的监听按名字报子项, 不受换 inode 影响): 起步时遍历, 跳过名字在 `SKIPPED` 里的目录和 `--out`; 事件里出现的目录换了 inode 或新建时重新遍历挂上, 并把里面已有的文件当作改动报出; 删掉的目录摘掉. 再往下的过滤一样: 跳过路径里任何一段在 `SKIPPED` (`src/paths.ts`, 含 `__screenshots__` / `__snapshots__`) 的、e2e 测试文件、只是目录的事件、`--out` 目录和嵌在里面的别的工程 (acdev test 写基线时不能把应用重载掉); 150 ms 合并, 一次构建一个, 只重建改了的那个 (重读配置),
+- 监听每个工程 (`TreeWatch.start`, `src/watch.ts`): macOS、Windows 用 `fs.watch(工程, {recursive: true})`, 事件先过 `Settled` (`src/watch.ts`): 文件的 inode、大小、mtime、ctime 和上次看到的一样就不算改动, 第一次看到的文件只要 mtime 和 ctime 都早于监听开始也不算 (macOS 上构建复制 `public/` 用的是 APFS 克隆 (`copyFileSync` / `cpSync`), FSEvents 会给**源文件**报一次 rename, 不这样过滤的话复制一次就重建一次, 停不下来: 带原生二进制的 `public/bin/…` 每 200 ms 重载一次); 改名、删除、原子保存和就地写都会改 ctime 或 mtime, 照常报出. Linux 不经过它 (inotify 不给克隆的源报事件, 而且新目录里已有的文件要当作改动报); Linux 上递归监听挂在文件的 inode 上, 原子保存 (写临时文件再改名盖过去, vim、JetBrains、`sed -i`、`git checkout`、多数编码 agent 都这样) 之后新文件不再被监听, 所以改为每个目录一个 非递归 `fs.watch` (目录的监听按名字报子项, 不受换 inode 影响): 起步时遍历, 跳过名字在 `SKIPPED` 里的目录和 `--out`; 事件里出现的目录换了 inode 或新建时重新遍历挂上, 并把里面已有的文件当作改动报出; 删掉的目录摘掉. 再往下的过滤一样: 跳过路径里任何一段在 `SKIPPED` (`src/paths.ts`, 含 `__screenshots__` / `__snapshots__`) 的、e2e 测试文件、只是目录的事件、`--out` 目录和嵌在里面的别的工程 (acdev test 写基线时不能把应用重载掉); 150 ms 合并, 一次构建一个, 只重建改了的那个 (重读配置),
   给它的每个应用发 `reload {app}`, 它是在跑的桌面时再发 `reload`. 构建失败只打一行.
 - **热重载** (`src/changes.ts`, 运行时一侧见 libacde 的 `docs/agents/dev/dev-ipc.md`「热重载」): 每次构建后给运行时加载的文件拍快照
   (`Changes.snapshot`: 相对路径 → SHA-256, HTML 先去掉 `<script>` / `<style>` / `<link rel=stylesheet>` 再算, 不看 `node_modules`、`.git`、`.acde`),
@@ -38,7 +38,7 @@
   `devreload` 事件的 `data.backend = "same"`, 启动器整页重载时不重启还在跑的后端 (libacde `js/launcher/src/main.ts` `#devReload`); 原地换失败后页面自己要的
   重载 (`page.devreload`) 也不重启后端, 因为发 `hot` 时后端没变. 后端的构建要稳定: 包装入口 `acde-server.mjs` 是打包器里的虚拟模块
   (`Bundler.ENTRY`, bun 的 `acde-server` 命名空间、Vite 的 `\0acde-server.mjs`), 不落到随机的临时目录, 否则产物里的路径注释每次都变, 每次保存都成了后端变更.
-  Vite 工程的 dev 构建开 source map 并且不压缩 (`Frameworks.#vite`; 压缩时调用栈里的函数名是 `ne` 这类, 新人走查 11-27), `sourcemapPathTransform` 把来源写成工程根下的路径 (`/src/App.tsx`, `Frameworks.sourceUrl`;
+  Vite 工程的 dev 构建开 source map 并且不压缩 (`Frameworks.#vite`; 压缩时调用栈里的函数名是 `ne` 这类), `sourcemapPathTransform` 把来源写成工程根下的路径 (`/src/App.tsx`, `Frameworks.sourceUrl`;
   工程外的文件写 `file:` URL): Vite 默认按临时输出目录算相对路径, 搬进 `.acde` 后就对不上了.
   工程拍整个产物目录 (`.acde`); 手写的包 (`package.json` 的 `acdev`, 产物由仓库自己的脚本构建, 如 Dopame 的 `dist/`) 拍清单点名的目录
   (`Changes.served`: 桌面入口、`assets`、后端、服务所在的顶层目录, 加 `package.json`; 有落在包根上的就拍整个包), 这些目录即使叫 `dist` /
@@ -73,7 +73,7 @@
   要连批准决定也分开再设自己的 `XDG_CONFIG_HOME`. 推荐用户的有窗口会话跑主检出, agent 的无头会话跑各自的工作树: 目录不同就不用 `--force`,
   监听互不触发, 半成品也不会出现在用户屏幕上.
 - acdev runtime 退出 acdev 跟着退出 (退出码跟它; 有窗口的会话崩溃时重起, 见上), acdev 的连接断了 acdev runtime 也退出. SIGTERM / SIGHUP 转给 acdev runtime. SIGINT 和 SIGTERM 一样:
-  unix 上给 acdev runtime 发 SIGTERM (只发给 acdev dev 进程的 SIGINT, 如 pm2、编辑器任务面板、agent 发的, 以前被吞掉, acdev dev 一直不退),
+  unix 上给 acdev runtime 发 SIGTERM (只发给 acdev dev 进程的 SIGINT, 如 pm2、编辑器任务面板、agent 发的, 也要让 acdev dev 退出),
   第二次中断发 SIGKILL; Windows 上 Ctrl+C 同时到 acdev runtime, 先等它自己退 `DevSession.INTERRUPT_MS` (2 s), 再按强制结束, 第二次立刻结束.
   unix 上 `DevSession.SAME_INTERRUPT_MS` (500 ms) 内的几个 SIGINT 算同一次中断 (从上一次算数的那个起算): 经 launcher 跑时 (`bun run acdev`、
   `bin/acdev.mjs`、`Cli.follow` 换运行时) launcher 把 SIGINT 转给子进程, 而终端的 Ctrl+C 发给整个前台进程组, 子进程自己也收到一份, 再加上
@@ -124,7 +124,7 @@
   tmpfs 不漏), 所以改写不能换目录项. 读不出来的文件最多读 `Sessions.READS` (3) 次, 每次隔 2 ms
   (重载时改写会话文件, 旧版把读到一半的文件当坏文件删掉、或在两种错误里同时报“没有”和“好几个”). Windows 上 rename 碰上正在读的文件可能 EPERM / EBUSY,
   写会话文件时重试 (最多 20 次, 每次 5 ms). 工具和 driver 用 `Sessions.find` 挑会话: 挑不到时, 只在有会话文件正被改写 (`Sessions.scan` 的 `busy`: 有活着的写入者留下的临时文件, 或 pid 活着的会话文件读不出来) 时
-  1 s 内每 50 ms 重列重挑, 到时才报最后一次的错; 根本没有会话文件时立即报错 (以前没有会话时每个工具和 MCP 启动都白等 1 s);
+  1 s 内每 50 ms 重列重挑, 到时才报最后一次的错; 根本没有会话文件时立即报错 (不白等 1 s);
   不在任何会话的目录里又有几个会话时报 `none of the N acdev dev sessions runs <目录>; pick one with --session <pid>`. acdev dev 被外部结束 (Windows 的 `taskkill /F`、
   任务管理器, 别处的 SIGKILL) 时来不及删, acdev runtime 因连接断开跟着退出, 文件留到下一个工具或下一个 acdev dev 列会话时删; pid 已被复用时连不上,
   报 `is gone` 并删. 列会话时也删 pid 死了的 `<pid>.sock`、beacon `<pid>.<id>.sock`、写一半的 `<pid>.json.<写者 pid>.tmp` 和
@@ -136,4 +136,4 @@
   `{type: 'request', id, op, ...}`, 唯一的超时在 `DevClient` (30 s). `DevClient.close()` 立即让在途的请求失败
   (清掉它们的 30 s 定时器), `end()` 后销毁连接 (最多等 1 s) 并 `unref`: Windows 的命名管道没有半关闭, 只 `end()` 时 acdev runtime 收不到 EOF,
   连接和在途请求的定时器会让进程一直不退. 请求失败 (`RequestError`、超时、连接断开) 的错误带发请求那一处的调用栈 (`request` 时记下的; JS 引擎的栈连着 `await` 的调用方),
-  不是收到回答的 socket 回调, 所以测试失败指向测试里那一行 (`E2eRun.ownFrames` 再去掉 acdev 自己的帧). op 见 libacde AGENTS.md 的「acdev dev」.
+  不是收到回答的 socket 回调, 所以测试失败指向测试里那一行 (`E2eRun.ownFrames` 再去掉 acdev 自己的帧). op 见 libacde-next 的 `docs/agents/dev/dev-ipc.md`.

@@ -46,8 +46,8 @@ acdev vm stop                                   # 让客户机自己关机 (acde
   (0600, 不上命令行), 以 root 跑 `faillock --user USER --reset` 和 `acdes greeter login USER < 文件`, 再删文件. acdes 那条命令只在 acdev 起的客户机里可用,
   交给正等着的登录页 (失败时再跑一次 `faillock --user USER --reset`, 不让自动登录的失败把账户锁住; greetd 的 PAM 一次错密码可能记不止一条), 最多等 30 s 到 logind 里有这个用户的会话 (acdes `docs/agents/packaging.md`「开发登录」). 退出码: 0 已登录 (本来就登录着也是 0), 1 密码错或没等到会话,
   2 用法错或不是开发客户机 (旧 acdes 没有这条命令也落在 2 或 127), 3 没有正等着的登录页; acdev 把它们换成一句说明. `acdev test --vm` 开头先登录一次: 1 照旧报错,
-  2、3、127 只说一句、接着按原来的办法找会话.
-- `smoke` (`src/vm/smoke/index.ts`, 2026-11-24): 几分钟内的冒烟检查, 依次: acdevd 回答 (最多 60 s) → 登录页 `greeter` 在 `webs` 里且 `eval 1` 回答 (最多 45 s) →
+  2、3、127 只说一句、接着照常找会话.
+- `smoke` (`src/vm/smoke/index.ts`): 几分钟内的冒烟检查, 依次: acdevd 回答 (最多 60 s) → 登录页 `greeter` 在 `webs` 里且 `eval 1` 回答 (最多 45 s) →
   `login` 登录 tester (回 1 时等 3 s 再试一次, 第二次成功算通过并注明是「客户机重启后第一次登录被拒」这个已知问题; 两次都被拒才失败) → 桌面页 `desktop` 不是 not answering 且
   `document.readyState` 为 `complete` (最多 60 s) → `webs` 里每个页面都不是 not answering, 并且 5 s 内回答 `eval 1`. 已经有人登录 (没有 `greeter`、有 `desktop`) 时登录页和登录两步记 skip,
   照常查桌面和页面. 查页面之前先等页面列表稳定 (同一组页面保持 3 s, 至多 20 s), 让登录后才起来的壁纸后台等页面也算进去. 每步一行 `ok|FAIL|skip 步骤 (秒): 说明` 打到标准输出
@@ -61,7 +61,7 @@ acdev vm stop                                   # 让客户机自己关机 (acde
   不按键、直接登录照旧用 `acdev vm login`. 要连的会话不在屏幕上时 (例如切换用户后留在后台的会话) 先把它切到前台 (`loginctl activate`), 没有另给选择会话的参数.
 - `acdev vm stop` (`Machine.stop` / `Machine.shutdown`) 按四级依次退, 输出写明是哪一级关掉的, 一眼看出是不是退到了强杀:
   1. acdevd 在场 (先 `version` 探一下) 时经它以 root 跑 `systemctl poweroff --check-inhibitors=no`: 不让会话里的抑制锁拦住, 也不经桌面
-     (Dopame 的电源键默认是「问我要做什么」, 只按 ACPI 电源键时客户机只弹出询问, 原来要等满 60 s 再杀). 关机会把 acdevd 自己停掉,
+     (Dopame 的电源键默认是「问我要做什么」, 只按 ACPI 电源键时客户机只弹出询问, 要等满 60 s 再杀). 关机会把 acdevd 自己停掉,
      所以连接断开、拿不到退出码都算已发出; 退出码不是 0 才算失败. 之后等 QEMU 进程退出, 最多 30 s.
      30 s 到了还没关掉 (多半是某个单元停不下来, systemd 默认会等它 90 s) 就先留诊断再退下一级: 经 guest agent 跑
      `systemctl list-jobs --no-pager` 和 `journalctl -b -n 80 --no-pager -o short-monotonic`, 输出打到 stderr 并写进
@@ -75,21 +75,19 @@ acdev vm stop                                   # 让客户机自己关机 (acde
   (绝对坐标, 指针跟着宿主鼠标)、virtio-net (用户态网络)、guest agent 的 virtio-serial 通道、`-virtfs` (有 `--share` 时).
   CPU 和内存用 `ACDEV_VM_CPUS` (4)、`ACDEV_VM_MEMORY` (8G). QEMU 经 `setsid` 起在后台, 不随 `acdev` 退出.
 - guest agent 的套接字一次只接一个客户端: `GuestAgent.open` 先发 `guest-sync` 跳过前一个客户端留下的输出, 等不到就关掉连接, 不然后来的都连不上.
-- `start` 等 guest agent 时 (`--wait` 秒, 默认 300; `Machine.ready` → `GuestAgent.ping`, 2026-11-23 用户在 Windows 上等了 2.5 分钟一行输出也没有):
+- `start` 等 guest agent 时 (`--wait` 秒, 默认 300; `Machine.ready` → `GuestAgent.ping`):
   先说一句在等什么 (哪个套接字、多久、每 15 s 一行), 之后每 15 s (`WAIT_EVERY`) 打一行: 已经等了多久、超时多少、上一次连接为什么不行、串口日志在哪.
   每次没连上都查一下 QEMU 还在不在 (`run/qemu.pid` 和进程), 不在了就马上报错, 指向 `logs/qemu.log` 和 `serial.log`, 不再等满超时.
   超时后客户机照样跑着, 话里给出下一步: 看 `serial.log` (默认只有固件和引导器的输出, `acdev vm console` 之后才有内核的) 和 `qemu.log`,
   再 `acdev vm status`、`acdev vm wait` 接着等或 `acdev vm stop`. `vm wait` 用同一套进度行和超时说明.
 - 等不到 guest agent 的几种情形, 从代码看: 每次尝试都要新起一个连接 (Windows 上是一个 `acdevtool relay` 进程) 发 `guest-sync`, 5 s 内没回就关掉,
-  隔 2 s 再试, 客户机里的 agent 起来之前一直这样, 原来不出声. (1) 客户机本身起得慢: WHPX 比 KVM 慢, 第一次启动还要过 UEFI 和首次开机的初始化, 起不来
+  隔 2 s 再试, 客户机里的 agent 起来之前一直这样. (1) 客户机本身起得慢: WHPX 比 KVM 慢, 第一次启动还要过 UEFI 和首次开机的初始化, 起不来
   退回 TCG 时更慢 (`start` 会说); (2) Windows 上 `acdevtool relay` 本身不可用 (找不到 `acdevtool.exe` 时 `crateBinary` 每次都抛错, 或连接报错):
-  原来这些错误被当成“还没好”默默重试到超时, 现在进度行里的“上一次为什么不行”会把它说出来; (3) QEMU 中途退了 (比如 WHPX 出错): 原来照样等满,
-  现在马上报. 用户那次是哪一种, 要看进度行或 `qemu.log`〔未在 Windows 上复现〕.
+  进度行里的“上一次为什么不行”会把它说出来; (3) QEMU 中途退了 (比如 WHPX 出错): 马上报. 是哪一种, 看进度行或 `qemu.log`.
 - 等待时按 Ctrl-C: 只停下等待, 不杀 QEMU (`start` 的 SIGINT 处理, 退出码 130), 说一句 `qemu (pid N) keeps running` 并指向 `acdev vm wait`、
   `acdev vm status`、`acdev vm stop`; 之后的命令照 `run/qemu.pid` 认出它. 只有 `start` 自己出错 (不是中断) 时才收掉 QEMU. QEMU 以分离进程起
   (Windows 上 `DETACHED_PROCESS`, 没有控制台), 收不到控制台的 Ctrl-C.
-- 上次留下的套接字 (Windows): `%TEMP%\acdev-<哈希>\qga.sock` 这类 AF_UNIX 套接字文件, Node 先 `lstat` 再删时报 `EACCES` (2026-11-23 用户第二次
-  `start` 就停在这里). 现在逐个 `unlink` (`host.ts` `clearSockets`), 删不掉就换一个新的套接字目录 `acdev-<哈希>-<随机>` 并记在 `run/sockets`,
+- 上次留下的套接字 (Windows): `%TEMP%\acdev-<哈希>\qga.sock` 这类 AF_UNIX 套接字文件, Node 先 `lstat` 再删时报 `EACCES`, 所以逐个 `unlink` (`host.ts` `clearSockets`), 删不掉就换一个新的套接字目录 `acdev-<哈希>-<随机>` 并记在 `run/sockets`,
   这次启动和之后的命令都从那里找; 下次 `start` 先忘掉这条记录, 再试默认目录. 上次的 QEMU 已经不在时不会因此失败.
 - 串口里默认只有固件和 systemd-boot 的输出: 装好的系统是静默启动 (`quiet loglevel=3`, 没有 `console=ttyS0`). `console` 在客户机启动项命令行
   末尾加 `console=tty0 console=ttyS0,115200 loglevel=6` (写在覆盖盘里, 重复跑不叠加).
@@ -101,7 +99,7 @@ acdev vm stop                                   # 让客户机自己关机 (acde
 - `unix` 只在显式设了时用: 转到 `run/devd.sock` (`hostfwd=unix:…`, 文件权限另挡一层), 条件是
   - QEMU 带这个功能: 2025-08 写成、2025-10-05 合入主线 (QEMU 提交 6d10e021318b, "Add a feature for mapping a host unix socket to a
     guest tcp socket"), 第一个带它的发行版大概是 10.2 (未核实); 不支持时 QEMU 起不来, 报 `Invalid host forwarding rule 'unix:…' (Bad
-    protocol name)` (本机 Ubuntu 24.04 的 QEMU 8.2.2, 2026-11-18 实测);
+    protocol name)` (Ubuntu 24.04 的 QEMU 8.2.2 实测);
   - libslirp 4.7.0 或更新 (同一提交里的 `SLIRP_CHECK_VERSION(4, 7, 0)`), 而且不是 Windows 宿主 (`!defined(WIN32)`);
   - 套接字路径里没有 `-`: 转发规则按第一个 `-` 切开宿主一侧和客户机一侧, 直到 2026-06-12 合入的提交 2ec80ad92840 ("net/slirp: allow
     hostfwd socket paths with dashes") 才改成按最后一个切, 哪个发行版起带它未核实. `ACDEV_VM_DIR` 的路径里有 `-` 时 (如测试的临时目录)
@@ -114,7 +112,7 @@ acdev vm stop                                   # 让客户机自己关机 (acde
   `screendump` 的 `device: "gpu0", head: K` (`head` 必须和 `device` 一起给, QEMU `qapi/ui.json`).
   - 第 1 个以后的输出要有显示前端"接上"才算连接: QEMU 8.2.2 的 virtio-gpu 起来时只打开第 0 个输出 (`hw/display/virtio-gpu-base.c`
     `enabled_output_bitmask = 1`), 其余要等前端经 `dpy_set_ui_info` 报一个非零大小 (`virtio_gpu_ui_info`). GTK 窗口为每个输出建一个标签页
-    并报大小, 所以都连上; `-display none` 不报, 第二个输出一直是 disconnected (2026-11-18 acompositor-test 实测).
+    并报大小, 所以都连上; `-display none` 不报, 第二个输出一直是 disconnected (实测).
   - 所以 `--headless --outputs N` (N ≥ 2) 不用 `-display none`, 改用 `-display dbus,p2p=yes` (不开窗口), 起来后 acdev 跑一次
     `acdevtool view --qmp … --outputs N`: 经 D-Bus 对 `Console_1`…`Console_{N-1}` 调 `SetUIInfo` (1280×800, 依次向右排), 就是 GTK 做的那件事
     (`ui/dbus-console.c` `dbus_console_set_ui_info` → `dpy_set_ui_info`), 然后退出; 打开的状态留在显卡里. 要 acdevtool view (同 `--viewer`).
@@ -145,7 +143,7 @@ acdev vm stop                                   # 让客户机自己关机 (acde
 ## 测试
 
 `test/emulator/guesthw.test.ts`: 三项模拟硬件的暂存、包与脚本的要点 (不起客户机).
-`acdev vm` 的测试按主题分成四个文件 (2026-11-22 从原来一个 1000 多行的 `vm.test.ts` 拆出), 共用的假服务端、按脚本回答的假连接 (`Scripted`)、
+`acdev vm` 的测试按主题分成四个文件, 共用的假服务端、按脚本回答的假连接 (`Scripted`)、
 帧的小工具和真实客户机的开关在 `test/vm/helpers.ts`; `bun test test/vm` 一起跑:
 - `test/vm/channel.test.ts`: guest agent 和 QMP 的协议对着进程内的假服务端测 (同步跳过旧输出、执行与退出码、分块写、QMP 跳过事件); acdevd 协议的
   宿主一侧对着按脚本回答的假连接测 (分帧、run 的输出与退出码、push 的帧序列与权限位、错误、先发密钥), 套接字传输对着进程内的 Unix 套接字服务端测;
@@ -155,22 +153,20 @@ acdev vm stop                                   # 让客户机自己关机 (acde
 - `test/vm/guest.test.ts`: `acdev test --vm` 与客户机里的 DevTools 的宿主一侧、`vm stop`、往客户机会话里放文件, 和下面的真实客户机.
 设了 `ACDEV_VM_TEST_IMAGE` (一个 qcow2), 且有 QEMU 和 `/dev/kvm` 时, 再在临时目录里起一台真实客户机 (`start --headless` 等到 acdevd
 应答、`run` 的输出与退出码、`push`、`--detach` 加 `kill` 和日志、`status`、错的密钥被拒、`screenshot`、`stop`), 约 20 s.
-设 `ACDEV_VM_TRANSPORT=tcp` 再跑一遍就是端口转发 (2026-11-18 在本机 vsock、tcp 两遍都过; `unix` 要满足上面的条件, 本机 QEMU 8.2.2 不行). 守护进程自己的进程内测试在
+设 `ACDEV_VM_TRANSPORT=tcp` 再跑一遍就是端口转发 (`unix` 要满足上面的条件, QEMU 8.2.2 不行). 守护进程自己的进程内测试在
 `crates/devd` (`cargo test`).
 
 ## 验证过的 (Ubuntu 24.04 的 WSL2, QEMU 8.2.2, OVMF 4M)
 
 - `acdev vm start --headless --share` 用 KVM 约 20 s 就绪 (登录页截图 1280×800); `run`、`mount`、`push` (文件和目录)、`screenshot`、`stop` 都通.
-- acompositor (`--card /dev/dri/card1`, virtio_gpu) 和 `acompositor-test-client` 在客户机里跑起来, 认出 virtio 键盘和平板, 测试窗口画在屏幕中间
-  (当时经 `scripts/vm.sh` 的前身). 2026-11-17 又经 acdevd 验证: `push` 进 acompositor 和测试客户端, `run --detach` 跑起来 (日志里有 virtio_gpu
+- acompositor (`--card /dev/dri/card1`, virtio_gpu) 和 `acompositor-test-client` 在客户机里跑起来, 认出 virtio 键盘和平板, 测试窗口画在屏幕中间;
+  经 acdevd `push` 进 acompositor 和测试客户端, `run --detach` 跑起来 (日志里有 virtio_gpu
   和输入设备, 截图有测试窗口), `kill` 后进程都退出.
 
 ## 已知问题
 
-- QEMU 8.2.2: 对 virtio 键盘执行 QMP `input-send-event` 时带上 `device` 参数, QEMU 会异常退出 (abort) (2026-11-18 acompositor-test 验收热插拔时
-  发现). 不带 `device` 时发给默认的输入设备.
+- QEMU 8.2.2: 对 virtio 键盘执行 QMP `input-send-event` 时带上 `device` 参数, QEMU 会异常退出 (abort). 不带 `device` 时发给默认的输入设备.
 
 ## 还没有
 
-- 只有 x86_64 和 Linux 宿主. aarch64 客户机 (os 仓只写好、没构建过)、WHPX、Hypervisor.framework 在下一个里程碑.
-- 交互终端 (03)、日志 (04)、构建推送运行一条龙 (05). 安装版的 acdev 还不带 acdevd (要 `ACDEV_DEVD` 或检出). 旧脚本的 `--kernel` / `--initrd` / `--append` (直接引导内核) 没有搬过来.
+- 直接引导内核 (`--kernel` / `--initrd` / `--append`).

@@ -44,7 +44,7 @@ cargo build --release --target aarch64-unknown-linux-musl
   libc (`lib/rustlib/aarch64-unknown-linux-musl/lib/self-contained/` 下的 `crt1.o`、`libc.a` 等), `link-self-contained=yes` 让 rustc
   用它们 (rustc 文档「Codegen options」`-C link-self-contained`). acdevd 只用 std, 没有 C 依赖, 所以这样就够.
 - 不在 `crates/devd` 里跑 (比如在仓库根用 `--manifest-path`) 时读不到这份配置, 会去找宿主的 `cc` 当链接器, 在 macOS 上链接失败.
-- 2026-11-18 本机 (Linux) 用这份配置 `cargo check --release --target aarch64-unknown-linux-musl` 通过; 真正链接一次〔待测〕, 在 Apple 芯片
+- Linux 上用这份配置 `cargo check --release --target aarch64-unknown-linux-musl` 通过; 真正链接一次〔待测〕, 在 Apple 芯片
   Mac 上〔未核实〕.
 
 ## 传输与密钥 (`src/main.rs`、`src/guest/key.rs`)

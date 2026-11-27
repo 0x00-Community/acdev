@@ -131,7 +131,7 @@ item; `acdev doctor --fix` fixes what it can.
 | 🌱 `create-acde` | `npm/create-acde` | `bun create acde` / `npm create acde`, a thin launcher for `acdev new` |
 
 📚 The runtime itself (the `acde:` modules, the renderer and the V8 embedding) is the library
-[libacde](https://github.com/0x00-Community/libacde), which acdev links as a path dependency.
+[libacde](https://github.com/Akira-TL/libacde-next), which acdev links as a path dependency (the submodule `vendor/libacde-next`).
 
 ### 🌿 Branches
 

@@ -7,20 +7,20 @@
   Ctrl+C 退出码 3 (`Exit.DECLINED`). 不在终端里什么都不问: 目录必填, 模板默认 html, 不装依赖、不建仓库.
 - **运行时和包管理器**: 工程跑在 bun 或 Node 上, 由包管理器定 (bun → bun, npm / pnpm / yarn → Node). 新工程: `--pm`, 否则 `npm_config_user_agent`;
   在终端里问的时候按 PATH (`runtimes()`: ≥ 1.4 的 bun, 和 ≥ 22.3 的 node; 其实是 bun 的 `node` 软链接不算): 只有一个就用它, 两个都有问 `Run this project on` (Bun → bun, Node.js → npm,
-  默认是跑 acdev 的那个); 不在终端里是跑 acdev 的运行时 (bun → bun, Node → npm; launcher 从 Node 起 bun 跑 `cli.ts` 时经 `ACDEV_HOST_RUNTIME` 传原来的).
+  默认是跑 acdev 的那个); 不在终端里是跑 acdev 的运行时 (bun → bun, Node → npm; launcher 从 Node 起 bun 跑 `cli.ts` 时经 `ACDEV_HOST_RUNTIME` 传最初的那个).
   建好写上 `packageManager: <pm>@<版本>` (已经有的不动). 已有工程 (`PackageManager.of`): lockfile, 再 `packageManager` 字段, 都没有是跑 acdev 的那个.
   `acdev dev` / `build` / `install` 跑在别的运行时上时 (`bin/acdev` 两个都有时用 bun), `Cli.follow` 换到工程的运行时重新跑一遍 (`run(argv, exe)`, 带 `ACDEV_FOLLOWED=1` 只换一次;
   只对打好的 `cli.js`, `cli.ts` 只能 bun 跑); 那个运行时不在 PATH 上就打一行, 接着在现在的上面跑.
   yarn 的工程写 `.yarnrc.yml` `nodeLinker: node-modules` (PnP 下 bun 和框架的构建找不到依赖).
 - **package.json** (`Creator.lay` / `adopt`): 自带模板的脚本 `dev` / `build` / `check` 是 `acdev <同名>`; 框架模板不动框架的脚本, 加 `acde:dev` /
-  `acde:build` / `acde:check`. 脚本调 PATH 上全局装的 `acdev`, 工程里没有 `acdev` 依赖. 框架的脚本也要能用 (新人走查 11-27: React 模板自己的
+  `acde:build` / `acde:check`. 脚本调 PATH 上全局装的 `acdev`, 工程里没有 `acdev` 依赖. 框架的脚本也要能用 (React 模板自己的
   `build` 遇到 `acde:` 导入就失败, `tsc` 不认识 `acde:` 模块): 有 Vite 依赖的工程 `adopt` 写 `acde.vite.ts` (`vite-plugin.ts` 的 `standalone()`, 同 `acdeVite`
   的行为, 有测试比对; 不能放进 `@acde/api`, 那里只有类型), 接进 Vite 配置 (`Creator.vite`: 只有一个 `plugins: [` 时插在最前、import 加在 import 之后;
   `plugins: [` 后换行的写法插成单独一行, 分号跟着文件走; 没有配置时新建 `vite.config.ts`; 别的写法不动, README 说怎么手动加; 已经接过的不再接, `adopt`
   跑两遍结果不变), 用 `./acde.vite.ts` (模板的 `tsconfig.node.json` 是 nodenext, 要扩展名). 服务端渲染的框架 (`SERVER_RENDERED`: SvelteKit、Astro、Nuxt、Next)
   不接: 页面也在服务端跑, 那里没有 `acde:` 模块, 接了只是把失败从 `vite build` 挪到 acdev 打后端的时候; README 改为说只在页面里跑的代码中导入;
   有 `tsconfig.json` 的工程写 `src/acde-env.d.ts` (没有 `src` 时放根上, `Creator.types`), 内容是 `/// <reference types="@acde/api/app" />`;
-  README 换成先讲怎么在 acde 里跑 (`Creator.readme`), 模板原来的内容降一级放在「About the <框架> template」下. 建好后的下一步提示 (`Creator.next`)
+  README 换成先讲怎么在 acde 里跑 (`Creator.readme`), 模板自带的内容降一级放在「About the <框架> template」下. 建好后的下一步提示 (`Creator.next`)
   给含空白的目录加双引号, Windows 上不转义反斜杠. devDependencies: `@acde/api` (`Creator.api`); npm / pnpm / yarn 下自带模板另加 `vite: ^8` (`Creator.VITE`: Node 上用工程的 Vite 打包).
 - 框架脚手架的“save to test HMR”(`Creator.reloading` / `readmeReloading`): `adopt` 最后遍历工程 (跳过 `SKIPPED` 目录). 页面源码里
   `save to test HMR` / `to test HMR` 改成 `(and) save to reload the page`, `HMR` 可以包在 `<code>` 里、和前文隔着换行 (create-vite 9 的写法:
@@ -28,7 +28,7 @@
   `with HMR and` 改成 `with`、`HMR and ` 删掉 (react、svelte 的介绍句). acdev dev 每次保存跑同一种生产构建再整页重载, 没有 HMR, 组件状态会丢
   (表单值、滚动、焦点、选区由运行时恢复). 测试用 `test/fixtures/create-vite/<模板>/` 里 create-vite 9.3.4 原样的文件 (提到 HMR 的那些; 源码加了
   `.txt` 后缀, 免得被类型检查和格式检查当成本仓源码), 换新版 create-vite 时照着更新.
-- `@acde/api` 的依赖写法 (取代 11-17 的「本机绝对路径」): `acdev new` 和 `acdev sdk update` 把这个 acdev 自己那份 SDK
+- `@acde/api` 的依赖写法: `acdev new` 和 `acdev sdk update` 把这个 acdev 自己那份 SDK
   (`Sdk.dir()`: 检出跑的是 acdev 自己 `file:` 依赖的 SDK, 即子模块里的 `vendor/libacde-next/acde-api`; 全局装的是安装目录的 `current/lib/acde-api`; 设了 `ACDEV_SDK`
   时用它) 拷进工程的 `.acde-sdk/` (`Sdk.vendor`: SDK `package.json` 和它 `files` 列的项, 再加 `LICENSE` (SDK 目录或它上一层的, AGPL-3.0), 先拷到旁边的临时目录再换上),
   依赖写成相对路径 `file:./.acde-sdk` (`Sdk.spec()`). SDK 只有类型声明 (约 200 KB), 不发 npm; 工程连同 `.acde-sdk/` 进 git 就能在别的机器、CI 里装, 不要 acdev.
@@ -41,10 +41,9 @@
   (`Sdk.warning`, `AppPackage.sdkWarning`): `package.json: @acde/api is <写法>, but this acdev keeps the SDK in the project (file:./.acde-sdk): run acdev sdk update`.
   指向工程的 `.acde-sdk` 或这个 acdev 自己那份 SDK 的都算对 (本仓库写 `file:../vendor/libacde-next/acde-api`, 照旧不报); 只是指向自己那份却写成绝对路径
   (11-24 之前 `acdev new` 写的) 时报 `… a path on this machine only, so the project does not install elsewhere: run acdev sdk update …`.
-  路径对、版本和 `Sdk.paired()` 不同时报版本. `acdev sdk [dir]` 显示两边; `acdev sdk update [dir]` 把依赖 (原来在哪一节就改哪一节, 没有就加进
-  devDependencies) 改成 `Sdk.spec()` 并重拷 `.acde-sdk/` (原来的先改名备着, 成功后删、失败或中断时换回), 按 `PackageManager.of` (锁文件或 `packageManager`) 重装. 版本对得上但 `node_modules` 里 (往上找)
-  装的是别的版本时, 警告改成 `package.json names … but X is installed: run <pm> install` (`SdkState.installed`). 以前为 npm 12 拒绝网址依赖
-  写的 `.npmrc` `allow-remote=root` 不再需要, 已去掉. `sdk update` 先做完会失败的 (读 package.json、`PackageManager.of`、找包管理器的程序: 不在 PATH 上报
+  路径对、版本和 `Sdk.paired()` 不同时报版本. `acdev sdk [dir]` 显示两边; `acdev sdk update [dir]` 把依赖 (在哪一节就改哪一节, 没有就加进
+  devDependencies) 改成 `Sdk.spec()` 并重拷 `.acde-sdk/` (旧的先改名备着, 成功后删、失败或中断时换回), 按 `PackageManager.of` (锁文件或 `packageManager`) 重装. 版本对得上但 `node_modules` 里 (往上找)
+  装的是别的版本时, 警告改成 `package.json names … but X is installed: run <pm> install` (`SdkState.installed`). `sdk update` 先做完会失败的 (读 package.json、`PackageManager.of`、找包管理器的程序: 不在 PATH 上报
   `<pm> is not on PATH, and this project installs with <pm>: nothing was changed`) 并记下 package.json、各锁文件和 `.npmrc`, 然后才写.
   workspace 成员的锁文件在根上: 记下的是工程目录、`PackageManager.of` 找到锁文件或 `packageManager` 的目录 (`PackageManager.at`) 和 npm 时
   `npm prefix` 给的目录 (npm 的 workspace 根) 这几处的文件; `.npmrc` 写在 `npm prefix` 那里 (npm 12.2.2 实测: 成员里的 `.npmrc` 报
