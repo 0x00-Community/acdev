@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import * as Call from '../../src/driver/call/index.ts'
-import { RequestError } from '../../src/ipc.ts'
+import { RequestError } from '../../src/session/ipc.ts'
 
 describe('call', () => {
   test('a target is manager or desktop', () => {

@@ -6,7 +6,7 @@ import { delimiter, join } from 'node:path'
 import { API_LEVEL } from '../../src/manifest/index.ts'
 import { DevSession } from '../../src/dev.ts'
 import { Devtools } from '../../src/devtools.ts'
-import type { Session } from '../../src/sessions.ts'
+import type { Session } from '../../src/session/sessions.ts'
 import { cleanup, tmp, until, WINDOWS } from '../helpers.ts'
 import { project, start } from './standin.ts'
 

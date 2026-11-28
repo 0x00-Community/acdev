@@ -4,11 +4,11 @@ import { existsSync, mkdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Writable } from 'node:stream'
 import type { Subprocess } from 'bun'
-import { encode, SHUTDOWN } from '../../src/channel.ts'
-import { socketDir, socketPath, WINDOWS_PATH_MAX } from '../../src/sockets.ts'
+import { encode, SHUTDOWN } from '../../src/session/channel.ts'
+import { socketDir, socketPath, WINDOWS_PATH_MAX } from '../../src/session/sockets.ts'
 import { cleanup, env, get, inetSockets, line, skipping, tmp, WINDOWS } from '../helpers.ts'
 
-const LISTEN = join(import.meta.dir, '../../src/listen.ts')
+const LISTEN = join(import.meta.dir, '../../src/build/listen.ts')
 const FIXTURES = join(import.meta.dir, '../fixtures/listen')
 const children: Subprocess[] = []
 

@@ -7,7 +7,7 @@ import { Color } from './color.ts'
 import { Help } from './help.ts'
 import { Exit, Output } from './output.ts'
 import type { AppPackage } from './package.ts'
-import { Runtime } from './runtime.ts'
+import { Runtime } from './session/runtime.ts'
 import { STARTERS } from './starters.ts'
 import { Versions } from './versions.ts'
 
@@ -237,7 +237,7 @@ class Cli {
     }
     if (command === 'new') return await Cli.create(args[0] ?? '', flags)
     if (command === 'dev') {
-      const [{ DevSession }, { Sessions }] = await Promise.all([import('./dev.ts'), import('./sessions.ts')])
+      const [{ DevSession }, { Sessions }] = await Promise.all([import('./dev.ts'), import('./session/sessions.ts')])
       const session = new DevSession({
         dirs: args,
         ...(flags.has('out') && { out: flags.get('out')! }),

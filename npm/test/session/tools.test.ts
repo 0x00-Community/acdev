@@ -3,8 +3,8 @@ import { spawn } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { API_LEVEL } from '../../src/manifest/index.ts'
-import { DevClient } from '../../src/ipc.ts'
-import { Sessions, type Session } from '../../src/sessions.ts'
+import { DevClient } from '../../src/session/ipc.ts'
+import { Sessions, type Session } from '../../src/session/sessions.ts'
 import {
   cleanup, env, fakeAcdert, fakeBrowser, skipping, testEndpoint, tmp, until, WINDOWS,
 } from '../helpers.ts'

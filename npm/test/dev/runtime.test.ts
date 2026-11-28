@@ -3,8 +3,8 @@ import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { delimiter, join } from 'node:path'
 import { which } from '../../launcher.mjs'
-import { Frameworks } from '../../src/frameworks.ts'
-import { Jsonc, Runtime } from '../../src/runtime.ts'
+import { Frameworks } from '../../src/build/frameworks.ts'
+import { Jsonc, Runtime } from '../../src/session/runtime.ts'
 import { cleanup, tmp } from '../helpers.ts'
 
 afterAll(cleanup)

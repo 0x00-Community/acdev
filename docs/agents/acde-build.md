@@ -1,4 +1,4 @@
-# 构建 (`src/app.ts`, `src/package.ts`, `src/bundler.ts`, `src/frameworks.ts`)
+# 构建 (`src/app.ts`, `src/package.ts`, `src/build/bundler.ts`, `src/build/frameworks.ts`)
 
 > 路径相对 CLI 包根 `npm/`。
 
@@ -55,7 +55,7 @@ Node 上 `node` 跑. 配置写了 `entry` 时不认 Vite 和 `build` 脚本 (`Fr
   HTML 里的照常打包; CSS 的 `url(/x)` 在工程自己的 HTML 入口应用里原样留着 (运行时应用目录也挂在 `/` 下), 别处照打包处理; 哪儿都没有时: 工程自己的 HTML 入口应用
   有后端 (`PublicRules.backend`) 就原样留着 (运行时把应用根下不是资源的同源路径交给后端, 见 libacde `docs/agents/web/backend.md`), 否则构建失败,
   说清哪个文件的哪个 URL、public 里缺什么 (`PublicError`).
-- HTML 入口里内联 `<style>` 和 `style` 属性的 `url()`: Vite 自己当 CSS 处理; Bun 不管它们, 构建后 `InlineStyles` (`src/inline-styles.ts`)
+- HTML 入口里内联 `<style>` 和 `style` 属性的 `url()`: Vite 自己当 CSS 处理; Bun 不管它们, 构建后 `InlineStyles` (`src/build/inline-styles.ts`)
   改写产出的 HTML: 相对 URL 按入口所在目录找文件, 复制成 `<名字>-<hash8>.<ext>` 放进产物根目录, URL 换成 `<base><文件名>` (保留 `?`/`#` 后缀);
   `/x`、`#x`、带协议的 (`data:`、`https:` 等) 原样留着; 找不到文件时构建失败 (`<url> in an inline style in <入口>: there is no <路径>`).
   `style` 属性先解码字符引用 (数字的和 `&amp;` `&quot;` `&apos;` `&lt;` `&gt;`) 再找 `url()`, 改了才编码回去 (`&` 和包住属性的那种引号),
@@ -90,9 +90,9 @@ Node 上 `node` 跑. 配置写了 `entry` 时不认 Vite 和 `build` 脚本 (`Fr
 有 `Symbol.for('acde.serve')` 时交给它. 旁边写 `{"type": "module"}` 的 `package.json` (免得 Node 打 `MODULE_TYPELESS_PACKAGE_JSON`) 和 preload
 `acde-listen.js`. 框架的后端也在入口旁边放 preload.
 
-**preload** (`src/listen.ts`):
+**preload** (`src/build/listen.ts`):
 - 没有 `import` / `export` (内置模块经 `process.getBuiltinModule`), 既是 CJS 也是 ESM: `"type": "commonjs"` 的包里 (Next standalone) 也能 `--import`.
-- `Bun.serve` / `Bun.listen` / `net`、`http`、`https`、`tls`、`http2` 的 `listen(P)` 换成 `<sockets>/P.sock` (`src/sockets.ts`: `ACDE_APP_SOCKETS`, 或
+- `Bun.serve` / `Bun.listen` / `net`、`http`、`https`、`tls`、`http2` 的 `listen(P)` 换成 `<sockets>/P.sock` (`src/session/sockets.ts`: `ACDE_APP_SOCKETS`, 或
   `$XDG_RUNTIME_DIR/acde/apps/<ACDE_APP_ID>`; P 没给时 `BUN_PORT` / `PORT` / `NODE_PORT` / 3000); 指定端口的 UDP bind、在现成 fd 上 listen 抛 `EACCES`.
 - Windows 上的套接字模式 (bun 总是它, 见 `contract-with-libacde.md` 的「Windows 后端契约」): 同样换成 `<ACDE_APP_SOCKETS>\P.sock`, `Bun.serve` 照原样 bind (AF_UNIX),
   `ACDE_APP_CHANNEL` 不看. 目录由运行时建好并设 ACL, 预加载只在缺目录时 `mkdir`, Windows 上不 `chmod`. 路径超过 107 字节 (AF_UNIX 的
@@ -104,8 +104,8 @@ Node 上 `node` 跑. 配置写了 `entry` 时不认 Vite 和 `build` 脚本 (`Fr
   fd 3 打不开或读出错时 stderr 打一行, 之后不再读, 服务照常; 读到头不退出. unix 不变 (没有 `ACDE_APP_CONTROL`).
 - Node 上 `export default {fetch}`: `acde.serve` 用 `node:http` 起服务, 请求换成 WHATWG `Request` (流式 body, 断开时 abort), `server` 只有
   `upgrade()` (false, 没有 WebSocket 升级)、`requestIP()` (null)、`port`、`hostname`; `Response` 流式写回; 抛错回 500.
-- 开发时: `bun --preload <acdev>/src/listen.ts server.ts`.
-- **通道模式** (`src/channel.ts`, Windows 上的 Node; 帧和信用见 `contract-with-libacde.md` 的「Windows 后端契约」): 只在 Node 上且 `ACDE_APP_CHANNEL=fd` 时
+- 开发时: `bun --preload <acdev>/src/build/listen.ts server.ts`.
+- **通道模式** (`src/session/channel.ts`, Windows 上的 Node; 帧和信用见 `contract-with-libacde.md` 的「Windows 后端契约」): 只在 Node 上且 `ACDE_APP_CHANNEL=fd` 时
   (`channelMode`; bun 不看它, 照常走套接字). 这时 `listen(P)` 不真正监听: 把 server 登记到端口 P, 下一个 tick 发 `listening`,
   `address()` 给 P, `listening` 为真; `close()` 注销后照原型方法关 (回调不报 `ERR_SERVER_NOT_RUNNING`), `signal` 中止同样注销;
   同一端口第二次 listen 发 `EADDRINUSE`. 应用显式 `listen` 一个路径 (含命名管道 `\\.\pipe\…`) 照原样放行: 那是应用自己开的端点,

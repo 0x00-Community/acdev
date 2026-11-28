@@ -5,8 +5,8 @@ import {
 import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DevClient, Lines, type Message } from '../../src/ipc.ts'
-import { Claims, Sessions, type Session } from '../../src/sessions.ts'
+import { DevClient, Lines, type Message } from '../../src/session/ipc.ts'
+import { Claims, Sessions, type Session } from '../../src/session/sessions.ts'
 import { Format } from '../../src/driver/format.ts'
 import { Debuggers, DevSession } from '../../src/dev.ts'
 import { slug } from '../../src/paths.ts'
@@ -203,7 +203,7 @@ describe('dev sessions: $TMPDIR/acde-dev/<pid>.json', () => {
     const project = realpathSync(tmp())
     const other = realpathSync(tmp())
     const script = join(tmp(), 'hold.ts')
-    writeFileSync(script, `import { Claims } from ${JSON.stringify(join(import.meta.dir, '../../src/sessions.ts'))}
+    writeFileSync(script, `import { Claims } from ${JSON.stringify(join(import.meta.dir, '../../src/session/sessions.ts'))}
 const held = await Claims.take([process.argv[2]], Date.now(), process.argv[3])
 console.log(held instanceof Claims ? 'held' : 'refused')
 Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20_000)

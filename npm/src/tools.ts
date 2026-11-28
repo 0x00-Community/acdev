@@ -18,11 +18,11 @@ import type { Appearance, AppearanceChange, GlassLevel, OpenTarget, PageCursor }
 import { Png, type Image } from './driver/png.ts'
 import { Screenshots, type Box } from './driver/screenshot.ts'
 import type { InputEvent } from './driver/input.ts'
-import { DevClient } from './ipc.ts'
+import { DevClient } from './session/ipc.ts'
 import { Exit, Output } from './output.ts'
 import { slug } from './paths.ts'
-import { Runtime } from './runtime.ts'
-import { Sessions, type Pin } from './sessions.ts'
+import { Runtime } from './session/runtime.ts'
+import { Sessions, type Pin } from './session/sessions.ts'
 
 type Since = number | PageCursor
 

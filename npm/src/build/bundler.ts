@@ -5,8 +5,8 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import acdeVite from './vite-plugin.ts'
 import { InlineStyles } from './inline-styles.ts'
-import { PackageManager } from './pm.ts'
-import { Runtime } from './runtime.ts'
+import { PackageManager } from '../pm.ts'
+import { Runtime } from '../session/runtime.ts'
 
 interface Position {
   readonly file: string
@@ -251,7 +251,7 @@ export abstract class Bundler {
     const entry = join(dirname(fileURLToPath(import.meta.url)), 'listen.ts')
     const built = await Bun.build({ entrypoints: [entry], target: 'node', format: 'esm', minify: { syntax: true } })
     const [output] = built.outputs
-    if (!built.success || !output) throw new Error(`bundling src/listen.ts failed: ${built.logs.join('\n')}`)
+    if (!built.success || !output) throw new Error(`bundling src/build/listen.ts failed: ${built.logs.join('\n')}`)
     return output.text()
   }
 

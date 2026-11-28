@@ -6,7 +6,7 @@ import {
   Acde, ActError, AssertionError, Clock, expect, LaunchError, Locator, Modifiers, Png, Screenshots, type Query, type Source,
 } from '../../src/driver/index.ts'
 import { PageLogs } from '../../src/driver/logs.ts'
-import { Sessions, type Session } from '../../src/sessions.ts'
+import { Sessions, type Session } from '../../src/session/sessions.ts'
 import { cleanup, standIn, tmp } from '../helpers.ts'
 
 afterAll(cleanup)

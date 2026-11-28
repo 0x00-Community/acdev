@@ -54,7 +54,7 @@ stderr 输出 (`src/output.ts` `Output`): `cli.ts` 一开始 `Output.install()` 
 在 `optional` 里是 `note:`. 工程读配置 (应用或桌面的 `apps`), 手写的包读 `Manifest.app` 解析后的清单. 平台数据只来自 SDK, CLI 不存一份.
 有错误时退出 1, 没有时打 `ok: <平台> (<模式>…): every required capability is there`.
 
-**`acde:` 导入** (`src/imports.ts`, `AppPackage.imports`): `acdev check` 和 `acdev build` (构建前, Bun 和 Vite 一样) 对每个应用找它入口可达的
+**`acde:` 导入** (`src/build/imports.ts`, `AppPackage.imports`): `acdev check` 和 `acdev build` (构建前, Bun 和 Vite 一样) 对每个应用找它入口可达的
 源码里对 `acde:` 的导入 (静态 `import` / `export … from`、字面量的动态 `import()`; `import type` 和注释不算), 交给
 `Manifest.importRule(名字, 应用清单, {system})` (`src/manifest/`, 原 SDK 的 `validate.ts`) 判: 不许时报 `<文件>:<行>: app "<id>": <原因>`
 (原因里有缺的声明). 许了的再用去掉 `optional` 那些能力的清单判一次, 不许说明它只能经可选能力拿到: 静态导入报

@@ -2,7 +2,7 @@ import { spawn as nodeSpawn, spawnSync, type ChildProcess, type StdioOptions } f
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { constants } from 'node:os'
 import { join } from 'node:path'
-import { up } from './paths.ts'
+import { up } from '../paths.ts'
 import type { Env } from './sockets.ts'
 
 export type { Env }

@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { DevClient, type Message } from '../../src/ipc.ts'
-import type { Session } from '../../src/sessions.ts'
+import { DevClient, type Message } from '../../src/session/ipc.ts'
+import type { Session } from '../../src/session/sessions.ts'
 import { env, fakeAcdert, tmp, WINDOWS } from '../helpers.ts'
 
 const CLI = join(import.meta.dir, '../../src/cli.ts')

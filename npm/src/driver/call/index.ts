@@ -1,4 +1,4 @@
-import { RequestError } from '../../ipc.ts'
+import { RequestError } from '../../session/ipc.ts'
 
 export type CallTarget = 'manager' | 'desktop'
 

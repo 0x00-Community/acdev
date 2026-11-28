@@ -6,8 +6,8 @@ import {
 import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
-import { CONFIGS } from './configs.ts'
-import { contains, up } from './paths.ts'
+import { CONFIGS } from '../configs.ts'
+import { contains, up } from '../paths.ts'
 
 export interface Session {
   readonly pid: number

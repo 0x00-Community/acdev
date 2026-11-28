@@ -7,8 +7,8 @@ import * as p from '@clack/prompts'
 import { Project } from './app.ts'
 import { Exit } from './output.ts'
 import { AppPackage } from './package.ts'
-import { Jsonc } from './runtime.ts'
-import { Sessions, type Session } from './sessions.ts'
+import { Jsonc } from './session/runtime.ts'
+import { Sessions, type Session } from './session/sessions.ts'
 
 export interface Installed {
   readonly id: string

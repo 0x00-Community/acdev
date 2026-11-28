@@ -1,7 +1,7 @@
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { TraceStep } from '../driver/trace.ts'
-import { Sessions } from '../sessions.ts'
+import { Sessions } from '../session/sessions.ts'
 
 export interface HostAction {
   readonly at: number

@@ -5,11 +5,11 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { Readable, Writable } from 'node:stream'
 import { which } from '../../launcher.mjs'
-import { BunBundler } from '../../src/bundler.ts'
+import { BunBundler } from '../../src/build/bundler.ts'
 import {
   CHANNEL_MARK, type ChannelSocket, CREDIT, channelMode, DATA, Decoder, encode, FIN, type Frame, GRANT_AT, HEADER,
   MAX_PAYLOAD, Mux, OPEN, RST, SHUTDOWN, u32, WINDOW,
-} from '../../src/channel.ts'
+} from '../../src/session/channel.ts'
 import { cleanup, env, tmp } from '../helpers.ts'
 
 const port = (p: number) => Buffer.from([p >> 8, p & 0xff])

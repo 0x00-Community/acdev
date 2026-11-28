@@ -18,7 +18,7 @@
     "acdev": "./bin/acdev.mjs"
   },
   "sideEffects": [
-    "./src/listen.ts"
+    "./src/build/listen.ts"
   ],
   "scripts": {
     "acdev": "bun bin/acdev.mjs",

@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { API_LEVEL } from '../../src/manifest/index.ts'
-import { Imports } from '../../src/imports.ts'
+import { Imports } from '../../src/build/imports.ts'
 import { cleanup, collect, env, tmp, WINDOWS } from '../helpers.ts'
 
 const CLI = join(import.meta.dir, '../../src/cli.ts')

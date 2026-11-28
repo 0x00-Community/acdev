@@ -9,11 +9,11 @@ import type {
   WindowAppConfig,
 } from '@acde/api'
 import { API_LEVEL, Manifest, type ConfiguredService } from './manifest/index.ts'
-import { Bundler, type PublicRules } from './bundler.ts'
+import { Bundler, type PublicRules } from './build/bundler.ts'
 import { CONFIGS } from './configs.ts'
-import { Frameworks, type Output } from './frameworks.ts'
+import { Frameworks, type Output } from './build/frameworks.ts'
 import { Output as CliOutput } from './output.ts'
-import { Jsonc } from './runtime.ts'
+import { Jsonc } from './session/runtime.ts'
 
 interface BuiltApp {
   readonly id: string

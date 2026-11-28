@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Subprocess } from 'bun'
-import { Runtime, type Child } from '../src/runtime.ts'
+import { Runtime, type Child } from '../src/session/runtime.ts'
 
 export const WINDOWS = process.platform === 'win32'
 

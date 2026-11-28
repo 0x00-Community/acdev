@@ -6,9 +6,9 @@ import { pathToFileURL } from 'node:url'
 import { which } from 'acdev/launcher'
 import acdeVite from './vite-plugin.ts'
 import { ViteBundler, type Bundler } from './bundler.ts'
-import { up } from './paths.ts'
-import { PackageManager } from './pm.ts'
-import { Runtime } from './runtime.ts'
+import { up } from '../paths.ts'
+import { PackageManager } from '../pm.ts'
+import { Runtime } from '../session/runtime.ts'
 
 export interface Output {
   readonly web: string | null

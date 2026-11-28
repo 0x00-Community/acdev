@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/server'
 import * as z from 'zod'
 import type { PageToolsHost } from '../mcppage.ts'
-import { Sessions, type Session } from '../sessions.ts'
+import { Sessions, type Session } from '../session/sessions.ts'
 
 const DRIVE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
 

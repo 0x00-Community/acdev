@@ -9,9 +9,9 @@ import {
   type AppManifest, type Capabilities, type Findings, type PackageManifest, type RunningMode,
 } from './manifest/index.ts'
 import { Project, type BuildOptions } from './app.ts'
-import { Imports, type ImportFindings, type ImportOwner } from './imports.ts'
+import { Imports, type ImportFindings, type ImportOwner } from './build/imports.ts'
 import { Output } from './output.ts'
-import { Jsonc } from './runtime.ts'
+import { Jsonc } from './session/runtime.ts'
 import { Sdk } from './sdk.ts'
 import { PackageManager } from './pm.ts'
 

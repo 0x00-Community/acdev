@@ -3,10 +3,10 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, w
 import { join } from 'node:path'
 import { API_LEVEL, Manifest, SHARED_PLACES, type PackageManifest } from '../../src/manifest/index.ts'
 import { Creator } from '../../src/create.ts'
-import acdeVite, { STANDALONE_FILE, standalone } from '../../src/vite-plugin.ts'
+import acdeVite, { STANDALONE_FILE, standalone } from '../../src/build/vite-plugin.ts'
 import type { Plugin as VitePlugin } from 'vite'
 import { AppPackage } from '../../src/package.ts'
-import { Jsonc } from '../../src/runtime.ts'
+import { Jsonc } from '../../src/session/runtime.ts'
 import { cleanup, collect, env, tmp } from '../helpers.ts'
 
 const CLI = join(import.meta.dir, '../../src/cli.ts')

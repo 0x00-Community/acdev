@@ -1,4 +1,4 @@
-# acdev dev (`src/dev.ts`, `src/ipc.ts`, `src/sessions.ts`)
+# acdev dev (`src/dev.ts`, `src/session/ipc.ts`, `src/session/sessions.ts`)
 
 > 路径相对 CLI 包根 `npm/`。
 
@@ -30,7 +30,7 @@
   再补一行 `DevSession.WINDOW_HINT`. 测试的 `env()` 在没有显示的机器上补 `WAYLAND_DISPLAY=acde-test`, 假运行时 照常起.
 - 监听每个工程 (`TreeWatch.start`, `src/watch.ts`): macOS、Windows 用 `fs.watch(工程, {recursive: true})`, 事件先过 `Settled` (`src/watch.ts`): 文件的 inode、大小、mtime、ctime 和上次看到的一样就不算改动, 第一次看到的文件只要 mtime 和 ctime 都早于监听开始也不算 (macOS 上构建复制 `public/` 用的是 APFS 克隆 (`copyFileSync` / `cpSync`), FSEvents 会给**源文件**报一次 rename, 不这样过滤的话复制一次就重建一次, 停不下来: 带原生二进制的 `public/bin/…` 每 200 ms 重载一次); 改名、删除、原子保存和就地写都会改 ctime 或 mtime, 照常报出. Linux 不经过它 (inotify 不给克隆的源报事件, 而且新目录里已有的文件要当作改动报); Linux 上递归监听挂在文件的 inode 上, 原子保存 (写临时文件再改名盖过去, vim、JetBrains、`sed -i`、`git checkout`、多数编码 agent 都这样) 之后新文件不再被监听, 所以改为每个目录一个 非递归 `fs.watch` (目录的监听按名字报子项, 不受换 inode 影响): 起步时遍历, 跳过名字在 `SKIPPED` 里的目录和 `--out`; 事件里出现的目录换了 inode 或新建时重新遍历挂上, 并把里面已有的文件当作改动报出; 删掉的目录摘掉. 再往下的过滤一样: 跳过路径里任何一段在 `SKIPPED` (`src/paths.ts`, 含 `__screenshots__` / `__snapshots__`) 的、e2e 测试文件、只是目录的事件、`--out` 目录和嵌在里面的别的工程 (acdev test 写基线时不能把应用重载掉); 150 ms 合并, 一次构建一个, 只重建改了的那个 (重读配置),
   给它的每个应用发 `reload {app}`, 它是在跑的桌面时再发 `reload`. 构建失败只打一行.
-- **热重载** (`src/changes.ts`, 运行时一侧见 libacde 的 `docs/agents/dev/dev-ipc.md`「热重载」): 每次构建后给运行时加载的文件拍快照
+- **热重载** (`src/build/changes.ts`, 运行时一侧见 libacde 的 `docs/agents/dev/dev-ipc.md`「热重载」): 每次构建后给运行时加载的文件拍快照
   (`Changes.snapshot`: 相对路径 → SHA-256, HTML 先去掉 `<script>` / `<style>` / `<link rel=stylesheet>` 再算, 不看 `node_modules`、`.git`、`.acde`),
   和上一次比 (`Changes.reload`): 变了的全是 `.css` / `.js` / `.mjs` / `.map` 且不在后端目录或服务模块里 (`Served.fixed`) 时发
   `reload {app, hot: true}` (桌面 `reload {hot: true}`), 运行时能换的原地换、换不了自己整页重载; 别的变化照旧 `reload`.
@@ -83,7 +83,7 @@
 - 一个工程一个会话: 另一个活着的 acdev dev 跑着本次的某个工程 (含 `--desktop <目录>` 那个) 时报
   `acdev dev <pid> already runs <目录>; stop it first (acdev stop --session <pid>), or pass --force to start another` 退出 1, `--force` 照样起
   (不认领、不查). 判断在 `run()` 开头、构建之前 (`DevSession.#claim`): 先认领, 再看会话文件.
-  - **认领** (`Claims`, `src/sessions.ts`): 让同时起的两个会话互相看见.
+  - **认领** (`Claims`, `src/session/sessions.ts`): 让同时起的两个会话互相看见.
     每个工程 (真实路径, Windows 小写) 在会话目录里有一个认领文件 `<sha256 前 16 位>.claim` `{pid, dir, beacon}`: 先写
     `<名>.claim.<pid>.tmp` 再 `link` 过去 (已存在就 `EEXIST`, 原子的排他创建, 内容一出现就是完整的), 几个工程按文件名排序逐个认领 (同时起的两个
     不会各占一半), 有一个被占就放掉已认领的并报占着它的 pid 和目录. 退出时 (`run()` 的 `finally`, 包住构建) 只删内容还是自己那份的.

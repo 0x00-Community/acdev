@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { AssetUrls } from '../../src/bundler.ts'
+import { AssetUrls } from '../../src/build/bundler.ts'
 import { cleanup, collect, env, tmp, WINDOWS } from '../helpers.ts'
 
 afterAll(cleanup)

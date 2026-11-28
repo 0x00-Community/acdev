@@ -4,7 +4,7 @@ import { installDir, installed } from 'acdev/launcher'
 import { up } from './paths.ts'
 import { Output } from './output.ts'
 import { PackageManager } from './pm.ts'
-import { Runtime, type Child } from './runtime.ts'
+import { Runtime, type Child } from './session/runtime.ts'
 
 export interface SdkState {
   readonly section: 'dependencies' | 'devDependencies' | null

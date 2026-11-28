@@ -5,8 +5,8 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { Subprocess } from 'bun'
 import { which } from '../../launcher.mjs'
-import { BunBundler, ViteBundler, type Bundler } from '../../src/bundler.ts'
-import { Runtime } from '../../src/runtime.ts'
+import { BunBundler, ViteBundler, type Bundler } from '../../src/build/bundler.ts'
+import { Runtime } from '../../src/session/runtime.ts'
 import { cleanup, collect, env, inetSockets, line, skipping, tmp, WINDOWS } from '../helpers.ts'
 
 const FIXTURE = join(import.meta.dir, '../fixtures/fetch-backend')

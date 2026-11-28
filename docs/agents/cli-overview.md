@@ -45,15 +45,15 @@ source map 里的来源是相对输出文件的路径，同一层才不变，改
 
 ## bun 和 Node
 
-同一份代码两边都跑, 判断用 `Runtime.bun` (`src/runtime.ts`); `Bun.*`、`bun:*`、宏只能出现在 bun 专属的路径上.
+同一份代码两边都跑, 判断用 `Runtime.bun` (`src/session/runtime.ts`); `Bun.*`、`bun:*`、宏只能出现在 bun 专属的路径上.
 
 - 子进程一律 `Runtime.spawn` (`node:child_process`). Windows 的 `.cmd` / `.bat`: Node 不许不经 shell 起, `shell: true` 又只把参数拼起来
   不加引号 (Node 24+ 还报 DEP0190), 所以自己加好引号拼成一条命令行交给 shell.
 - 按 PATH 找程序只有 `launcher.mjs` 的 `which` (Windows 上按 `PATHEXT`: `nodejs\npm` 是给 Git Bash 的 sh 脚本, 要 `npm.cmd`), 不用 `Bun.which`.
   按 import 条件从工程目录解析包用 `Runtime.resolve`, 不用 `Bun.resolveSync`.
 - 打包: bun 上 `Bun.build`, Node 上工程自己的 Vite (见 `acde-build.md`). `acdev test` / `acdev/test` 只在 bun 上.
-- 后端 preload 的文本由 `Bundler.buildPreload` 在进程内 `Bun.build` `src/listen.ts` 得到 (target node、esm、只压缩语法). 从源码跑时
+- 后端 preload 的文本由 `Bundler.buildPreload` 在进程内 `Bun.build` `src/build/listen.ts` 得到 (target node、esm、只压缩语法). 从源码跑时
   (`Bundler.preload` 看 `import.meta.url` 是 `.ts`) 每次现打; 打 `cli.js` 等时 `scripts/dist.ts` 先打一次, 经 `define` 把
-  `ACDEV_LISTEN_JSON` 换成它的 JSON 字面量, `src/listen-bundle.ts` 用 `JSON.parse` 还原. 不用宏也不起子进程: 宏里不许调 `Bun.build`,
+  `ACDEV_LISTEN_JSON` 换成它的 JSON 字面量, `src/build/listen-bundle.ts` 用 `JSON.parse` 还原. 不用宏也不起子进程: 宏里不许调 `Bun.build`,
   起 `bun build` 子进程时父进程被杀会留下永不退出的子进程, Windows 上 bun 起子进程前几次还要等几秒. 只有 Node 时从源码跑出不了
   preload (发布的不受影响).

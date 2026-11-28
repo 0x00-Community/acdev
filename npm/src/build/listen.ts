@@ -2,8 +2,8 @@ import type { Socket as UdpSocket } from 'node:dgram'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Server as NetServer } from 'node:net'
 import type * as Ffi from 'bun:ffi'
-import { CHANNEL_MARK, channelMode, controlMode, serveChannel, serveControl, unserveChannel } from './channel.ts'
-import { socketPath } from './sockets.ts'
+import { CHANNEL_MARK, channelMode, controlMode, serveChannel, serveControl, unserveChannel } from '../session/channel.ts'
+import { socketPath } from '../session/sockets.ts'
 
 const dgram = process.getBuiltinModule('node:dgram')
 const { chmodSync, lstatSync, mkdirSync, statSync, unlinkSync } = process.getBuiltinModule('node:fs')

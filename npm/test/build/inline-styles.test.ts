@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { InlineStyles } from '../../src/inline-styles.ts'
+import { InlineStyles } from '../../src/build/inline-styles.ts'
 import { cleanup, tmp } from '../helpers.ts'
 
 afterAll(cleanup)

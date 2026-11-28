@@ -168,7 +168,7 @@ describe('start-up', () => {
     const source = readFileSync(join(import.meta.dir, '../../src/cli.ts'), 'utf8')
     const imported = [...source.matchAll(/^import (?!type )[^\n]* from '([^']+)'/gm)].map((m) => m[1]).sort()
     expect(imported).toEqual([
-      './color.ts', './driver/types.ts', './help.ts', './output.ts', './runtime.ts', './starters.ts', './versions.ts',
+      './color.ts', './driver/types.ts', './help.ts', './output.ts', './session/runtime.ts', './starters.ts', './versions.ts',
       'acdev/launcher',
       'node:fs', 'node:path',
     ])
