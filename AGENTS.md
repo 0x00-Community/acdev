@@ -21,7 +21,7 @@ acdev 是 Dopame 的开发仓库, 方向是多平台模拟器: 内部用各平�
 - `src/`: `acdev runtime` 本体 (Rust 根包, 产品二进制), 含 `build.rs` 和 macOS 的 `Info.plist`.
 - `crates/`: 其余 Rust crate, 目录名就是产物名: `hostwin` (宿主窗口, 根工作区成员)、`acdevd` (客户机守护进程)、`acdev-agent` (客户机代理)、
   `acdevtool` (主机侧的套接字转发与客户机窗口). 后三个编 musl 或各自的目标, 是各带 `.cargo/config.toml` 的独立工作区.
-- `npm/`: 开发者命令行 `acdev` 这个 JS 包: `src/` 源码 (较大的功能各占一个子目录, 如 `vm/`、`mcp/`、`driver/`)、`test/` 测试 (按功能分子目录)、
+- `npm/`: 开发者命令行 `acdev` 这个 JS 包: `src/` 源码 (较大的功能各占一个子目录, 如 `vm/`、`mcp/`、`driver/`, 构建在 `build/`, 会话与连接在 `session/`)、`test/` 测试 (按功能分子目录)、
   `scripts/` 包自己的构建与打包脚本、`templates/` `acdev new` 的模板、`skills/acdev/` 随包发的 skill、`bin/` 入口、`create-acde/` `bun create acde`.
 - `scripts/`: 不随包发的脚本. `scripts/release/` 放发版用的安装器 (`install.sh`、`install.ps1`、`install.md`) 和发版检查 `release-guard.ts`;
   开发用的直接放 `scripts/` (`scripts/vm.sh`).
@@ -43,9 +43,7 @@ acdev 是 Dopame 的开发仓库, 方向是多平台模拟器: 内部用各平�
 
 目录按职责分子目录, 东西多到难找时再拆, 不为凑数硬拆; `npm/skills/acdev/references/` 的 skill 文档按 skill 的约定平铺.
 
-以后再整理 (协作者正在改, 暂不搬): `npm/src` 根上平铺了四十多个文件, 计划把构建相关的 (`bundler.ts`、`frameworks.ts`、`inline-styles.ts`、
-`vite-plugin.ts`、`listen.ts`、`listen-bundle.ts`、`changes.ts`、`imports.ts`) 归到 `npm/src/build/`, 会话与连接的 (`ipc.ts`、`sessions.ts`、`sockets.ts`、
-`channel.ts`、`runtime.ts`) 归到 `npm/src/session/`. 在那之前新文件不再往 `npm/src` 根上加, 放进对应功能的子目录.
+`npm/src` 根上只留命令入口和各命令自己的文件; 新文件不再往根上加, 放进对应功能的子目录.
 
 ## 代码约定
 
