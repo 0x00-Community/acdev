@@ -609,7 +609,7 @@ describe('session files while acdev dev rewrites them', () => {
     const live = session({ dirs: ['/a'] })
     Sessions.write(live, dir)
     const writer = Bun.spawn([process.execPath, '-e', `
-      const { Sessions } = await import(${JSON.stringify(join(import.meta.dir, '../../src/sessions.ts'))})
+      const { Sessions } = await import(${JSON.stringify(join(import.meta.dir, '../../src/session/sessions.ts'))})
       const session = ${JSON.stringify(live)}
       for (const until = Date.now() + 1500; Date.now() < until;) Sessions.write(session, ${JSON.stringify(dir)})
     `], { stdout: 'ignore', stderr: 'pipe' })
