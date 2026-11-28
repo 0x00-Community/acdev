@@ -149,7 +149,9 @@ export class Runtime {
   static #entry(dir: string, pkg: Record<string, unknown>, sub: string, specifier: string): string {
     const exports = pkg['exports']
     if (exports !== undefined && exports !== null) {
-      const map = typeof exports === 'string' || Array.isArray(exports) || !Object.keys(exports).some((key) => key.startsWith('.')) ? { '.': exports } : (exports as Record<string, unknown>)
+      const map = typeof exports === 'string' || Array.isArray(exports) || !Object.keys(exports).some((key) => key.startsWith('.'))
+        ? { '.': exports }
+        : (exports as Record<string, unknown>)
       let target: unknown = map[sub]
       if (target === undefined) {
         for (const [key, value] of Object.entries(map)) {
@@ -194,7 +196,9 @@ export class Runtime {
   }
 
   static #file(path: string): string {
-    for (const candidate of [path, `${path}.js`, `${path}.mjs`, join(path, 'index.js')]) if (existsSync(candidate) && statSync(candidate).isFile()) return candidate
+    for (const candidate of [path, `${path}.js`, `${path}.mjs`, join(path, 'index.js')]) {
+      if (existsSync(candidate) && statSync(candidate).isFile()) return candidate
+    }
     return path
   }
 

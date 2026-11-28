@@ -46,11 +46,17 @@ export class Frameworks {
     { name: 'nuxt', label: 'Nuxt', detect: (deps) => deps.has('nuxt') || deps.has('nuxt3'), build: (b) => Frameworks.#nuxt(b) },
     { name: 'sveltekit', label: 'SvelteKit', detect: (deps) => deps.has('@sveltejs/kit'), build: (b) => Frameworks.#sveltekit(b) },
     { name: 'astro', label: 'Astro', detect: (deps) => deps.has('astro'), build: (b) => Frameworks.#astro(b) },
-    { name: 'react-router', label: 'React Router', detect: (deps) => deps.has('@react-router/dev'), build: (b) => Frameworks.#reactRouter(b, 'react-router', ['build']) },
+    {
+      name: 'react-router', label: 'React Router',
+      detect: (deps) => deps.has('@react-router/dev'), build: (b) => Frameworks.#reactRouter(b, 'react-router', ['build']),
+    },
     { name: 'remix', label: 'Remix', detect: (deps) => deps.has('@remix-run/dev'), build: (b) => Frameworks.#reactRouter(b, 'remix', ['vite:build']) },
     { name: 'angular', label: 'Angular', detect: (deps) => deps.has('@angular/core') && deps.has('@angular/cli'), build: (b) => Frameworks.#angular(b) },
     { name: 'vite', label: 'Vite', generic: true, detect: (deps) => deps.has('vite'), build: (b) => Frameworks.#vite(b) },
-    { name: 'cra', label: 'Create React App', detect: (deps) => deps.has('react-scripts'), build: (b) => Frameworks.#script(b, ['react-scripts', 'build'], ['build']) },
+    {
+      name: 'cra', label: 'Create React App',
+      detect: (deps) => deps.has('react-scripts'), build: (b) => Frameworks.#script(b, ['react-scripts', 'build'], ['build']),
+    },
     {
       name: 'script', label: 'build script', generic: true,
       detect: (_, pkg) => Frameworks.#ownBuild(pkg), build: (b) => Frameworks.#script(b, null, Frameworks.OUT_DIRS),
@@ -169,7 +175,10 @@ export class Frameworks {
         minify: false,
         [options]: { output: { sourcemapPathTransform: (source: string, map: string) => Frameworks.sourceUrl(b.dir, source, map) } },
       }
-      await vite.build({ root: b.dir, base: '/', mode: 'production', logLevel: 'warn', plugins: [acdeVite()], build: { outDir: out, emptyOutDir: true, ...maps } })
+      await vite.build({
+        root: b.dir, base: '/', mode: 'production', logLevel: 'warn', plugins: [acdeVite()],
+        build: { outDir: out, emptyOutDir: true, ...maps },
+      })
     } finally {
       process.chdir(cwd)
     }
@@ -204,7 +213,8 @@ export class Frameworks {
       if (Frameworks.#isDir(exported)) return Frameworks.#static(exported, 'next build (output: export)')
       throw new Error('next build made neither .next/standalone nor out/')
     }
-    const server = Frameworks.#walk(standalone, 4).find((file) => basename(file) === 'server.js' && !/(^|\/)(node_modules|\.next)\//.test(relative(standalone, file)))
+    const server = Frameworks.#walk(standalone, 4)
+      .find((file) => basename(file) === 'server.js' && !/(^|\/)(node_modules|\.next)\//.test(relative(standalone, file)))
     if (!server) throw new Error('next build: no server.js in .next/standalone')
     const app = dirname(server)
     const web = join(b.scratch, 'next-web')
