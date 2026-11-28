@@ -41,7 +41,7 @@ acdev 是 Dopame 的开发仓库, 方向是多平台模拟器: 内部用各平�
 
 命名: Rust 文件、模块用 snake_case; TypeScript 文件、目录和脚本用小写加中划线; crate 目录与包产物同名; 名字说明用途, 改了用途就跟着改名.
 
-一个目录直接放的文件一般不超过 8 个, 多了按职责分子目录; `npm/skills/acdev/references/` 的 skill 文档按 skill 的约定平铺, 不受此限.
+目录按职责分子目录, 东西多到难找时再拆, 不为凑数硬拆; `npm/skills/acdev/references/` 的 skill 文档按 skill 的约定平铺.
 
 以后再整理 (协作者正在改, 暂不搬): `npm/src` 根上平铺了四十多个文件, 计划把构建相关的 (`bundler.ts`、`frameworks.ts`、`inline-styles.ts`、
 `vite-plugin.ts`、`listen.ts`、`listen-bundle.ts`、`changes.ts`、`imports.ts`) 归到 `npm/src/build/`, 会话与连接的 (`ipc.ts`、`sessions.ts`、`sockets.ts`、
