@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { basename, delimiter, dirname, join, relative, sep } from 'node:path'
-import { API_LEVEL, Manifest } from '../../src/manifest/index.ts'
+import { API_LEVEL, Manifest, SHELL_MODULES } from '../../src/manifest/index.ts'
 import { which } from '../../launcher.mjs'
 import { Project } from '../../src/app.ts'
 import { Creator } from '../../src/create.ts'
@@ -338,7 +338,7 @@ describe('acde.config.jsonc', () => {
       { name: 'plain', modules: [] },
       { name: 'bare', modules: [] },
     ])
-    const shell = 'windows, packages, session, desktops, inspect, desktop, setDefault, permissions, voice, software'
+    const shell = SHELL_MODULES.join(', ')
     const refused: [string, string][] = [
       ['{ "clock": { "module": "clock.js", "modules": ["fs"] } }',
         `services in acde.config.jsonc: service "clock": modules lists shell modules (${shell})`],
