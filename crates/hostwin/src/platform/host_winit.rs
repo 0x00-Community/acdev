@@ -108,6 +108,16 @@ impl super::Host for Host {
         self.window.set_title(title);
     }
 
+    fn set_icon(&self, icon: &crate::system::icon::AppIcon) {
+        #[cfg(target_os = "macos")]
+        crate::system::icon::show_in_dock(icon);
+        #[cfg(not(target_os = "macos"))]
+        match winit::window::Icon::from_rgba(icon.rgba.clone(), icon.width, icon.height) {
+            Ok(icon) => self.window.set_window_icon(Some(icon)),
+            Err(e) => log::warn!("host window: icon: {e}"),
+        }
+    }
+
     fn set_ime_area(&self, [x, y, w, h]: [f64; 4]) {
         self.window.set_ime_cursor_area(LogicalPosition::new(x, y), LogicalSize::new(w.max(1.0), h.max(1.0)));
     }

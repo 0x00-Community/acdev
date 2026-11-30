@@ -49,6 +49,13 @@
   模糊画布上已经画好的部分, 最后把画布贴到 surface; `screenshot` 读的也是这张画布.
   页面图层里的磨砂按元素的 CSS 角形画 (`present.rs` `part` 交 `Backdrop::exponent()`, 超椭圆指数 `n`, 见 libacde `docs/agents/graphics/render-gpu.md`);
   窗口级的 `setBackdrop` 也带角形 (libacde issue 16: `SurfaceCommand::Backdrop` 的第 5 个数是指数, `Entry.backdrop` 照存, `compose.rs` 交给 `gpu::Backdrop`). 系统玻璃 (`Backdrop::glass()`) 也交给 `gpu::Backdrop`, 但 libacde 的进程内合成这一版仍按普通磨砂画.
+- **会话的图标** (`system/icon.rs`): 宿主窗口不是 `.app` 包, 系统给它的是通用图标 (macOS 程序坞里的 exec). `App::started` 先设内置图标
+  (`system/icon.svg`: 白底圆角方块上的 Dopame 标志, 1024 见方, 同 dopame 包的 `packages/desktop/icon.svg`), 页面线程起来之后启动器经
+  `Shell.broker({title, icon})` 给会话的图标文件 (libacde `docs/agents/runtime/layout.md`「会话的图标」), `hostnative.rs` 交 `Shell::set_icon`.
+  - `AppIcon::load` 读 `.svg` (resvg 按长边画成 512) 或 `.png` (`clipimage::decode`), 超过 8 MiB、别的格式、读不了都只记一条 warn, 留着原来的图标.
+  - 读好的图经 `Cmd::Icon` 到主线程, `Host::set_icon` 显示: macOS 编成 PNG 交 `NSApplication.setApplicationIconImage` (程序坞照原样画, 不加遮罩, 所以图要自带底板和边距);
+    Linux (winit) 是 `set_window_icon`; Windows 的宿主窗口这一版不设 (这一套整个是 `cfg(not(windows))`), 无头不设.
+  - 成功时记 info: `the session icon is <路径>`、`the Dock shows the icon`, 用 `RUST_LOG=acde_hostwin=info` 看.
 - **窗口外形与阴影** (桌面的 `acde.desktop.setWindowLook`): 规则同 acdes 的合成器 (acompositor `screen/look.rs`、`screen/shadow.rs`), 代码在 `decor.rs`.
   - 只收桌面 (`Entry.desktop`) 发的 `SurfaceCommand::WindowLook`, 记在 `State.window_look`, 变了让合成器重画; 别的窗口发的记一条 warn 不用.
   - 只装饰普通窗口 (`State::decor`): `Entry::window()`、不是宿主窗口本身、模式不是 fullscreen、状态 normal (铺满、全屏、最小化都不算)、没有 parent.

@@ -517,6 +517,14 @@ impl Shell {
         server().expect("hostwin").state()
     }
 
+    #[cfg(not(windows))]
+    pub fn set_icon(&self, path: &std::path::Path) -> Result<(), String> {
+        let icon = crate::system::icon::AppIcon::load(path)?;
+        log::info!("host window: the session icon is {} ({}x{})", path.display(), icon.width, icon.height);
+        server().ok_or("no host window")?.send(Cmd::Icon(icon));
+        Ok(())
+    }
+
     pub fn set_waker(&self, waker: Option<Waker>) {
         if let Some(s) = server() {
             s.broker.set_waker(waker);

@@ -9,20 +9,51 @@ pub(crate) type ResizeReply = std::sync::mpsc::SyncSender<Result<(), String>>;
 
 pub(crate) enum Cmd {
     Title(String),
+    #[cfg(not(windows))]
+    Icon(crate::system::icon::AppIcon),
     ImeArea([f64; 4]),
     Inject(acde::model::Injected),
-    StartDrag { window: u32, data: std::collections::HashMap<String, String> },
-    Drop { window: u32, at: Option<[f64; 2]>, paths: Vec<PathBuf> },
-    ChooseFolder { title: String, reply: FolderReply },
-    OpenFiles { request: OpenRequest, reply: FilesReply },
-    SaveFile { request: SaveRequest, reply: FolderReply },
-    Approve { title: String, message: String, reply: ApproveReply },
+    StartDrag {
+        window: u32,
+        data: std::collections::HashMap<String, String>,
+    },
+    Drop {
+        window: u32,
+        at: Option<[f64; 2]>,
+        paths: Vec<PathBuf>,
+    },
+    ChooseFolder {
+        title: String,
+        reply: FolderReply,
+    },
+    OpenFiles {
+        request: OpenRequest,
+        reply: FilesReply,
+    },
+    SaveFile {
+        request: SaveRequest,
+        reply: FolderReply,
+    },
+    Approve {
+        title: String,
+        message: String,
+        reply: ApproveReply,
+    },
     HostState(Option<acde::model::WindowState>),
     HostSize([f64; 2]),
-    Resize { size: [f64; 2], reply: ResizeReply },
+    Resize {
+        size: [f64; 2],
+        reply: ResizeReply,
+    },
     Device,
-    PointerLock { window: u32, on: bool },
-    Cursor { window: u32, cursor: &'static str },
+    PointerLock {
+        window: u32,
+        on: bool,
+    },
+    Cursor {
+        window: u32,
+        cursor: &'static str,
+    },
     FocusMoved,
     Exit(i32),
 }
@@ -96,6 +127,8 @@ pub fn headless() -> bool {
 
 pub(crate) trait Host {
     fn set_title(&self, title: &str);
+    #[cfg(not(windows))]
+    fn set_icon(&self, _: &crate::system::icon::AppIcon) {}
     fn set_ime_area(&self, area: [f64; 4]);
     fn surface(&self, instance: &acde::gpu::wgpu::Instance) -> Result<Option<acde::gpu::wgpu::Surface<'static>>, String>;
     fn choose_folder(&self, title: &str, reply: FolderReply);

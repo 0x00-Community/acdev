@@ -45,6 +45,7 @@ A package the runtime refuses is not in the app list or the desktop list. Rebuil
 | `id` / `name` / `description` | |
 | `entry` | The desktop page: the path of an HTML file in the package (`desktop/index.html`), not a URL |
 | `lock` | Optional. The lock screen page, written like `entry` (`desktop/lock.html`). The session shows it while the screen is locked; it gets only `acde:lock` (`user()`, `unlock(password)`) |
+| `icon` | Optional. The desktop's icon: an `.svg` or `.png` in the package, written like `entry` (`desktop/icon.svg`). `acdev dev` on macOS shows it in the Dock, and on Linux as the window icon; without it the Dock shows acdev's own icon. A square image with its own margins looks like other macOS app icons (the Dock does not mask it) |
 | `services` | The services it uses: a name, or `{name, modules}` where `modules` lists the shell modules the service may get from `ctx.import()` (see [Service API](service.md)) |
 | `heapMb` | Defaults to 1024, minimum 32 |
 
@@ -54,7 +55,7 @@ A package the runtime refuses is not in the app list or the desktop list. Rebuil
 | --- | --- |
 | `id` | `[\w-]+`, required. The runtime accepts this; a config only allows `[a-z0-9][a-z0-9-]*` (see [acde.config.jsonc](config.md#appconfig)), so the looser rule matters only for a handwritten package |
 | `label` | Required |
-| `icon` | A freedesktop icon name, or a URL under assets ending in `.svg` / `.png`; required |
+| `icon` | A freedesktop icon name, or a URL under assets ending in `.svg` / `.png`; required. When the app runs alone in `acdev dev`, an image icon is the Dock icon on macOS (a name is not: the host has no icon theme) |
 | `entry` | A URL starting with `/`, required. HTML or a module; a trailing `/` means the page is rendered by the backend (requires `backend`) |
 | `capabilities` | System capabilities; see below |
 | `optional` | Names from `capabilities` the app can run without |

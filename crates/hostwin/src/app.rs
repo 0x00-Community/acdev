@@ -300,6 +300,11 @@ impl Handler for App {
             state.controls = host.controls();
             log_refresh(state.refresh);
         }
+        #[cfg(not(windows))]
+        match crate::system::icon::AppIcon::built_in() {
+            Ok(icon) => host.set_icon(&icon),
+            Err(e) => log::warn!("host window: {e}"),
+        }
         let surface = match host.surface(&server.gpu().instance) {
             Ok(surface) => surface,
             Err(e) => {
@@ -423,6 +428,8 @@ impl App {
             }
             HostEvent::Redraw => server.relayout(),
             HostEvent::Cmd(Cmd::Title(title)) => host.set_title(&title),
+            #[cfg(not(windows))]
+            HostEvent::Cmd(Cmd::Icon(icon)) => host.set_icon(&icon),
             HostEvent::Cmd(Cmd::ImeArea(rect)) => host.set_ime_area(rect),
             HostEvent::Cmd(Cmd::Inject(Injected::Key { code: keys::ESC, pressed: true })) if self.lock.is_some() => {
                 self.swallowed.insert(keys::ESC);

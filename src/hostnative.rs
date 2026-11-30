@@ -17,9 +17,24 @@ pub fn exports() -> Values {
 acde::natives! { SHELL_NATIVES:
     "broker" => fn broker(args) {
         let shell = Shell::open().ok_or_else(|| error("Shell.broker: no host windows"))?;
+        if let Some(icon) = args.json(0).as_ref().and_then(|o| o.get("icon")).and_then(Json::as_str) {
+            show_icon(&shell, icon);
+        }
         SHELL.with(|s| *s.borrow_mut() = Some(shell));
         Ok(Value::Natives(BROKER, vec![("socketName", "".into()), ("hosted", true.into())]))
     }
+}
+
+#[cfg(not(windows))]
+fn show_icon(shell: &Shell, path: &str) {
+    if let Err(e) = shell.set_icon(std::path::Path::new(path)) {
+        log::warn!("Shell.broker: icon {path}: {e}");
+    }
+}
+
+#[cfg(windows)]
+fn show_icon(_: &Shell, path: &str) {
+    log::debug!("Shell.broker: icon {path}: the Windows host window shows no session icon yet");
 }
 
 fn error(message: impl Into<String>) -> Error {
