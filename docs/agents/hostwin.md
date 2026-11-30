@@ -131,6 +131,13 @@
   `dragend {button: 0}`), 指针移到别的 web 上发 `dndenter` (类型) / `dndmove`, 离开发 `dndleave`; 在别的窗口上松手发 `dnddrop` (数据) 再给源
   `dragend {button: 1}`, 不发 `pointerup`; 在源窗口里或没有窗口处松手照常发 `pointerup`. 数据来自页面, 没有 `files` (页面不能替用户担保
   文件). 没有拖动图标.
+- **系统交来的文件** (macOS, `system/documents.rs`): 应用包被访达、程序坞或 `open -a` 用来打开文件时, 文件不在 argv 里, 是 Apple Event
+  `aevt`/`odoc` (冷启动和已在运行都是). winit 占着 NSApplication 的 delegate 且不实现 `application:openURLs:`, 所以 `host_winit::run` 在
+  `run_app` 之前登记一个 `NSApplicationWillFinishLaunchingNotification` 的观察者, 在那里用 `NSAppleEventManager` 接管 `odoc`: 早于这个通知装的会被
+  NSApplication 在 `finishLaunching` 里装的默认处理换掉, 晚于它就收不到启动时的那一个. 处理者和观察者是主线程的 `thread_local` 拿着.
+  直接对象是一个列表 (或单个描述符), 每项 `fileURLValue` 转成路径, 一次交给 `app::open_documents`, 推给 Broker `hostopen {files}`
+  (Broker 的收件箱在事件循环起来之前就有, 启动器还没取时事件留着); 排队到桌面出现、选应用、借出由本地会话做 (libacde `docs/agents/runtime/layout.md`「系统交来的文件」).
+  测试在 `documents.rs` 里 (用 `NSAppleEventDescriptor` 造事件: 列表、单个、空的).
 - **指针锁定** (页面一侧见 libacde `docs/agents/web/web-apps.md`「指针锁定」): 页面的 `SurfaceCommand::PointerLock(on)` 经 `Cmd::PointerLock` 到主线程
   (`App::lock` / `unlock`). 给锁的条件: 宿主窗口有焦点、这个窗口是焦点窗口且显示着、没有在拖动窗口或数据、没有打开的窗框菜单; 再由平台层
   `Host::lock_pointer(true)` 真的锁住 (winit: `CursorGrabMode::Locked`, 不支持时退到 `Confined`, 再藏起光标; headless 只记状态, 算成功;

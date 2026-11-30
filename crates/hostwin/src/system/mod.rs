@@ -4,6 +4,8 @@ pub(crate) mod approve;
 pub(crate) mod assoc;
 #[cfg(not(windows))]
 pub(crate) mod chooser;
+#[cfg(target_os = "macos")]
+pub(crate) mod documents;
 pub(crate) mod handoff;
 #[cfg(not(windows))]
 pub(crate) mod icon;

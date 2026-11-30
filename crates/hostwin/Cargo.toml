@@ -30,11 +30,12 @@ zbus = "5"
 # approval prompt is an NSAlert sheet on the host window;
 # a page's accepted types become the open panel's UTTypes; languages.rs: the user's preferred languages (NSLocale);
 # output/vsync.rs: page frames and compositor presents follow the display's refresh (CVDisplayLink); tablet.rs: a pen's pressure, tilt,
-# twist and eraser end come from the NSEvent that AppKit is dispatching (a local event monitor), the pressure from its CGEvent's tablet field
+# twist and eraser end come from the NSEvent that AppKit is dispatching (a local event monitor), the pressure from its CGEvent's tablet field;
+# documents.rs: files the system opens with the app arrive as the open-documents Apple Event (NSAppleEventManager)
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 block2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSArray", "NSGeometry", "NSLocale", "NSData", "NSOperation", "NSString", "NSURL"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-services", "NSAppleEventDescriptor", "NSAppleEventManager", "NSArray", "NSGeometry", "NSLocale", "NSData", "NSNotification", "NSOperation", "NSString", "NSURL"] }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-uniform-type-identifiers", "NSAlert", "NSApplication", "NSButton", "NSControl", "NSEvent", "NSImage", "objc2-core-graphics", "NSOpenPanel", "NSSavePanel", "NSPanel", "NSWindow", "NSResponder", "NSTrackingArea", "NSView"] }
 objc2-uniform-type-identifiers = { version = "0.3", default-features = false, features = ["std", "UTType"] }
 objc2-core-video = { version = "0.3", default-features = false, features = ["std", "CVBase", "CVReturn", "CVDisplayLink"] }

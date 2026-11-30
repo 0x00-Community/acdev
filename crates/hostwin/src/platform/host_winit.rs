@@ -232,6 +232,10 @@ struct Loop {
 pub(crate) fn run(handler: Box<dyn Handler>) -> Result<i32, String> {
     let event_loop = EventLoop::<Cmd>::with_user_event().build().map_err(|e| e.to_string())?;
     let proxy = event_loop.create_proxy();
+    #[cfg(target_os = "macos")]
+    if let Some(mtm) = objc2::MainThreadMarker::new() {
+        crate::system::documents::listen(mtm, crate::app::open_documents);
+    }
     let mut state = Loop {
         handler,
         proxy,

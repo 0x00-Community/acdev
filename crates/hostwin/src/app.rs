@@ -279,6 +279,12 @@ pub(crate) fn run(main: impl FnOnce() -> i32 + Send + 'static) -> i32 {
     code
 }
 
+pub(crate) fn open_documents(paths: Vec<std::path::PathBuf>) {
+    let Some(server) = server() else { return };
+    let files = paths.iter().map(|path| path.display().to_string()).collect();
+    server.broker.push(Event { kind: "hostopen".into(), files: Some(files), ..Default::default() });
+}
+
 pub(crate) fn size_from_env() -> Option<[f64; 2]> {
     let text = std::env::var("ACDE_SIZE").ok()?;
     let (w, h) = text.split_once('x')?;

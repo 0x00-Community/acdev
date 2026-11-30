@@ -51,7 +51,9 @@ napi-rs 在 MSVC 上经 `GetProcAddress` 在本进程里找 `napi_*`, 所以 `ac
 - 位置目录 `~/<CFBundleName>` (700), 下有 Desktop、Documents、Downloads、Music、Pictures、Videos: 设 `ACDE_PLACES` 和各 `XDG_<名>_DIR`
   (`acde_dirs::Place`), 页面只碰得到这里, 碰不到用户自己的文稿、下载等, 同 `acdev dev` 的隔离位置.
 - stdout、stderr 用 dup2 接到 `~/Library/Logs/<CFBundleName>/<CFBundleName>.log` (600; 上一次的改名 `.previous.log`), 子进程跟着写进去.
-没有 `AcdeDesktop` 或不在 `.app` 里时什么都不做. 崩溃后不自动重启 (`acdev dev` 会). 包由用它的桌面自己做: dopame `scripts/release/macos.ts`
+没有 `AcdeDesktop` 或不在 `.app` 里时什么都不做. 崩溃后不自动重启 (`acdev dev` 会).
+访达、程序坞和 `open -a` 交给包的文件不在参数里, 是打开文档的 Apple Event: hostwin 收下转给本地会话 (`docs/agents/hostwin.md`「系统交来的文件」),
+包声明哪些类型 (`CFBundleDocumentTypes`) 由桌面的打包脚本按清单生成. 包由用它的桌面自己做: dopame `scripts/release/macos.ts`
 (dopame `docs/agents/packaging.md`「macOS 应用」). 测试在 `bundle.rs` 里 (参数判断、位置目录、日志轮换); 真包的验收见 dopame 那份文档.
 
 ## DXC 钉版本
