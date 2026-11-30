@@ -440,7 +440,7 @@ export class DevSession {
   }
 
   static placesEnv(dir: string): Record<string, string> {
-    const env: Record<string, string> = { ACDE_DEV_PLACES: dir }
+    const env: Record<string, string> = { ACDE_PLACES: dir }
     for (const [name, key] of Object.entries(DevSession.PLACES)) env[`XDG_${key}_DIR`] = join(dir, name)
     return env
   }
