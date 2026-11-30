@@ -1,3 +1,5 @@
+#[cfg(target_os = "macos")]
+mod bundle;
 mod chooser;
 mod doctor;
 mod hostinput;
@@ -50,8 +52,11 @@ fn hosted(args: &[String], platform: acde::Shared) -> i32 {
 }
 
 fn main() {
-    acde::log::init();
     let args: Vec<String> = std::env::args().collect();
+    // First, before any thread: inside an app bundle this sets up the environment and the log file.
+    #[cfg(target_os = "macos")]
+    let args = bundle::arguments(&args).unwrap_or(args);
+    acde::log::init();
     let platform: acde::Shared = std::sync::Arc::new(platform::Host);
     let code = match args.get(1).map(String::as_str) {
         Some("--version" | "-V") => {

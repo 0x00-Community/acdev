@@ -39,6 +39,20 @@ napi-rs 在 MSVC 上经 `GetProcAddress` 在本进程里找 `napi_*`, 所以 `ac
 `acdev` 可执行文件的 `__TEXT,__info_plist` 段带 `NSCameraUsageDescription` / `NSMicrophoneUsageDescription` (macOS 没有它们时拒绝或结束要摄像头、
 麦克风的进程), 内容在 `src/Info.plist`, `src/main.rs` 用 `#[used]` + `#[unsafe(link_section = "__TEXT,__info_plist")]` 的静态数组
 `include_bytes!` 进去. 不用链接参数 `-sectcreate`: CI 用 cargo-zigbuild 编 macOS, zig 的链接器不认它.
+放进 `.app` 后 (下一节) 以包里的 Info.plist 为准, 所以打包的一方要把这两条用途说明也写进去.
+
+## macOS 应用包 (`src/bundle.rs`)
+
+运行时可以就是一个 `.app` 的可执行文件 (`<名>.app/Contents/MacOS/<名>`): 包的 Info.plist 有 `AcdeDesktop` (桌面 id) 时, 第一个参数缺省或是标志
+(不是 `app`、`desktop`、`doctor`、`--version` 这类自己的命令) 就跑 `desktop <AcdeDesktop>` 加上给的标志, 丢掉旧 Finder 的 `-psn_*`.
+在 `main` 最前面、`acde::log::init` 和任何线程之前设好环境 (Finder 起的进程只有极少的环境变量), 相当于 `acdev dev` 替开发会话做的那几件:
+- `ACDE_PATH` 前面加 `Contents/Resources/packages` (桌面包在那里; 用户用 `acdev install` 装的应用照旧从 `$XDG_DATA_HOME/acde/packages` 找到).
+- `PATH` 前面加 `Contents/Helpers` (包里带的 Bun: 桌面后台只按 `PATH` 找 `bun`); `ACDE_RUNTIME=bun`.
+- 位置目录 `~/<CFBundleName>` (700), 下有 Desktop、Documents、Downloads、Music、Pictures、Videos: 设 `ACDE_PLACES` 和各 `XDG_<名>_DIR`
+  (`acde_dirs::Place`), 页面只碰得到这里, 碰不到用户自己的文稿、下载等, 同 `acdev dev` 的隔离位置.
+- stdout、stderr 用 dup2 接到 `~/Library/Logs/<CFBundleName>/<CFBundleName>.log` (600; 上一次的改名 `.previous.log`), 子进程跟着写进去.
+没有 `AcdeDesktop` 或不在 `.app` 里时什么都不做. 崩溃后不自动重启 (`acdev dev` 会). 包由用它的桌面自己做: dopame `scripts/release/macos.ts`
+(dopame `docs/agents/packaging.md`「macOS 应用」). 测试在 `bundle.rs` 里 (参数判断、位置目录、日志轮换); 真包的验收见 dopame 那份文档.
 
 ## DXC 钉版本
 
