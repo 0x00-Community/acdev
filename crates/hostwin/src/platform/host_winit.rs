@@ -296,6 +296,8 @@ impl ApplicationHandler<Cmd> for Loop {
             }
         };
         window.set_ime_allowed(true);
+        #[cfg(target_os = "macos")]
+        hover_when_inactive(&window);
         let size = window.inner_size();
         let scale = window.scale_factor();
         let host = Host { window, exit: Cell::new(None), state: Cell::new(WindowState::Normal), cursor: Cell::new("default"), locked: Cell::new(false) };
@@ -368,5 +370,22 @@ impl ApplicationHandler<Cmd> for Loop {
         if placed {
             self.follow_state(el);
         }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn hover_when_inactive(window: &Window) {
+    use objc2::AnyThread;
+    use objc2_app_kit::{NSTrackingArea, NSTrackingAreaOptions, NSView};
+    use objc2_foundation::NSRect;
+    use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+    let Some(RawWindowHandle::AppKit(handle)) = window.window_handle().ok().map(|h| h.as_raw()) else { return };
+    let view: &NSView = unsafe { handle.ns_view.cast::<NSView>().as_ref() };
+    let options = NSTrackingAreaOptions::MouseMoved | NSTrackingAreaOptions::ActiveAlways | NSTrackingAreaOptions::InVisibleRect;
+    let area = unsafe { NSTrackingArea::initWithRect_options_owner_userInfo(NSTrackingArea::alloc(), NSRect::ZERO, options, Some(view), None) };
+    view.addTrackingArea(&area);
+    if let Some(ns_window) = view.window() {
+        ns_window.setAcceptsMouseMovedEvents(false);
     }
 }

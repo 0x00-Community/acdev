@@ -116,6 +116,9 @@
   (`Msg::Scroll` → `RenderHandle::scroll_at`) 做默认滚动, 和会话里 crates/window 一样; 指针的位置也交给它 (`Msg::Pointer` →
   `RenderHandle::pointer`, 离开是 -1, -1), CSS 的 `:hover` 和光标才跟着变. 每个 `CursorMoved` (和注入的 `move`) 都是一个 `pointermove`
   排进那个窗口的队列 (libacde model `Inbox` 不合并), 页面按帧派发一次、其余的作为 `getCoalescedEvents()` 的样本 (libacde `docs/agents/web/web-apps.md`「指针事件」);
+  macOS 上宿主窗口不是活动窗口时也有悬停 (Dock 的标签、`:hover`): winit 只靠 `acceptsMouseMovedEvents`, AppKit 只给活动窗口发 `mouseMoved:`,
+  所以 `host_winit.rs` 的 `hover_when_inactive` 在 winit 的视图上加一个 `NSTrackingArea` (`MouseMoved | ActiveAlways | InVisibleRect`, 主人是视图本身,
+  走 winit 的 `mouseMoved:`), 并关掉窗口的 `acceptsMouseMovedEvents`, 免得活动时一次移动来两份; 拖动 (`mouseDragged:`) 不受影响.
   winit 0.30 不给 NSEvent 的时间戳, 样本的 `timeStamp` 是主线程排队的时刻; AppKit 自己在主线程忙时合并鼠标事件 (`NSEvent.isMouseCoalescingEnabled`, winit 没关) 这一层没有动. 键先过快捷键表再发给焦点窗口; 宿主窗口失焦只发
   `deactivate`. 面板不单独拿焦点: 给面板焦点 (`State::focus_target`) 落到它的 owner, 面板每次放置时的重新显示也不抢焦点, 所以焦点在桌面页面和它的面板之间
   移动时桌面页面不收 `deactivate` (不发 `blur`). 输入法是 `imepreedit` / `imecommit` 事件 (Windows: `WM_IME_COMPOSITION`, 上屏只发 commit, 只有在组字时结束才发空预编辑表示取消);
