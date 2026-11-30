@@ -9,6 +9,7 @@ use acde::model::{
 
 use crate::app::server;
 use crate::output::compose::Layer;
+use crate::output::decor::Decor;
 use crate::output::surface::{Link, Shot};
 use crate::platform::Cmd;
 
@@ -170,6 +171,7 @@ pub(crate) struct State {
     pub standalone: bool,
     pub looks: HashMap<u32, Look>,
     pub transitions: HashMap<u32, Transition>,
+    pub window_look: Option<acde::render::WindowLook>,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -386,8 +388,15 @@ impl State {
                 frame: e.frame,
                 look: self.look(id),
                 background: e.background,
+                decor: self.decor(id, e),
             })
             .collect()
+    }
+
+    pub fn decor(&self, id: u32, e: &Entry) -> Option<Decor> {
+        let look = self.window_look.as_ref()?;
+        let plain = e.window() && !e.host && e.mode != Mode::Fullscreen && e.state == WindowState::Normal && e.parent.is_none();
+        plain.then(|| Decor::of(look, self.focus == Some(id))).flatten()
     }
 
     pub fn window_rects(&self) -> Vec<(u32, [f64; 4])> {
@@ -789,6 +798,40 @@ pub(crate) mod tests {
         assert!(bare(&s), "a hidden wallpaper leaves the desktop bare");
         s.forget(wall);
         assert!(bare(&s));
+    }
+
+    #[test]
+    fn only_plain_windows_take_the_desktop_window_look_by_their_focus() {
+        let shadow = |blur: f64| acde::render::WindowShadow { x: 0.0, y: 0.0, blur, spread: 0.0, color: [0, 0, 0, 60] };
+        let look = acde::render::WindowLook {
+            radius: 12.0,
+            superellipse: 2.0,
+            focused: vec![shadow(30.0)],
+            unfocused: vec![shadow(10.0)],
+            motion: acde::gpu::motion::Preset::Standard,
+            titlebar: None,
+            frame: None,
+        };
+        let mut s = screen();
+        let desktop = open(&mut s, Grant { desktop: true, ..Grant::default() });
+        let app = open(&mut s, Grant { rect: Some([100.0, 100.0, 400.0, 200.0]), ..Grant::default() });
+        let other = open(&mut s, Grant { rect: Some([200.0, 200.0, 400.0, 200.0]), ..Grant::default() });
+        let child = open(&mut s, Grant { parent: Some(app), rect: Some([150.0, 150.0, 200.0, 100.0]), ..Grant::default() });
+        let full = open(&mut s, Grant { mode: Some(Mode::Fullscreen), ..Grant::default() });
+        let decor = |s: &State, id: u32| s.layers().into_iter().find(|l| l.id == id).and_then(|l| l.decor);
+        assert_eq!(decor(&s, app), None, "no look declared: square and flat");
+        s.window_look = Some(look.clone());
+        s.focus = Some(app);
+        assert_eq!(decor(&s, app).map(|d| d.shadows), Some(look.focused.clone()));
+        assert_eq!(decor(&s, other).map(|d| d.shadows), Some(look.unfocused.clone()));
+        assert_eq!(decor(&s, app).map(|d| d.radius), Some(12.0));
+        for id in [desktop, child, full] {
+            assert_eq!(decor(&s, id), None, "window {id}");
+        }
+        assert_eq!(apply(&mut s, other, Some(WindowState::Filled)), Some(WindowState::Filled));
+        assert_eq!(decor(&s, other), None, "a filled window has square corners and no shadow");
+        assert_eq!(apply(&mut s, other, Some(WindowState::Normal)), Some(WindowState::Normal));
+        assert!(decor(&s, other).is_some());
     }
 
     #[test]

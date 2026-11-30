@@ -48,11 +48,20 @@
   (窗口本地物理像素, 加窗框高度) 记在 `Entry.backdrop`. 合成器先把各层画进一张离屏画布, 画到带 backdrop 的层之前调 `Composer::backdrop`
   模糊画布上已经画好的部分, 最后把画布贴到 surface; `screenshot` 读的也是这张画布.
   页面图层里的磨砂按元素的 CSS 角形画 (`present.rs` `part` 交 `Backdrop::exponent()`, 超椭圆指数 `n`, 见 libacde `docs/agents/graphics/render-gpu.md`);
-  窗口级的 `setBackdrop` 也带角形 (libacde issue 16: `SurfaceCommand::Backdrop` 的第 5 个数是指数, `Entry.backdrop` 照存, `compose.rs` 交给 `gpu::Backdrop`). 系统玻璃 (`Backdrop::glass()`) 也交给 `gpu::Backdrop`, 但 libacde 的进程内合成这一版仍按普通磨砂画. 桌面的 `setWindowLook` (窗口外圆角与阴影, 由 acdes 的合成器画) 宿主窗口不画, `SurfaceCommand::WindowLook` 直接忽略.
+  窗口级的 `setBackdrop` 也带角形 (libacde issue 16: `SurfaceCommand::Backdrop` 的第 5 个数是指数, `Entry.backdrop` 照存, `compose.rs` 交给 `gpu::Backdrop`). 系统玻璃 (`Backdrop::glass()`) 也交给 `gpu::Backdrop`, 但 libacde 的进程内合成这一版仍按普通磨砂画.
+- **窗口外形与阴影** (桌面的 `acde.desktop.setWindowLook`): 规则同 acdes 的合成器 (acompositor `screen/look.rs`、`screen/shadow.rs`), 代码在 `decor.rs`.
+  - 只收桌面 (`Entry.desktop`) 发的 `SurfaceCommand::WindowLook`, 记在 `State.window_look`, 变了让合成器重画; 别的窗口发的记一条 warn 不用.
+  - 只装饰普通窗口 (`State::decor`): `Entry::window()`、不是宿主窗口本身、模式不是 fullscreen、状态 normal (铺满、全屏、最小化都不算)、没有 parent.
+  - `Decor::of` 照 acdes 收值: 圆角半径 0–256, 超椭圆指数 `2^superellipse` 夹在 2–8, 焦点窗口取 `focused`、其余取 `unfocused`, 每组最多 4 层, 偏移和扩展 ±256, 模糊 0–256.
+  - 圆角: 合成着色器的 `Place` 多一个 `corner` (屏幕像素半径, 指数), `fs_quad` 乘上 acde-scene `corner::WGSL` 的覆盖率 (`CLIP_WGSL`), 半径随缩放和动画的 scale 走.
+  - 阴影: 每扇装饰窗口在页面四边形之前画一个四边形 (`ShadowPipeline`, 窗口矩形按 `Decor::reach` 外扩), 和页面同一批画, 不另开 pass.
+    每层是窗口形状按偏移挪开、按扩展长大 (圆角加扩展), 再按 sigma = blur / 2 做高斯模糊: 横向用 erf 精确算, 纵向采 12 个点 (同 acdes 的 `blurred`).
+    各层按 CSS 次序叠 (第一层在最上), 乘动画不透明度, 窗口形状里面挖空 (同 `box-shadow` 只画在外面), 输出 P3 时颜色转 P3.
+  - 材质玻璃跟着圆角走: `material` 交圆角和指数; 只铺窗框时往下多铺一个半径, 让底下两个圆角落在页面下面, 只有上面两个角露出来.
 - **窗口背景材质** (libacde `acde.window.setMaterial`): `SurfaceCommand::Material(WindowMaterial)` 记在 `Entry.material` (`none` 即清掉), 合成时
   `compose.rs` 的 `material` 按名字查 acde-scene 的材质表 (`Material::resolve(..).with_overrides(role, preference(), overrides)`, 查不到按 none 不画),
   得到的 `Glass` 乘缩放后作为这一层的第一块 `gpu::Backdrop` 画在窗口内容之下: 铺满整扇窗口 (页面纹理大小, 含窗框), `titlebar` 时只铺窗框高度. `glass` 和 `blur` 都走玻璃管线
-  (blur 的参数没有透镜和高光). 跨窗口融合 (`group` / `spacing`) 宿主窗口这一版不做, 各窗口各画各的; 材质按直角铺满, 还不跟窗口外形走.
+  (blur 的参数没有透镜和高光). 跨窗口融合 (`group` / `spacing`) 宿主窗口这一版不做, 各窗口各画各的; 装饰窗口的材质按窗口外形铺 (见上一条).
 - **面板挪位置等内容**: `placePanel` 的新 rect 先挂在 `Entry.pending`, 出帧线程画出这个尺寸 (差 1 px 以内) 的面板后才换上
   (`State::place_when_drawn`; 已经画好了就立刻换). 不然新位置先生效、旧内容 (相对旧原点画的) 贴过去一帧, Dock 放大时整条往旁边跳一下.
   纹理同理: 尺寸变了要新建的页面纹理 (`present.rs` `target`) 先只记在出帧线程里, 第一帧画完并提交后才交给合成线程 (`publish`), 之前合成器继续用旧纹理.

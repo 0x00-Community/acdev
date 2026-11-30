@@ -237,7 +237,8 @@ impl Surface {
             }
             C::Title(title) => self.set_title(&title),
             C::ImeArea(rect) => self.set_ime_area(rect),
-            C::WindowLook(_) | C::TextInput(_) => {}
+            C::WindowLook(look) => self.set_window_look(look),
+            C::TextInput(_) => {}
             C::Material(material) => self.set_material(material),
         }
     }
@@ -257,6 +258,24 @@ impl Surface {
         let Some(server) = server() else { return };
         if let Some(entry) = server.state().entries.get_mut(&self.window) {
             entry.material = (material.name != "none").then_some(material);
+        }
+        if let Some(compositor) = server.compositor() {
+            compositor.dirty();
+        }
+    }
+
+    fn set_window_look(&self, look: Option<acde::render::WindowLook>) {
+        let Some(server) = server() else { return };
+        {
+            let mut state = server.state();
+            if !state.entries.get(&self.window).is_some_and(|e| e.desktop) {
+                return log::warn!("host window: window {} is not the desktop; only the desktop sets the window look", self.window);
+            }
+            if state.window_look == look {
+                return;
+            }
+            log::info!("host window: window look {:?}", look.as_ref().map(|l| (l.radius, l.superellipse, l.focused.len(), l.unfocused.len())));
+            state.window_look = look;
         }
         if let Some(compositor) = server.compositor() {
             compositor.dirty();

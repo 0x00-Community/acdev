@@ -16,6 +16,7 @@ struct Place {
     size: vec2<f32>,
     pad: vec2<f32>,
     look: vec4<f32>,
+    corner: vec4<f32>,
 }
 
 @group(0) @binding(0) var page: texture_2d<f32>;
@@ -40,13 +41,14 @@ fn fs_quad(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
             c = vec4<f32>(to_p3(c.rgb / c.a) * c.a, c.a);
         }
     }
-    return select(c, vec4<f32>(c.rgb * c.a, c.a), place.pad.x > 0.5) * place.look.y;
+    let shaped = place.look.y * window_coverage(at.xy, place.origin, place.size, place.corner);
+    return select(c, vec4<f32>(c.rgb * c.a, c.a), place.pad.x > 0.5) * shaped;
 }
 ";
 
 const DUMP_DELAY: Duration = Duration::from_millis(300);
 const MOTION_TICK: Duration = Duration::from_millis(4);
-const PLACE_BYTES: u64 = 48;
+const PLACE_BYTES: u64 = 64;
 const SCREENSHOT_WAIT: Duration = Duration::from_secs(10);
 const RETRY: Duration = Duration::from_millis(50);
 const FAULT_AT: u64 = 3;
@@ -68,6 +70,47 @@ pub(crate) struct Page {
     pub owner: Arc<acde::gpu::Gpu>,
 }
 
+struct Place {
+    screen: (u32, u32),
+    origin: [f64; 2],
+    size: [f64; 2],
+    straight: bool,
+    convert: bool,
+    scale: f32,
+    opacity: f32,
+    corner: [f32; 2],
+}
+
+impl Place {
+    fn plain(screen: (u32, u32), origin: [f64; 2], size: [f64; 2], convert: bool) -> Self {
+        Self { screen, origin, size, straight: false, convert, scale: 1.0, opacity: 1.0, corner: [0.0, 2.0] }
+    }
+
+    fn write(&self, queue: &wgpu::Queue, buffer: &wgpu::Buffer) {
+        let flag = |on: bool| f32::from(u8::from(on));
+        let values = [
+            self.screen.0 as f32,
+            self.screen.1 as f32,
+            self.origin[0] as f32,
+            self.origin[1] as f32,
+            self.size[0] as f32,
+            self.size[1] as f32,
+            flag(self.straight),
+            flag(self.convert),
+            self.scale,
+            self.opacity,
+            0.0,
+            0.0,
+            self.corner[0],
+            self.corner[1],
+            0.0,
+            0.0,
+        ];
+        let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_ne_bytes()).collect();
+        queue.write_buffer(buffer, 0, &bytes);
+    }
+}
+
 pub(crate) fn bare_desktop(shown: &[&Layer]) -> bool {
     shown.iter().any(|l| l.id == 0) && !shown.iter().any(|l| l.background)
 }
@@ -80,6 +123,7 @@ pub(crate) struct Layer {
     pub frame: f64,
     pub look: acde::model::Look,
     pub background: bool,
+    pub decor: Option<crate::output::decor::Decor>,
 }
 
 struct Canvas {
@@ -194,6 +238,19 @@ struct Bound {
     page: Arc<Page>,
     place: wgpu::Buffer,
     bind: wgpu::BindGroup,
+    shadow: Option<(wgpu::Buffer, wgpu::BindGroup)>,
+}
+
+struct Prepared {
+    id: u32,
+    backdrops: Vec<acde::gpu::Backdrop>,
+    shadowed: bool,
+}
+
+#[derive(Clone, Copy)]
+enum Draw<'a> {
+    Page(&'a wgpu::BindGroup),
+    Shadow(&'a wgpu::BindGroup),
 }
 
 pub(crate) fn drain<T>(rx: &mpsc::Receiver<T>, wait: Option<Duration>) -> Option<Vec<T>> {
@@ -252,6 +309,7 @@ struct Parts {
     output: Option<Output>,
     offscreen: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
+    shadows: crate::output::decor::ShadowPipeline,
     composer: acde::vello::Composer,
 }
 
@@ -261,6 +319,7 @@ struct Thread {
     size: (u32, u32),
     offscreen: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
+    shadows: crate::output::decor::ShadowPipeline,
     dump: Option<PathBuf>,
     dump_at: Option<Instant>,
     pages: HashMap<u32, Bound>,
@@ -305,7 +364,7 @@ fn configuration(gpu: &Gpu, surface: &wgpu::Surface<'static>, size: (u32, u32)) 
 
 pub(crate) fn start(gpu: Arc<Gpu>, surface: Option<wgpu::Surface<'static>>, size: (u32, u32)) -> Result<(Compositor, JoinHandle<()>), String> {
     let size = (size.0.max(1), size.1.max(1));
-    let Parts { output, offscreen, layout, composer } = parts(&gpu, surface, size)?;
+    let Parts { output, offscreen, layout, shadows, composer } = parts(&gpu, surface, size)?;
     let dump = std::env::var_os("ACDE_HOST_DUMP").map(PathBuf::from);
     let (tx, rx) = mpsc::channel();
     let pages = HashMap::new();
@@ -319,6 +378,7 @@ pub(crate) fn start(gpu: Arc<Gpu>, surface: Option<wgpu::Surface<'static>>, size
         size,
         offscreen,
         layout,
+        shadows,
         dump,
         dump_at: None,
         pages,
@@ -368,7 +428,7 @@ fn parts(gpu: &Gpu, surface: Option<wgpu::Surface<'static>>, size: (u32, u32)) -
     });
     let pipeline_layout =
         device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("acde compose"), bind_group_layouts: &[Some(&layout)], immediate_size: 0 });
-    let source = format!("{}{SHADER}", crate::output::wide::TO_P3);
+    let source = format!("{}{}{}{SHADER}", crate::output::wide::TO_P3, acde::gpu::corner::WGSL, crate::output::decor::CLIP_WGSL);
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("acde compose"), source: wgpu::ShaderSource::Wgsl(source.into()) });
     let output = match surface {
         Some(surface) => {
@@ -383,8 +443,9 @@ fn parts(gpu: &Gpu, surface: Option<wgpu::Surface<'static>>, size: (u32, u32)) -
         None => None,
     };
     let offscreen = make_pipeline(device, &pipeline_layout, &module, OFFSCREEN);
+    let shadows = crate::output::decor::ShadowPipeline::new(device, OFFSCREEN);
     let composer = acde::vello::Composer::new(device, &gpu.shared.queue);
-    Ok(Parts { output, offscreen, layout, composer })
+    Ok(Parts { output, offscreen, layout, shadows, composer })
 }
 
 fn make_pipeline(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module: &wgpu::ShaderModule, format: wgpu::TextureFormat) -> wgpu::RenderPipeline {
@@ -455,11 +516,12 @@ impl Thread {
 
     fn renew(&mut self, gpu: Arc<Gpu>, surface: Option<wgpu::Surface<'static>>) {
         match parts(&gpu, surface, self.size) {
-            Ok(Parts { output, offscreen, layout, composer }) => {
+            Ok(Parts { output, offscreen, layout, shadows, composer }) => {
                 self.gpu = gpu;
                 self.output = output;
                 self.offscreen = offscreen;
                 self.layout = layout;
+                self.shadows = shadows;
                 self.composer = composer;
                 self.pages.clear();
                 self.canvas = None;
@@ -487,10 +549,10 @@ impl Thread {
                 wgpu::BindGroupEntry { binding: 1, resource: place.as_entire_binding() },
             ],
         });
-        Bound { page, place, bind }
+        Bound { page, place, bind, shadow: None }
     }
 
-    fn prepare(&mut self) -> Option<Vec<(u32, Vec<acde::gpu::Backdrop>)>> {
+    fn prepare(&mut self) -> Option<Vec<Prepared>> {
         let server = server()?;
         let (layers, scale, done, moving, windows) = {
             let mut state = server.state();
@@ -505,21 +567,41 @@ impl Thread {
             self.retry_at = Some(Instant::now() + MOTION_TICK);
         }
         let shown: Vec<&Layer> = layers.iter().filter(|l| self.pages.contains_key(&l.id)).collect();
-        let screen = [self.size.0 as f32, self.size.1 as f32];
         let relaxed = std::sync::atomic::Ordering::Relaxed;
         self.wide = shown.iter().any(|l| self.pages[&l.id].page.p3.load(relaxed));
         self.bare = bare_desktop(&shown);
+        let mut shadowed = Vec::new();
         for layer in &shown {
-            let bound = &self.pages[&layer.id];
-            let (w, h) = (f64::from(bound.page.size.0), f64::from(bound.page.size.1));
-            let at = acde::model::Rect::new((layer.rect[0] * scale).round(), (layer.rect[1] * scale).round(), w, h);
+            let (straight, p3, (w, h)) = {
+                let page = &self.pages[&layer.id].page;
+                (page.straight.load(relaxed), page.p3.load(relaxed), page.size)
+            };
+            let at = acde::model::Rect::new((layer.rect[0] * scale).round(), (layer.rect[1] * scale).round(), f64::from(w), f64::from(h));
             let shown = layer.look.map(&at, scale, &at);
-            let straight = f32::from(u8::from(bound.page.straight.load(std::sync::atomic::Ordering::Relaxed)));
-            let look = [layer.look.scale.max(1e-6) as f32, layer.look.opacity];
-            let convert = f32::from(u8::from(self.wide && !bound.page.p3.load(relaxed)));
-            let values = [screen[0], screen[1], shown.x as f32, shown.y as f32, shown.w as f32, shown.h as f32, straight, convert, look[0], look[1], 0.0, 0.0];
-            let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_ne_bytes()).collect();
-            self.gpu.shared.queue.write_buffer(&bound.place, 0, &bytes);
+            let zoom = layer.look.scale.max(1e-6);
+            let factor = scale * zoom;
+            let corner = layer.decor.as_ref().map_or([0.0, 2.0], |d| [(d.radius * factor) as f32, d.exponent as f32]);
+            let place = Place {
+                screen: self.size,
+                origin: [shown.x, shown.y],
+                size: [shown.w, shown.h],
+                straight,
+                convert: self.wide && !p3,
+                scale: zoom as f32,
+                opacity: layer.look.opacity,
+                corner,
+            };
+            let window = [shown.x, shown.y, shown.w, shown.h];
+            let shadow = layer.decor.as_ref().and_then(|d| d.shadow(self.size, window, factor, layer.look.opacity, self.wide));
+            let device = &self.gpu.shared.device;
+            let bound = self.pages.get_mut(&layer.id).expect("shown layers have pages");
+            place.write(&self.gpu.shared.queue, &bound.place);
+            if let Some((values, _)) = shadow {
+                let (buffer, _) = bound.shadow.get_or_insert_with(|| self.shadows.bind(device));
+                let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_ne_bytes()).collect();
+                self.gpu.shared.queue.write_buffer(buffer, 0, &bytes);
+                shadowed.push(layer.id);
+            }
         }
         let backdrop = |layer: &Layer| {
             let ([x, y, w, h], [radius, blur, saturate, brightness, exponent]) = layer.backdrop?;
@@ -536,7 +618,8 @@ impl Thread {
             (!effect.is_none()).then_some(acde::gpu::Backdrop { rect, radius: radius as f32, exponent: exponent as f32, effect, ..Default::default() })
         };
         let material = |layer: &Layer| Self::material(layer, self.pages[&layer.id].page.size, scale);
-        Some(shown.iter().map(|l| (l.id, material(l).into_iter().chain(backdrop(l)).collect())).collect())
+        let prepared = |l: &&Layer| Prepared { id: l.id, backdrops: material(l).into_iter().chain(backdrop(l)).collect(), shadowed: shadowed.contains(&l.id) };
+        Some(shown.iter().map(prepared).collect())
     }
 
     fn report_geometry(&mut self, server: &crate::app::Server, windows: Vec<(u32, [f64; 4])>) {
@@ -562,18 +645,24 @@ impl Thread {
         let given = layer.material.as_ref()?;
         let material = acde::gpu::material::Material::resolve(&given.name, |warning| log::warn!("window material: {warning}"));
         let glass = material.with_overrides(given.role, acde::gpu::glass::preference(), &given.overrides)?.scaled(scale);
-        let height = if given.titlebar { (layer.frame * scale).round() } else { f64::from(h) };
+        let (radius, exponent) = layer.decor.as_ref().map_or((0.0, 2.0), |d| (d.radius * scale, d.exponent));
+        let bar = (layer.frame * scale).round();
+        let height = match given.titlebar {
+            true if bar > 0.0 => (bar + radius.ceil()).min(f64::from(h)),
+            true => 0.0,
+            false => f64::from(h),
+        };
         let origin = [(layer.rect[0] * scale).round() as f32, (layer.rect[1] * scale).round() as f32];
         let rect = [origin[0], origin[1], w as f32, height as f32];
-        (height > 0.0).then_some(acde::gpu::Backdrop { rect, glass: Some(glass), ..Default::default() })
+        (height > 0.0).then_some(acde::gpu::Backdrop { rect, radius: radius as f32, exponent: exponent as f32, glass: Some(glass), ..Default::default() })
     }
 
     fn pass<'a>(
         encoder: &mut wgpu::CommandEncoder,
         target: &wgpu::TextureView,
-        pipeline: &wgpu::RenderPipeline,
+        pipelines: (&wgpu::RenderPipeline, Option<&wgpu::RenderPipeline>),
         clear: Option<wgpu::Color>,
-        binds: impl IntoIterator<Item = &'a wgpu::BindGroup>,
+        draws: impl IntoIterator<Item = Draw<'a>>,
     ) {
         let load = clear.map_or(wgpu::LoadOp::Load, wgpu::LoadOp::Clear);
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -589,8 +678,20 @@ impl Thread {
             occlusion_query_set: None,
             multiview_mask: None,
         });
-        pass.set_pipeline(pipeline);
-        for bind in binds {
+        let (pages, shadows) = pipelines;
+        let mut current = None;
+        for draw in draws {
+            let (pipeline, bind) = match draw {
+                Draw::Page(bind) => (pages, bind),
+                Draw::Shadow(bind) => match shadows {
+                    Some(shadows) => (shadows, bind),
+                    None => continue,
+                },
+            };
+            if current.is_none_or(|p| !std::ptr::eq(p, pipeline)) {
+                pass.set_pipeline(pipeline);
+                current = Some(pipeline);
+            }
             pass.set_bind_group(0, bind, &[]);
             pass.draw(0..4, 0..1);
         }
@@ -610,10 +711,8 @@ impl Thread {
                 usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             });
-            let screen = [size.0 as f32, size.1 as f32];
-            let values = [screen[0], screen[1], 0.0, 0.0, screen[0], screen[1], 0.0, 0.0, 1.0, 1.0, 0.0, 0.0];
-            let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_ne_bytes()).collect();
-            self.gpu.shared.queue.write_buffer(&place, 0, &bytes);
+            let whole = [f64::from(size.0), f64::from(size.1)];
+            Place::plain(size, [0.0, 0.0], whole, false).write(&self.gpu.shared.queue, &place);
             let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("acde compose canvas"),
                 layout: &self.layout,
@@ -628,7 +727,7 @@ impl Thread {
         canvas.texture.create_view(&wgpu::TextureViewDescriptor::default())
     }
 
-    fn compose(&mut self, encoder: &mut wgpu::CommandEncoder, layers: &[(u32, Vec<acde::gpu::Backdrop>)]) -> wgpu::TextureView {
+    fn compose(&mut self, encoder: &mut wgpu::CommandEncoder, layers: &[Prepared]) -> wgpu::TextureView {
         let shown = self.meter();
         self.banners();
         let canvas = self.canvas();
@@ -636,22 +735,25 @@ impl Thread {
         let mut clear = true;
         let base = if self.bare { BARE_DESKTOP } else { BACKGROUND };
         let background = if self.wide { crate::output::wide::color_to_p3(base) } else { base };
-        let (pages, banners, composer, offscreen) = (&self.pages, &self.banners, &mut self.composer, &self.offscreen);
-        let over = |above: Option<u32>| banners.iter().flat_map(|b| &b.shown).filter(move |b| b.above == above).map(|b| &b.layer.bind);
-        let binds = |range: std::ops::Range<usize>| layers[range].iter().flat_map(move |(id, _)| std::iter::once(&pages[id].bind).chain(over(Some(*id))));
-        for (at, (_, backdrops)) in layers.iter().enumerate() {
-            if backdrops.is_empty() {
+        let (pages, banners, composer) = (&self.pages, &self.banners, &mut self.composer);
+        let pipelines = (&self.offscreen, Some(&self.shadows.pipeline));
+        let over = |above: Option<u32>| banners.iter().flat_map(|b| &b.shown).filter(move |b| b.above == above).map(|b| Draw::Page(&b.layer.bind));
+        let shadow = |l: &Prepared| pages[&l.id].shadow.as_ref().filter(|_| l.shadowed).map(|(_, bind)| Draw::Shadow(bind));
+        let window = move |l: &'_ Prepared| shadow(l).into_iter().chain([Draw::Page(&pages[&l.id].bind)]).chain(over(Some(l.id)));
+        let draws = |range: std::ops::Range<usize>| layers[range].iter().flat_map(window);
+        for (at, layer) in layers.iter().enumerate() {
+            if layer.backdrops.is_empty() {
                 continue;
             }
-            Self::pass(encoder, &canvas, offscreen, clear.then_some(background), binds(from..at));
+            Self::pass(encoder, &canvas, pipelines, clear.then_some(background), draws(from..at));
             clear = false;
             from = at;
-            for backdrop in backdrops {
+            for backdrop in &layer.backdrops {
                 composer.backdrop(encoder, &canvas, backdrop);
             }
         }
-        let meter = self.meter.as_ref().filter(|_| shown).map(|m| &m.layer.bind);
-        Self::pass(encoder, &canvas, offscreen, clear.then_some(background), binds(from..layers.len()).chain(over(None)).chain(meter));
+        let meter = self.meter.as_ref().filter(|_| shown).map(|m| Draw::Page(&m.layer.bind));
+        Self::pass(encoder, &canvas, pipelines, clear.then_some(background), draws(from..layers.len()).chain(over(None)).chain(meter));
         composer.flush();
         canvas
     }
@@ -732,22 +834,8 @@ impl Thread {
                     }
                 },
             };
-            let values = [
-                self.size.0 as f32,
-                self.size.1 as f32,
-                want.at[0] as f32,
-                want.at[1] as f32,
-                size.0 as f32,
-                size.1 as f32,
-                0.0,
-                f32::from(u8::from(self.wide)),
-                1.0,
-                1.0,
-                0.0,
-                0.0,
-            ];
-            let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_ne_bytes()).collect();
-            self.gpu.shared.queue.write_buffer(&layer.place, 0, &bytes);
+            let place = Place::plain(self.size, want.at, [f64::from(size.0), f64::from(size.1)], self.wide);
+            place.write(&self.gpu.shared.queue, &layer.place);
             shown.push(Banner { above: want.above, key, offset, layer });
         }
         if let Some(banners) = self.banners.as_mut() {
@@ -784,11 +872,9 @@ impl Thread {
         let (w, h) = page.size;
         let p3 = page.p3.load(relaxed);
         let whole = self.bind(page.clone());
-        let place = |bound: &Bound, [x, y]: [f64; 2], (bw, bh): (u32, u32), straight: bool, convert: bool| {
-            let values =
-                [w as f32, h as f32, x as f32, y as f32, bw as f32, bh as f32, f32::from(u8::from(straight)), f32::from(u8::from(convert)), 1.0, 1.0, 0.0, 0.0];
-            let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_ne_bytes()).collect();
-            self.gpu.shared.queue.write_buffer(&bound.place, 0, &bytes);
+        let place = |bound: &Bound, origin: [f64; 2], (bw, bh): (u32, u32), straight: bool, convert: bool| {
+            let place = Place { straight, ..Place::plain((w, h), origin, [f64::from(bw), f64::from(bh)], convert) };
+            place.write(&self.gpu.shared.queue, &bound.place);
         };
         place(&whole, [0.0, 0.0], (w, h), page.straight.load(relaxed), false);
         let over: Vec<Bound> = self
@@ -807,7 +893,8 @@ impl Thread {
         let texture = acde::gpu::texture(&gpu.shared.device, (w, h), usage, "acde window capture");
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = gpu.shared.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("acde window capture") });
-        Self::pass(&mut encoder, &view, &self.offscreen, Some(wgpu::Color::TRANSPARENT), std::iter::once(&whole.bind).chain(over.iter().map(|b| &b.bind)));
+        let draws = std::iter::once(&whole.bind).chain(over.iter().map(|b| &b.bind)).map(Draw::Page);
+        Self::pass(&mut encoder, &view, (&self.offscreen, None), Some(wgpu::Color::TRANSPARENT), draws);
         gpu.shared.submit([encoder.finish()]);
         let mut rgba = gpu.shared.read(&texture, [0, 0, w, h])?;
         for pixel in rgba.chunks_exact_mut(4) {
@@ -879,22 +966,8 @@ impl Thread {
         let [x, y, w] = rect;
         let left = ((x + w) * scale - f64::from(size.0) - METER_MARGIN * scale).max(0.0).round();
         let top = ((y + METER_MARGIN) * scale).round();
-        let values = [
-            self.size.0 as f32,
-            self.size.1 as f32,
-            left as f32,
-            top as f32,
-            size.0 as f32,
-            size.1 as f32,
-            0.0,
-            f32::from(u8::from(self.wide)),
-            1.0,
-            1.0,
-            0.0,
-            0.0,
-        ];
-        let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_ne_bytes()).collect();
-        gpu.shared.queue.write_buffer(&meter.layer.place, 0, &bytes);
+        let place = Place::plain(self.size, [left, top], [f64::from(size.0), f64::from(size.1)], self.wide);
+        place.write(&gpu.shared.queue, &meter.layer.place);
         true
     }
 
@@ -966,7 +1039,7 @@ impl Thread {
         let mut encoder = gpu.shared.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("acde compose") });
         self.compose(&mut encoder, &ids);
         let (Some(output), Some(canvas)) = (&self.output, &self.canvas) else { return };
-        Self::pass(&mut encoder, &target, &output.pipeline, Some(BACKGROUND), [&canvas.bind]);
+        Self::pass(&mut encoder, &target, (&output.pipeline, None), Some(BACKGROUND), [Draw::Page(&canvas.bind)]);
         gpu.shared.submit([encoder.finish()]);
         self.composer.end_frame();
         gpu.shared.queue.present(texture);

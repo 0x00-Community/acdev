@@ -1,5 +1,6 @@
 pub(crate) mod banner;
 pub(crate) mod compose;
+pub(crate) mod decor;
 pub(crate) mod gpu;
 pub(crate) mod hud;
 pub(crate) mod present;
