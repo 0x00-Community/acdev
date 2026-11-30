@@ -9,10 +9,20 @@ pub(crate) type ResizeReply = std::sync::mpsc::SyncSender<Result<(), String>>;
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum FileDrag {
-    Enter { paths: Vec<PathBuf>, at: Option<[f64; 2]> },
-    Move { at: [f64; 2] },
+    Enter {
+        paths: Vec<PathBuf>,
+        at: Option<[f64; 2]>,
+    },
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    Move {
+        at: [f64; 2],
+    },
+    #[cfg_attr(windows, allow(dead_code))]
     Leave,
-    Drop { paths: Vec<PathBuf>, at: Option<[f64; 2]> },
+    Drop {
+        paths: Vec<PathBuf>,
+        at: Option<[f64; 2]>,
+    },
 }
 
 #[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]

@@ -1016,7 +1016,17 @@ impl App {
             Some(crate::shell::file_drag::Target { window: hit.target, at: [x - hit.origin[0], y - hit.origin[1]] })
         };
         let (x, y) = self.pointer;
-        for (window, event) in self.file_drag.step(drag, [x, y], hit) {
+        let told = match &drag {
+            FileDrag::Enter { paths, at } => Some(("dragged in", paths.len(), at.unwrap_or([x, y]))),
+            FileDrag::Drop { paths, at } => Some(("dropped", paths.len(), at.unwrap_or([x, y]))),
+            _ => None,
+        };
+        let events = self.file_drag.step(drag, [x, y], hit);
+        if let Some((what, count, [x, y])) = told {
+            let pages: Vec<String> = events.iter().map(|(window, event)| format!("{} to {window}", event.kind)).collect();
+            log::info!("host window: {count} file(s) {what} at {x:.0},{y:.0}: {}", if pages.is_empty() { "no page there".into() } else { pages.join(", ") });
+        }
+        for (window, event) in events {
             server.event(window, event);
         }
     }

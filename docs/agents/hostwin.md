@@ -127,6 +127,7 @@
   (`Enter {paths, at}` / `Move {at}` / `Leave` / `Drop {paths, at}`, `at` 是宿主窗口内容区的逻辑坐标, 平台给不出时为空, 用最后的指针位置),
   `shell/file_drag.rs` 的 `FileDragging` 按命中 (跳过 `blocked` 和窗框 `bar`) 变成页面事件: 进到一个页面发 `dndenter` (`mime` 是 `["Files"]`),
   在同一页面上动发 `dndmove`, 换页面或离开发 `dndleave`, 松手发 `dnddrop` (一次带上全部文件; 落点换了页面先 leave / enter), 落在没有页面处只发 leave.
+  进来和松手各记一行 info (`host window: N file(s) dragged in / dropped at x,y: 发给了哪些窗口`), 手试时看日志就知道拖放到没到、落在谁身上.
   页面据此发 dragenter / dragover / dragleave / drop, 放得下的地方能高亮.
   `dnddrop` 的 `data` 是空的 (页面看不到绝对路径, #69), 另带 `files` (`Event.files`, 系统拖放的路径, 只有这里和 Linux 会话的
   `drop_performed` 填, 页面发起的拖动没有), 页面的 `File` 和句柄只从 `files` 来 (见「文件」的「拖放和打开请求的句柄」): libacde 把这些文件只读借给
