@@ -7,6 +7,43 @@ pub(crate) type FilesReply = std::sync::mpsc::SyncSender<Result<Option<Vec<PathB
 pub(crate) type ApproveReply = std::sync::mpsc::SyncSender<Result<Option<bool>, String>>;
 pub(crate) type ResizeReply = std::sync::mpsc::SyncSender<Result<(), String>>;
 
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum FileDrag {
+    Enter { paths: Vec<PathBuf>, at: Option<[f64; 2]> },
+    Move { at: [f64; 2] },
+    Leave,
+    Drop { paths: Vec<PathBuf>, at: Option<[f64; 2]> },
+}
+
+#[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
+#[derive(Default)]
+pub(crate) struct FileBatch(Vec<FileDrag>);
+
+#[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
+impl FileBatch {
+    pub fn hovered(&mut self, path: PathBuf) {
+        match self.0.last_mut() {
+            Some(FileDrag::Enter { paths, .. }) => paths.push(path),
+            _ => self.0.push(FileDrag::Enter { paths: vec![path], at: None }),
+        }
+    }
+
+    pub fn dropped(&mut self, path: PathBuf) {
+        match self.0.last_mut() {
+            Some(FileDrag::Drop { paths, .. }) => paths.push(path),
+            _ => self.0.push(FileDrag::Drop { paths: vec![path], at: None }),
+        }
+    }
+
+    pub fn cancelled(&mut self) {
+        self.0.push(FileDrag::Leave);
+    }
+
+    pub fn take(&mut self) -> Vec<FileDrag> {
+        std::mem::take(&mut self.0)
+    }
+}
+
 pub(crate) enum Cmd {
     Title(String),
     #[cfg(not(windows))]
@@ -22,6 +59,8 @@ pub(crate) enum Cmd {
         at: Option<[f64; 2]>,
         paths: Vec<PathBuf>,
     },
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    FileDrag(FileDrag),
     ChooseFolder {
         title: String,
         reply: FolderReply,
@@ -87,7 +126,7 @@ pub(crate) enum HostEvent {
     Modifiers(u8),
     ImePreedit(String),
     ImeCommit(String),
-    Dropped(Vec<PathBuf>),
+    FileDrag(FileDrag),
     State(acde::model::WindowState),
     Output {
         size: (u32, u32),
@@ -209,4 +248,30 @@ pub(crate) fn pointer_lock() -> bool {
 
 pub(crate) fn click_settings() -> acde::model::ClickSettings {
     if headless() { acde::model::ClickSettings::default() } else { native::click_settings() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FileBatch, FileDrag};
+    use std::path::PathBuf;
+
+    #[test]
+    fn files_the_platform_reports_one_by_one_become_one_drag_and_one_drop() {
+        let mut batch = FileBatch::default();
+        batch.hovered("/a".into());
+        batch.hovered("/b".into());
+        assert_eq!(batch.take(), [FileDrag::Enter { paths: vec![PathBuf::from("/a"), "/b".into()], at: None }]);
+        batch.dropped("/a".into());
+        batch.dropped("/b".into());
+        batch.dropped("/c".into());
+        assert_eq!(batch.take(), [FileDrag::Drop { paths: vec![PathBuf::from("/a"), "/b".into(), "/c".into()], at: None }]);
+        batch.hovered("/a".into());
+        batch.cancelled();
+        batch.hovered("/b".into());
+        assert_eq!(
+            batch.take(),
+            [FileDrag::Enter { paths: vec![PathBuf::from("/a")], at: None }, FileDrag::Leave, FileDrag::Enter { paths: vec![PathBuf::from("/b")], at: None },]
+        );
+        assert_eq!(batch.take(), []);
+    }
 }

@@ -13,6 +13,7 @@ use crate::output::decor::Decor;
 use crate::output::surface::{Link, Shot};
 use crate::platform::Cmd;
 
+pub(crate) mod file_drag;
 pub(crate) mod menu;
 pub(crate) mod pointer;
 pub(crate) use pointer::Press;

@@ -8,7 +8,7 @@ use crate::keys;
 use crate::output::compose::{self, Compositor};
 use crate::output::gpu::Gpu;
 use crate::output::surface::Msg;
-use crate::platform::{self, Cmd, Handler, Host, HostEvent, Monitor, Proxy};
+use crate::platform::{self, Cmd, FileDrag, Handler, Host, HostEvent, Monitor, Proxy};
 use crate::shell::menu::{self, Open};
 use crate::shell::{Entry, Press, State};
 
@@ -222,6 +222,7 @@ struct App {
     pressed: HashSet<u32>,
     drag: Option<Drag>,
     data_drag: Option<DataDrag>,
+    file_drag: crate::shell::file_drag::FileDragging,
     modifiers: u8,
     injected_mods: u8,
     swallowed: HashSet<u32>,
@@ -416,7 +417,7 @@ impl App {
             }
             HostEvent::ImePreedit(text) => self.focused(server, Event { kind: "imepreedit".into(), key: Some(text), ..Default::default() }),
             HostEvent::ImeCommit(text) => self.focused(server, Event { kind: "imecommit".into(), key: Some(text), ..Default::default() }),
-            HostEvent::Dropped(paths) => self.dropped(server, self.pointer, &paths),
+            HostEvent::FileDrag(drag) | HostEvent::Cmd(Cmd::FileDrag(drag)) => self.file_drag(server, drag),
             HostEvent::State(to) => Self::host_state(server, to),
             HostEvent::Output { size, scale, work: [x, y, w, h] } => {
                 let (width, height) = (Some(f64::from(size.0)), Some(f64::from(size.1)));
@@ -456,7 +457,7 @@ impl App {
                 }
             }
             HostEvent::Cmd(Cmd::StartDrag { window, data }) => self.start_data_drag(server, window, data),
-            HostEvent::Cmd(Cmd::Drop { window, at, paths }) => self.simulated_drop(server, window, at, &paths),
+            HostEvent::Cmd(Cmd::Drop { window, at, paths }) => self.simulated_drop(server, window, at, paths),
             HostEvent::Cmd(Cmd::ChooseFolder { title, reply }) => host.choose_folder(&title, reply),
             HostEvent::Cmd(Cmd::OpenFiles { request, reply }) => host.open_files(request, reply),
             HostEvent::Cmd(Cmd::SaveFile { request, reply }) => host.save_file(request, reply),
@@ -995,27 +996,28 @@ impl App {
         self.focused(server, Event { kind: (if pressed { "keydown" } else { "keyup" }).into(), code: Some(evdev), key: text, ..Default::default() });
     }
 
-    fn simulated_drop(&self, server: &Server, window: u32, at: Option<[f64; 2]>, paths: &[std::path::PathBuf]) {
+    fn simulated_drop(&mut self, server: &Server, window: u32, at: Option<[f64; 2]>, paths: Vec<std::path::PathBuf>) {
         let point = {
             let state = server.state();
             state.entries.get(&window).filter(|e| e.shown()).map(|e| {
                 let [x, y, w, h] = e.rect;
                 let [dx, dy] = at.unwrap_or([w / 2.0, (h - e.frame) / 2.0]);
-                (x + dx, y + e.frame + dy)
+                [x + dx, y + e.frame + dy]
             })
         };
-        match point {
-            Some((x, y)) => self.dropped(server, (x, y), paths),
-            None => log::warn!("simulated drop: window {window} is not on screen"),
-        }
+        let Some(point) = point else { return log::warn!("simulated drop: window {window} is not on screen") };
+        self.file_drag(server, FileDrag::Enter { paths: paths.clone(), at: Some(point) });
+        self.file_drag(server, FileDrag::Drop { paths, at: Some(point) });
     }
 
-    fn dropped(&self, server: &Server, (x, y): (f64, f64), paths: &[std::path::PathBuf]) {
-        let hit = server.state().hit(x, y).filter(|hit| !hit.blocked);
-        let Some(hit) = hit else { return };
-        let (lx, ly) = (x - hit.origin[0], y - hit.origin[1]);
-        server.event(hit.target, Event { kind: "dndenter".into(), x: Some(lx), y: Some(ly), mime: Some(vec!["Files".into()]), ..Default::default() });
-        let files = Some(paths.iter().map(|p| p.display().to_string()).collect());
-        server.event(hit.target, Event { kind: "dnddrop".into(), x: Some(lx), y: Some(ly), data: Some(HashMap::new()), files, ..Default::default() });
+    fn file_drag(&mut self, server: &Server, drag: FileDrag) {
+        let hit = |[x, y]: [f64; 2]| {
+            let hit = server.state().hit(x, y).filter(|hit| !hit.blocked && !hit.bar)?;
+            Some(crate::shell::file_drag::Target { window: hit.target, at: [x - hit.origin[0], y - hit.origin[1]] })
+        };
+        let (x, y) = self.pointer;
+        for (window, event) in self.file_drag.step(drag, [x, y], hit) {
+            server.event(window, event);
+        }
     }
 }

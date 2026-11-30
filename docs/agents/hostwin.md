@@ -123,10 +123,25 @@
   `deactivate`. 面板不单独拿焦点: 给面板焦点 (`State::focus_target`) 落到它的 owner, 面板每次放置时的重新显示也不抢焦点, 所以焦点在桌面页面和它的面板之间
   移动时桌面页面不收 `deactivate` (不发 `blur`). 输入法是 `imepreedit` / `imecommit` 事件 (Windows: `WM_IME_COMPOSITION`, 上屏只发 commit, 只有在组字时结束才发空预编辑表示取消);
   候选框位置: 宿主窗口没有 fcitx, libacde `js/page/src/text.ts` 的 `TextEntry` 用 `InputMethod.area` 把光标矩形交给 `setImeArea`, Windows 上同时设 IMM 的
-  组字 / 候选窗口并回答 `WM_IME_REQUEST` 的 `IMR_QUERYCHARPOSITION` (微软拼音这类 TSF 输入法只问它). 拖进来的文件: 指针下的窗口收 `dndenter` (`mime` 是 `["Files"]`) + `dnddrop`;
+  组字 / 候选窗口并回答 `WM_IME_REQUEST` 的 `IMR_QUERYCHARPOSITION` (微软拼音这类 TSF 输入法只问它). 拖进来的文件: 平台层把系统的拖放变成 `HostEvent::FileDrag(FileDrag)`
+  (`Enter {paths, at}` / `Move {at}` / `Leave` / `Drop {paths, at}`, `at` 是宿主窗口内容区的逻辑坐标, 平台给不出时为空, 用最后的指针位置),
+  `shell/file_drag.rs` 的 `FileDragging` 按命中 (跳过 `blocked` 和窗框 `bar`) 变成页面事件: 进到一个页面发 `dndenter` (`mime` 是 `["Files"]`),
+  在同一页面上动发 `dndmove`, 换页面或离开发 `dndleave`, 松手发 `dnddrop` (一次带上全部文件; 落点换了页面先 leave / enter), 落在没有页面处只发 leave.
+  页面据此发 dragenter / dragover / dragleave / drop, 放得下的地方能高亮.
   `dnddrop` 的 `data` 是空的 (页面看不到绝对路径, #69), 另带 `files` (`Event.files`, 系统拖放的路径, 只有这里和 Linux 会话的
-  `drop_performed` 填, 页面发起的拖动没有), 页面的 `File` 和句柄只从 `files` 来 (见「文件」的「拖放和打开请求的句柄」). dev 的 `drop` 请求经
-  `Shell.drop(window, paths, x?, y?)` → `Cmd::Drop` 在那个窗口的页面坐标 (默认页面中心) 上走同一个入口 (`dropped`), 指针不动. 页面发起的拖动 (`startDrag`, libacde `js/page/src/dnd.ts` 的 `DragSource` 在页面里起的 HTML5 拖放带了数据时): 页面里的
+  `drop_performed` 填, 页面发起的拖动没有), 页面的 `File` 和句柄只从 `files` 来 (见「文件」的「拖放和打开请求的句柄」): libacde 把这些文件只读借给
+  接住的那个应用, 不受 `ACDE_PLACES` 限 (用户拖进来就是给它的). 各平台:
+  - macOS (`system/drop_target.rs`): winit 0.30 每个文件一个 `DroppedFile`、没有 `draggingUpdated:` (拖着时没有位置, 拖放期间也没有鼠标移动事件),
+    所以 `host_winit` 在 winit 的视图上铺一层自己的 `NSView` (`AcdeHostDropTarget`, 跟着视图缩放, `isFlipped`): `hitTest:` 回 nil, 鼠标事件照旧到 winit
+    的视图; AppKit 找拖放目标按登记的类型逐层找视图 (私有的 `_hitTest:dragTypes:`, 不走 `hitTest:`), 所以拖放落在它上面. 它登记 `public.file-url`,
+    再撤掉 winit 给窗口登记的类型, 免得两边都收. `draggingEntered:` / `draggingUpdated:` / `draggingExited:` / `performDragOperation:` 读拖放剪贴板里的
+    文件 URL (`readObjectsForClasses` + `NSPasteboardURLReadingFileURLsOnlyKey`, 一次全部), 位置用 `draggingLocation` 换到视图坐标, 经事件循环代理
+    `Cmd::FileDrag` 交给主循环. 回给系统的操作一律是复制 (页面的 dragover 是异步的, 不按它回); 没有文件的拖动 (文字、网址) 不接.
+    测试: 唯一名字的 `NSPasteboard` 写几个 URL 再读 (多个文件、不是文件的网址丢掉). 真从访达拖只能手试.
+  - Linux (winit, X11): 每个文件一个 `HoveredFile` / `DroppedFile`, 同一批的由 `platform::FileBatch` 合成一个 `Enter` / `Drop`, 在 `about_to_wait`
+    交出; 没有位置 (X11 拖放期间指针被源程序抓着), 用最后的指针位置. Wayland 上 winit 0.30 没有拖放.
+  - Windows: `WM_DROPFILES` 一次给全部文件和位置 (先当指针移动), 只有 `Drop`, 没有拖着时的事件.
+  dev 的 `drop` 请求经 `Shell.drop(window, paths, x?, y?)` → `Cmd::Drop` 在那个窗口的页面坐标 (默认页面中心) 上走同一个入口 (`Enter` 再 `Drop`), 指针不动. 页面发起的拖动 (`startDrag`, libacde `js/page/src/dnd.ts` 的 `DragSource` 在页面里起的 HTML5 拖放带了数据时): 页面里的
   dragover / drop 由 `DragSource` 自己按指针做, hostwin (`App` 的 `data_drag`, `Cmd::StartDrag`) 只管别的窗口: 按住左键时才接 (否则回
   `dragend {button: 0}`), 指针移到别的 web 上发 `dndenter` (类型) / `dndmove`, 离开发 `dndleave`; 在别的窗口上松手发 `dnddrop` (数据) 再给源
   `dragend {button: 1}`, 不发 `pointerup`; 在源窗口里或没有窗口处松手照常发 `pointerup`. 数据来自页面, 没有 `files` (页面不能替用户担保

@@ -9,7 +9,7 @@ use winit::event::{DeviceEvent, DeviceId, ElementState, Ime, MouseScrollDelta, W
 use winit::event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy};
 use winit::window::{CursorGrabMode, CursorIcon, Fullscreen, ResizeDirection, Window, WindowId};
 
-use super::{Cmd, Handler, HostEvent, LINE, Monitor};
+use super::{Cmd, FileBatch, Handler, HostEvent, LINE, Monitor};
 use crate::keys;
 use acde::render::ClipboardEntry;
 
@@ -223,6 +223,7 @@ struct Loop {
     handler: Box<dyn Handler>,
     proxy: EventLoopProxy<Cmd>,
     host: Option<Host>,
+    files: FileBatch,
     code: i32,
     error: Option<String>,
     #[cfg(target_os = "macos")]
@@ -240,6 +241,7 @@ pub(crate) fn run(handler: Box<dyn Handler>) -> Result<i32, String> {
         handler,
         proxy,
         host: None,
+        files: FileBatch::default(),
         code: 0,
         error: None,
         #[cfg(target_os = "macos")]
@@ -302,6 +304,8 @@ impl ApplicationHandler<Cmd> for Loop {
         window.set_ime_allowed(true);
         #[cfg(target_os = "macos")]
         hover_when_inactive(&window);
+        #[cfg(target_os = "macos")]
+        take_file_drags(&window, self.proxy.clone());
         let size = window.inner_size();
         let scale = window.scale_factor();
         let host = Host { window, exit: Cell::new(None), state: Cell::new(WindowState::Normal), cursor: Cell::new("default"), locked: Cell::new(false) };
@@ -318,7 +322,16 @@ impl ApplicationHandler<Cmd> for Loop {
     }
 
     fn user_event(&mut self, el: &ActiveEventLoop, cmd: Cmd) {
-        self.emit(el, HostEvent::Cmd(cmd));
+        match cmd {
+            Cmd::FileDrag(drag) => self.emit(el, HostEvent::FileDrag(drag)),
+            cmd => self.emit(el, HostEvent::Cmd(cmd)),
+        }
+    }
+
+    fn about_to_wait(&mut self, el: &ActiveEventLoop) {
+        for drag in self.files.take() {
+            self.emit(el, HostEvent::FileDrag(drag));
+        }
     }
 
     fn device_event(&mut self, el: &ActiveEventLoop, _: DeviceId, event: DeviceEvent) {
@@ -361,7 +374,9 @@ impl ApplicationHandler<Cmd> for Loop {
             }
             WindowEvent::Ime(Ime::Preedit(text, _)) => HostEvent::ImePreedit(text),
             WindowEvent::Ime(Ime::Commit(text)) => HostEvent::ImeCommit(text),
-            WindowEvent::DroppedFile(path) => HostEvent::Dropped(vec![path]),
+            WindowEvent::HoveredFile(path) => return self.files.hovered(path),
+            WindowEvent::DroppedFile(path) => return self.files.dropped(path),
+            WindowEvent::HoveredFileCancelled => return self.files.cancelled(),
             WindowEvent::Occluded(false) | WindowEvent::RedrawRequested => HostEvent::Redraw,
             WindowEvent::Occluded(true) | WindowEvent::Moved(_) => return self.follow_state(el),
             _ => return,
@@ -375,6 +390,19 @@ impl ApplicationHandler<Cmd> for Loop {
             self.follow_state(el);
         }
     }
+}
+
+#[cfg(target_os = "macos")]
+fn take_file_drags(window: &Window, proxy: EventLoopProxy<Cmd>) {
+    use objc2_app_kit::NSView;
+    use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+    let Some(RawWindowHandle::AppKit(handle)) = window.window_handle().ok().map(|h| h.as_raw()) else { return };
+    let Some(mtm) = objc2::MainThreadMarker::new() else { return };
+    let view: &NSView = unsafe { handle.ns_view.cast::<NSView>().as_ref() };
+    crate::system::drop_target::cover(mtm, view, move |drag| {
+        let _ = proxy.send_event(Cmd::FileDrag(drag));
+    });
 }
 
 #[cfg(target_os = "macos")]

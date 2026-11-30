@@ -459,7 +459,7 @@ impl Win {
             DragFinish(drop);
         }
         if !paths.is_empty() {
-            self.emit(HostEvent::Dropped(paths));
+            self.emit(HostEvent::FileDrag(super::FileDrag::Drop { paths, at: None }));
         }
     }
 
