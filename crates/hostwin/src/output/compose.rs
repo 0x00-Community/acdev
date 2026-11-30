@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, mpsc};
 use std::thread::JoinHandle;
@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use acde::gpu::wgpu;
 
 use crate::app::server;
+use crate::output::decor::{MadeKey, NinePipeline, ShadowPipeline};
 use crate::output::gpu::{Gpu, guarded};
 
 const SHADER: &str = r"
@@ -239,18 +240,46 @@ struct Bound {
     place: wgpu::Buffer,
     bind: wgpu::BindGroup,
     shadow: Option<(wgpu::Buffer, wgpu::BindGroup)>,
+    nine: Option<NineBound>,
+}
+
+struct NineBound {
+    key: MadeKey,
+    serial: u64,
+    buffer: wgpu::Buffer,
+    bind: wgpu::BindGroup,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum ShadowWay {
+    Direct,
+    Nine,
 }
 
 struct Prepared {
     id: u32,
     backdrops: Vec<acde::gpu::Backdrop>,
-    shadowed: bool,
+    shadow: Option<ShadowWay>,
 }
 
 #[derive(Clone, Copy)]
 enum Draw<'a> {
     Page(&'a wgpu::BindGroup),
     Shadow(&'a wgpu::BindGroup),
+    Nine(&'a wgpu::BindGroup),
+}
+
+#[derive(Clone, Copy)]
+struct Pipelines<'a> {
+    pages: &'a wgpu::RenderPipeline,
+    shadows: Option<&'a wgpu::RenderPipeline>,
+    nines: Option<&'a wgpu::RenderPipeline>,
+}
+
+impl<'a> Pipelines<'a> {
+    fn pages(pages: &'a wgpu::RenderPipeline) -> Self {
+        Self { pages, shadows: None, nines: None }
+    }
 }
 
 pub(crate) fn drain<T>(rx: &mpsc::Receiver<T>, wait: Option<Duration>) -> Option<Vec<T>> {
@@ -309,7 +338,8 @@ struct Parts {
     output: Option<Output>,
     offscreen: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
-    shadows: crate::output::decor::ShadowPipeline,
+    shadows: ShadowPipeline,
+    nines: NinePipeline,
     composer: acde::vello::Composer,
 }
 
@@ -319,7 +349,10 @@ struct Thread {
     size: (u32, u32),
     offscreen: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
-    shadows: crate::output::decor::ShadowPipeline,
+    shadows: ShadowPipeline,
+    nines: NinePipeline,
+    made: HashMap<MadeKey, crate::output::decor::Made>,
+    made_serial: u64,
     dump: Option<PathBuf>,
     dump_at: Option<Instant>,
     pages: HashMap<u32, Bound>,
@@ -364,7 +397,7 @@ fn configuration(gpu: &Gpu, surface: &wgpu::Surface<'static>, size: (u32, u32)) 
 
 pub(crate) fn start(gpu: Arc<Gpu>, surface: Option<wgpu::Surface<'static>>, size: (u32, u32)) -> Result<(Compositor, JoinHandle<()>), String> {
     let size = (size.0.max(1), size.1.max(1));
-    let Parts { output, offscreen, layout, shadows, composer } = parts(&gpu, surface, size)?;
+    let Parts { output, offscreen, layout, shadows, nines, composer } = parts(&gpu, surface, size)?;
     let dump = std::env::var_os("ACDE_HOST_DUMP").map(PathBuf::from);
     let (tx, rx) = mpsc::channel();
     let pages = HashMap::new();
@@ -379,6 +412,9 @@ pub(crate) fn start(gpu: Arc<Gpu>, surface: Option<wgpu::Surface<'static>>, size
         offscreen,
         layout,
         shadows,
+        nines,
+        made: HashMap::new(),
+        made_serial: 0,
         dump,
         dump_at: None,
         pages,
@@ -443,9 +479,10 @@ fn parts(gpu: &Gpu, surface: Option<wgpu::Surface<'static>>, size: (u32, u32)) -
         None => None,
     };
     let offscreen = make_pipeline(device, &pipeline_layout, &module, OFFSCREEN);
-    let shadows = crate::output::decor::ShadowPipeline::new(device, OFFSCREEN);
+    let shadows = ShadowPipeline::new(device, OFFSCREEN);
+    let nines = NinePipeline::new(device, OFFSCREEN);
     let composer = acde::vello::Composer::new(device, &gpu.shared.queue);
-    Ok(Parts { output, offscreen, layout, shadows, composer })
+    Ok(Parts { output, offscreen, layout, shadows, nines, composer })
 }
 
 fn make_pipeline(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module: &wgpu::ShaderModule, format: wgpu::TextureFormat) -> wgpu::RenderPipeline {
@@ -516,12 +553,14 @@ impl Thread {
 
     fn renew(&mut self, gpu: Arc<Gpu>, surface: Option<wgpu::Surface<'static>>) {
         match parts(&gpu, surface, self.size) {
-            Ok(Parts { output, offscreen, layout, shadows, composer }) => {
+            Ok(Parts { output, offscreen, layout, shadows, nines, composer }) => {
                 self.gpu = gpu;
                 self.output = output;
                 self.offscreen = offscreen;
                 self.layout = layout;
                 self.shadows = shadows;
+                self.nines = nines;
+                self.made.clear();
                 self.composer = composer;
                 self.pages.clear();
                 self.canvas = None;
@@ -549,7 +588,7 @@ impl Thread {
                 wgpu::BindGroupEntry { binding: 1, resource: place.as_entire_binding() },
             ],
         });
-        Bound { page, place, bind, shadow: None }
+        Bound { page, place, bind, shadow: None, nine: None }
     }
 
     fn prepare(&mut self) -> Option<Vec<Prepared>> {
@@ -570,7 +609,8 @@ impl Thread {
         let relaxed = std::sync::atomic::Ordering::Relaxed;
         self.wide = shown.iter().any(|l| self.pages[&l.id].page.p3.load(relaxed));
         self.bare = bare_desktop(&shown);
-        let mut shadowed = Vec::new();
+        let mut ways = HashMap::new();
+        let mut used = HashSet::new();
         for layer in &shown {
             let (straight, p3, (w, h)) = {
                 let page = &self.pages[&layer.id].page;
@@ -592,17 +632,37 @@ impl Thread {
                 corner,
             };
             let window = [shown.x, shown.y, shown.w, shown.h];
-            let shadow = layer.decor.as_ref().and_then(|d| d.shadow(self.size, window, factor, layer.look.opacity, self.wide));
             let device = &self.gpu.shared.device;
+            let queue = &self.gpu.shared.queue;
+            place.write(queue, &self.pages[&layer.id].place);
+            let Some(decor) = layer.decor.as_ref().filter(|d| !d.shadows.is_empty() && layer.look.opacity > 0.0) else { continue };
+            let whole = zoom == 1.0 && decor.nine(scale).fits((w, h));
+            let key = whole.then(|| MadeKey::of(decor, scale, self.wide));
+            if let Some(key) = key.as_ref().filter(|k| !self.made.contains_key(*k)) {
+                self.made_serial += 1;
+                if let Some(made) = self.shadows.paint(&self.gpu.shared, decor, scale, self.wide, self.made_serial) {
+                    self.made.insert(key.clone(), made);
+                }
+            }
             let bound = self.pages.get_mut(&layer.id).expect("shown layers have pages");
-            place.write(&self.gpu.shared.queue, &bound.place);
-            if let Some((values, _)) = shadow {
+            if let Some((key, made)) = key.and_then(|k| self.made.get(&k).map(|m| (k, m))) {
+                if !bound.nine.as_ref().is_some_and(|n| n.key == key && n.serial == made.serial) {
+                    let (buffer, bind) = self.nines.bind(device, &made.view);
+                    bound.nine = Some(NineBound { key: key.clone(), serial: made.serial, buffer, bind });
+                }
+                let values = made.nine.uniform(self.size, window, layer.look.opacity);
+                let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_ne_bytes()).collect();
+                queue.write_buffer(&bound.nine.as_ref().expect("bound just above").buffer, 0, &bytes);
+                used.insert(key);
+                ways.insert(layer.id, ShadowWay::Nine);
+            } else if let Some((values, _)) = decor.shadow(self.size, window, factor, layer.look.opacity, self.wide) {
                 let (buffer, _) = bound.shadow.get_or_insert_with(|| self.shadows.bind(device));
                 let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_ne_bytes()).collect();
-                self.gpu.shared.queue.write_buffer(buffer, 0, &bytes);
-                shadowed.push(layer.id);
+                queue.write_buffer(buffer, 0, &bytes);
+                ways.insert(layer.id, ShadowWay::Direct);
             }
         }
+        self.made.retain(|key, _| used.contains(key));
         let backdrop = |layer: &Layer| {
             let ([x, y, w, h], [radius, blur, saturate, brightness, exponent]) = layer.backdrop?;
             let origin = [(layer.rect[0] * scale).round(), (layer.rect[1] * scale).round()];
@@ -618,7 +678,7 @@ impl Thread {
             (!effect.is_none()).then_some(acde::gpu::Backdrop { rect, radius: radius as f32, exponent: exponent as f32, effect, ..Default::default() })
         };
         let material = |layer: &Layer| Self::material(layer, self.pages[&layer.id].page.size, scale);
-        let prepared = |l: &&Layer| Prepared { id: l.id, backdrops: material(l).into_iter().chain(backdrop(l)).collect(), shadowed: shadowed.contains(&l.id) };
+        let prepared = |l: &&Layer| Prepared { id: l.id, backdrops: material(l).into_iter().chain(backdrop(l)).collect(), shadow: ways.get(&l.id).copied() };
         Some(shown.iter().map(prepared).collect())
     }
 
@@ -660,7 +720,7 @@ impl Thread {
     fn pass<'a>(
         encoder: &mut wgpu::CommandEncoder,
         target: &wgpu::TextureView,
-        pipelines: (&wgpu::RenderPipeline, Option<&wgpu::RenderPipeline>),
+        pipelines: Pipelines<'_>,
         clear: Option<wgpu::Color>,
         draws: impl IntoIterator<Item = Draw<'a>>,
     ) {
@@ -678,13 +738,16 @@ impl Thread {
             occlusion_query_set: None,
             multiview_mask: None,
         });
-        let (pages, shadows) = pipelines;
         let mut current = None;
         for draw in draws {
             let (pipeline, bind) = match draw {
-                Draw::Page(bind) => (pages, bind),
-                Draw::Shadow(bind) => match shadows {
+                Draw::Page(bind) => (pipelines.pages, bind),
+                Draw::Shadow(bind) => match pipelines.shadows {
                     Some(shadows) => (shadows, bind),
+                    None => continue,
+                },
+                Draw::Nine(bind) => match pipelines.nines {
+                    Some(nines) => (nines, bind),
                     None => continue,
                 },
             };
@@ -736,9 +799,12 @@ impl Thread {
         let base = if self.bare { BARE_DESKTOP } else { BACKGROUND };
         let background = if self.wide { crate::output::wide::color_to_p3(base) } else { base };
         let (pages, banners, composer) = (&self.pages, &self.banners, &mut self.composer);
-        let pipelines = (&self.offscreen, Some(&self.shadows.pipeline));
+        let pipelines = Pipelines { pages: &self.offscreen, shadows: Some(&self.shadows.pipeline), nines: Some(&self.nines.pipeline) };
         let over = |above: Option<u32>| banners.iter().flat_map(|b| &b.shown).filter(move |b| b.above == above).map(|b| Draw::Page(&b.layer.bind));
-        let shadow = |l: &Prepared| pages[&l.id].shadow.as_ref().filter(|_| l.shadowed).map(|(_, bind)| Draw::Shadow(bind));
+        let shadow = |l: &Prepared| match l.shadow? {
+            ShadowWay::Direct => pages[&l.id].shadow.as_ref().map(|(_, bind)| Draw::Shadow(bind)),
+            ShadowWay::Nine => pages[&l.id].nine.as_ref().map(|n| Draw::Nine(&n.bind)),
+        };
         let window = move |l: &'_ Prepared| shadow(l).into_iter().chain([Draw::Page(&pages[&l.id].bind)]).chain(over(Some(l.id)));
         let draws = |range: std::ops::Range<usize>| layers[range].iter().flat_map(window);
         for (at, layer) in layers.iter().enumerate() {
@@ -894,7 +960,7 @@ impl Thread {
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = gpu.shared.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("acde window capture") });
         let draws = std::iter::once(&whole.bind).chain(over.iter().map(|b| &b.bind)).map(Draw::Page);
-        Self::pass(&mut encoder, &view, (&self.offscreen, None), Some(wgpu::Color::TRANSPARENT), draws);
+        Self::pass(&mut encoder, &view, Pipelines::pages(&self.offscreen), Some(wgpu::Color::TRANSPARENT), draws);
         gpu.shared.submit([encoder.finish()]);
         let mut rgba = gpu.shared.read(&texture, [0, 0, w, h])?;
         for pixel in rgba.chunks_exact_mut(4) {
@@ -1039,7 +1105,7 @@ impl Thread {
         let mut encoder = gpu.shared.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("acde compose") });
         self.compose(&mut encoder, &ids);
         let (Some(output), Some(canvas)) = (&self.output, &self.canvas) else { return };
-        Self::pass(&mut encoder, &target, (&output.pipeline, None), Some(BACKGROUND), [Draw::Page(&canvas.bind)]);
+        Self::pass(&mut encoder, &target, Pipelines::pages(&output.pipeline), Some(BACKGROUND), [Draw::Page(&canvas.bind)]);
         gpu.shared.submit([encoder.finish()]);
         self.composer.end_frame();
         gpu.shared.queue.present(texture);

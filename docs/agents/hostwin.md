@@ -61,9 +61,15 @@
   - 只装饰普通窗口 (`State::decor`): `Entry::window()`、不是宿主窗口本身、模式不是 fullscreen、状态 normal (铺满、全屏、最小化都不算)、没有 parent.
   - `Decor::of` 照 acdes 收值: 圆角半径 0–256, 超椭圆指数 `2^superellipse` 夹在 2–8, 焦点窗口取 `focused`、其余取 `unfocused`, 每组最多 4 层, 偏移和扩展 ±256, 模糊 0–256.
   - 圆角: 合成着色器的 `Place` 多一个 `corner` (屏幕像素半径, 指数), `fs_quad` 乘上 acde-scene `corner::WGSL` 的覆盖率 (`CLIP_WGSL`), 半径随缩放和动画的 scale 走.
-  - 阴影: 每扇装饰窗口在页面四边形之前画一个四边形 (`ShadowPipeline`, 窗口矩形按 `Decor::reach` 外扩), 和页面同一批画, 不另开 pass.
-    每层是窗口形状按偏移挪开、按扩展长大 (圆角加扩展), 再按 sigma = blur / 2 做高斯模糊: 横向用 erf 精确算, 纵向采 12 个点 (同 acdes 的 `blurred`).
-    各层按 CSS 次序叠 (第一层在最上), 乘动画不透明度, 窗口形状里面挖空 (同 `box-shadow` 只画在外面), 输出 P3 时颜色转 P3.
+  - 阴影的形状 (`SHADOW_WGSL`): 每层是窗口形状按偏移挪开、按扩展长大 (圆角加扩展), 再按 sigma = blur / 2 做高斯模糊: 横向用 erf 精确算, 纵向采 12 个点 (同 acdes 的 `blurred`).
+    各层按 CSS 次序叠 (第一层在最上), 窗口形状里面挖空 (同 `box-shadow` 只画在外面), 输出 P3 时颜色转 P3.
+  - 九宫格 (同 acdes 的 `Nine`): 离四角够远的直边上阴影沿边不变, 所以每套阴影 (焦点与否 × 缩放 × P3, `MadeKey`) 只用上面的着色器画一次,
+    画在一扇「代理窗口」(每边留 `Decor::nine` 的 core: 圆角加 1.5 倍模糊加偏移, 中间 1 px) 外加 reach 的纹理上 (`ShadowPipeline::paint`, `Made`), 所有窗口共用.
+    每帧每扇窗口只画一个四边形 (`NinePipeline`, 窗口矩形按 reach 外扩), 角原样取、直边取中间那一行或一列; 和页面同一批画, 不另开 pass.
+    两种画法都乘窗口动画的不透明度. 这一帧没用到的 `Made` 放掉; 设备换了全部重画.
+  - 直接画 (`ShadowWay::Direct`): 窗口在动画里缩放着 (look 的 scale 不是 1), 或窗口比代理窗口还小时, 每帧照原样用 `ShadowPipeline` 算整圈.
+  - 代价 (M 系列 Mac, 3024 × 1964 的屏, 2352 × 1584 px 的窗口, 三层阴影最大模糊 70): 直接画每扇约 1.7–2.2 ms, 九宫格约 0.1 ms, 一套 `Made` (895 见方) 画一次.
+    九宫格和直接画逐像素差不超过 2/255 (`decor.rs` 的 GPU 测试).
   - 材质玻璃跟着圆角走: `material` 交圆角和指数; 只铺窗框时往下多铺一个半径, 让底下两个圆角落在页面下面, 只有上面两个角露出来.
 - **窗口背景材质** (libacde `acde.window.setMaterial`): `SurfaceCommand::Material(WindowMaterial)` 记在 `Entry.material` (`none` 即清掉), 合成时
   `compose.rs` 的 `material` 按名字查 acde-scene 的材质表 (`Material::resolve(..).with_overrides(role, preference(), overrides)`, 查不到按 none 不画),
