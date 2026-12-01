@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { compression, listFiles, shipLeaks, systemTar } from '../../npm/scripts/shipped.ts'
+import { Pkgs } from '../../npm/src/pkgs.ts'
 
 const { values } = parseArgs({
   options: {
@@ -64,10 +65,17 @@ if (problems.length === 0) {
 
   const manifest = JSON.parse(readFileSync(join(dir, 'latest.json'), 'utf8')) as {
     version?: string
+    tag?: string
+    commit?: string
     sdk?: string
+    base?: string
     files?: string[]
   }
   if (manifest.version !== version) problems.push(`latest.json says ${manifest.version}, the release is ${version}`)
+  if (manifest.tag !== `v${version}`) problems.push(`latest.json: tag ${manifest.tag}, not v${version}`)
+  if (!/^[0-9a-f]{40}$/.test(manifest.commit ?? '')) problems.push(`latest.json: commit ${manifest.commit} is not a full sha`)
+  const base = `${Pkgs.ACDEV}/${version}/`
+  if (manifest.base !== base) problems.push(`latest.json: base ${manifest.base}, not ${base}`)
   const shipped = readdirSync(join(dir, version)).sort()
   if (JSON.stringify([...(manifest.files ?? [])].sort()) !== JSON.stringify(shipped)) {
     problems.push('latest.json does not list exactly the files of the version directory')

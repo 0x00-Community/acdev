@@ -4,6 +4,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { join } from 'node:path'
 import { cleanup, tmp } from '../helpers.ts'
 import { compression, systemTar } from '../../scripts/shipped.ts'
+import { Pkgs } from '../../src/pkgs.ts'
 
 const ROOT = join(import.meta.dir, '..', '..')
 const VERSION = '0.0.5'
@@ -77,13 +78,17 @@ function release(plant: Plant[] = [], tamper = false, runtimeMember = ''): strin
   writeFileSync(join(out, 'install.sh'), 'sh')
   writeFileSync(join(out, 'install.ps1'), 'ps1')
   writeFileSync(join(out, 'install.md'), 'md')
-  writeFileSync(join(out, 'latest.json'), JSON.stringify({ version: VERSION, files: readdirSync(version).sort() }))
+  writeFileSync(join(out, 'latest.json'), JSON.stringify(latest(readdirSync(version).sort())))
   if (tamper) writeFileSync(join(version, `acdev-${VERSION}.tar.gz`), 'changed after the checksum')
   for (const item of plant.filter((p) => p.where === 'release')) {
     mkdirSync(join(out, item.path, '..'), { recursive: true })
     writeFileSync(join(out, item.path), item.text ?? '')
   }
   return out
+}
+
+function latest(files: string[]) {
+  return { version: VERSION, tag: `v${VERSION}`, commit: 'a'.repeat(40), sdk: VERSION, base: `${Pkgs.ACDEV}/${VERSION}/`, files }
 }
 
 function guard(out: string): { code: number | null; out: string } {
@@ -100,6 +105,17 @@ describe('release guard', () => {
     const made = guard(release())
     expect(made.code, made.out).toBe(0)
     expect(made.out).toContain('are listed')
+  }, 180_000)
+
+  test('fails when latest.json names another tag, no full commit or another base', () => {
+    const out = release()
+    const files = readdirSync(join(out, VERSION)).sort()
+    writeFileSync(join(out, 'latest.json'), JSON.stringify({ ...latest(files), tag: VERSION, commit: 'abc123', base: `${Pkgs.ACDEV}/` }))
+    const made = guard(out)
+    expect(made.code).toBe(1)
+    expect(made.out).toContain(`latest.json: tag ${VERSION}, not v${VERSION}`)
+    expect(made.out).toContain('latest.json: commit abc123 is not a full sha')
+    expect(made.out).toContain(`latest.json: base ${Pkgs.ACDEV}/, not ${Pkgs.ACDEV}/${VERSION}/`)
   }, 180_000)
 
   test('fails on a file in the release that is not on the allow-list', () => {

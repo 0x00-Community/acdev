@@ -168,6 +168,10 @@ describe.skipIf(NO_INSTALL_SH)('dist and install.sh', () => {
     }
     expect(existsSync(join(out, '0.0.2', 'acdert-version'))).toBe(false)
     expect(readFileSync(join(out, 'latest'), 'utf8')).toBe('0.0.2\n')
+    const head = (await run(['git', 'rev-parse', 'HEAD'], {})).stdout.trim()
+    expect(JSON.parse(readFileSync(join(out, 'latest.json'), 'utf8'))).toEqual({
+      version: '0.0.2', tag: 'v0.0.2', commit: head, sdk: SDK, base: `${Pkgs.ACDEV}/0.0.2/`, files: readdirSync(join(out, '0.0.2')).sort(),
+    })
   }, 300_000)
 
   test('install.sh: latest and its acdev runtime into ~/.acdev, current and bin links, PATH in .zshrc once', async () => {

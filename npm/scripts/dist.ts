@@ -53,6 +53,7 @@ const { values } = parseArgs({
   options: {
     api: { type: 'string', default: join(ROOT, '..', 'vendor', 'libacde-next', 'acde-api') },
     sdk: { type: 'string' },
+    commit: { type: 'string' },
     runtime: { type: 'string' },
     version: { type: 'string', default: SELF.version },
     out: { type: 'string', default: join(ROOT, '.dist') },
@@ -70,6 +71,8 @@ const sdk = JSON.parse(readFileSync(join(api, 'package.json'), 'utf8')) as { nam
 if (sdk.name !== '@acde/api') throw new Error(`--api ${api} is ${sdk.name}, not @acde/api`)
 const sdkVersion = values.sdk ?? sdk.version ?? ''
 if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(sdkVersion)) throw new Error(`--sdk ${sdkVersion}: x.y.z`)
+const commit = values.commit ?? headCommit()
+if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error(`--commit ${commit}: the full sha of the acdev commit this release is built from`)
 const runtime = values.runtime === undefined ? null : resolve(values.runtime)
 if (runtime !== null && !existsSync(runtime)) throw new Error(`--runtime ${runtime}: no such directory`)
 
@@ -156,7 +159,8 @@ const sums = readdirSync(dir).filter((file) => file !== 'SHA256SUMS' && !file.st
   .map((file) => `${createHash('sha256').update(readFileSync(join(dir, file))).digest('hex')}  ${file}\n`)
 writeFileSync(join(dir, 'SHA256SUMS'), sums.join(''))
 writeFileSync(join(out, 'latest'), `${version}\n`)
-const latest = { version, sdk: sdkVersion, files: readdirSync(dir).filter((file) => !file.startsWith('.')).sort() }
+const files = readdirSync(dir).filter((file) => !file.startsWith('.')).sort()
+const latest = { version, tag: `v${version}`, commit, sdk: sdkVersion, base: `${Pkgs.ACDEV}/${version}/`, files }
 writeFileSync(join(out, 'latest.json'), `${JSON.stringify(latest, null, 2)}\n`)
 const scripts = ['install.sh', 'install.ps1'].map((file) => readFileSync(join(INSTALLERS, file), 'utf8'))
 const addresses = Pkgs.scriptProblems(scripts[0]!, scripts[1]!)
@@ -165,6 +169,12 @@ copyFileSync(join(INSTALLERS, 'install.sh'), join(out, 'install.sh'))
 copyFileSync(join(INSTALLERS, 'install.ps1'), join(out, 'install.ps1'))
 copyFileSync(join(INSTALLERS, 'install.md'), join(out, 'install.md'))
 console.log(`${tarball}\n${sum}`)
+
+function headCommit(): string {
+  const head = spawnSync('git', ['-C', ROOT, 'rev-parse', 'HEAD'], { encoding: 'utf8' })
+  if (head.status !== 0) throw new Error(`dist: ${ROOT} is not in a git checkout: give --commit <the full sha of the acdev commit>`)
+  return head.stdout.trim()
+}
 
 async function bundle(
   entries: string[], outdir: string, file: string | undefined, target: 'node' | 'bun',
