@@ -37,13 +37,19 @@ pub(crate) fn write(pasteboard: &NSPasteboard, entries: &[ClipboardEntry], files
         items[i].setString_forType(&string, unsafe { NSPasteboardTypeFileURL });
     }
     pasteboard.clearContents();
-    if text.is_none() && image.is_none() && urls.is_empty() {
-        return;
+    if text.is_some() || image.is_some() || !urls.is_empty() {
+        let writers: Vec<Retained<ProtocolObject<dyn NSPasteboardWriting>>> = items.into_iter().map(ProtocolObject::from_retained).collect();
+        if !pasteboard.writeObjects(&NSArray::from_retained_slice(&writers)) {
+            log::warn!("clipboard: the pasteboard did not take what was copied");
+        }
     }
-    let writers: Vec<Retained<ProtocolObject<dyn NSPasteboardWriting>>> = items.into_iter().map(ProtocolObject::from_retained).collect();
-    if !pasteboard.writeObjects(&NSArray::from_retained_slice(&writers)) {
-        log::warn!("clipboard: the pasteboard did not take what was copied");
-    }
+    WRITTEN.lock().unwrap_or_else(|e| e.into_inner()).insert(pasteboard.name().to_string(), pasteboard.changeCount());
+}
+
+static WRITTEN: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, isize>>> = std::sync::LazyLock::new(Default::default);
+
+fn ours(pasteboard: &NSPasteboard) -> bool {
+    WRITTEN.lock().unwrap_or_else(|e| e.into_inner()).get(&pasteboard.name().to_string()) == Some(&pasteboard.changeCount())
 }
 
 fn redrawn(png: &[u8]) -> Option<(Vec<u8>, Option<Retained<NSData>>)> {
@@ -88,7 +94,7 @@ fn has(pasteboard: &NSPasteboard, kinds: &[&NSPasteboardType]) -> bool {
 pub(crate) fn types(pasteboard: &NSPasteboard) -> Vec<String> {
     let files = !files(pasteboard).is_empty();
     let images = unsafe { [NSPasteboardTypePNG, NSPasteboardTypeTIFF] };
-    let image = !files && has(pasteboard, &images);
+    let image = (!files || ours(pasteboard)) && has(pasteboard, &images);
     let text = pasteboard.stringForType(unsafe { NSPasteboardTypeString }).is_some_and(|text| text.length() > 0);
     [(image, ClipboardEntry::PNG), (text, ClipboardEntry::TEXT)].into_iter().filter(|(has, _)| *has).map(|(_, mime)| mime.to_owned()).collect()
 }
@@ -218,9 +224,27 @@ mod tests {
     #[test]
     fn the_icon_finder_puts_next_to_copied_files_is_not_offered_as_an_image() {
         let board = Private::new();
-        write(&board.0, &[ClipboardEntry::new(ClipboardEntry::PNG, PNG)], &[PathBuf::from("/tmp/icon-owner.txt")]);
+        let item = NSPasteboardItem::new();
+        item.setData_forType(&NSData::with_bytes(PNG), unsafe { NSPasteboardTypePNG });
+        let url = NSURL::from_file_path("/tmp/icon-owner.txt").unwrap().absoluteString().unwrap();
+        item.setString_forType(&url, unsafe { NSPasteboardTypeFileURL });
+        assert!(board.0.writeObjects(&NSArray::from_retained_slice(&[ProtocolObject::from_retained(item)])));
         assert_eq!(types(&board.0), Vec::<String>::new());
         assert_eq!(files(&board.0), [PathBuf::from("/tmp/icon-owner.txt")]);
+    }
+
+    #[test]
+    fn an_image_copied_in_dopame_with_its_file_stays_an_image_until_someone_else_copies() {
+        let board = Private::new();
+        write(&board.0, &[ClipboardEntry::text("/p/a.png"), ClipboardEntry::new(ClipboardEntry::PNG, PNG)], &[PathBuf::from("/p/a.png")]);
+        assert_eq!(types(&board.0), ["image/png", "text/plain"]);
+        assert_eq!(files(&board.0), [PathBuf::from("/p/a.png")]);
+        board.0.clearContents();
+        let item = NSPasteboardItem::new();
+        item.setData_forType(&NSData::with_bytes(PNG), unsafe { NSPasteboardTypePNG });
+        item.setString_forType(&NSURL::from_file_path("/q/b.txt").unwrap().absoluteString().unwrap(), unsafe { NSPasteboardTypeFileURL });
+        assert!(board.0.writeObjects(&NSArray::from_retained_slice(&[ProtocolObject::from_retained(item)])));
+        assert_eq!(types(&board.0), Vec::<String>::new());
     }
 
     #[test]

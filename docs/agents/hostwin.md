@@ -296,8 +296,8 @@
     ImageIO 和每个粘贴它的应用. 每个文件一个 item 放 `public.file-url` (和访达复制的样子一样, 粘到访达就是这些文件). 文件来自
     `Window::set_clipboard_with_files` 的 `Outgoing`: 在磁盘上的用它的真实路径 (`location()`), 页面给的字节 (`system/spill.rs`) 先写进
     `$TMPDIR/acde-clipboard/<pid>-<n>/` 再放路径, 下一次复制时删掉上一次的. `text/uri-list` 不写 (页面给的 `file:` 网址已在 libacde 换成核对过的文件).
-    读: `text/plain`; `image/png` 先取 PNG, 没有时把 TIFF 转成 PNG (`NSBitmapImageRep`); 剪贴板上有文件时不列 `image/png` (访达复制文件时
-    附带的是图标); 文件 (`clipboard_files`, 粘贴时 libacde 来要) 读 `public.file-url` (同 `drop_target::file_paths`), 不作为网页类型列出.
+    读: `text/plain`; `image/png` 先取 PNG, 没有时把 TIFF 转成 PNG (`NSBitmapImageRep`); 剪贴板上有文件、而内容不是本进程写的 (`changeCount` 和最近一次写入时记下的不同) 时不列 `image/png`
+    (访达复制文件时附带的是图标; 在「文件」里复制的一张图片连同它的文件, 照旧能当图片读); 文件 (`clipboard_files`, 粘贴时 libacde 来要) 读 `public.file-url` (同 `drop_target::file_paths`), 不作为网页类型列出.
   - Linux (`platform/host_winit.rs`, arboard 加 `image-data`): 认 `text/plain` 和 `image/png`; arboard 的图片是 RGBA, 和 PNG 之间由
     `clipimage.rs` (png crate) 换. **限制**: arboard 一次只能放一种类型, 写入时优先图片, 所以同时复制图片和文字时文字丢掉; `text/uri-list` 和文件不写,
     也不读文件. 读自己放进去的内容也经 arboard: 它在自己的线程上应答, 不会自己等自己.
