@@ -78,6 +78,10 @@ The same build runs on Windows, and there too the backend opens no TCP port and 
 
 To stop a backend on Windows the runtime asks it to shut down: it takes no new connections, finishes the requests in progress and exits; after 3 seconds the runtime ends it together with the processes it started.
 
+## Native addons
+
+On Dopame the backend runs on Bun, which loads N-API addons (`sharp`, `argon2`) but not addons written against V8's own API. `acdev check`, `acdev build` and `acdev dev` stop with an error naming such a package anywhere in your `dependencies`, and say what to use instead: `bun:sqlite` or `node:sqlite` for `better-sqlite3`, `sqlite3` and `@louislam/sqlite3`, `bcryptjs` for `bcrypt`.
+
 ## Bundling
 
 `acdev build` bundles the backend into a single ES module, `backend/server.js` (target node): npm packages are bundled in, while Node built-in modules and `bun` / `bun:*` stay as imports. The same output runs on both Bun and Node.js.
