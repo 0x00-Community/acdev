@@ -14,6 +14,8 @@ acdev dev --desktop dopame   # the projects inside that desktop
 acdev dev --lock             # the desktop project's lock page alone
 ```
 
+`acdev dev` builds into a folder of its own outside the project (in your cache folder), so your backend finds packages the way an installed app does: a package that is not bundled into the backend, such as a native addon, fails in `acdev dev` just as it would once installed, instead of being found in the project's `node_modules`.
+
 - **One app project**: the app runs alone, in its own window. With several apps in one project, `--app ID` picks one.
 - **One desktop project**: the desktop runs, with its apps and services.
 - **Several projects, or `--desktop`**: everything is built and run inside one desktop: the one named by `--desktop` (an id, or a project folder), else the only desktop project among them, else `dopame`.

@@ -173,7 +173,7 @@
   `the acdev dev started here (pid N) stopped; last output: …` (只报一次); 接上去的先等它的会话文件消失 (最多 `Mcp.DELISTED_MS` 2 s, 免得又挑中
   正在退出的那个), 再照常挑, 挑到别的会话 (比如用户重起的 `acdev dev`) 就接着用, 挑不到时报 `acdev dev N stopped; <挑会话的错误>`.
 - **e2e** (`src/e2e/`): 文件 `*.e2e.{ts,tsx,js,mjs,mts}` (普通 `bun test` 匹配不到, 不会起 acdev runtime), 从 `acdev/test` 导入. 每个测试一个新 `acdev dev`
-  (`E2eRun`), 隔离: 临时 `HOME` 和 `XDG_*`、`ACDE_STORAGE` 空、`ACDE_SIZE=1280x800`、浅色、减少动画、不跑 autostart, 构建进 `.acde/test`. 失败时在
+  (`E2eRun`), 隔离: 临时 `HOME` 和 `XDG_*`、`ACDE_STORAGE` 空、`ACDE_SIZE=1280x800`、浅色、减少动画、不跑 autostart, 构建进 `E2e.build(工程)` (工程外, 和 `acdev dev` 同一处下的 `test`, 第 n 个并行槽 `test-n`). 失败时在
   `<results>/<文件>/<测试>/` 留证, 用和 `acdev evidence` 同一份代码 (`Evidence.write`, 见上面「留证」): `error.txt`、`output.log`、`screen.png`、`webs.txt`、`snapshot.txt` 和 `windows.json`、`timeline.txt`、`console.txt`、`network.txt`、`redacted.json`、`manifest.json` (客户机里 `--vm` 时再加从测试开始起的 `journal.txt`), 再加 `trace.txt` (截图比对的
   `-actual` / `-expected` / `-diff` 也在这). `--trace` 每个测试都留 `trace.html`; `-u` / `--update-screenshots` 重写基线. `TestRunner` 每个文件一个
   `bun test` 子进程, 设置走 `ACDE_TEST_*` (`settings.ts`); 默认 headless、每个测试 60 s. 结果按次存档 (`archive.ts`): 每次运行在 `.acde/test-results` 下建 `<UTC 时间>-run` (`Evidence.folder`, 不覆盖), 这就是 `<results>`; 建之前删掉不是这种名字的旧布局和更早的运行, 连同这次只留最近 `KEEP_RUNS` (20) 次 (按名字即按时间, 从旧到新删); 一次运行什么都没留下 (全部通过) 时把它的目录删掉, 不占名额.

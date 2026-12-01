@@ -1,7 +1,7 @@
 import { appendFileSync, existsSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { CONFIGS } from '../configs.ts'
-import { slug, up } from '../paths.ts'
+import { devOut, slug, up } from '../paths.ts'
 
 export interface E2eSettings {
   readonly dirs: readonly string[]
@@ -35,9 +35,12 @@ export class E2e {
   static readonly VIDEO = 'ACDEV_TEST_VIDEO'
   static readonly OUT = 'ACDEV_TEST_OUT'
   static readonly GUEST_HOME = 'ACDEV_TEST_GUEST_HOME'
-  static readonly BUILD = join('.acde', 'test')
   static readonly TIMEOUT_MS = 60_000
   static readonly SIZE = '1280x800'
+
+  static build(project: string, slot = 0): string {
+    return join(devOut(project), slot === 0 ? 'test' : `test-${slot + 1}`)
+  }
 
   static env(settings: E2eSettings): Record<string, string> {
     return {
@@ -73,7 +76,7 @@ export class E2e {
       update: env[E2e.UPDATE] === '1',
       retries: Number.isInteger(retries) && retries > 0 ? retries : 0,
       video: video === 'on' || video === 'failed' ? video : 'off',
-      out: env[E2e.OUT] || E2e.BUILD,
+      out: env[E2e.OUT] || E2e.build(dirs[0]!),
       guestHome: env[E2e.GUEST_HOME] || null,
     }
   }

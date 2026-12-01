@@ -219,7 +219,7 @@ export class TestRunner {
         update: options.update === true,
         retries: options.retries ?? 0,
         video: options.video ?? 'off',
-        out: slot === 0 ? E2e.BUILD : `${E2e.BUILD}-${slot + 1}`,
+        out: E2e.build(suite.project, slot),
         guestHome,
       }
       const report = join(scratch, `report-${index}.xml`)

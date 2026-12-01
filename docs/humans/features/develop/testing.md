@@ -36,7 +36,7 @@ Each test gets a new `acdev dev`:
 - temporary home and `XDG_*` folders, storage in memory only;
 - a 1280 × 800 screen, light mode, reduced motion, no autostart items;
 - headless unless `--headed`;
-- its own build folder `.acde/test`.
+- its own build folder, outside the project like `acdev dev`'s (see [the dev session](dev-session.md)).
 
 A test's session does not count as the project's `acdev dev`: one you run yourself keeps running, and `acdev eval` and the MCP tools never pick a test's session (only `--session <pid>` reaches it).
 

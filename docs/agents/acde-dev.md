@@ -3,7 +3,8 @@
 > 路径相对 CLI 包根 `npm/`。
 
 - 一个工程、没有 `--desktop`: 桌面工程起 `acdev runtime desktop <id>`, 应用起 `acdev runtime app <id>` (`--app` 挑). 几个工程或给了 `--desktop`: 都构建进
-  各自的 `.acde` (不许 `--out` / `--app`), 起 `acdev runtime desktop <D>`: `--desktop` 的值, 否则其中唯一的桌面工程, 否则 `dopame`: acdev 安装时不带 Dopame 桌面包 (release-distribution.md), 要先装进本机的包目录 (在 dopame 仓里 `acdev install`, 装到 `~/.local/share/acde/packages`), 没装就起不来.
+  各自的产物目录 (不许 `--out` / `--app`), 起 `acdev runtime desktop <D>`: `--desktop` 的值, 否则其中唯一的桌面工程, 否则 `dopame`: acdev 安装时不带 Dopame 桌面包 (release-distribution.md), 要先装进本机的包目录 (在 dopame 仓里 `acdev install`, 装到 `~/.local/share/acde/packages`), 没装就起不来.
+- 产物目录在工程外 (`devOut`, `src/paths.ts`): 缓存目录 (Linux `$XDG_CACHE_HOME` 或 `~/.cache`, macOS `~/Library/Caches`, Windows `%LOCALAPPDATA%`) 下的 `acdev/dev/<工程目录名>-<路径的 SHA-256 前 12 位>`, `--out` 给了才用它. 放在工程外是为了和装好的应用一样: 后端按自己文件的位置往上找包, 产物在工程里时会找到工程的 `node_modules`, 没打进 `server.js` 的包 (原生扩展) 开发时能用、装好后坏掉. `acdev test` 构建进同一处下的 `test` (`E2e.build`).
   `--desktop` 的值像路径 (含 `/`、`.` / `..`) 或当前目录下有同名工程时当作又一个工程 (要恰好一个桌面). 两个工程有同一 id 报错.
 - 契约级别: 构建后、起 acdev runtime 之前跑 `acdev runtime --version`, 从 `(contract level N)` 取运行时级别 (没有这段的旧 acdert 算第 0 级;
   10 s 不退出就结束它, 同样算第 0 级). 有工程的 `apiLevel` 与它不同时报 `<名字>: needs level N, runtime is level M` 并退出 1,
@@ -40,7 +41,7 @@
   (`Bundler.ENTRY`, bun 的 `acde-server` 命名空间、Vite 的 `\0acde-server.mjs`), 不落到随机的临时目录, 否则产物里的路径注释每次都变, 每次保存都成了后端变更.
   Vite 工程的 dev 构建开 source map 并且不压缩 (`Frameworks.#vite`; 压缩时调用栈里的函数名是 `ne` 这类), `sourcemapPathTransform` 把来源写成工程根下的路径 (`/src/App.tsx`, `Frameworks.sourceUrl`;
   工程外的文件写 `file:` URL): Vite 默认按临时输出目录算相对路径, 搬进 `.acde` 后就对不上了.
-  工程拍整个产物目录 (`.acde`); 手写的包 (`package.json` 的 `acdev`, 产物由仓库自己的脚本构建, 如 Dopame 的 `dist/`) 拍清单点名的目录
+  工程拍整个产物目录; 手写的包 (`package.json` 的 `acdev`, 产物由仓库自己的脚本构建, 如 Dopame 的 `dist/`) 拍清单点名的目录
   (`Changes.served`: 桌面入口、`assets`、后端、服务所在的顶层目录, 加 `package.json`; 有落在包根上的就拍整个包), 这些目录即使叫 `dist` /
   `build` 也照样监听. 手写的包快照没变 (改的是 `src/` 这类源码) 时不重载, 等它自己的构建写出产物再比; 工程快照没变时照旧整页重载.
 - **有窗口的会话不轻易退出** (`DevSession.#resilient`: 不带 `--headless`、不是测试会话): acdev runtime 以非 0 退出 (崩溃、被外面杀掉), 又不是
@@ -52,7 +53,7 @@
   告诉运行时 `{"type":"build","app"?,"ok":false,"error"}`: 对这个工程上一次好的构建里的每个应用一条, 显示的桌面在这个工程里时再加一条不带 app 的
   (`DevSession.buildTargets`); `error` 是去掉终端控制序列的整段错误 (`DevSession.buildError`, `stripVTControlCharacters`). 失败记在 `Unit.broken`
   (目标和文字), 运行时重起后 `hello` 之后重发. 下一次构建成功时先对同样的目标发 `{"type":"build","app"?,"ok":true}` 再比较产物、决定重载: 手写的包修好后的产物常和
-  上次好的一样 (`reload === 'none'`), 那时不重载, 但横幅和状态也要清掉. 失败的构建不碰 `.acde` (见 `cli-overview.md` 的 `<out>.next`), 所以「窗口留着
+  上次好的一样 (`reload === 'none'`), 那时不重载, 但横幅和状态也要清掉. 失败的构建不碰产物目录 (见 `cli-overview.md` 的 `<out>.next`), 所以「窗口留着
   上一次好的构建」对之后新开的窗口和重载也成立. 运行时一侧 (横幅、console 里的 `build` 条目) 见 `hostwin.md`「构建失败的横幅」
   和 libacde `docs/agents/dev/dev-ipc.md`. 宿主窗口的桌面会话里 `acdev console` 不带 `--web` 只读桌面的日志 (`PageLogs.read` 只在客户机里合并各页面),
   应用的 build 条目要 `--web <应用>` 看.

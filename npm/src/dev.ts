@@ -12,7 +12,7 @@ import type { Reload, Snapshot } from './build/changes.ts'
 import { DevClient, type Message } from './session/ipc.ts'
 import { AppPackage, type Built } from './package.ts'
 import { Project } from './app.ts'
-import { contains, E2E_FILE, SKIPPED } from './paths.ts'
+import { contains, devOut, E2E_FILE, SKIPPED } from './paths.ts'
 import { Runtime, type Child, type RuntimeProbe } from './session/runtime.ts'
 import { Claims, Sessions, type Reloaded } from './session/sessions.ts'
 import { TreeWatch, type Watching } from './watch.ts'
@@ -140,11 +140,11 @@ export class DevSession {
   constructor(options: DevOptions) {
     const packages = (options.dirs.length ? options.dirs : ['.']).map((dir) => new AppPackage(dir))
     if (options.out !== undefined && packages.length > 1)
-      throw new Error('--out is for one project; with several, each builds into its own .acde')
+      throw new Error('--out is for one project; with several, each builds into its own directory')
     this.#units = []
     for (const pkg of packages) {
       if (this.#units.some((u) => u.pkg.dir === pkg.dir)) continue
-      this.#units.push({ pkg, out: resolve(pkg.dir, options.out ?? '.acde'), built: null })
+      this.#units.push({ pkg, out: options.out === undefined ? devOut(pkg.dir) : resolve(pkg.dir, options.out), built: null })
     }
     this.#desktop = options.desktop === undefined ? null : this.#desktopOf(options.desktop)
     if (options.app !== undefined && this.multiple) {
@@ -213,7 +213,7 @@ export class DevSession {
     const pkg = new AppPackage(dir)
     const known = this.#units.find((u) => u.pkg.dir === pkg.dir)
     if (known) return known
-    const unit: Unit = { pkg, out: resolve(pkg.dir, '.acde'), built: null }
+    const unit: Unit = { pkg, out: devOut(pkg.dir), built: null }
     this.#units.push(unit)
     return unit
   }

@@ -126,7 +126,7 @@ describe('acdev test', () => {
     expect(readFileSync(join(left, 'console.txt'), 'utf8')).toBe('   1 log    alpha#7  alpha ready\n')
     expect(readFileSync(join(left, 'screen.png')).subarray(1, 4).toString()).toBe('PNG')
     expect(existsSync(join(lastRun(s.project), 'e2e-tasks'))).toBe(false)
-    expect(existsSync(join(s.project, '.acde/test/web'))).toBe(true)
+    expect(existsSync(join(E2e.build(s.project), 'web'))).toBe(true)
     const recorded = JSON.parse(readFileSync(join(s.project, '.acde/test-results/last-run.json'), 'utf8'))
     expect(recorded).toEqual({ status: 'failed', failed: [{ file: 'e2e/broken.e2e.ts', test: 'looks for what is not there' }] })
     const again = await acdeTest(s, ['--last-failed'])

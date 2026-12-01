@@ -1,9 +1,9 @@
 import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync } from 'node:fs'
-import { isAbsolute, join } from 'node:path'
+import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { Browser, Lookup } from './devtools.ts'
-import { slug } from './paths.ts'
+import { cacheDir, slug } from './paths.ts'
 
 interface TargetInfo {
   readonly targetId: string
@@ -23,15 +23,8 @@ export class DevtoolsBrowser {
   static readonly CALL_MS = 10_000
   static readonly ALIVE_MS = 2_000
 
-  static cacheDir({ platform, env, home }: Lookup): string {
-    if (platform === 'win32') return env['LOCALAPPDATA'] || join(home, 'AppData', 'Local')
-    if (platform === 'darwin') return join(home, 'Library', 'Caches')
-    const set = env['XDG_CACHE_HOME']
-    return set && isAbsolute(set) ? set : join(home, '.cache')
-  }
-
   static profile(lookup: Lookup, browser: Browser): string {
-    return join(DevtoolsBrowser.cacheDir(lookup), 'acdev', 'devtools', slug(browser.name).toLowerCase())
+    return join(cacheDir(lookup), 'acdev', 'devtools', slug(browser.name).toLowerCase())
   }
 
   static args(profile: string): string[] {
