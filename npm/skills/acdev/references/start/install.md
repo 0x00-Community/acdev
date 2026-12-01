@@ -151,14 +151,15 @@ target=aarch64-apple-darwin
 ext=xz
 base=https://pkgs.dopame.ai/acdev
 version=$(curl -fsSL "$base/latest" | tr -d ' \r\n')
+sha256() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
 mkdir -p ~/.acdev-runtime && cd ~/.acdev-runtime
 curl -fsSLO "$base/$version/acdevrt-$target.tar.$ext" -O "$base/$version/SHA256SUMS"
-grep -E " acdevrt-$target\.tar\.$ext\$" SHA256SUMS | sha256sum -c - &&
+grep -E " acdevrt-$target\.tar\.$ext\$" SHA256SUMS | sha256 -c - &&
   if [ "$ext" = zst ]; then zstd -dc "acdevrt-$target.tar.zst" | tar -xf -; else tar -xJf "acdevrt-$target.tar.xz"; fi
 )
 ```
 
-`sha256sum` prints `OK`; if it doesn't, nothing is extracted. Then point acdev at it: add this line to your shell's startup file, and run it in the current terminal too:
+The check (`sha256sum` on Linux, `shasum -a 256` on macOS, which has no `sha256sum`) prints `OK`; if it doesn't, nothing is extracted. Then point acdev at it: add this line to your shell's startup file, and run it in the current terminal too:
 
 ```sh
 export ACDEV_RUNTIME="$HOME/.acdev-runtime/acdev"
@@ -204,9 +205,10 @@ On its own, `acdev dev` runs only your app. To run it inside Dopame's desktop (`
 (
 base=$(curl -fsSL https://pkgs.dopame.ai/acde-dopame/latest.json | sed -n 's/.*"base": *"\([^"]*\)".*/\1/p')
 packages="${XDG_DATA_HOME:-$HOME/.local/share}/acde/packages"
+sha256() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
 mkdir -p "$packages" && cd "$(mktemp -d)"
 curl -fsSLO "${base}dopame.tar.gz" -O "${base}SHA256SUMS"
-sha256sum -c SHA256SUMS &&
+sha256 -c SHA256SUMS &&
   rm -rf "$packages/dopame" && tar -xzf dopame.tar.gz -C "$packages"
 )
 ```
