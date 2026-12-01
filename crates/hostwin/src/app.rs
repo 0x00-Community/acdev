@@ -699,7 +699,7 @@ impl App {
     }
 
     fn data_drag_over(&mut self, server: &Server) {
-        let Some(drag) = &mut self.data_drag else { return };
+        let Some(drag) = self.data_drag.as_mut().filter(|drag| !drag.data.is_empty()) else { return };
         let (x, y) = self.pointer;
         let hit = server.state().hit(x, y).filter(|hit| !hit.bar && !hit.blocked && hit.target != drag.source);
         let now = hit.as_ref().map(|hit| hit.target);
@@ -737,7 +737,7 @@ impl App {
     }
 
     fn drop_data_drag(&mut self, server: &Server) -> bool {
-        let Some(drag) = self.data_drag.take() else { return false };
+        let Some(drag) = self.data_drag.take().filter(|drag| !drag.data.is_empty()) else { return false };
         let Some(over) = drag.over else { return false };
         let (x, y) = self.pointer;
         let Some(hit) = server.state().hit(x, y).filter(|hit| hit.target == over && !hit.blocked) else {

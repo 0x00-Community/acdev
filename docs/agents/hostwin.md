@@ -146,7 +146,7 @@
   dragover / drop 由 `DragSource` 自己按指针做, hostwin (`App` 的 `data_drag`, `Cmd::StartDrag`) 只管别的窗口: 按住左键时才接 (否则回
   `dragend {button: 0}`), 指针移到别的 web 上发 `dndenter` (类型) / `dndmove`, 离开发 `dndleave`; 在别的窗口上松手发 `dnddrop` (数据) 再给源
   `dragend {button: 1}`, 不发 `pointerup`; 在源窗口里或没有窗口处松手照常发 `pointerup`. 数据来自页面, 没有 `files` (页面不能替用户担保
-  文件). 没有拖动图标.
+  文件); 只带文件、没有数据的拖动不进别的窗口 (不发 `dndenter` / `dnddrop`, 松手照常是源窗口的 `pointerup`), 只等拖出. 没有拖动图标.
 - **拖出** (macOS): 页面发起的拖动带了文件 (`Window::start_drag_with_files`; 是哪些文件、怎么核对见 libacde `docs/agents/web/fs.md`「交给系统的文件」,
   这里只拿到打开好的 `acde::runtime::Outgoing`, 没有页面给的路径) 时, `Cmd::StartDrag` 带着它们 (`DataDrag.files`). 指针移出宿主窗口的内容区
   (`shell/drag_out.rs` `Outbound::leaves`: 按逻辑坐标, 不靠 `PointerLeave`, 按着键时它不一定来) 就交给系统: `Host::drag_out` →
