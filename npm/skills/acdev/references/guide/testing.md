@@ -34,7 +34,7 @@ The test function receives:
 | Name | What it is |
 | --- | --- |
 | `app` | For an app project, its window (`AppWindow`); for a desktop project, `null` |
-| `acdev` | The whole session (`Acde`): open apps, take screenshots, emulate, fake requests, and more |
+| `acde` | The whole session (`Acde`): open apps, take screenshots, emulate, fake requests, and more |
 | `home` | This test's temporary `HOME` |
 | `settings` | The settings for this run |
 
