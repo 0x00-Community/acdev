@@ -2,8 +2,38 @@
 
 > CLI 相关路径相对 `npm/`, 安装器在仓库根 `scripts/`。
 
-仓库里没有 CI 工作流. 下面记的是仓库里已有的打包脚本 (`npm/scripts/dist.ts`)、安装器 (`scripts/release/install.sh`、`scripts/release/install.ps1`)、
+发布由 GitHub Actions 的 `.github/workflows/release.yaml` 做 (acdev-next#56, 见下「发布工作流」). 下面记的是打包脚本 (`npm/scripts/dist.ts`、
+`scripts/release/pack.sh`)、上传脚本 (`scripts/release/publish.sh`)、安装器 (`scripts/release/install.sh`、`scripts/release/install.ps1`)、
 发布检查 (`scripts/release/release-guard.ts`) 和安装后的目录布局.
+
+## 发布工作流 (`.github/workflows/release.yaml`)
+
+- **触发**: 推送标签 `vX.Y.Z`; 或手动 `workflow_dispatch`, 输入一个已有的标签, 用这个工作流 (默认分支上的) 构建并发布那个标签的提交
+  (给工作流出现之前的标签用, 如 v1.2.2). 普通推送和 PR 不跑.
+- **plan**: 标签必须是 `vX.Y.Z`, 并且等于那个提交里 `Cargo.toml` 的 `[workspace.package] version` 和 `npm/package.json` 的 `version`, 否则整个流程停下.
+- **build** (四个平台各在自己的系统上原生编, 不交叉编译; 一个失败就取消其余, `fail-fast`): `x86_64-unknown-linux-gnu` 在 `ubuntu-24.04`
+  (glibc 2.39, 同本地构建), `x86_64-pc-windows-msvc` 在 `windows-2025`, `aarch64-apple-darwin` 在 `macos-15`, `x86_64-apple-darwin` 在
+  `macos-15-intel` (GitHub 仍提供的 Intel 镜像; `macos-13` 2025-12 退役, `macos-14` 2026-11-02 退役). 各平台编 `acdev` (`--profile dist`) 和
+  `acdevtool` (`--release`), Linux 那一格另编客户机的 `acdevd`、`acdev-agent` (x86_64、aarch64 musl), 按 `<triple>/`、`vm/` 交出 (同本地构建输出的布局).
+  缓存: `Swatinem/rust-cache` (按目标分开, 所有 crate 共用一个 `CARGO_TARGET_DIR`) 和 bun 的安装缓存, macOS 按 10 倍计费, 靠它少编依赖.
+  macOS 的 `MACOSX_DEPLOYMENT_TARGET` 是 11.0. Rust 版本和 bun 版本写在工作流的 `env` 里.
+- **私有依赖**: libacde-next 子模块、它的 blitz 子模块、Cargo 的 git 依赖 acde-scene、acss 都是私有仓库. 工作流用一个只读令牌 (secret
+  `RELEASE_DEPS_TOKEN`) 取它们: 检出用它, 另把 `ssh://git@github.com/`、`git@github.com:`、`https://github.com/` 改写成带令牌的 HTTPS 地址
+  (`git config --global url.*.insteadOf`), Cargo 照 `.cargo/config.toml` 用 git 命令行取, 也走这条. 不依赖 gitea.
+- **publish** (四个都成功才跑): 检出发布的那个提交 (dist.ts、release-guard.ts 用它的), 另检出工作流所在提交的 `scripts/release/`
+  (pack.sh、publish.sh 用这一份, 手动重发旧标签时它比那个提交新); `pack.sh` 把各平台程序打成归档, `dist.ts --runtime` 放进版本目录并写
+  `SHA256SUMS`、`latest`、`latest.json`; 从归档起 CLI (`--help`、`acdev check`), `release-guard.ts` 查四个平台; 最后 `publish.sh` 上传.
+  只有上传那一步拿 R2 的密钥 (secrets `R2_ACCOUNT_ID`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`, 变量 `R2_BUCKET`). 同一时间只跑一个发布 (`concurrency: release`).
+- **`scripts/release/pack.sh VERSION BUILT OUT`**: `BUILT` 里每个 `<triple>/` 的 `acdev[.exe]`、`acdevtool[.exe]` 各打一个 `acdevrt-<triple>`、
+  `acdevtools-<triple>` (格式按 triple, 见下「压缩格式」), `BUILT/vm/` 的四个客户机程序打成 `acdev-guest-<版本>.tar.gz`; ustar、属主 0、
+  权限 755、时间 2000-01-01, 同样的程序得到同样的字节. 本地构建的输出目录 (`<triple>/`、`vm/`) 也直接能用.
+- **`scripts/release/publish.sh RELEASE`** (R2 的 S3 接口, curl `--aws-sigv4 'aws:amz:auto:s3'`, 密钥经 stdin 给 `curl -K -`, 不上命令行; 同旧 acdev 的发布工作流):
+  1. 读桶里的 `acdev/latest`: 要发的版本不比它新就拒绝. `latest` 指过的版本 (现在的和更早的) 一律不覆盖; 比它新、还没当过 latest 的版本可以整体替换.
+  2. 按 `SHA256SUMS` 逐个 PUT 版本目录的文件, 最后 PUT `SHA256SUMS`, 再逐个读回, 按 `SHA256SUMS` 核对 SHA-256.
+  3. 删掉 `acdev/<版本>/` 下这次没有的对象 (以前不完整的上传), 用 ListObjectsV2 列出.
+  4. 然后才是根上的文件: `install.sh`、`install.ps1`、`install.md`、`latest.json`, 最后 `latest`, 每个读回核对.
+  单个 PUT 传整个文件: R2 的 S3 单次上传上限是 5 GiB 少 5 MiB (Cloudflare R2 文档「Limits」), 运行时最大的约 180 MB; wrangler 的 300 MiB 上限与此无关.
+  版本目录的文件 `Cache-Control: public, max-age=3600` (还没当过 latest 时可能被替换), 根上的文件 `public, max-age=0, must-revalidate`.
 
 一次发布、一个版本号, 把四个平台的 `acdevrt-<triple>` (运行时)、`acdevtools-<triple>` (宿主小工具 `acdevtool`)、客户机程序
 `acdev-guest-<版本>.tar.gz` (两个架构的 acdevd 和客户机代理)、SDK `acde-api-<版本>.tar.gz`、`acdev` 命令行和安装器一起放进
@@ -29,7 +59,7 @@ TLS 的加密底层是 ring, 不是 aws-lc: aws-lc-sys 在 Windows x86_64 上要
 `relay SOCKET` (Windows 上命令行经它连 QMP 和客户机代理的 Unix 套接字) 和 `view` (客户机窗口, 见 `viewer.md`; 只在 unix 上编进去, 命令行目前只在 Linux 上用). 官网 `https://dopame.ai/install.*` 指向这里. 本地托管目录就是
 dist.ts 的 `--out`: `install.sh`、`install.ps1`、`install.md`、`latest` (版本号)、`latest.json` (`{version, tag, commit, sdk, base, files}`: 版本号、发版标签 `v<版本>`、打包所用的 acdev 提交 (完整 sha; 默认取检出的 `git rev-parse HEAD`, 不是 git 检出时用 `--commit <sha>` 给出, 两者都没有就在打包前失败)、SDK 版本号、版本目录的地址 `Pkgs.ACDEV/<版本>/` 和版本目录里的全部文件; `release-guard.ts` 核对版本、标签、提交的格式、地址和文件) 和上面的版本目录.
 
-**托管**: 下载站是 Cloudflare R2 的桶 `dl-0x00` (账号 `08a4be188a15a094c20569deaf38a2a5`), 经 `https://dl.0x00.community` 公开, 没有目录列表, 所以安装器和命令行只按 `latest`、`latest.json`、`SHA256SUMS` 里写明的路径取文件. 发版把 dist.ts 的 `--out` 目录按原路径传进这个桶. wrangler 的 `r2 object put` 一次最多传 300 MiB, 更大的文件要走分段上传 (R2 的 S3 兼容接口的 multipart upload). 旧地址 `https://pkgs.dopame.ai` 路径相同, 暂时仍可用.
+**托管**: 下载站是 Cloudflare R2 的桶 `dl-0x00` (账号 `08a4be188a15a094c20569deaf38a2a5`), 经 `https://dl.0x00.community` 公开, 没有目录列表, 所以安装器和命令行只按 `latest`、`latest.json`、`SHA256SUMS` 里写明的路径取文件. 发版把 dist.ts 的 `--out` 目录按原路径传进这个桶 (`publish.sh`, 见上「发布工作流」). wrangler 的 `r2 object put` 一次最多传 300 MiB; `publish.sh` 走 S3 接口, 单次上限约 5 GiB. 旧地址 `https://pkgs.dopame.ai` 路径相同, 暂时仍可用.
 
 **运行时**: 命令行、调试运行时、页面资源和 SDK 是同一次发布, 同一个版本号, 都在 `acdev/<版本>/` 里, 由同一份 `SHA256SUMS`
 校验. 安装器 (含 `--version` / `-Version`) 取 `acdev-<版本>.tar.gz`、`acdevrt-<triple>` (按 SHA256SUMS 里列的: `.tar.zst`, 否则 `.tar.xz`; Windows `.tar.gz`), 再取 SHA256SUMS 里

@@ -1,2 +1,4 @@
 install.md text eol=lf
 install.sh text eol=lf
+pack.sh text eol=lf
+publish.sh text eol=lf
