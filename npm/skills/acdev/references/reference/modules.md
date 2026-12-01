@@ -355,7 +355,7 @@ type TerminalEvent =
 
 ## acde:network
 
-Linux only (Dopame OS, or any Linux with NetworkManager). Needs `network`.
+Linux (Dopame OS, or any Linux with NetworkManager) and macOS. Needs `network`.
 
 ```ts
 interface AcdeNetwork {
@@ -365,6 +365,8 @@ interface AcdeNetwork {
   activate(iface: string): Promise<void>
   disconnect(iface: string): Promise<void>
   setWifiEnabled(on: boolean): Promise<void>
+  requestLocation(): Promise<'granted' | 'denied' | 'undetermined'>
+  openSettings(pane: 'network' | 'wifi' | 'location'): Promise<void>
   on(type: 'changed', handler: (state: NetworkState) => void): () => boolean
   watch(callback: (state: NetworkState) => void): void
 }
@@ -386,17 +388,23 @@ interface NetworkDevice {
   strength?: number
   carrier?: boolean
   speed?: number
+  switchable?: boolean
 }
 
 interface WifiNetwork {
   ssid: string
   strength: number
   secure: boolean
-  band: '2.4GHz' | '5GHz'
+  band: '2.4GHz' | '5GHz' | '6GHz'
   active: boolean
   saved: boolean
 }
 ```
+
+- Failures carry a `reason`: `password_required` (ask for the password, then `connect(ssid, password)`), `not_in_range`, `no_wifi`, `no_device`, `network_failed`, `network_unavailable` (Linux: NetworkManager is not running), `wifi_off` (macOS), `location_required` (macOS, `code: 'forbidden'`).
+- On macOS status, `on('changed')` and `setWifiEnabled` need no permission. Wi-Fi names are location data there: until the user gives the app Location access, `state()` has no `ssid`, and `networks()`, `connect()` and `activate()` on Wi-Fi reject with `reason: 'location_required'`. Call `requestLocation()` from a click (it shows the system's question once and resolves `'granted'`, `'denied'` or `'undetermined'`); after `'denied'` only the user can change it, so offer `openSettings('location')`. The app's Info.plist needs `NSLocationWhenInUseUsageDescription` (the `acdev` binary and Dopame.app have it; without it `requestLocation()` rejects with `unsupported`).
+- On macOS wired devices carry `switchable: false`: `activate` and `disconnect` on them reject with `code: 'unsupported'`; offer `openSettings('network')`. `activate` on Wi-Fi joins the first saved network in range; enterprise (802.1X) Wi-Fi is joined in macOS settings. `connectivity` is `full` when there is a default route and the system's captive-portal check is not waiting (macOS has no public internet probe), `portal` when it is.
+- On Linux `requestLocation()` resolves `'granted'` at once and `openSettings` rejects with `unsupported`.
 
 ## acde:system
 

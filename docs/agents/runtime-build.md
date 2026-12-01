@@ -37,9 +37,11 @@ napi-rs 在 MSVC 上经 `GetProcAddress` 在本进程里找 `napi_*`, 所以 `ac
 ## macOS 的 Info.plist
 
 `acdev` 可执行文件的 `__TEXT,__info_plist` 段带 `NSCameraUsageDescription` / `NSMicrophoneUsageDescription` (macOS 没有它们时拒绝或结束要摄像头、
-麦克风的进程), 内容在 `src/Info.plist`, `src/main.rs` 用 `#[used]` + `#[unsafe(link_section = "__TEXT,__info_plist")]` 的静态数组
+麦克风的进程) 和 `NSLocationWhenInUseUsageDescription` (`acde:network` 的 `requestLocation()`: macOS 把 Wi-Fi 名字算作位置信息, 没有这条时不弹定位授权,
+libacde 直接回 `unsupported`), 内容在 `src/Info.plist`, `src/main.rs` 用 `#[used]` + `#[unsafe(link_section = "__TEXT,__info_plist")]` 的静态数组
 `include_bytes!` 进去. 不用链接参数 `-sectcreate`: CI 用 cargo-zigbuild 编 macOS, zig 的链接器不认它.
-放进 `.app` 后 (下一节) 以包里的 Info.plist 为准, 所以打包的一方要把这两条用途说明也写进去.
+放进 `.app` 后 (下一节) 以包里的 Info.plist 为准, 所以打包的一方要把这三条用途说明也写进去 (dopame 的 `scripts/release/macos.ts`).
+裸跑的 `acdev` 由终端起, 定位授权弹窗算在谁名下、记给 `org.dopame.Acde` 还是终端, 没有实测.
 
 ## macOS 应用包 (`src/bundle.rs`)
 

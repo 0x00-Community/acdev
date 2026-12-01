@@ -30,7 +30,7 @@ The `capabilities` in your config decide which modules an app can import:
 | --- | --- |
 | `fs` | `acde:fs`. `true`: the app's private folder and the folders the user picks for it. `{ "roots": ["downloads", … ] }` adds shared places; see [Files and folders](files.md) |
 | `terminal` | `acde:terminal`: pseudo-terminals |
-| `network` | `acde:network`: network settings, Wi-Fi (Linux only, including Dopame OS) |
+| `network` | `acde:network`: network settings, Wi-Fi (Linux, including Dopame OS, and macOS; on macOS Wi-Fi names need the user's Location permission) |
 | `system` | `acde:system`: host name, time zone and clock sync, storage, the user (Linux only) |
 | `bluetooth` | `acde:bluetooth`: the adapter, pairing and devices (Linux only) |
 | `audio` | `acde:audio`: sound devices, volume, streams (Linux only) |

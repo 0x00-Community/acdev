@@ -10,5 +10,7 @@
 	<string>An acde app asks to use the camera.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>An acde app asks to use the microphone.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>An acde app asks for Location to show the names of Wi-Fi networks.</string>
 </dict>
 </plist>
