@@ -5,6 +5,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import acdeVite from './vite-plugin.ts'
 import { InlineStyles } from './inline-styles.ts'
+import { napiAddons, shipAddons } from './natives.ts'
 import { PackageManager } from '../pm.ts'
 import { Runtime } from '../session/runtime.ts'
 
@@ -238,7 +239,7 @@ export abstract class Bundler {
 
   protected abstract page(job: WebJob): Promise<string>
   abstract service(name: string, entry: string, out: string, dir: string): Promise<void>
-  protected abstract server(job: BackendJob, wrapper: string): Promise<void>
+  protected abstract server(job: BackendJob, wrapper: string, addons: readonly string[]): Promise<void>
 
   async preload(out: string): Promise<void> {
     const fromSource = import.meta.url.endsWith('.ts')
@@ -257,7 +258,9 @@ export abstract class Bundler {
 
   async backend(job: BackendJob): Promise<void> {
     mkdirSync(job.out, { recursive: true })
-    await this.server(job, Bundler.wrapper(job.entry))
+    const addons = napiAddons(job.dir)
+    await this.server(job, Bundler.wrapper(job.entry), [...addons.keys()])
+    shipAddons(addons, job.out)
     writeFileSync(join(job.out, 'package.json'), '{ "type": "module" }\n')
   }
 
@@ -432,12 +435,12 @@ export class BunBundler extends Bundler {
     imports.check()
   }
 
-  protected async server(job: BackendJob, wrapper: string): Promise<void> {
+  protected async server(job: BackendJob, wrapper: string, addons: readonly string[]): Promise<void> {
     const onBun = (process.env['ACDEV_HOST_RUNTIME'] || (process.versions['bun'] ? 'bun' : 'node')) === 'bun'
     const result = await Bun.build({
       ...BunBundler.OPTIONS,
       target: job.dev && onBun ? 'bun' : 'node',
-      external: ['bun', 'bun:*'],
+      external: ['bun', 'bun:*', ...addons.flatMap((name) => [name, `${name}/*`])],
       entrypoints: [Bundler.ENTRY],
       outdir: job.out,
       splitting: job.splitting,
@@ -680,7 +683,7 @@ export class ViteBundler extends Bundler {
     imports.check()
   }
 
-  protected async server(job: BackendJob, wrapper: string): Promise<void> {
+  protected async server(job: BackendJob, wrapper: string, addons: readonly string[]): Promise<void> {
     const { vite, options, single } = await this.#load()
     await vite.build({
       ...ViteBundler.#common(job.dir),
@@ -702,7 +705,7 @@ export class ViteBundler extends Bundler {
         target: 'node22',
         [options]: {
           input: Bundler.ENTRY,
-          external: [/^bun(?::|$)/],
+          external: [/^bun(?::|$)/, ...addons.map((name) => new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:/|$)`))],
           output: {
             format: 'es',
             entryFileNames: 'server.js',

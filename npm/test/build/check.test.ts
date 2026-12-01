@@ -1,8 +1,8 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { which } from '../../launcher.mjs'
-import { unloadableAddons } from '../../src/build/natives.ts'
+import { napiAddons, shipAddons, unloadableAddons } from '../../src/build/natives.ts'
 import { AppPackage } from '../../src/package.ts'
 import { Pkgs } from '../../src/pkgs.ts'
 import { Sdk } from '../../src/sdk.ts'
@@ -355,4 +355,29 @@ test('native addons Bun cannot load are reported with what to use instead; N-API
     'backend dependency better-sqlite3 (through knex) is a native addon Bun cannot load; use bun:sqlite or node:sqlite instead',
     'backend dependency legacy is a native addon Bun cannot load; use a pure JavaScript, WebAssembly or N-API package instead',
   ])
+})
+
+test('N-API addons go external and travel into the backend with their Linux platform packages only', () => {
+  const dir = tmp()
+  const pkg = (at: string, json: object, files: Record<string, string> = {}) => {
+    mkdirSync(at, { recursive: true })
+    writeFileSync(join(at, 'package.json'), JSON.stringify(json))
+    for (const [name, data] of Object.entries(files)) {
+      mkdirSync(join(at, name, '..'), { recursive: true })
+      writeFileSync(join(at, name), data)
+    }
+  }
+  const modules = join(dir, 'node_modules')
+  pkg(dir, { dependencies: { sharp: '1', ms: '1' } })
+  pkg(join(modules, 'ms'), {})
+  pkg(join(modules, 'sharp'), { dependencies: { color: '1' }, optionalDependencies: { '@img/sharp-linux-x64': '1', '@img/sharp-darwin-arm64': '1' } })
+  pkg(join(modules, 'color'), {})
+  pkg(join(modules, '@img/sharp-linux-x64'), {}, { 'lib/sharp.node': 'ELF napi_register_module_v1' })
+  pkg(join(modules, '@img/sharp-darwin-arm64'), {}, { 'lib/sharp.node': 'Mach-O napi_register_module_v1' })
+  const addons = napiAddons(dir)
+  expect([...addons.keys()]).toEqual(['sharp'])
+  const out = join(dir, 'out')
+  shipAddons(addons, out)
+  expect(readdirSync(join(out, 'node_modules')).sort()).toEqual(['@img', 'color', 'sharp'])
+  expect(readdirSync(join(out, 'node_modules', '@img'))).toEqual(['sharp-linux-x64'])
 })

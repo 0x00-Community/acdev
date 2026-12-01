@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { cpSync, existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 interface PackageJson {
@@ -14,6 +14,7 @@ export const NATIVE_REPLACEMENTS: Readonly<Record<string, string>> = {
 }
 const NAPI = Buffer.from('napi_register_module_v1')
 const ADDON_DEPTH = 4
+const PLATFORM = /(?:^|[-/])(?:linux|darwin|win32|android|freebsd|wasm32)(?:-|$)/
 
 export function unloadableAddons(project: string): string[] {
   const errors: string[] = []
@@ -28,6 +29,45 @@ export function unloadableAddons(project: string): string[] {
   }
   for (const dep of dependencies(packageJson(project))) visit(project, dep, [])
   return errors
+}
+
+export function napiAddons(project: string): Map<string, string> {
+  const found = new Map<string, string>()
+  const seen = new Set<string>()
+  const visit = (from: string, name: string) => {
+    const dir = find(from, name)
+    if (!dir || seen.has(dir)) return
+    seen.add(dir)
+    const json = packageJson(dir)
+    if (!PLATFORM.test(name) && !Object.hasOwn(NATIVE_REPLACEMENTS, name) && !v8Addon(dir, json) && napiAddon(dir, json)) found.set(name, dir)
+    for (const dep of dependencies(json)) visit(dir, dep)
+  }
+  for (const dep of dependencies(packageJson(project))) visit(project, dep)
+  return found
+}
+
+export function shipAddons(addons: ReadonlyMap<string, string>, out: string): void {
+  const copied = new Set<string>()
+  const copy = (name: string, dir: string) => {
+    if (copied.has(name)) return
+    copied.add(name)
+    cpSync(realpathSync(dir), join(out, 'node_modules', name), { recursive: true, verbatimSymlinks: true })
+    const json = packageJson(dir)
+    for (const dep of dependencies(json).filter(forDopame)) {
+      const at = find(dir, dep)
+      if (at) copy(dep, at)
+    }
+  }
+  for (const [name, dir] of addons) copy(name, dir)
+}
+
+function napiAddon(dir: string, json: PackageJson): boolean {
+  return Object.keys(json.optionalDependencies ?? {}).some((dep) => PLATFORM.test(dep))
+    || addons(dir, ADDON_DEPTH).some((file) => readFileSync(file).includes(NAPI))
+}
+
+function forDopame(dep: string): boolean {
+  return !PLATFORM.test(dep) || (/linux/.test(dep) && !/musl/.test(dep))
 }
 
 function message(name: string, via: readonly string[]): string {
