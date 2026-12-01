@@ -1,11 +1,12 @@
 use std::path::PathBuf;
 
 use acde::render::ClipboardEntry;
+use objc2::AnyThread;
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_app_kit::{
-    NSBitmapImageFileType, NSBitmapImageRep, NSPasteboard, NSPasteboardItem, NSPasteboardType, NSPasteboardTypeFileURL, NSPasteboardTypePNG,
-    NSPasteboardTypeString, NSPasteboardTypeTIFF, NSPasteboardWriting,
+    NSBitmapFormat, NSBitmapImageFileType, NSBitmapImageRep, NSDeviceRGBColorSpace, NSPasteboard, NSPasteboardItem, NSPasteboardType, NSPasteboardTypeFileURL,
+    NSPasteboardTypePNG, NSPasteboardTypeString, NSPasteboardTypeTIFF, NSPasteboardWriting,
 };
 use objc2_foundation::{NSArray, NSData, NSDictionary, NSString, NSURL};
 
@@ -15,16 +16,15 @@ pub(crate) fn general() -> Retained<NSPasteboard> {
 
 pub(crate) fn write(pasteboard: &NSPasteboard, entries: &[ClipboardEntry], files: &[PathBuf]) {
     let text = ClipboardEntry::find(entries, ClipboardEntry::TEXT).map(|entry| String::from_utf8_lossy(&entry.data).into_owned());
-    let png = ClipboardEntry::find(entries, ClipboardEntry::PNG).map(|entry| entry.data.as_slice());
+    let image = ClipboardEntry::find(entries, ClipboardEntry::PNG).and_then(|entry| redrawn(&entry.data));
     let first = NSPasteboardItem::new();
     if let Some(text) = &text {
         first.setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString });
     }
-    if let Some(png) = png {
-        let data = NSData::with_bytes(png);
-        first.setData_forType(&data, unsafe { NSPasteboardTypePNG });
-        if let Some(tiff) = NSBitmapImageRep::imageRepWithData(&data).and_then(|image| image.TIFFRepresentation()) {
-            first.setData_forType(&tiff, unsafe { NSPasteboardTypeTIFF });
+    if let Some((png, tiff)) = &image {
+        first.setData_forType(&NSData::with_bytes(png), unsafe { NSPasteboardTypePNG });
+        if let Some(tiff) = tiff {
+            first.setData_forType(tiff, unsafe { NSPasteboardTypeTIFF });
         }
     }
     let urls: Vec<Retained<NSURL>> = files.iter().filter_map(NSURL::from_file_path).collect();
@@ -37,13 +37,48 @@ pub(crate) fn write(pasteboard: &NSPasteboard, entries: &[ClipboardEntry], files
         items[i].setString_forType(&string, unsafe { NSPasteboardTypeFileURL });
     }
     pasteboard.clearContents();
-    if text.is_none() && png.is_none() && urls.is_empty() {
+    if text.is_none() && image.is_none() && urls.is_empty() {
         return;
     }
     let writers: Vec<Retained<ProtocolObject<dyn NSPasteboardWriting>>> = items.into_iter().map(ProtocolObject::from_retained).collect();
     if !pasteboard.writeObjects(&NSArray::from_retained_slice(&writers)) {
         log::warn!("clipboard: the pasteboard did not take what was copied");
     }
+}
+
+fn redrawn(png: &[u8]) -> Option<(Vec<u8>, Option<Retained<NSData>>)> {
+    let Some((width, height, rgba)) = crate::clipimage::decode(png) else {
+        log::warn!("clipboard: the copied image is not a PNG within {} pixels; it is left out", crate::clipimage::MOST_PIXELS);
+        return None;
+    };
+    let png = crate::clipimage::encode(width, height, &rgba)?;
+    Some((png, tiff(width, height, &rgba)))
+}
+
+fn tiff(width: usize, height: usize, rgba: &[u8]) -> Option<Retained<NSData>> {
+    let row = width.checked_mul(4)?;
+    let image = unsafe {
+        NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bitmapFormat_bytesPerRow_bitsPerPixel(
+            NSBitmapImageRep::alloc(),
+            std::ptr::null_mut(),
+            isize::try_from(width).ok()?,
+            isize::try_from(height).ok()?,
+            8,
+            4,
+            true,
+            false,
+            NSDeviceRGBColorSpace,
+            NSBitmapFormat::AlphaNonpremultiplied,
+            isize::try_from(row).ok()?,
+            32,
+        )
+    }?;
+    let pixels = image.bitmapData();
+    if pixels.is_null() || usize::try_from(image.bytesPerRow()).ok()? != row || rgba.len() != row.checked_mul(height)? {
+        return None;
+    }
+    unsafe { std::ptr::copy_nonoverlapping(rgba.as_ptr(), pixels, rgba.len()) };
+    image.TIFFRepresentation()
 }
 
 fn has(pasteboard: &NSPasteboard, kinds: &[&NSPasteboardType]) -> bool {
@@ -123,15 +158,43 @@ mod tests {
         write(&board.0, &[ClipboardEntry::text("caption"), ClipboardEntry::new(ClipboardEntry::PNG, PNG)], &[]);
         assert_eq!(types(&board.0), ["image/png", "text/plain"]);
         assert_eq!(read(&board.0, "text/plain").as_deref(), Some(&b"caption"[..]));
-        assert_eq!(read(&board.0, "image/png").as_deref(), Some(PNG));
+        assert_eq!(read(&board.0, "image/png").and_then(|png| crate::clipimage::decode(&png)), crate::clipimage::decode(PNG));
         assert!(files(&board.0).is_empty());
         assert_eq!(read(&board.0, "text/uri-list"), None);
     }
 
     #[test]
+    fn a_broken_or_oversized_image_from_a_page_never_reaches_the_pasteboard() {
+        let board = Private::new();
+        let mut huge = Vec::new();
+        png::Encoder::new(&mut huge, 20000, 20000).write_header().unwrap().finish().ok();
+        for bad in [&PNG[..PNG.len() - 12], b"\x89PNG\r\n\x1a\nnot an image".as_slice(), huge.as_slice()] {
+            write(&board.0, &[ClipboardEntry::text("caption"), ClipboardEntry::new(ClipboardEntry::PNG, bad)], &[]);
+            assert_eq!(types(&board.0), ["text/plain"]);
+            let kinds: Vec<String> = board.0.types().unwrap().iter().map(|kind| kind.to_string()).collect();
+            assert!(!kinds.iter().any(|kind| kind == "public.png" || kind == "public.tiff"), "{kinds:?}");
+        }
+    }
+
+    #[test]
+    fn the_image_on_the_pasteboard_is_one_hostwin_drew_again_in_png_and_tiff() {
+        let board = Private::new();
+        let rgba = [255, 0, 0, 255, 0, 255, 0, 128];
+        let png = crate::clipimage::encode(2, 1, &rgba).unwrap();
+        let padded = [png.as_slice(), b"trailing bytes after IEND"].concat();
+        write(&board.0, &[ClipboardEntry::new(ClipboardEntry::PNG, padded.clone())], &[]);
+        let written = board.0.dataForType(unsafe { NSPasteboardTypePNG }).unwrap().to_vec();
+        assert_ne!(written, padded, "the page's bytes are not passed on as they came");
+        assert_eq!(crate::clipimage::decode(&written), Some((2, 1, rgba.to_vec())));
+        let tiff = board.0.dataForType(unsafe { NSPasteboardTypeTIFF }).unwrap();
+        let back = NSBitmapImageRep::imageRepWithData(&tiff).unwrap();
+        assert_eq!((back.pixelsWide(), back.pixelsHigh()), (2, 1));
+    }
+
+    #[test]
     fn an_image_another_app_put_there_as_tiff_is_read_as_png() {
         let board = Private::new();
-        let tiff = NSBitmapImageRep::imageRepWithData(&NSData::with_bytes(PNG)).and_then(|image| image.TIFFRepresentation()).unwrap();
+        let tiff = tiff(1, 1, &[0, 0, 255, 255]).unwrap();
         board.0.setData_forType(Some(&tiff), unsafe { NSPasteboardTypeTIFF });
         assert_eq!(types(&board.0), ["image/png"]);
         let png = read(&board.0, "image/png").unwrap();

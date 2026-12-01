@@ -286,8 +286,10 @@
 - **剪贴板** (libacde 单子 11, 接口见 libacde `docs/agents/web/web-apps.md`「剪贴板」): 宿主按网页 MIME 类型收发 (`platform.rs` 的 `clipboard_set` /
   `clipboard_types` / `clipboard_read`, `output/surface.rs` 接 `SetClipboard` / `ClipboardTypes` / `ReadClipboard`).
   - macOS (`system/pasteboard.rs`, 直接用 `NSPasteboard`; 函数都收一个 pasteboard, 平台层给 `generalPasteboard`, 测试给
-    `pasteboardWithUniqueName` 的私有板, 不碰用户的剪贴板): 写入一次换掉全部内容, 第一个 item 放 `public.utf8-plain-text` 和图片 (`public.png`,
-    另转一份 `public.tiff` 给只认 TIFF 的应用), 每个文件一个 item 放 `public.file-url` (和访达复制的样子一样, 粘到访达就是这些文件). 文件来自
+    `pasteboardWithUniqueName` 的私有板, 不碰用户的剪贴板): 写入一次换掉全部内容, 第一个 item 放 `public.utf8-plain-text` 和图片. 页面给的图片字节
+    不原样交出: 先用自己的解码器 (`clipimage.rs`, png crate, 上限 `MOST_PIXELS` 4000 万像素、每边 16384) 解成 RGBA, 解不开或超限就不放图片,
+    再从像素重新编出 `public.png`, `public.tiff` 也由这些像素建 (`NSBitmapImageRep` 的位图平面, 不解析任何传入的字节), 免得页面的字节进到本进程的
+    ImageIO 和每个粘贴它的应用. 每个文件一个 item 放 `public.file-url` (和访达复制的样子一样, 粘到访达就是这些文件). 文件来自
     `Window::set_clipboard_with_files` 的 `Outgoing`: 在磁盘上的用它的真实路径 (`location()`), 页面给的字节 (`system/spill.rs`) 先写进
     `$TMPDIR/acde-clipboard/<pid>-<n>/` 再放路径, 下一次复制时删掉上一次的. `text/uri-list` 不写 (页面给的 `file:` 网址已在 libacde 换成核对过的文件).
     读: `text/plain`; `image/png` 先取 PNG, 没有时把 TIFF 转成 PNG (`NSBitmapImageRep`); 剪贴板上有文件时不列 `image/png` (访达复制文件时

@@ -38,7 +38,7 @@ zbus = "5"
 objc2 = "0.6"
 block2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-services", "NSAppleEventDescriptor", "NSAppleEventManager", "NSArray", "NSDictionary", "NSError", "NSGeometry", "NSLocale", "NSData", "NSNotification", "NSOperation", "NSString", "NSURL", "NSValue"] }
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-uniform-type-identifiers", "NSAlert", "NSApplication", "NSBitmapImageRep", "NSButton", "NSControl", "NSDragging", "NSDraggingItem", "NSDraggingSession", "NSEvent", "NSFilePromiseProvider", "NSImage", "NSImageRep", "objc2-core-graphics", "NSOpenPanel", "NSSavePanel", "NSPanel", "NSPasteboard", "NSPasteboardItem", "NSWindow", "NSResponder", "NSTrackingArea", "NSView", "NSWorkspace"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-uniform-type-identifiers", "NSAlert", "NSApplication", "NSBitmapImageRep", "NSButton", "NSControl", "NSDragging", "NSDraggingItem", "NSDraggingSession", "NSEvent", "NSFilePromiseProvider", "NSGraphics", "NSImage", "NSImageRep", "objc2-core-graphics", "NSOpenPanel", "NSSavePanel", "NSPanel", "NSPasteboard", "NSPasteboardItem", "NSWindow", "NSResponder", "NSTrackingArea", "NSView", "NSWorkspace"] }
 objc2-uniform-type-identifiers = { version = "0.3", default-features = false, features = ["std", "UTType"] }
 objc2-core-video = { version = "0.3", default-features = false, features = ["std", "CVBase", "CVReturn", "CVDisplayLink"] }
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGEvent", "CGEventTypes"] }

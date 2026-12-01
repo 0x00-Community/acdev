@@ -1,7 +1,19 @@
+pub const MOST_PIXELS: usize = 40 * 1024 * 1024;
+const MOST_SIDE: u32 = 16384;
+
 pub fn decode(png: &[u8]) -> Option<(usize, usize, Vec<u8>)> {
-    let mut decoder = png::Decoder::new(std::io::Cursor::new(png));
+    decode_within(png, MOST_PIXELS)
+}
+
+pub fn decode_within(png: &[u8], most_pixels: usize) -> Option<(usize, usize, Vec<u8>)> {
+    let limits = png::Limits { bytes: most_pixels.checked_mul(4)? };
+    let mut decoder = png::Decoder::new_with_limits(std::io::Cursor::new(png), limits);
     decoder.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
     let mut reader = decoder.read_info().ok()?;
+    let (width, height) = (reader.info().width, reader.info().height);
+    if width == 0 || height == 0 || width > MOST_SIDE || height > MOST_SIDE || (width as usize) * (height as usize) > most_pixels {
+        return None;
+    }
     let mut pixels = vec![0u8; reader.output_buffer_size()?];
     let info = reader.next_frame(&mut pixels).ok()?;
     pixels.truncate(info.buffer_size());
@@ -31,5 +43,17 @@ mod tests {
         let rgba = vec![255, 0, 0, 255, 0, 255, 0, 128];
         let png = super::encode(2, 1, &rgba).unwrap();
         assert_eq!(super::decode(&png), Some((2, 1, rgba)));
+    }
+
+    #[test]
+    fn images_over_the_limits_and_broken_ones_are_not_decoded() {
+        let png = super::encode(4, 4, &[7; 64]).unwrap();
+        assert!(super::decode_within(&png, 16).is_some());
+        assert_eq!(super::decode_within(&png, 15), None);
+        assert_eq!(super::decode(&png[..png.len() - 20]), None);
+        assert_eq!(super::decode(b"\x89PNG\r\n\x1a\nnot really"), None);
+        let mut header = Vec::new();
+        png::Encoder::new(&mut header, 20000, 20000).write_header().unwrap().finish().ok();
+        assert_eq!(super::decode(&header), None);
     }
 }
