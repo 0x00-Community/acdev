@@ -144,7 +144,7 @@ describe('acdev vm stop', () => {
           tried.push(`wait ${seconds}`)
           return last === exitsAfter
         },
-        kill: () => void tried.push('kill'),
+        kill: (force: boolean) => void tried.push(force ? 'force kill' : 'kill'),
       },
     }
   }
@@ -184,7 +184,28 @@ describe('acdev vm stop', () => {
     expect(acpi.tried).toEqual(['devd', orderly, 'agent', orderly, 'acpi', `wait ${Machine.ACPI_SECONDS}`])
     const none = ways({ devd: false, agent: new Error('no agent'), acpi: new Error('no qmp') }, null)
     expect(await Machine.shutdown(none.ways)).toBe('killed')
-    expect(none.tried).toEqual(['devd', 'agent', 'acpi', 'kill'])
+    expect(none.tried).toEqual(['devd', 'agent', 'acpi', 'kill', `wait ${Machine.KILL_SECONDS}`, 'force kill'])
+  })
+
+  test('a way that never answers (a hung guest) is given up after a while, and QEMU is killed in the end', async () => {
+    const tried: string[] = []
+    const never = (name: string) => () => {
+      tried.push(name)
+      return new Promise<boolean>(() => undefined)
+    }
+    const stopped = Machine.shutdown({
+      askSeconds: 0.05,
+      devd: never('devd'),
+      agent: never('agent'),
+      acpi: never('acpi'),
+      exited: async (seconds) => {
+        tried.push(`wait ${seconds}`)
+        return false
+      },
+      kill: (force) => void tried.push(force ? 'force kill' : 'kill'),
+    })
+    expect(await stopped).toBe('killed')
+    expect(tried).toEqual(['devd', 'agent', 'acpi', 'kill', `wait ${Machine.KILL_SECONDS}`, 'force kill'])
   })
 })
 

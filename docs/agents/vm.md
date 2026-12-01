@@ -68,7 +68,9 @@ acdev vm stop                                   # 让客户机自己关机 (acde
      `<vm 目录>/logs/stop-<时间>.log`, 路径另起一行说出来; guest agent 不回应时说一句就跳过.
   2. acdevd 不在场或跑失败时, guest agent 的 `guest-shutdown` (`mode: powerdown`; 成功时它不回答, 发完就关连接), 同样最多等 30 s.
   3. 再不行发 QMP `system_powerdown` (ACPI 电源键), 等 10 s.
-  4. 最后给 QEMU 发 SIGTERM.
+  4. 最后给 QEMU 发 SIGTERM, 5 s 后还在就 SIGKILL (Windows 上都是 TerminateProcess).
+
+  每一级的「发出」本身最多等 15 s (`Machine.ASK_SECONDS`): 客户机卡住时 (如重启卡在关机或固件里) acdevd 或 guest agent 的连接可能永远不回, 等不到就当这一级没发出, 退下一级, 所以 `vm stop` 总能在约两分钟内停掉一个卡住的客户机.
 
 - 设备: q35、virtio-blk 系统盘、`virtio-vga` (客户机用 CPU 软件渲染, 不用 Mesa; 以后由 detour 做虚拟显卡转发.
   默认是带 GL 的 `virtio-vga-gl` 即 virgl, 宿主能开时再加 venus (客户机里的 Vulkan), 见 [vm/host.md](vm/host.md) 里转发方式、3D 和 venus 三条; `--3d off` 换回 `virtio-vga`)、`virtio-keyboard-pci`、`virtio-tablet-pci`

@@ -10,6 +10,7 @@ import { basename, dirname, join, posix, resolve } from 'node:path'
 import { libexecBeside } from 'acdev/launcher'
 import { Pkgs } from '../pkgs.ts'
 import { GuestAgent, monitor, type ExecResult } from './channel.ts'
+import { stopDiagnostics } from './logs.ts'
 import {
   accelArgs, bundledFirmware, clearSockets, findQemu, guestArch, guestDevices, HOST, missingFeatures, preferredAccel, spawnDetached, SYSTEM_FIRMWARE,
   type Accel, type Guest, type Host, type Qemu,
@@ -46,8 +47,9 @@ export interface StopWays {
   readonly agent: () => Promise<boolean>
   readonly acpi: () => Promise<boolean>
   readonly exited: (seconds: number) => Promise<boolean>
-  readonly kill: () => void
+  readonly kill: (force: boolean) => void
   readonly diagnose?: () => Promise<void>
+  readonly askSeconds?: number
 }
 
 export type Link = { readonly kind: 'vsock' } | { readonly kind: 'unix'; readonly path: string } | { readonly kind: 'tcp'; readonly port: number }
@@ -449,42 +451,14 @@ export class Machine {
 
   static readonly ORDERLY_SECONDS = 30
   static readonly ACPI_SECONDS = 10
+  static readonly ASK_SECONDS = 15
+  static readonly KILL_SECONDS = 5
   static readonly POWEROFF = ['systemctl', 'poweroff', '--check-inhibitors=no']
-
-  static readonly STOP_DIAGNOSTICS = [
-    'systemctl list-jobs --no-pager',
-    'journalctl -b -n 80 --no-pager -o short-monotonic',
-  ]
 
   async stop(say: (line: string) => void = () => undefined): Promise<Stopped> {
     const pid = this.pid()
     if (pid === null) return 'not running'
-    return await Machine.shutdown({ ...this.#stopWays(pid), diagnose: () => this.#stopDiagnostics(say) })
-  }
-
-  async #stopDiagnostics(say: (line: string) => void): Promise<void> {
-    let agent: GuestAgent
-    try {
-      agent = await GuestAgent.open(this.qga, 5_000)
-    } catch (error) {
-      say(`the guest is still up after systemctl poweroff, and the guest agent did not answer (${(error as Error).message}): no diagnostics`)
-      return
-    }
-    const parts: string[] = []
-    try {
-      for (const command of Machine.STOP_DIAGNOSTICS) {
-        const ran = await agent.exec(command, 15_000).catch((error: Error) => ({ code: -1, stdout: Buffer.alloc(0), stderr: Buffer.from(error.message) }))
-        parts.push(`$ ${command}  (exit ${ran.code})\n${ran.stdout.toString()}${ran.stderr.toString()}`)
-      }
-    } finally {
-      agent.close()
-    }
-    const text = parts.join('\n')
-    mkdirSync(this.logs, { recursive: true })
-    const file = join(this.logs, `stop-${new Date().toISOString().replace(/[:.]/g, '-')}.log`)
-    writeFileSync(file, text)
-    process.stderr.write(`${text}${text.endsWith('\n') ? '' : '\n'}`)
-    say(`the guest did not power off within ${Machine.ORDERLY_SECONDS} s of systemctl poweroff; what it was waiting on: ${file}`)
+    return await Machine.shutdown({ ...this.#stopWays(pid), diagnose: () => stopDiagnostics(this.qga, this.logs, Machine.ORDERLY_SECONDS, say) })
   }
 
   static async shutdown(ways: StopWays): Promise<Stopped> {
@@ -493,13 +467,27 @@ export class Machine {
       ['agent', ways.agent, Machine.ORDERLY_SECONDS],
       ['acpi', ways.acpi, Machine.ACPI_SECONDS],
     ]
+    const patience = ways.askSeconds ?? Machine.ASK_SECONDS
     for (const [how, ask, seconds] of steps) {
-      if (!(await ask().catch(() => false))) continue
+      if (!(await Machine.#within(ask(), patience))) continue
       if (await ways.exited(seconds)) return how
-      if (how === 'devd') await ways.diagnose?.().catch(() => undefined)
+      if (how === 'devd' && ways.diagnose) await Machine.#within(ways.diagnose().then(() => true), patience)
     }
-    ways.kill()
+    ways.kill(false)
+    if (!(await ways.exited(Machine.KILL_SECONDS))) ways.kill(true)
     return 'killed'
+  }
+
+  static async #within(asked: Promise<boolean>, seconds: number): Promise<boolean> {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const late = new Promise<boolean>((done) => {
+      timer = setTimeout(() => done(false), seconds * 1000)
+    })
+    try {
+      return await Promise.race([asked.catch(() => false), late])
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   #stopWays(pid: number): StopWays {
@@ -526,7 +514,7 @@ export class Machine {
         }
         return this.pid() === null
       },
-      kill: () => process.kill(pid, 'SIGTERM'),
+      kill: (force) => process.kill(pid, force ? 'SIGKILL' : 'SIGTERM'),
     }
   }
 

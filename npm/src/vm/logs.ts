@@ -1,3 +1,7 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { GuestAgent } from './channel.ts'
+
 export const DEVD_LOGS = '/var/log/acdevd'
 
 export interface LogOptions {
@@ -54,4 +58,31 @@ export class LineFilter {
     if (this.#rest && (!this.#pattern || this.#pattern.test(this.#rest))) this.write(`${this.#rest}\n`)
     this.#rest = ''
   }
+}
+
+const STOP_DIAGNOSTICS = ['systemctl list-jobs --no-pager', 'journalctl -b -n 80 --no-pager -o short-monotonic']
+
+export async function stopDiagnostics(qga: string, logs: string, waited: number, say: (line: string) => void): Promise<void> {
+  let agent: GuestAgent
+  try {
+    agent = await GuestAgent.open(qga, 5_000)
+  } catch (error) {
+    say(`the guest is still up after systemctl poweroff, and the guest agent did not answer (${(error as Error).message}): no diagnostics`)
+    return
+  }
+  const parts: string[] = []
+  try {
+    for (const command of STOP_DIAGNOSTICS) {
+      const ran = await agent.exec(command, 15_000).catch((error: Error) => ({ code: -1, stdout: Buffer.alloc(0), stderr: Buffer.from(error.message) }))
+      parts.push(`$ ${command}  (exit ${ran.code})\n${ran.stdout.toString()}${ran.stderr.toString()}`)
+    }
+  } finally {
+    agent.close()
+  }
+  const text = parts.join('\n')
+  mkdirSync(logs, { recursive: true })
+  const file = join(logs, `stop-${new Date().toISOString().replace(/[:.]/g, '-')}.log`)
+  writeFileSync(file, text)
+  process.stderr.write(`${text}${text.endsWith('\n') ? '' : '\n'}`)
+  say(`the guest did not power off within ${waited} s of systemctl poweroff; what it was waiting on: ${file}`)
 }
