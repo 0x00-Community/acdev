@@ -9,7 +9,7 @@ const A_DAY_MS = 86_400_000
 
 export function relayed(path: string, env: NodeJS.ProcessEnv = process.env): Duplex {
   const binary = crateBinary(CHECKOUT, TOOL, env)
-  const child = spawn(binary, ['relay', path], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
+  const child = spawn(binary, ['relay', path], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: true })
   let failed = ''
   const stream = new Duplex({
     read() {},

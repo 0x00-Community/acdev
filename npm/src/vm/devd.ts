@@ -165,7 +165,7 @@ export class RelayTransport implements Transport {
   }
 
   open() {
-    const child: ChildProcess = spawn(this.binary, ['connect', String(this.cid), String(this.port)], { stdio: ['pipe', 'pipe', 'pipe'] })
+    const child: ChildProcess = spawn(this.binary, ['connect', String(this.cid), String(this.port)], { stdio: ['pipe', 'pipe', 'pipe'], detached: true })
     child.stdin!.on('error', () => {})
     let failed = ''
     child.stderr!.on('data', (chunk: Buffer) => {
