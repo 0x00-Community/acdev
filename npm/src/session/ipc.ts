@@ -124,7 +124,7 @@ export class DevClient {
   }
 
   get ended(): boolean {
-    return this.#ended
+    return this.#ended || this.#socket.destroyed
   }
 
   send(message: Message): void {
