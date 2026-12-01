@@ -11,6 +11,7 @@ import * as Changes from './build/changes.ts'
 import type { Reload, Snapshot } from './build/changes.ts'
 import { DevClient, type Message } from './session/ipc.ts'
 import { AppPackage, type Built } from './package.ts'
+import { unhandledActions } from './manifest/actions.ts'
 import { Project } from './app.ts'
 import { contains, devOut, E2E_FILE, SKIPPED } from './paths.ts'
 import { Runtime, type Child, type RuntimeProbe } from './session/runtime.ts'
@@ -474,6 +475,7 @@ export class DevSession {
       try {
         for (const unit of this.#units) {
           unit.built = await unit.pkg.build(unit.out, { dev: true })
+          DevSession.#warnUnhandled(unit.built)
           unit.served = DevSession.#served(unit.pkg, unit.built)
         }
         return
@@ -484,6 +486,10 @@ export class DevSession {
         await this.#nextChange()
       }
     }
+  }
+
+  static #warnUnhandled(built: Built): void {
+    for (const line of unhandledActions(built.dir)) console.error(`acdev: warning: ${line}`)
   }
 
   async #nextChange(): Promise<void> {
@@ -683,6 +689,7 @@ export class DevSession {
       const refused = this.#level === null ? null : DevSession.refusal({ pkg: unit.pkg, built }, this.#level)
       if (refused) throw new Error(refused)
       unit.built = built
+      DevSession.#warnUnhandled(built)
       this.#fixed(unit)
       const served = DevSession.#served(unit.pkg, built)
       const reload = DevSession.reload(unit.pkg, unit.served, served)
