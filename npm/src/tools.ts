@@ -223,7 +223,7 @@ export class Tools {
   static async #act(acde: Acde, app: string, action: string, given: Record<string, unknown> | undefined): Promise<number> {
     const stop = new AbortController()
     const interrupted = () => stop.abort()
-    process.once('SIGINT', interrupted)
+    process.on('SIGINT', interrupted)
     try {
       const answer = await acde.action(app, action, given, { update: (update) => console.error(Action.updateLine(update)), signal: stop.signal })
       console.log(JSON.stringify(answer, null, 2))
