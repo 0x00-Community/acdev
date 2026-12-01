@@ -9,6 +9,7 @@ use crate::output::compose::{self, Compositor};
 use crate::output::gpu::Gpu;
 use crate::output::surface::Msg;
 use crate::platform::{self, Cmd, FileDrag, Handler, Host, HostEvent, Monitor, Proxy};
+use crate::shell::drag_out::{DataDrag, HandedOff, Outbound};
 use crate::shell::menu::{self, Open};
 use crate::shell::{Entry, Press, State};
 
@@ -207,12 +208,6 @@ struct Lock {
     injected: (f64, f64),
 }
 
-struct DataDrag {
-    source: u32,
-    data: HashMap<String, String>,
-    over: Option<u32>,
-}
-
 #[derive(Default)]
 struct App {
     main: Option<Main>,
@@ -222,6 +217,7 @@ struct App {
     pressed: HashSet<u32>,
     drag: Option<Drag>,
     data_drag: Option<DataDrag>,
+    outbound: Outbound,
     file_drag: crate::shell::file_drag::FileDragging,
     modifiers: u8,
     injected_mods: u8,
@@ -388,7 +384,10 @@ impl App {
                 }
             }
             HostEvent::PointerMove(..) if self.lock.is_some() => {}
-            HostEvent::PointerMove(x, y) => self.moved(server, x, y),
+            HostEvent::PointerMove(x, y) => {
+                self.moved(server, x, y);
+                self.drag_out(server, host);
+            }
             HostEvent::Motion(dx, dy) => self.locked_motion(server, dx, dy),
             HostEvent::Pen(pen) => self.pen = pen,
             HostEvent::PointerLeave if self.lock.is_some() => {}
@@ -456,7 +455,13 @@ impl App {
                     self.unlock(server, host, true);
                 }
             }
-            HostEvent::Cmd(Cmd::StartDrag { window, data }) => self.start_data_drag(server, window, data),
+            HostEvent::Cmd(Cmd::StartDrag { window, data, files }) => self.start_data_drag(server, window, data, files),
+            HostEvent::Cmd(Cmd::DragOutEnded { copied }) => {
+                if let Some(source) = self.outbound.ended() {
+                    log::info!("host window: the drag of window {source} out to the system ended ({})", if copied { "copied" } else { "not dropped" });
+                    server.event(source, Event { kind: "dragend".into(), button: Some(u32::from(copied)), ..Default::default() });
+                }
+            }
             HostEvent::Cmd(Cmd::Drop { window, at, paths }) => self.simulated_drop(server, window, at, paths),
             HostEvent::Cmd(Cmd::ChooseFolder { title, reply }) => host.choose_folder(&title, reply),
             HostEvent::Cmd(Cmd::OpenFiles { request, reply }) => host.open_files(request, reply),
@@ -683,13 +688,13 @@ impl App {
         }
     }
 
-    fn start_data_drag(&mut self, server: &Server, window: u32, data: HashMap<String, String>) {
+    fn start_data_drag(&mut self, server: &Server, window: u32, data: HashMap<String, String>, files: Vec<Arc<acde::runtime::Outgoing>>) {
         let pressing = self.pressed.contains(&keys::BUTTON_LEFT) && self.capture.is_some_and(|(target, _)| target == window);
         if !pressing {
             server.event(window, Event { kind: "dragend".into(), button: Some(0), ..Default::default() });
             return;
         }
-        self.data_drag = Some(DataDrag { source: window, data, over: None });
+        self.data_drag = Some(DataDrag { source: window, data, files, over: None });
         self.data_drag_over(server);
     }
 
@@ -713,6 +718,21 @@ impl App {
             );
         } else {
             server.event(hit.target, Event { kind: "dndmove".into(), x: Some(lx), y: Some(ly), ..Default::default() });
+        }
+    }
+
+    fn drag_out(&mut self, server: &Server, host: &dyn Host) {
+        let [_, _, w, h] = server.state().screen_rect();
+        let Some(HandedOff { source, left, files }) = self.outbound.hand_off(&mut self.data_drag, self.pointer, [w, h], |files| host.drag_out(files)) else {
+            return;
+        };
+        log::info!("host window: {files} file(s) of window {source} dragged out to the system at {:.0},{:.0}", self.pointer.0, self.pointer.1);
+        if let Some(left) = left {
+            server.event(left, Event::named("dndleave"));
+        }
+        self.pressed.remove(&keys::BUTTON_LEFT);
+        if self.pressed.is_empty() {
+            self.capture = None;
         }
     }
 

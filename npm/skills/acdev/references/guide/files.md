@@ -182,4 +182,13 @@ addEventListener('drop', async (event) => {
 
 When the user copies files in the host system (Finder on macOS) and pastes into a page, the `paste` event's `clipboardData` carries them exactly like a drop: `kind: 'file'` items with read-only handles, small files also in `clipboardData.files`, and no paths. Only a paste the user made (a key press or click in the window just before) gets files. `navigator.clipboard.read()` never returns files. Pasting files works in the host window on macOS; elsewhere a paste has text and images only.
 
+## Files out to the host system
+
+A page can give files to the host system (macOS: dragging out of the window into Finder or another app, or copying for a paste there):
+
+- In `dragstart`, add them with `event.dataTransfer.items.add(file)`; in a `copy` event, with `event.clipboardData.items.add(file)` (and `preventDefault()`). A `File` you made is written as given; a file from a handle the page was given (a drop, a picker, a paste) is copied from where it is, so large files are fine.
+- Dragged out, each file is a promise: it is written where the user drops it. Copied, Finder pastes them.
+- System apps that may use paths (`fs.locate`) can instead put `file:` URLs of their own places in `text/uri-list`; anything outside the page's own places, and links that lead out of them, is left out.
+- A `File` is never a folder, so folders go out only as `file:` URLs from system apps.
+
 A handle (from a drop, a picker, or an open request) can also be handed to another app; see [Opening apps](open.md#files-and-links).

@@ -51,6 +51,10 @@ impl Window for Surface {
         self.0.pointer_lock()
     }
 
+    fn start_drag_with_files(&self, data: std::collections::HashMap<String, String>, _: Option<acde::render::DragImage>, files: Vec<acde::runtime::Outgoing>) {
+        self.0.start_drag(data, files)
+    }
+
     fn set_clipboard_with_files(&self, entries: Vec<acde::render::ClipboardEntry>, files: Vec<acde::runtime::Outgoing>) {
         self.0.set_clipboard(entries, files)
     }

@@ -31,12 +31,14 @@ zbus = "5"
 # output/vsync.rs: page frames and compositor presents follow the display's refresh (CVDisplayLink); tablet.rs: a pen's pressure, tilt,
 # twist and eraser end come from the NSEvent that AppKit is dispatching (a local event monitor), the pressure from its CGEvent's tablet field;
 # documents.rs: files the system opens with the app arrive as the open-documents Apple Event (NSAppleEventManager); drop_target.rs:
-# files dragged in from Finder land on a dragging destination view over winit's (NSDragging, NSPasteboard); pasteboard.rs: the clipboard is NSPasteboard itself (text, PNG and TIFF, one item per file URL), so tests use a pasteboard of their own
+# files dragged in from Finder land on a dragging destination view over winit's (NSDragging, NSPasteboard); drag_out.rs: a page's files
+# leave the host window as file promises written where they are dropped (NSFilePromiseProvider, NSDraggingSession, NSWorkspace icons);
+# pasteboard.rs: the clipboard is NSPasteboard itself (text, PNG and TIFF, one item per file URL), so tests use a pasteboard of their own
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 block2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-services", "NSAppleEventDescriptor", "NSAppleEventManager", "NSArray", "NSDictionary", "NSGeometry", "NSLocale", "NSData", "NSNotification", "NSOperation", "NSString", "NSURL", "NSValue"] }
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-uniform-type-identifiers", "NSAlert", "NSApplication", "NSBitmapImageRep", "NSButton", "NSControl", "NSDragging", "NSEvent", "NSImage", "NSImageRep", "objc2-core-graphics", "NSOpenPanel", "NSSavePanel", "NSPanel", "NSPasteboard", "NSPasteboardItem", "NSWindow", "NSResponder", "NSTrackingArea", "NSView"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-services", "NSAppleEventDescriptor", "NSAppleEventManager", "NSArray", "NSDictionary", "NSError", "NSGeometry", "NSLocale", "NSData", "NSNotification", "NSOperation", "NSString", "NSURL", "NSValue"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-uniform-type-identifiers", "NSAlert", "NSApplication", "NSBitmapImageRep", "NSButton", "NSControl", "NSDragging", "NSDraggingItem", "NSDraggingSession", "NSEvent", "NSFilePromiseProvider", "NSImage", "NSImageRep", "objc2-core-graphics", "NSOpenPanel", "NSSavePanel", "NSPanel", "NSPasteboard", "NSPasteboardItem", "NSWindow", "NSResponder", "NSTrackingArea", "NSView", "NSWorkspace"] }
 objc2-uniform-type-identifiers = { version = "0.3", default-features = false, features = ["std", "UTType"] }
 objc2-core-video = { version = "0.3", default-features = false, features = ["std", "CVBase", "CVReturn", "CVDisplayLink"] }
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGEvent", "CGEventTypes"] }

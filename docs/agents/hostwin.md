@@ -147,6 +147,18 @@
   `dragend {button: 0}`), 指针移到别的 web 上发 `dndenter` (类型) / `dndmove`, 离开发 `dndleave`; 在别的窗口上松手发 `dnddrop` (数据) 再给源
   `dragend {button: 1}`, 不发 `pointerup`; 在源窗口里或没有窗口处松手照常发 `pointerup`. 数据来自页面, 没有 `files` (页面不能替用户担保
   文件). 没有拖动图标.
+- **拖出** (macOS): 页面发起的拖动带了文件 (`Window::start_drag_with_files`; 是哪些文件、怎么核对见 libacde `docs/agents/web/fs.md`「交给系统的文件」,
+  这里只拿到打开好的 `acde::runtime::Outgoing`, 没有页面给的路径) 时, `Cmd::StartDrag` 带着它们 (`DataDrag.files`). 指针移出宿主窗口的内容区
+  (`shell/drag_out.rs` `Outbound::leaves`: 按逻辑坐标, 不靠 `PointerLeave`, 按着键时它不一定来) 就交给系统: `Host::drag_out` →
+  `system/drag_out.rs` `begin` 在同一个 `mouseDragged:` 事件里 (取 `NSApp.currentEvent`, 只认左键) 对 winit 的视图 `beginDraggingSessionWithItems`,
+  每个文件一个 `NSDraggingItem`, 内容是 `NSFilePromiseProvider` (类型按扩展名的 UTType, 目录 `public.folder`, 认不出 `public.data`; 图标
+  `NSWorkspace iconForContentType`), 代理 `AcdeHostFilePromise` 由 provider 的 `userInfo` 拿着 (`delegate` 是弱引用): 文件名就是
+  `Outgoing::name`, 放下处要文件时在自己的 `NSOperationQueue` 上 `Outgoing::write_to(那个 URL)` (已有同名文件就报错, 不覆盖), 写完和写失败各记一行日志.
+  拖动源 `AcdeHostDragOut` 对应用内回 `None` (自己的 `drop_target` 不会收回去), 对应用外只给复制; `draggingSession:endedAtPoint:operation:` 经事件循环代理
+  发 `Cmd::DragOutEnded {copied}`. 交出去时 (`Outbound::hand_off`) 窗口内部的拖动结束: 给正在悬停的窗口 `dndleave`, 去掉左键和隐式 grab (之后的
+  `mouseUp` 归系统); 结束时源窗口收到一次 `dragend {button: 1 | 0}`. 交给系统和结束各记一行 info (手试时看日志). 别的平台 `drag_out` 回假, 照旧只在窗口内拖.
+  测试: `Outbound` 的状态 (出界才交、只交一次、系统不接时留在窗口内), promise 写进唯一名字的 `NSPasteboard` 后的类型, 直接调代理的写入
+  (写到临时目录、不覆盖已有). 真的拖到访达只能手试.
 - **系统交来的文件** (macOS, `system/documents.rs`): 应用包被访达、程序坞或 `open -a` 用来打开文件时, 文件不在 argv 里, 是 Apple Event
   `aevt`/`odoc` (冷启动和已在运行都是). winit 占着 NSApplication 的 delegate 且不实现 `application:openURLs:`, 所以 `host_winit::run` 在
   `run_app` 之前登记一个 `NSApplicationWillFinishLaunchingNotification` 的观察者, 在那里用 `NSAppleEventManager` 接管 `odoc`: 早于这个通知装的会被

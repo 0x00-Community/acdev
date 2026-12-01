@@ -63,6 +63,11 @@ pub(crate) enum Cmd {
     StartDrag {
         window: u32,
         data: std::collections::HashMap<String, String>,
+        files: Vec<std::sync::Arc<acde::runtime::Outgoing>>,
+    },
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    DragOutEnded {
+        copied: bool,
     },
     Drop {
         window: u32,
@@ -207,6 +212,10 @@ pub(crate) trait Host {
     fn set_cursor(&self, _: &'static str) {}
 
     fn drag(&self, _: u32) -> bool {
+        false
+    }
+
+    fn drag_out(&self, _: &[std::sync::Arc<acde::runtime::Outgoing>]) -> bool {
         false
     }
 }

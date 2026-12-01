@@ -24,6 +24,8 @@ impl Proxy {
 
 pub(crate) struct Host {
     window: Arc<Window>,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    proxy: EventLoopProxy<Cmd>,
     exit: Cell<Option<i32>>,
     state: Cell<WindowState>,
     cursor: Cell<&'static str>,
@@ -176,6 +178,19 @@ impl super::Host for Host {
         log::debug!("host window: cursor {cursor}");
         self.cursor.set(cursor);
         self.show_cursor();
+    }
+
+    #[cfg(target_os = "macos")]
+    fn drag_out(&self, files: &[std::sync::Arc<acde::runtime::Outgoing>]) -> bool {
+        use objc2_app_kit::NSView;
+        use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+        let Some(RawWindowHandle::AppKit(handle)) = self.window.window_handle().ok().map(|h| h.as_raw()) else { return false };
+        let view: &NSView = unsafe { handle.ns_view.cast::<NSView>().as_ref() };
+        let proxy = self.proxy.clone();
+        crate::system::drag_out::begin(view, files, move |copied| {
+            let _ = proxy.send_event(Cmd::DragOutEnded { copied });
+        })
     }
 
     fn set_size(&self, [w, h]: [f64; 2]) -> Option<(u32, u32)> {
@@ -336,7 +351,14 @@ impl ApplicationHandler<Cmd> for Loop {
         take_file_drags(&window, self.proxy.clone());
         let size = window.inner_size();
         let scale = window.scale_factor();
-        let host = Host { window, exit: Cell::new(None), state: Cell::new(WindowState::Normal), cursor: Cell::new("default"), locked: Cell::new(false) };
+        let host = Host {
+            window,
+            proxy: self.proxy.clone(),
+            exit: Cell::new(None),
+            state: Cell::new(WindowState::Normal),
+            cursor: Cell::new("default"),
+            locked: Cell::new(false),
+        };
         self.handler.started(&host, super::Proxy::Native(Proxy(self.proxy.clone())), monitor, (size.width.max(1), size.height.max(1)), scale);
         if let Some(code) = host.exit.take() {
             self.code = code;

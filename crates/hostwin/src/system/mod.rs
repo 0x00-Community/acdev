@@ -7,6 +7,8 @@ pub(crate) mod chooser;
 #[cfg(target_os = "macos")]
 pub(crate) mod documents;
 #[cfg(target_os = "macos")]
+pub(crate) mod drag_out;
+#[cfg(target_os = "macos")]
 pub(crate) mod drop_target;
 pub(crate) mod handoff;
 #[cfg(not(windows))]

@@ -189,10 +189,7 @@ impl Surface {
             C::SetClipboard(entries) => platform::clipboard_set(entries, Vec::new()),
             C::ClipboardTypes(reply) => reply(platform::clipboard_types()),
             C::ReadClipboard { mime, reply } => reply(platform::clipboard_read(&mime)),
-            C::StartDrag(data, _) => match server() {
-                Some(server) => server.send(Cmd::StartDrag { window: self.window, data }),
-                None => self.inbox.push(Event { kind: "dragend".into(), button: Some(0), ..Default::default() }),
-            },
+            C::StartDrag(data, _) => self.start_drag(data, Vec::new()),
             C::Mode(mode) => {
                 if let Ok(mode) = Mode::try_from(mode) {
                     set_mode(self.window, mode);
@@ -240,6 +237,13 @@ impl Surface {
             C::WindowLook(look) => self.set_window_look(look),
             C::TextInput(_) => {}
             C::Material(material) => self.set_material(material),
+        }
+    }
+
+    pub fn start_drag(&self, data: HashMap<String, String>, files: Vec<acde::runtime::Outgoing>) {
+        match server() {
+            Some(server) => server.send(Cmd::StartDrag { window: self.window, data, files: files.into_iter().map(Arc::new).collect() }),
+            None => self.inbox.push(Event { kind: "dragend".into(), button: Some(0), ..Default::default() }),
         }
     }
 
