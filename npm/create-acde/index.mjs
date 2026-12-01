@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 
-const DIST = (process.env.ACDEV_DIST || 'https://pkgs.dopame.ai/acdev').replace(/\/+$/, '')
+const DIST = (process.env.ACDEV_DIST || 'https://dl.0x00.community/acdev').replace(/\/+$/, '')
 const WINDOWS = process.platform === 'win32'
 const NAMES = WINDOWS ? ['acdev.cmd', 'acdev.exe', 'acdev.bat'] : ['acdev']
 const DECLINED = 3

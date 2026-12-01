@@ -7,7 +7,7 @@
 
 一次发布、一个版本号, 把四个平台的 `acdevrt-<triple>` (运行时)、`acdevtools-<triple>` (宿主小工具 `acdevtool`)、客户机程序
 `acdev-guest-<版本>.tar.gz` (两个架构的 acdevd 和客户机代理)、SDK `acde-api-<版本>.tar.gz`、`acdev` 命令行和安装器一起放进
-`pkgs.dopame.ai/acdev/<版本>/`. 版本号是提交在仓库里的那个: `Cargo.toml` 的 `[workspace.package]` (crates/hostwin 跟着走) 和
+`dl.0x00.community/acdev/<版本>/`. 版本号是提交在仓库里的那个: `Cargo.toml` 的 `[workspace.package]` (crates/hostwin 跟着走) 和
 `npm/package.json`, 两处必须一样. libacde 和它的 `acde-scene` 等小包保留自己的版本号 (blitz 要的是 `acde-scene` 0.1).
 发一版先单独提交新版本号 (`chore(release): <版本>`: 两处版本号). `acdev --version` 打印的是这个版本号 (`acde::program_version`).
 SDK 随 acdev 一起发, 版本号也是 acdev 的: `dist.ts --sdk <版本>` 把它写进两份 SDK 拷贝 (命令行包里的 `lib/acde-api` 和
@@ -19,7 +19,7 @@ TLS 的加密底层是 ring, 不是 aws-lc: aws-lc-sys 在 Windows x86_64 上要
 
 两种装法: 安装器 (下面说的这一种) 把 acdev 和同一次发布的调试运行时 acdev runtime 一起装, 不经 npm, 不要 root, 不带也不下载 bun / Node. 下载地址 `ACDEV_DIST`
 (默认 `Pkgs.ACDEV`), 两个脚本开头各一处, 末尾的 `/` 去掉. 地址只有一处: `src/pkgs.ts` 的 `Pkgs.BASE`
-(`https://pkgs.dopame.ai`), `Doctor.DIST`、`Sdk.DIST`、测试都引用它; 脚本不能 import,
+(`https://dl.0x00.community`), `Doctor.DIST`、`Sdk.DIST`、测试都引用它; 脚本不能 import,
 `scripts/dist.ts` 打包前用 `Pkgs.scriptProblems` 对两个脚本的默认值, 不一致就失败 (`test/release/pkgs.test.ts` 也查). 前缀 `acdev/`: `acdev/install.sh`、
 `acdev/install.ps1`、`acdev/install.md` (给 agent 读的安装步骤, 见 `skills.md`)、`acdev/latest`、`acdev/latest.json`, 和版本目录 `acdev/<版本>/`:
 `SHA256SUMS` (下面每个文件一行)、`acdev-<版本>.tar.gz` (命令行, 一个通用包)、`acde-api-<版本>.tar.gz` (SDK, `package/` 布局, 只有类型
@@ -28,6 +28,8 @@ TLS 的加密底层是 ring, 不是 aws-lc: aws-lc-sys 在 Windows x86_64 上要
 `acdevtools-<triple>.tar.zst` (格式同 `acdevrt`, 里面只有 `acdevtool[.exe]`, 每个平台都有). `acdevtool` 是 `crates/acdevtool` 的一个程序, 两个子命令:
 `relay SOCKET` (Windows 上命令行经它连 QMP 和客户机代理的 Unix 套接字) 和 `view` (客户机窗口, 见 `viewer.md`; 只在 unix 上编进去, 命令行目前只在 Linux 上用). 官网 `https://dopame.ai/install.*` 指向这里. 本地托管目录就是
 dist.ts 的 `--out`: `install.sh`、`install.ps1`、`install.md`、`latest` (版本号)、`latest.json` (`{version, tag, commit, sdk, base, files}`: 版本号、发版标签 `v<版本>`、打包所用的 acdev 提交 (完整 sha; 默认取检出的 `git rev-parse HEAD`, 不是 git 检出时用 `--commit <sha>` 给出, 两者都没有就在打包前失败)、SDK 版本号、版本目录的地址 `Pkgs.ACDEV/<版本>/` 和版本目录里的全部文件; `release-guard.ts` 核对版本、标签、提交的格式、地址和文件) 和上面的版本目录.
+
+**托管**: 下载站是 Cloudflare R2 的桶 `dl-0x00` (账号 `08a4be188a15a094c20569deaf38a2a5`), 经 `https://dl.0x00.community` 公开, 没有目录列表, 所以安装器和命令行只按 `latest`、`latest.json`、`SHA256SUMS` 里写明的路径取文件. 发版把 dist.ts 的 `--out` 目录按原路径传进这个桶. wrangler 的 `r2 object put` 一次最多传 300 MiB, 更大的文件要走分段上传 (R2 的 S3 兼容接口的 multipart upload). 旧地址 `https://pkgs.dopame.ai` 路径相同, 暂时仍可用.
 
 **运行时**: 命令行、调试运行时、页面资源和 SDK 是同一次发布, 同一个版本号, 都在 `acdev/<版本>/` 里, 由同一份 `SHA256SUMS`
 校验. 安装器 (含 `--version` / `-Version`) 取 `acdev-<版本>.tar.gz`、`acdevrt-<triple>` (按 SHA256SUMS 里列的: `.tar.zst`, 否则 `.tar.xz`; Windows `.tar.gz`), 再取 SHA256SUMS 里

@@ -61,9 +61,9 @@ framework you like) packaged with a manifest, and it runs as a real desktop app 
 
 ```sh
 # 📦 install acdev (Linux / macOS)
-curl -fsSL https://pkgs.dopame.ai/acdev/install.sh | sh
+curl -fsSL https://dl.0x00.community/acdev/install.sh | sh
 # 🪟 Windows (PowerShell)
-irm https://pkgs.dopame.ai/acdev/install.ps1 | iex
+irm https://dl.0x00.community/acdev/install.ps1 | iex
 
 # ✨ a new app: html, desktop, react, vue, svelte, solid, preact, vanilla, next, nuxt, sveltekit or astro
 acdev new my-app --template react          # or: bun create acde / npm create acde

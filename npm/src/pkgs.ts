@@ -1,5 +1,5 @@
 export class Pkgs {
-  static readonly BASE = 'https://pkgs.dopame.ai'
+  static readonly BASE = 'https://dl.0x00.community'
   static readonly ACDEV = `${Pkgs.BASE}/acdev`
 
   static scriptProblems(sh: string, ps1: string): string[] {
