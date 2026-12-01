@@ -6,7 +6,7 @@ import { ACTIONS } from './driver/types.ts'
 import { Color } from './color.ts'
 import { Help } from './help.ts'
 import { Exit, Output } from './output.ts'
-import type { AppPackage } from './package.ts'
+import type { AppPackage, Built } from './package.ts'
 import { Runtime } from './session/runtime.ts'
 import { STARTERS } from './starters.ts'
 import { Versions } from './versions.ts'
@@ -296,7 +296,16 @@ class Cli {
     }
     console.log(`${done} ${into}`)
     console.log(`${done} installed ${built.id} in ${pkg.install(built)} (${Cli.took(started)})`)
+    console.log(`acdev: ${Cli.opening(built)}`)
     return 0
+  }
+
+  static opening(built: Pick<Built, 'desktops' | 'apps'>, env = process.env): string {
+    const [desktop] = built.desktops
+    if (desktop && built.apps.length === 0) return `to try it: acdev dev --desktop ${desktop}`
+    if (process.platform === 'linux' && (env['XDG_CURRENT_DESKTOP'] ?? '').split(':').includes('acde'))
+      return 'open it from the app launcher of this Dopame session'
+    return 'to open it in the Dopame desktop: acdev dev --desktop dopame (with the Dopame desktop package installed)'
   }
 
   static async follow(command: string, dir: string, argv: readonly string[]): Promise<number | null> {

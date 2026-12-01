@@ -59,7 +59,7 @@ acdev uninstall             # list what acdev install put there
 acdev uninstall com.example.app --yes --data
 ```
 
-`install` builds and copies the package into `~/.local/share/acde/packages` (on Windows `%USERPROFILE%\.local\share\acde\packages`), where sessions on this machine find it. A hand-written package is linked instead of copied.
+`install` builds and copies the package into `~/.local/share/acde/packages` (on Windows `%USERPROFILE%\.local\share\acde\packages`), where sessions on this machine find it; its last line says how to open it (from the app launcher in a Dopame session, else `acdev dev --desktop dopame`). A hand-written package is linked instead of copied.
 
 `uninstall` removes what `install` put there (for a link, only the link). It says what it will remove and asks; it stops if a running `acdev dev` uses the package. The apps' data (storage, backend data) stays unless you pass `--data` (in a terminal it asks; `--keep-data` keeps it without asking). Exit codes: 1 an `acdev dev` uses it or a wrong argument, 2 not installed, 3 not confirmed.
 

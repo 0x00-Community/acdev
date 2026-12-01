@@ -295,10 +295,14 @@ describe('acde.config.jsonc', () => {
       Sdk.spec(),
     )
     expect((await cli(['check'], dir)).stdout).toContain('app (acde.config.jsonc)')
-    const installed = await cli(['install'], dir, { XDG_DATA_HOME: data })
+    const installed = await cli(['install'], dir, { XDG_DATA_HOME: data, XDG_CURRENT_DESKTOP: 'GNOME' })
     expect(installed.code).toBe(0)
-    expect(installed.stdout)
-      .toMatch(/^acdev: built app hello into \.acde\nacdev: installed hello in .+ \(\d+(?: ms|\.\d s)\)\n$/)
+    expect(installed.stdout).toMatch(new RegExp('^acdev: built app hello into \\.acde\nacdev: installed hello in .+ \\(\\d+(?: ms|\\.\\d s)\\)\n'
+      + 'acdev: to open it in the Dopame desktop: acdev dev --desktop dopame \\(with the Dopame desktop package installed\\)\n$'))
+    if (process.platform === 'linux') {
+      const inSession = await cli(['install'], dir, { XDG_DATA_HOME: data, XDG_CURRENT_DESKTOP: 'acde' })
+      expect(inSession.stdout).toEndWith('acdev: open it from the app launcher of this Dopame session\n')
+    }
     const built = JSON.parse(readFileSync(join(data, 'acde/packages/hello/package.json'), 'utf8'))
     expect(built.acde).toEqual({
       apiLevel: API_LEVEL,

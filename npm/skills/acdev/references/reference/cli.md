@@ -87,7 +87,7 @@ Builds into `DIR` (default `.acde`). A relative `--out` is resolved against the 
 acdev install [dir] [--out DIR]
 ```
 
-Builds, then installs into `$XDG_DATA_HOME/acde/packages/<id>`; without `XDG_DATA_HOME`, `~/.local/share/acde/packages/<id>` (on Windows `%USERPROFILE%\.local\share\acdev\packages\<id>`). See [Local install](../guide/install.md).
+Builds, then installs into `$XDG_DATA_HOME/acde/packages/<id>`; without `XDG_DATA_HOME`, `~/.local/share/acde/packages/<id>` (on Windows `%USERPROFILE%\.local\share\acdev\packages\<id>`). Its last line says how to open what it installed: in a Dopame session (on Linux, `XDG_CURRENT_DESKTOP` has `acde`) from the app launcher, which picks the new package up by itself; elsewhere with `acdev dev --desktop dopame`, which needs the Dopame desktop package installed; for a desktop package, `acdev dev --desktop <id>`. See [Local install](../guide/install.md).
 
 ### acdev uninstall
 

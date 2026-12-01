@@ -8,7 +8,7 @@ acdev install
 
 This runs `acdev build`, then installs the package into `$XDG_DATA_HOME/acde/packages/<id>` (by default `~/.local/share/acde/packages/<id>`, on Windows `%USERPROFILE%\.local\share\acde\packages\<id>`). It copies to a temporary directory first and then swaps the whole directory in, so you never end up with half a package. A handwritten package (no config, with its own `acdev` manifest in `package.json`) is installed as a symlink to the project.
 
-Once installed, the next session you start (and `acdev dev --desktop dopame`) will see it.
+Once installed, a running Dopame session picks it up by itself (open it from the app launcher), and so do the next session you start and `acdev dev --desktop dopame` (which needs the Dopame desktop package installed). `acdev install` ends with a line saying which of these applies here.
 
 ## Package lookup
 
