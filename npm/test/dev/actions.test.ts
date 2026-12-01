@@ -73,4 +73,16 @@ describe('acdev action', () => {
     expect(sent[0]).toMatchObject({ app: 'notes', action: 'export', args: { format: 'md' } })
     expect(sent[1]).toEqual({ cancel: sent[0]!['call'] })
   })
+
+  test('a cancel the session never answers ends in cancelled after the wait', async () => {
+    const host: Action.ActionHost = {
+      cancelWaitMs: 20,
+      trace: { step: (_, run) => run() },
+      request: (body) => (body['cancel'] !== undefined ? Promise.resolve({ cancelled: true }) : new Promise(() => undefined)),
+    }
+    const stop = new AbortController()
+    const answer = Action.run(host, 'notes', 'export', undefined, { signal: stop.signal })
+    stop.abort()
+    expect(await answer).toEqual({ error: { code: 'cancelled', message: 'cancelled; the session did not answer within 0.02 s of the cancel' } })
+  })
 })

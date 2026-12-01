@@ -55,7 +55,7 @@
   acdev-next#54): 调应用在 `acde.apps[].actions` 里声明的操作, 和 Agent 调的是同一条路. 三处都发开发请求 `action {app, action, args?, call}`
   (`call` 是这次调用的随机标记), 请求不设超时 (`DevClient.request` 的 `timeoutMs: null`); 回答之前运行时在同一条连接上发
   `{type: 'update', id, update}` 行 (`DevClient` 交给这次请求的 `update`), `update` 是 `{kind: 'pending'}` 或 `{kind: 'progress', done, text?}`;
-  应答是 `{ok: true, output?}` 或 `{error: {code, message}}`. 取消发 `action {cancel: call}` (命令行的 Ctrl-C、MCP 的取消、driver 的 `signal`).
+  应答是 `{ok: true, output?}` 或 `{error: {code, message}}`. 取消发 `action {cancel: call}` (命令行的 Ctrl-C、MCP 的取消、driver 的 `signal`), 之后照旧等原请求的应答 (`cancelled`); 会话 40 s 内 (`CANCEL_WAIT_MS`, 长过代理等管家调用号的 30 s) 还没回答时, 自己给出 `{error: {code: 'cancelled', message: '… did not answer …'}}`.
   宿主会话由 libacde 本地会话照管家的 `apps.operate` 做 (libacde `docs/agents/dev/dev-ipc.md` 的 `action`), 应答带 `approved: false`
   (宿主上没有系统总管, 没人批); 客户机会话由 acdev-agent 转成管家的 `apps.operate` / `apps.cancel` (见 `agent.md`「应用操作」). 命令行把 update 排成 `pending`、`progress 40% <文字>` 打在 stderr,
   应答 JSON 打在 stdout, 带 `error` 时退出码 1; MCP 把这些行和应答拼成一段文字. 判断与排版是纯函数 (`args`、`updateOf`、`answerOf`、`updateLine`).

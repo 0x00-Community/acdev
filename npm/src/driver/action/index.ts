@@ -12,6 +12,7 @@ export interface ActionOptions {
 }
 
 export interface ActionHost {
+  readonly cancelWaitMs?: number
   readonly trace: { step<T>(title: string, run: () => Promise<T>): Promise<T> }
   request(body: Readonly<Record<string, unknown>>, update: (update: unknown) => void): Promise<unknown>
 }
@@ -58,18 +59,32 @@ export function failed(answer: ActionAnswer): boolean {
   return 'error' in answer
 }
 
+export const CANCEL_WAIT_MS = 40_000
+
 export async function run(host: ActionHost, app: string, action: string, given: unknown, options: ActionOptions = {}): Promise<ActionAnswer> {
   const call = randomUUID()
   const body = { app, action, call, ...(given !== undefined && { args: given }) }
-  const cancel = () => void host.request({ cancel: call }, () => undefined).catch(() => undefined)
-  options.signal?.addEventListener('abort', cancel, { once: true })
   const update = (raw: unknown) => {
     const known = updateOf(raw)
     if (known) options.update?.(known)
   }
+  const asked = host.trace.step(`action(${JSON.stringify(app)}, ${JSON.stringify(action)})`, () => host.request(body, update))
+  const waitMs = host.cancelWaitMs ?? CANCEL_WAIT_MS
+  const unconfirmed = { error: { code: 'cancelled', message: `cancelled; the session did not answer within ${waitMs / 1000} s of the cancel` } }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let giveUp: (answer: unknown) => void = () => undefined
+  const gaveUp = new Promise<unknown>((done) => {
+    giveUp = done
+  })
+  const cancel = () => {
+    void host.request({ cancel: call }, () => undefined).catch(() => undefined)
+    timer = setTimeout(() => giveUp(unconfirmed), waitMs)
+  }
+  options.signal?.addEventListener('abort', cancel, { once: true })
   try {
-    return answerOf(await host.trace.step(`action(${JSON.stringify(app)}, ${JSON.stringify(action)})`, () => host.request(body, update)))
+    return answerOf(await Promise.race([asked, gaveUp]))
   } finally {
+    clearTimeout(timer)
     options.signal?.removeEventListener('abort', cancel)
   }
 }
