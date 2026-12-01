@@ -132,9 +132,8 @@ item; `acdev doctor --fix` fixes what it can.
 | 🔧 `acdevtool` | `crates/acdevtool` | A host helper: a stdin/stdout relay to a Unix socket, and the window of a QEMU guest's D-Bus display |
 | 🌱 `create-acde` | `npm/create-acde` | `bun create acde` / `npm create acde`, a thin launcher for `acdev new` |
 
-🧩 The runtime itself (the `acde:` modules, the renderer and the V8 embedding) is the library libacde (source:
-[Akira-TL/libacde-next](https://github.com/Akira-TL/libacde-next)), which acdev links as a path dependency (the submodule
-`vendor/libacde-next`). Its documentation for app developers is on [docs.dopame.ai](https://docs.dopame.ai).
+🧩 The runtime itself (the `acde:` modules, the renderer and the V8 embedding) is the library libacde, which acdev links as a path
+dependency (the submodule `vendor/libacde-next`). Its documentation for app developers is on [docs.dopame.ai](https://docs.dopame.ai).
 
 ### 🌿 Branches
 

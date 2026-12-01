@@ -132,7 +132,7 @@ acdev install
 | 🔧 `acdevtool` | `crates/acdevtool` | 宿主小工具: stdin/stdout 到 Unix 套接字的中继, 以及 QEMU 客户机 D-Bus 显示的窗口 |
 | 🌱 `create-acde` | `npm/create-acde` | `bun create acde` / `npm create acde`, 转去跑 `acdev new` 的薄壳 |
 
-🧩 运行时本体 (`acde:` 模块、渲染器、V8 嵌入) 是库 libacde (源码: [Akira-TL/libacde-next](https://github.com/Akira-TL/libacde-next)), acdev 以 path 依赖链它 (子模块 `vendor/libacde-next`). 写应用用的文档在 [docs.dopame.ai](https://docs.dopame.ai).
+🧩 运行时本体 (`acde:` 模块、渲染器、V8 嵌入) 是库 libacde, acdev 以 path 依赖链它 (子模块 `vendor/libacde-next`). 写应用用的文档在 [docs.dopame.ai](https://docs.dopame.ai).
 
 ### 🌿 分支
 
