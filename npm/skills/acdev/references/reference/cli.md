@@ -156,7 +156,7 @@ These work with a running `acdev dev` session, and all of them accept `--session
 | `acdev allow [<prompt id> \| <app> <capability>] [--all]` | Allows a waiting camera or microphone prompt |
 | `acdev deny [<prompt id> \| <app> <capability>] [--all]` | Denies a waiting camera or microphone prompt |
 | `acdev revoke <app> <capability>` | Takes back a decision |
-| `acdev action <app> <action> [args\|-]` | Calls an action the app declares, as an agent does: pending and progress lines on stderr, the answer as JSON on stdout, exit code 1 on an error; Ctrl-C cancels it. In a session on this machine the answer has `approved: false`; see [action](../guide/tools.md#action) |
+| `acdev action <app> <action> [args\|-]` | Calls an action the app declares, as an agent does: pending and progress lines on stderr, the answer as JSON on stdout, exit code 1 on an error; Ctrl-C cancels it. In a session on this machine the answer has `approved: false`; in the guest (`--session vm`, developer mode only) the system agent decides; see [action](../guide/tools.md#action) |
 | `acdev call <manager\|desktop> <method> [params\|-]` | Calls the session manager or the Dopame backend of a session in the guest and prints the result as JSON; see [call](../guide/tools.md#call) |
 | `acdev approvals [show <id>]` | Lists the system confirms that wait in a session in the guest, or puts one on the screen; see [System confirms](../guide/tools.md#system-confirms) |
 | `acdev hit <x> <y> [--json]` | What lies under a screen point: the window, its part, and on a page the element a click reaches; see [Hit and render](../guide/tools.md#hit-and-render) |

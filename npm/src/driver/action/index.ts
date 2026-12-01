@@ -1,10 +1,8 @@
 import { randomUUID } from 'node:crypto'
 
-export const GUEST_NOT_YET = 'action: a session in the guest (--session vm) cannot call app actions yet; use a session on this machine'
-
 export type ActionResult = { readonly ok: true; readonly output?: unknown } | { readonly error: { readonly code: string; readonly message: string } }
 
-export type ActionAnswer = ActionResult & { readonly approved?: boolean }
+export type ActionAnswer = ActionResult & { readonly approved?: boolean; readonly untrusted?: boolean }
 
 export type ActionUpdate = { readonly kind: 'pending' } | { readonly kind: 'progress'; readonly done: number; readonly text?: string }
 
@@ -14,7 +12,6 @@ export interface ActionOptions {
 }
 
 export interface ActionHost {
-  readonly guest: boolean
   readonly trace: { step<T>(title: string, run: () => Promise<T>): Promise<T> }
   request(body: Readonly<Record<string, unknown>>, update: (update: unknown) => void): Promise<unknown>
 }
@@ -41,7 +38,8 @@ export function updateOf(given: unknown): ActionUpdate | null {
 }
 
 export function answerOf(given: unknown): ActionAnswer {
-  const approved = isObject(given) && typeof given['approved'] === 'boolean' ? { approved: given['approved'] } : {}
+  const flag = (key: 'approved' | 'untrusted') => (isObject(given) && typeof given[key] === 'boolean' ? { [key]: given[key] } : {})
+  const approved = { ...flag('approved'), ...flag('untrusted') }
   if (isObject(given) && given['ok'] === true) return { ok: true, ...('output' in given && { output: given['output'] }), ...approved }
   const error = isObject(given) ? given['error'] : undefined
   if (isObject(error) && typeof error['code'] === 'string' && typeof error['message'] === 'string') {
@@ -61,7 +59,6 @@ export function failed(answer: ActionAnswer): boolean {
 }
 
 export async function run(host: ActionHost, app: string, action: string, given: unknown, options: ActionOptions = {}): Promise<ActionAnswer> {
-  if (host.guest) throw new Error(GUEST_NOT_YET)
   const call = randomUUID()
   const body = { app, action, call, ...(given !== undefined && { args: given }) }
   const cancel = () => void host.request({ cancel: call }, () => undefined).catch(() => undefined)

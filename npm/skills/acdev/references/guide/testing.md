@@ -270,7 +270,7 @@ test('records once the user allows the microphone', async ({ app, acde }) => {
 
 `acde.allow()` and `acde.deny()` wait for a matching prompt (`{ app, capability }`, both optional) and answer it; `acde.permissions()` lists what waits and what was decided; `acde.revoke(app, capability)` takes a decision back. To test how the app behaves when the user says no, `deny` the prompt: `getUserMedia()` then rejects with `NotAllowedError`.
 
-`acde.action(app, action, args?, { update?, signal? })` calls an action the app declares, as `acdev action` does, and returns the answer: `{ ok: true, output }` or `{ error: { code, message } }`, with `approved: false` in a session on this machine. `update` gets `{ kind: 'pending' }` and `{ kind: 'progress', done, text? }`; aborting `signal` cancels the action.
+`acde.action(app, action, args?, { update?, signal? })` calls an action the app declares, as `acdev action` does, and returns the answer: `{ ok: true, output }` or `{ error: { code, message } }`, with `approved: false` in a session on this machine and `untrusted: true` in the guest. `update` gets `{ kind: 'pending' }` and `{ kind: 'progress', done, text? }`; aborting `signal` cancels the action.
 
 ```ts
 const answer = await acde.action('notes', 'export', { format: 'md' })

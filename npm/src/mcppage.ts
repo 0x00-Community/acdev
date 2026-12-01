@@ -307,7 +307,8 @@ export class PageTools {
           + 'and progress lines it sent, then the answer as JSON: {ok: true, output} or {error: {code, message}}. The '
           + 'app starts if it is not running; no_handler means its page registered no handler within 10 s. In a '
           + 'session on this machine nothing approves the call, so the answer has approved: false. Cancelling this '
-          + 'tool call cancels the action. A session in the guest (--session vm) cannot call actions yet.',
+          + 'tool call cancels the action. In a session in the guest (--session vm) the system agent decides, only in '
+          + 'developer mode, and the answer has untrusted: true.',
         inputSchema: z.object({
           app: z.string().min(1).describe('the app id'),
           action: z.string().min(1).describe('the action name, as the app declares it'),

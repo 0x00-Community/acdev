@@ -33,6 +33,7 @@ acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (�
 
 - `{type: "devevent", page, event}`: 把 `event` 原样写成一行, 发给说过 `{type: "hello", role: "dev"}` 的宿主连接 (同 `dev.sock`).
 - `{type: "timeline", line}`: `line` 原样写进 journald (见下「日志」).
+- `{type: "appoperate", id, call, event}`: 应用操作的进度, 见下「应用操作」.
 - `devinject`、`devwindow`、`devtools`: 现在不处理. S1、S2 期间管家自己经会话的 devwin 注入页面的输入、改窗口, 代理再做就重复了;
   S3 删掉会话那份驱动后, 由代理接手 (要管家在欢迎里说明, 待和 acdes 商定).
 
@@ -46,6 +47,7 @@ acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (�
 | `webs` | `dev.webs()`, 去掉答案里只给代理的 `ports`、`windows` |
 | `devtools` | `dev.webs()` 的 `ports` |
 | `call {target, method, params}` | `dev.call({service: target, method, args: params})` |
+| `action {app, action, args?, call}` / `action {cancel: call}` | `dev.call` 管家的 `apps.operate` / `apps.cancel`, 见下「应用操作」 |
 | `open {name, path?, url?}` | `dev.act({action: "open", app: name, path, url})` |
 | `appearance {...}` | `dev.act({action: "appearance", ...})` |
 | `console` / `network` 带 `pages: true` | 按 `dev.webs()` 逐页 `dev.relay` (并行, 每页 1.5 s), 合成 `{pages: [{key, app, ...}]}`; `key` 是页面名, `since` 按它分给各页 |
@@ -56,6 +58,20 @@ acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (�
 | `{type: "reload", app?, hot?}` | `dev.act({action: "reload", app, hot})`, 不回 |
 | `{type: "quit"}` | `dev.act({action: "end"})`, 不回 |
 | `{type: "build", app?, ok, error?}` | 不转, 忽略: 客户机里还没有构建失败的横幅和 console 的 build 条目 (宿主窗口的见 `hostwin.md`「构建失败的横幅」) |
+
+## 应用操作 (`src/ops/action.rs`, acdev-next#54)
+
+`acdev action --session vm` 的开发请求 `action {app, action, args?, call}` 走管家开发通道的 `apps.operate` (acdes#79, acdes `docs/agents/manager/dev.md`):
+只在开发者模式下放行, 管家自己填调用方 (`acdev`), 系统总管照常审 `app.operate`.
+
+- 代理用 `dev.call({service: "manager", method: "apps.operate", args: {app, action, args}})`, 发出前把这次钩子调用的号和宿主连接、请求 id、
+  `call` 标记记下 (`Operations`, `Link::call_as` 在发出前交出号). 不设时限 (`Duration::MAX`), 操作做多久等多久.
+- 管家把页面的 `pending`、`progress` 作事件 `{type: "appoperate", id, call, event}` 推来, `call` 就是那个钩子调用号: 代理记下管家的调用号 `id`,
+  把 `event` 换成宿主的 update (`{kind: "pending"}`、`{kind: "progress", done, text?}`, `update_of`), 在问的那条连接上写
+  `{type: "update", id: <宿主的请求 id>, update}` (同宿主会话的 `Shell.devUpdate`).
+- 钩子的答案照 `call` 原样回: `result` 是 `{ok: true, output?, untrusted: true}` 或 `{error: {code, message}}`.
+- `action {cancel: call}`: 找这条连接上这个标记的调用, 管家的调用号还没到 (系统总管还在审、应用还在起) 时最多等 30 s, 再
+  `dev.call` 管家的 `apps.cancel({id})`; 回 `{cancelled}`, 找不到或那次调用已经结束时 `cancelled: false`.
 
 ## 驱动 (`src/screen/`)
 

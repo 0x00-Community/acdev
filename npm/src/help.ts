@@ -359,7 +359,8 @@ export class Help {
           + 'Ctrl-C cancels the action.',
         'In a session on this machine nothing approves the call (there is no system agent), so the answer has '
           + 'approved: false. no_handler: the page registered no handler for the action within 10 s (acdev dev warns '
-          + 'about an action the built code never names). A session in the guest (--session vm) cannot call actions yet.',
+          + 'about an action the built code never names). In a session in the guest (--session vm) the system agent '
+          + 'decides as for an agent\'s call, only in developer mode; the answer has untrusted: true.',
       ], [], [
         'acdev action notes export \'{"format":"md"}\'',
         'echo \'{"query":"todo"}\' | acdev action notes search -',

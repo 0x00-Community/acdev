@@ -57,7 +57,7 @@
   `{type: 'update', id, update}` 行 (`DevClient` 交给这次请求的 `update`), `update` 是 `{kind: 'pending'}` 或 `{kind: 'progress', done, text?}`;
   应答是 `{ok: true, output?}` 或 `{error: {code, message}}`. 取消发 `action {cancel: call}` (命令行的 Ctrl-C、MCP 的取消、driver 的 `signal`).
   宿主会话由 libacde 本地会话照管家的 `apps.operate` 做 (libacde `docs/agents/dev/dev-ipc.md` 的 `action`), 应答带 `approved: false`
-  (宿主上没有系统总管, 没人批); 客户机会话还没接, `Action.GUEST_NOT_YET`. 命令行把 update 排成 `pending`、`progress 40% <文字>` 打在 stderr,
+  (宿主上没有系统总管, 没人批); 客户机会话由 acdev-agent 转成管家的 `apps.operate` / `apps.cancel` (见 `agent.md`「应用操作」). 命令行把 update 排成 `pending`、`progress 40% <文字>` 打在 stderr,
   应答 JSON 打在 stdout, 带 `error` 时退出码 1; MCP 把这些行和应答拼成一段文字. 判断与排版是纯函数 (`args`、`updateOf`、`answerOf`、`updateLine`).
 - **没人处理的操作** (`src/manifest/actions.ts` `unhandledActions`): `acdev dev` 每次构建完 (第一次和每次重建) 查一遍声明了却没人处理的操作: 构建出的代码里
   (`.js`、`.mjs`、`.cjs`、`.html`, 不含 `node_modules`) 一处都没有这个名字的字符串字面量 (`'名字'`、`"名字"`、`` `名字` ``) 时打一行警告,

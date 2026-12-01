@@ -78,9 +78,14 @@ impl Link {
     }
 
     pub fn call(&self, method: &str, arg: Value, within: Duration) -> Answer {
+        self.call_as(method, arg, within, |_| {})
+    }
+
+    pub fn call_as(&self, method: &str, arg: Value, within: Duration, numbered: impl FnOnce(u64)) -> Answer {
         let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
         let (tell, answer) = mpsc::channel();
         locked(&self.pending).insert(id, tell);
+        numbered(id);
         let asked = self.channel.send(&json!({ "id": id, "service": "dev", "method": method, "args": [arg] }), true);
         if let Err(why) = asked {
             locked(&self.pending).remove(&id);

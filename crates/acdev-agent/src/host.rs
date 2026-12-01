@@ -52,7 +52,7 @@ fn said(agent: &Arc<Agent>, writer: &Writer, value: Value) {
         "quit" => act(agent, json!({ "action": "end" })),
         "request" => {
             let (agent, writer) = (agent.clone(), writer.clone());
-            std::thread::spawn(move || write_line(&writer, &ops::answer(&agent, &value)));
+            std::thread::spawn(move || write_line(&writer, &ops::answer(&agent, &writer, &value)));
         }
         _ => {}
     }

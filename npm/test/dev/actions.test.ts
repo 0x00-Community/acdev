@@ -44,14 +44,14 @@ describe('acdev action', () => {
     expect(Action.updateLine({ kind: 'progress', done: 3 })).toBe('progress 100%')
     expect(Action.answerOf({ ok: true, output: 1, approved: false })).toEqual({ ok: true, output: 1, approved: false })
     expect(Action.answerOf({ error: { code: 'no_handler', message: 'm' } })).toEqual({ error: { code: 'no_handler', message: 'm' } })
+    expect(Action.answerOf({ ok: true, untrusted: true })).toEqual({ ok: true, untrusted: true })
     expect(Action.failed(Action.answerOf('nonsense'))).toBe(true)
   })
 
-  test('run sends a tagged call, hands on updates, cancels by the tag on abort, and refuses a guest', async () => {
+  test('run sends a tagged call, hands on updates, cancels by the tag on abort, ', async () => {
     const sent: Readonly<Record<string, unknown>>[] = []
     let finish: (value: unknown) => void = () => undefined
     const host: Action.ActionHost = {
-      guest: false,
       trace: { step: (_, run) => run() },
       request: (body, update) => {
         sent.push(body)
@@ -72,6 +72,5 @@ describe('acdev action', () => {
     expect(updates).toEqual([{ kind: 'pending' }])
     expect(sent[0]).toMatchObject({ app: 'notes', action: 'export', args: { format: 'md' } })
     expect(sent[1]).toEqual({ cancel: sent[0]!['call'] })
-    await expect(Action.run({ ...host, guest: true }, 'notes', 'export', undefined)).rejects.toThrow('cannot call app actions yet')
   })
 })

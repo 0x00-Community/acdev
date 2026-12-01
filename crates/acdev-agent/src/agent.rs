@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use crate::journal;
 use crate::link::{self, Link};
+use crate::ops::action::Operations;
 use crate::screen::{Job, Screen};
 
 pub type Writer = Arc<Mutex<UnixStream>>;
@@ -20,6 +21,7 @@ pub struct Agent {
     link: Mutex<Option<Arc<Link>>>,
     screen: Mutex<Option<(u64, Arc<Screen>)>>,
     watchers: Watchers,
+    pub operations: Arc<Operations>,
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -32,9 +34,10 @@ pub fn write_line(writer: &Writer, value: &Value) -> bool {
     locked(writer).write_all(text.as_bytes()).is_ok()
 }
 
-fn heard(watchers: &Watchers, event: &Value) {
+fn heard(watchers: &Watchers, operations: &Operations, event: &Value) {
     match event["type"].as_str().unwrap_or_default() {
         "devevent" => locked(watchers).retain(|w| write_line(w, &event["event"])),
+        "appoperate" => operations.heard(event),
         "timeline" => journal::timeline(event["line"].as_str().unwrap_or_default()),
         _ => {}
     }
@@ -42,7 +45,7 @@ fn heard(watchers: &Watchers, event: &Value) {
 
 impl Agent {
     pub fn new(key: String) -> Arc<Self> {
-        Arc::new(Self { key, link: Mutex::new(None), screen: Mutex::new(None), watchers: Watchers::default() })
+        Arc::new(Self { key, link: Mutex::new(None), screen: Mutex::new(None), watchers: Watchers::default(), operations: Arc::default() })
     }
 
     fn link(&self) -> Result<Arc<Link>, String> {
@@ -51,8 +54,8 @@ impl Agent {
         if let Some(link) = held.as_ref().filter(|l| l.alive() && l.path() == wanted) {
             return Ok(link.clone());
         }
-        let watchers = self.watchers.clone();
-        let link = Link::open(&wanted, &self.key, move |event| heard(&watchers, &event))?;
+        let (watchers, operations) = (self.watchers.clone(), self.operations.clone());
+        let link = Link::open(&wanted, &self.key, move |event| heard(&watchers, &operations, &event))?;
         log::info!("acdev's agent is connected to the session manager at {}", wanted.display());
         *held = Some(link.clone());
         Ok(link)
@@ -64,6 +67,10 @@ impl Agent {
 
     pub fn hook_within(&self, method: &str, arg: Value, within: Duration) -> Result<Value, String> {
         self.link()?.call(method, arg, within).map(|(answer, _)| answer)
+    }
+
+    pub fn hook_as(&self, method: &str, arg: Value, within: Duration, numbered: impl FnOnce(u64)) -> Result<Value, String> {
+        self.link()?.call_as(method, arg, within, numbered).map(|(answer, _)| answer)
     }
 
     pub fn drive(&self, job: Job) -> Result<Value, String> {

@@ -284,7 +284,7 @@ echo '{"query":"todo"}' | acdev action notes search -
 - The arguments are a JSON object (`-` reads it from stdin; default `{}`). The app starts if it is not running.
 - While the action runs, `pending` and `progress 40% <text>` lines go to stderr; the answer goes to stdout as JSON, `{"ok": true, "output": …}` or `{"error": {"code": …, "message": …}}`, and an error exits 1.
 - `no_action`: the app declares no such action. `no_handler`: the page registered no handler for it within 10 s; `acdev dev` warns about an action whose name the built code never contains. `cancelled`: Ctrl-C cancels the action, and the handler's `call.signal` aborts.
-- In a session on this machine nothing approves the call, since there is no system agent: the answer has `"approved": false`. In the guest the system agent decides, as for an agent's call; that path (`--session vm`) is not available yet.
+- In a session on this machine nothing approves the call, since there is no system agent: the answer has `"approved": false`. In the guest (`--session vm`) the call goes through the session manager as an agent's does, with acdev named as the caller: the system agent decides (`denied` when it refuses), only in developer mode (otherwise the session manager refuses with `forbidden`), and an `ok` answer has `"untrusted": true`.
 - The same call is the MCP tool `action` and `acde.action(app, action, args, { update, signal })` in a test.
 
 ### call

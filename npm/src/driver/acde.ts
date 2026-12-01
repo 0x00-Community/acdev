@@ -490,7 +490,7 @@ export class Acde {
   action(app: string, action: string, args?: Readonly<Record<string, unknown>>, options?: Action.ActionOptions): Promise<Action.ActionAnswer> {
     const request = (body: Readonly<Record<string, unknown>>, update: (raw: unknown) => void) =>
       this.#client.request('action', body, { update, timeoutMs: null })
-    return Action.run({ guest: this.guest, trace: this.trace, request }, app, action, args, options)
+    return Action.run({ trace: this.trace, request }, app, action, args, options)
   }
 
   async call(target: Call.CallTarget, method: string, params?: unknown): Promise<unknown> {

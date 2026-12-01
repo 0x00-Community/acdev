@@ -1,3 +1,4 @@
+pub mod action;
 mod aim;
 mod pages;
 mod probe;
@@ -5,17 +6,18 @@ mod probe;
 use serde_json::{Map, Value, json};
 
 use self::aim::Shown;
-use crate::agent::Agent;
+use crate::agent::{Agent, Writer};
 use crate::screen::Job;
 
 type Line = Result<Value, String>;
 
-pub fn answer(agent: &Agent, request: &Value) -> Value {
+pub fn answer(agent: &Agent, writer: &Writer, request: &Value) -> Value {
     let op = request["op"].as_str().unwrap_or_default();
     let line = match op {
         "webs" => webs(agent),
         "devtools" => devtools(agent),
         "call" => agent.hook("call", json!({ "service": request["target"], "method": request["method"], "args": request["params"] })),
+        "action" => action::action(agent, writer, request),
         "open" => agent.hook("act", opening(request)),
         "appearance" => agent.hook("act", appearance(request)),
         "console" | "network" if request["pages"] == true => pages::gather(agent, request),
