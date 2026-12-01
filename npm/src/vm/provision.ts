@@ -123,7 +123,7 @@ export const PROVISION_SCRIPT = [
   'done',
   `for unit in ${ACDES_SERVICES.join(' ')}; do`,
   '  [ -f "/usr/lib/systemd/system/$unit.service" ] || continue',
-  '  step "$unit (the acdes package leaves it off for the OS to turn on)"',
+  '  step "$unit (enabled by the acdes package; enabled again in case an older one left it off)"',
   '  systemctl enable "$unit" >/dev/null 2>&1 || warn "could not enable $unit"',
   '  systemctl restart "$unit" || warn "$unit did not start"',
   'done',
