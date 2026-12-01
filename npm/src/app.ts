@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
 import {
-  cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync,
+  cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type {
   AcdeConfig, AppFrame, AppManifest as AppEntry, DesktopConfig, DesktopManifest, PackageManifest, ServiceManifest,
   WindowAppConfig,
@@ -13,6 +13,7 @@ import { Bundler, type PublicRules } from './build/bundler.ts'
 import { CONFIGS } from './configs.ts'
 import { Frameworks, type Output } from './build/frameworks.ts'
 import { unloadableAddons } from './build/natives.ts'
+import { contains } from './paths.ts'
 import { Output as CliOutput } from './output.ts'
 import { Jsonc } from './session/runtime.ts'
 
@@ -65,6 +66,7 @@ export interface BuildOptions {
 export class Project {
   static readonly CONFIGS = CONFIGS
   static readonly ID = /^[a-z0-9][a-z0-9-]*$/
+  static readonly LARGE_BACKEND = 100 * 2 ** 20
   static readonly ICON = 'application-x-executable'
 
   readonly dir: string
@@ -176,7 +178,13 @@ export class Project {
         return [...errors, (error as Error).message]
       }
       if (this.#server(config.backend)) errors.push(...unloadableAddons(this.dir))
-      if (config.backend) need(config.backend.entry, 'backend.entry')
+      if (config.backend) {
+        need(config.backend.entry, 'backend.entry')
+        for (const file of config.backend.files ?? []) {
+          if (!contains(this.dir, resolve(this.dir, file))) errors.push(`backend.files in ${this.from}: ${file} is outside the project`)
+          else need(file, 'backend.files')
+        }
+      }
       if (!Project.rendered(config.entry)) need(config.entry ?? 'index.html', 'entry')
       else if (config.entry !== '/')
         errors.push(`entry ${JSON.stringify(config.entry)} in ${this.from}: an entry ending in / means the backend renders the pages, and it is "/"`)
@@ -303,10 +311,23 @@ export class Project {
     const server = this.#server(config.backend)
     if (!server) return null
     const backend = join(out, `${dir}backend`)
-    await this.#bundler.backend({ entry: server, out: backend, dir: this.dir, splitting: false, dev: this.#dev })
-    await this.#bundler.preload(backend)
+    const at = contains(this.dir, server) ? relative(this.dir, dirname(server)) : ''
+    await this.#bundler.backend({ entry: server, out: join(backend, at), dir: this.dir, splitting: false, dev: this.#dev })
+    await this.#bundler.preload(join(backend, at))
+    for (const file of (config.backend || null)?.files ?? []) {
+      cpSync(resolve(this.dir, file), join(backend, relative(this.dir, resolve(this.dir, file))), { recursive: true, verbatimSymlinks: true })
+    }
+    const size = Project.#size(backend)
+    if (size > Project.LARGE_BACKEND)
+      console.error(`warning: app ${config.id ?? this.id}: its backend is ${Math.round(size / 2 ** 20)} MB; is backend.files carrying only what it uses?`)
     assets[`${base}backend/`] = [`${dir}backend`]
-    return `${base}backend/server.js`
+    return `${base}backend/${[...at.split(sep).filter(Boolean), 'server.js'].join('/')}`
+  }
+
+  static #size(path: string): number {
+    const stat = lstatSync(path)
+    if (!stat.isDirectory()) return stat.size
+    return readdirSync(path).reduce((sum, name) => sum + Project.#size(join(path, name)), 0)
   }
 
   static #manifestOf(

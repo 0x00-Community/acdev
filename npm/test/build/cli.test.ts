@@ -7,6 +7,7 @@ import {
   readlinkSync,
   realpathSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs'
 import { basename, delimiter, dirname, join, relative, sep } from 'node:path'
@@ -30,10 +31,10 @@ function cli(args: string[], cwd: string, extra: Record<string, string> = {}) {
 
 afterAll(cleanup)
 
-async function answer(out: string, path: string): Promise<string> {
+async function answer(out: string, path: string, at = 'backend'): Promise<string> {
   const sockets = tmp()
   const child = Bun.spawn(
-    [process.execPath, '--preload', join(out, 'backend/acde-listen.js'), join(out, 'backend/server.js')],
+    [process.execPath, '--preload', join(out, at, 'acde-listen.js'), join(out, at, 'server.js')],
     {
       env: env({ ACDE_APP_SOCKETS: sockets }),
       stdout: 'ignore',
@@ -173,6 +174,39 @@ describe('backends', () => {
     expect(built.code).toBe(0)
     expect(readFileSync(join(out, 'backend/server.js'), 'utf8')).toMatch(/from\s*["'](node:)?http["']/)
     expect(await answer(out, '/')).toBe('hi')
+  })
+
+  test('backend.files travel at their paths, the bundle sits where its source is, so relative reads still work', async () => {
+    const dir = tmp()
+    writeFileSync(join(dir, 'package.json'), '{"name": "files"}')
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><title>files</title>')
+    const config = (files: string[]) =>
+      JSON.stringify({ type: 'app', id: 'files', label: 'Files', icon: 'application-x-executable', backend: { entry: 'src/server.ts', files } })
+    writeFileSync(join(dir, 'acde.config.jsonc'), config(['migrations', 'bin/tool']))
+    mkdirSync(join(dir, 'src'))
+    writeFileSync(join(dir, 'src/server.ts'), [
+      "import { readFileSync } from 'node:fs'",
+      "import { join } from 'node:path'",
+      "export default { fetch: () => new Response(readFileSync(join(import.meta.dir, '../migrations/001.sql'), 'utf8')) }",
+    ].join('\n'))
+    mkdirSync(join(dir, 'migrations'))
+    writeFileSync(join(dir, 'migrations/001.sql'), 'create table t (x);\n')
+    mkdirSync(join(dir, 'bin'))
+    writeFileSync(join(dir, 'bin/tool'), '#!/bin/sh\necho ok\n', { mode: 0o755 })
+    const out = join(dir, '.acde')
+    const built = await cli(['build', '--out', out], dir)
+    expect(built.stderr).toBe('')
+    expect(built.code).toBe(0)
+    const manifest = JSON.parse(readFileSync(join(out, 'package.json'), 'utf8'))
+    expect(manifest.acde.apps[0].backend.entry).toBe('/app/files/backend/src/server.js')
+    expect(readFileSync(join(out, 'backend/migrations/001.sql'), 'utf8')).toBe('create table t (x);\n')
+    if (!WINDOWS) expect(statSync(join(out, 'backend/bin/tool')).mode & 0o111).not.toBe(0)
+    expect(await answer(out, '/', 'backend/src')).toBe('create table t (x);\n')
+    writeFileSync(join(dir, 'acde.config.jsonc'), config(['../elsewhere', 'nope']))
+    const refused = await cli(['check'], dir)
+    expect(refused.code).toBe(1)
+    expect(refused.stderr).toContain('../elsewhere is outside the project')
+    expect(refused.stderr).toContain('no nope (backend.files')
   })
 
   test('entry "/": the backend renders the pages, public/ is still served at the app root', async () => {

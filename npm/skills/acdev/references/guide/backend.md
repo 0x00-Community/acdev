@@ -86,6 +86,14 @@ On Dopame the backend runs on Bun, which loads N-API addons (`sharp`, `argon2`) 
 
 `acdev build` bundles the backend into a single ES module, `backend/server.js` (target node): npm packages are bundled in, while Node built-in modules and `bun` / `bun:*` stay as imports. The same output runs on both Bun and Node.js.
 
+The bundle sits in `backend/` where its source sits in the project: `server.ts` becomes `backend/server.js`, `src/server.ts` becomes `backend/src/server.js`. Files the backend reads at run time (migrations, templates, WASM, programs it starts) are listed in `backend.files`, relative to the project, and are copied into `backend/` at the same paths, with their symlinks and executable bits:
+
+```jsonc
+{ "backend": { "entry": "src/server.ts", "files": ["migrations", "bin/redis-server"] } }
+```
+
+Read them relative to the backend's own file, so the same code works in the project and once built: `join(import.meta.dir, '../migrations')`. Not `process.cwd()`: the working directory is the app's data directory. A file outside the project, or one that doesn't exist, fails `acdev check`. `acdev build` warns when `backend/` grows past 100 MB.
+
 ## Running
 
 - The backend starts **when the app's first window opens** and stops **when its last window closes** (on macOS and Linux with SIGTERM, then SIGKILL after 3 seconds; for Windows see [above](#on-windows)). After the 4th crash within a minute, it's no longer restarted automatically.

@@ -257,6 +257,13 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 65535
+                },
+                "files": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "files and directories, relative to the project, that acdev build copies into the backend at the same relative paths"
                 }
               },
               "additionalProperties": false
@@ -570,6 +577,13 @@
                         "type": "integer",
                         "minimum": 0,
                         "maximum": 65535
+                      },
+                      "files": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "files and directories, relative to the project, that acdev build copies into the backend at the same relative paths"
                       }
                     },
                     "additionalProperties": false

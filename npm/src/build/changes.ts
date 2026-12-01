@@ -23,8 +23,8 @@ const REFERENCES = [
 ]
 
 export function served(dir: string, manifest: PackageManifest, whole: boolean): Served {
-  const backends = (manifest.apps ?? []).map((app) => (app.backend ? fileOf(dir, manifest, app.backend.entry) : null))
-    .filter((path): path is string => path !== null).map((path) => parentOf(posix(path)))
+  const backends = (manifest.apps ?? []).map((app) => (app.backend ? backendDir(dir, manifest, app.backend.entry) : null))
+    .filter((path): path is string => path !== null)
   const services = (manifest.services ?? []).map((service) => posix(service.module))
   const fixed = [...backends, ...services]
   if (whole) return { roots: ['.'], fixed }
@@ -89,6 +89,14 @@ function fileOf(dir: string, manifest: PackageManifest, url: string): string | n
   if (file === null || !existsSync(file)) return null
   const rel = relative(dir, file)
   return rel.startsWith('..') || isAbsolute(rel) ? null : rel
+}
+
+function backendDir(dir: string, manifest: PackageManifest, entry: string): string | null {
+  const [root] = Object.entries(manifest.assets ?? {}).filter(([prefix]) => prefix.endsWith('backend/') && entry.startsWith(prefix))
+    .sort(([a], [b]) => b.length - a.length)
+  if (root?.[1][0] !== undefined) return posix(root[1][0])
+  const file = fileOf(dir, manifest, entry)
+  return file === null ? null : parentOf(posix(file))
 }
 
 function parentOf(path: string): string {
