@@ -106,6 +106,21 @@ Read them relative to the backend's own file, so the same code works in the proj
 - On macOS and Linux the sockets are in a directory of the session's runtime (`ACDE_APP_SOCKETS`). Each session has its own, `<runtime pid>/<id>` in acdev's runtime directory, removed when the backend stops: `$TMPDIR/acde-<uid>` on macOS, and `acde/` in `XDG_RUNTIME_DIR` (`/run/user/<uid>` on Linux when it is not set). A socket path longer than the system allows (104 bytes on macOS, 108 on Linux) is not started; the log says so.
 - Backend output goes to the runtime's log, prefixed with `[<id>#backend]`. `acdev dev` prints it in your terminal.
 
+## Running services
+
+A backend can run native services (PostgreSQL, Redis, Meilisearch) as child processes:
+
+- **Programs**: list the binaries and their files in `backend.files` (see [Bundling](#bundling)) so they ship in the package, and start them by a path relative to the backend's own file.
+- **Data**: keep it in `ACDE_APP_DATA`, which is also the backend's working directory. A service that needs a first-time setup does it there on its first start, for example `initdb` when the data directory is still empty.
+- **Unix sockets**: put them under `ACDE_APP_SOCKETS`, the directory the backend's own `P.sock` is in, removed when the backend stops.
+- **TCP**: a service that only speaks TCP binds `127.0.0.1` on a free port it picks at random (ask the system for port 0, or try ports until one is free) and hands that port to the backend. The preload covers only the backend's own `listen`, not ports a child opens.
+- **Stopping**: the backend runs in a process group of its own, and the runtime ends the whole group when it stops the backend, so the services end with it. A service that puts itself in another group (a daemon that forks into the background) escapes this: run services in the foreground.
+- **Network**: a service reaches the network as any app does; the backend's proxy variables (`http_proxy`, `https_proxy`, `all_proxy`, `no_proxy`, see [Running](#running)) are inherited by the children it starts.
+
+### Socket path length
+
+A Unix socket path holds at most 107 bytes on Linux (`sun_path` is 108 bytes with its final NUL). On Linux `ACDE_APP_SOCKETS` is `$XDG_RUNTIME_DIR/acde/<runtime pid>/<app id>`: with uid 1000 and a pid of up to 7 digits, the part before the id, `/run/user/1000/acde/4194304/`, is 28 bytes. That is why app ids are at most 48 bytes (`acdev check` and the package check refuse longer ones): a 48-byte id leaves at least 30 bytes for the `/` and the socket's name, enough for `/.s.PGSQL.5432` (14 bytes). Name sockets with that budget in mind. On macOS the limit is 103 bytes and `ACDE_APP_SOCKETS` sits under `$TMPDIR`, which is longer, so short ids and short socket names matter more there; a socket path over the limit is not started, and the log says so.
+
 ## Debugging it
 
 The backend's environment is built from scratch, so `BUN_INSPECT`, `NODE_OPTIONS` or `--inspect` in your terminal do not reach it. Ask `acdev dev` for its debugger instead:

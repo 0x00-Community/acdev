@@ -19,7 +19,7 @@ A project's config lives in `acde.config.jsonc` at its root (`acde.config.json` 
 
 | Field | Description |
 | --- | --- |
-| `id` | App id: lowercase letters, digits, and `-`. Defaults to one derived from `name` in `package.json` |
+| `id` | App id: lowercase letters, digits, and `-`, at most 48 bytes (its sockets' paths end in it, see [backend](backend.md#socket-path-length)). Defaults to one derived from `name` in `package.json` |
 | `label` | Display name, shown in the title bar and on the desktop |
 | `icon` | An icon name, or a `.svg` / `.png` in the project; see [Assets and icons](assets.md) |
 | `entry` | Entry point: an HTML page (default `index.html`), or a module whose default export is a `WindowApp`. Omit it when building with a framework |

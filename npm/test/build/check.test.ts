@@ -55,6 +55,18 @@ describe('acdev check on a project', () => {
     expect(system.code).toBe(0)
   })
 
+  test('check: an app id is at most 48 bytes, the room its socket paths leave', async () => {
+    const dir = tmp()
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><title>x</title><p>x</p>')
+    const write = (id: string) => writeFileSync(join(dir, 'acde.config.jsonc'), JSON.stringify({ type: 'app', id }))
+    write('a'.repeat(48))
+    expect((await cli(['check'], dir)).code).toBe(0)
+    write('a'.repeat(49))
+    const long = await cli(['check'], dir)
+    expect(long.code).toBe(1)
+    expect(long.stderr).toContain('the id is 49 bytes, over the limit of 48: the app\'s Unix sockets live under ACDE_APP_SOCKETS')
+  })
+
   test('check and acdev sdk: an SDK at another path, a tarball, or this acdev\'s own', async () => {
     const dir = tmp()
     writeFileSync(join(dir, 'index.html'), '<!doctype html><title>x</title><p>x</p>')

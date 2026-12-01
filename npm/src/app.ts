@@ -148,9 +148,15 @@ export class Project {
     return id || null
   }
 
+  static idProblem(id: string): string | null {
+    return Project.ID.test(id) ? Manifest.idTooLong(id) : 'lowercase letters, digits and -'
+  }
+
   get id(): string {
     const id = this.config.id ?? Project.idOf(this.name)
-    if (!id || !Project.ID.test(id)) throw new Error(`no usable id (${String(id)}): set "id" in ${this.from}`)
+    if (!id) throw new Error(`no usable id (${String(id)}): set "id" in ${this.from}`)
+    const problem = Project.idProblem(id)
+    if (problem) throw new Error(`no usable id (${id}): ${problem}; set "id" in ${this.from}`)
     return id
   }
 

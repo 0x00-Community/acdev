@@ -73,7 +73,8 @@ export class Creator {
     if (existsSync(dir) && readdirSync(dir).some((name) => name !== '.git'))
       return `${dir} is not empty: pick another name, such as ${Creator.#free(dir)}`
     const id = Creator.idOf(dir)
-    if (!Project.ID.test(id)) return `${JSON.stringify(id)} is no id: lowercase letters, digits and -`
+    const problem = Project.idProblem(id)
+    if (problem) return `${JSON.stringify(id)} is no id: ${problem}`
     return undefined
   }
 
@@ -163,7 +164,8 @@ export class Creator {
     Creator.checkBackend(starter, options.backend)
     const problem = Creator.vacant(dir)
     if (problem) throw new Error(problem)
-    if (!Project.ID.test(id)) throw new Error(`id ${JSON.stringify(id)}: lowercase letters, digits and -`)
+    const unusable = Project.idProblem(id)
+    if (unusable) throw new Error(`id ${JSON.stringify(id)}: ${unusable}`)
     const pm = options.pm ? PackageManager.named(options.pm) : PackageManager.invoking()
     const step = Creator.#steps(chatty)
     const existed = existsSync(dir)
