@@ -321,7 +321,8 @@ export class PageTools {
           const lines: string[] = []
           const update = (step: Action.ActionUpdate) => void lines.push(Action.updateLine(step))
           const answer = await (await host.acde()).action(args.app, args.action, args.args, { update, signal: ctx.mcpReq.signal })
-          return host.text([...lines, JSON.stringify(answer, null, 2)].join('\n'))
+          const text = host.text([...lines, JSON.stringify(answer, null, 2)].join('\n'))
+          return Action.failed(answer) ? { ...text, isError: true } : text
         }),
     )
 
