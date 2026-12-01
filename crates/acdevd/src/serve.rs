@@ -1,6 +1,7 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::net::Shutdown;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
@@ -112,18 +113,32 @@ fn receive(body: &[u8], reader: &mut UnixStream) -> io::Result<()> {
         fs::create_dir_all(parent)?;
     }
     let part = path.with_extension("acdevd-part");
-    let mut file = OpenOptions::new().write(true).create(true).truncate(true).open(&part)?;
-    loop {
-        let frame = frame::read(reader)?.ok_or_else(|| io::Error::new(io::ErrorKind::UnexpectedEof, "a file ended early"))?;
-        match frame.kind {
-            frame::DATA => file.write_all(&frame.body)?,
-            frame::END => break,
-            other => return Err(io::Error::new(io::ErrorKind::InvalidData, format!("{:?} inside a file", other as char))),
-        }
+    if mode & FILE_TYPE == SYMLINK {
+        let mut target = Vec::new();
+        read_body(reader, &mut target)?;
+        _ = fs::remove_file(&part);
+        std::os::unix::fs::symlink(std::ffi::OsStr::from_bytes(&target), &part)?;
+        return fs::rename(&part, &path);
     }
+    let mut file = OpenOptions::new().write(true).create(true).truncate(true).open(&part)?;
+    read_body(reader, &mut file)?;
     file.sync_all()?;
     fs::set_permissions(&part, fs::Permissions::from_mode(mode & 0o7777))?;
     fs::rename(&part, &path)
+}
+
+const FILE_TYPE: u32 = 0o170000;
+const SYMLINK: u32 = 0o120000;
+
+fn read_body(reader: &mut UnixStream, out: &mut impl Write) -> io::Result<()> {
+    loop {
+        let frame = frame::read(reader)?.ok_or_else(|| io::Error::new(io::ErrorKind::UnexpectedEof, "a file ended early"))?;
+        match frame.kind {
+            frame::DATA => out.write_all(&frame.body)?,
+            frame::END => return Ok(()),
+            other => return Err(io::Error::new(io::ErrorKind::InvalidData, format!("{:?} inside a file", other as char))),
+        }
+    }
 }
 
 const CHUNK: usize = 1 << 20;
@@ -387,6 +402,25 @@ mod tests {
         assert_eq!(fs::read_to_string(dir.join("a/run.sh")).unwrap(), "echo hi\n");
         assert_eq!(fs::metadata(dir.join("a/run.sh")).unwrap().permissions().mode() & 0o777, 0o755);
         assert_eq!(fs::metadata(dir.join("b.txt")).unwrap().permissions().mode() & 0o777, 0o644);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn push_makes_links_and_replaces_what_was_there() {
+        let dir = scratch_path("push-link");
+        fs::create_dir_all(dir.join("lib")).unwrap();
+        fs::write(dir.join("lib/libpq.so.5"), "old file").unwrap();
+        let (mut host, server, _) = serve();
+        let mut body = (SYMLINK | 0o777).to_le_bytes().to_vec();
+        body.extend_from_slice(dir.join("lib/libpq.so.5").to_string_lossy().as_bytes());
+        frame::write(&mut host, frame::PUSH, &body).unwrap();
+        frame::write(&mut host, frame::DATA, b"libpq.so.5.17").unwrap();
+        frame::write(&mut host, frame::END, &[]).unwrap();
+        frame::write(&mut host, frame::DONE, &[]).unwrap();
+        let reply = frame::read(&mut host).unwrap().unwrap();
+        assert_eq!((reply.kind, frame::u32_at(&reply.body, 0)), (frame::OK, Some(1)));
+        server.join().unwrap().unwrap();
+        assert_eq!(fs::read_link(dir.join("lib/libpq.so.5")).unwrap(), Path::new("libpq.so.5.17"));
         fs::remove_dir_all(dir).unwrap();
     }
 

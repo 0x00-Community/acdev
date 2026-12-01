@@ -1,7 +1,8 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { which } from '../../launcher.mjs'
+import { AppPackage } from '../../src/package.ts'
 import { Pkgs } from '../../src/pkgs.ts'
 import { Sdk } from '../../src/sdk.ts'
 import { brokenSdk, cleanup, collect, env, fakePm, tmp, WINDOWS } from '../helpers.ts'
@@ -320,4 +321,15 @@ describe('acdev check on a project', () => {
     expect(readFileSync(join(dir, Sdk.LOCAL, 'package.json'), 'utf8')).toBe('{"name":"@acde/api","version":"0.0.7"}')
     expect(existsSync(join(dir, Sdk.LOCAL, 'src'))).toBe(false)
   })
+})
+
+test.skipIf(WINDOWS)('a built package keeps links inside it and refuses links out of it', () => {
+  const dir = tmp()
+  mkdirSync(join(dir, 'backend', 'bin'), { recursive: true })
+  writeFileSync(join(dir, 'backend', 'bin', 'postgres'), 'elf', { mode: 0o755 })
+  symlinkSync('bin/postgres', join(dir, 'backend', 'postmaster'))
+  expect(AppPackage.linksLeaving(dir)).toEqual([])
+  symlinkSync('../../outside', join(dir, 'backend', 'away'))
+  symlinkSync('/usr/bin/env', join(dir, 'backend', 'absolute'))
+  expect(AppPackage.linksLeaving(dir).map((line) => line.split(' ')[0]).sort()).toEqual([join('backend', 'absolute'), join('backend', 'away')])
 })

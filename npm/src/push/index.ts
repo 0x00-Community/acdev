@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { readdirSync, statSync } from 'node:fs'
+import { lstatSync, readdirSync } from 'node:fs'
 import { join, posix, relative, resolve, sep } from 'node:path'
 import type { Built } from '../package.ts'
 import { Devd, type PushFile } from '../vm/devd.ts'
@@ -28,8 +28,8 @@ export function stamps(dir: string): Stamps {
     for (const entry of readdirSync(at, { withFileTypes: true })) {
       const path = join(at, entry.name)
       if (entry.isDirectory()) walk(path)
-      else if (entry.isFile()) {
-        const { size, mtimeMs } = statSync(path)
+      else if (entry.isFile() || entry.isSymbolicLink()) {
+        const { size, mtimeMs } = lstatSync(path)
         out[relative(dir, path).split(sep).join('/')] = [size, Math.round(mtimeMs)]
       }
     }

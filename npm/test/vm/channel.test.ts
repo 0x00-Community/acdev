@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { GuestAgent, monitor } from '../../src/vm/channel.ts'
@@ -134,6 +134,15 @@ describe('the acdevd protocol, host side', () => {
     const modes = (platform: NodeJS.Platform) => Object.fromEntries(Devd.files(dir, '/opt/d', platform).map((f) => [f.path, f.mode]))
     expect(modes('win32')).toEqual({ '/opt/d/tool': 0o755, '/opt/d/run.sh': 0o755, '/opt/d/notes.txt': 0o644 })
     expect(modes('linux')).toEqual({ '/opt/d/tool': 0o644, '/opt/d/run.sh': 0o644, '/opt/d/notes.txt': 0o755 })
+  })
+
+  test('push sends a symlink as a link, its target as the data', () => {
+    const dir = tmp()
+    mkdirSync(join(dir, 'lib'))
+    writeFileSync(join(dir, 'lib', 'libpq.so.5.17'), 'elf', { mode: 0o755 })
+    symlinkSync('libpq.so.5.17', join(dir, 'lib', 'libpq.so.5'))
+    const link = Devd.files(dir, '/opt/d', 'linux').find((f) => f.path === '/opt/d/lib/libpq.so.5')!
+    expect([link.mode, link.data.toString()]).toEqual([Devd.SYMLINK, 'libpq.so.5.17'])
   })
 
   test('pull writes each file under LOCAL with its mode; a single file lands at LOCAL; .. is refused', async () => {

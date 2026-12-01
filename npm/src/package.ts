@@ -1,8 +1,8 @@
 import {
-  cpSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync,
+  cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync,
 } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { AppManifest as AppEntry, WindowAppConfig } from '@acde/api'
 import {
   API_LEVEL, Manifest, platformSupport, RUNNING_MODES,
@@ -233,6 +233,7 @@ export class AppPackage {
     AppPackage.#throw({ ...this.imports(), warnings: [] })
     const verify = (dir: string, acde: PackageManifest) => AppPackage.#throw(AppPackage.check(dir, acde))
     const built = await this.project!.build(out, { ...options, verify })
+    AppPackage.#throw({ errors: AppPackage.linksLeaving(out), warnings: [] })
     const desktops = (built.acde.desktops ?? []).map((d) => d.id)
     const apps = built.acde.apps.map((app) => app.id)
     return { dir: out, id: this.project!.id, desktops, apps, level: AppPackage.#level(built.acde) }
@@ -256,10 +257,27 @@ export class AppPackage {
     }
     const next = `${dest}.new-${process.pid}`
     rmSync(next, { recursive: true, force: true })
-    cpSync(built.dir, next, { recursive: true })
+    cpSync(built.dir, next, { recursive: true, verbatimSymlinks: true })
     rmSync(dest, { recursive: true, force: true })
     renameSync(next, dest)
     return dest
+  }
+
+  static linksLeaving(root: string): string[] {
+    const out: string[] = []
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const at = join(dir, entry.name)
+        if (entry.isDirectory()) walk(at)
+        if (!entry.isSymbolicLink()) continue
+        const target = readlinkSync(at)
+        const inside = relative(root, resolve(dirname(at), target))
+        if (isAbsolute(target) || inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside))
+          out.push(`${relative(root, at)} links outside the package (${target}); copy what it points to instead`)
+      }
+    }
+    walk(root)
+    return out
   }
 
   static #throw(findings: Findings & Partial<Checked>): void {

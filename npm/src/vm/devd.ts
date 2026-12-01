@@ -1,5 +1,5 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
-import { chmodSync, closeSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeSync } from 'node:fs'
+import { chmodSync, closeSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, writeSync } from 'node:fs'
 import { connect } from 'node:net'
 import { Duplex } from 'node:stream'
 import { dirname, isAbsolute, join, normalize, posix, relative, sep } from 'node:path'
@@ -434,6 +434,8 @@ export class Devd {
     return data.subarray(0, 4).equals(ELF_MAGIC) || data.subarray(0, 2).toString('latin1') === '#!'
   }
 
+  static readonly SYMLINK = 0o120777
+
   static files(local: string, remote: string, platform: NodeJS.Platform = process.platform): PushFile[] {
     const file = (path: string, to: string): PushFile => {
       const data = readFileSync(path)
@@ -445,8 +447,10 @@ export class Devd {
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
         const at = join(dir, entry.name)
+        const to = posix.join(remote, relative(local, at).split(sep).join('/'))
         if (entry.isDirectory()) walk(at)
-        else if (entry.isFile()) out.push(file(at, posix.join(remote, relative(local, at).split(sep).join('/'))))
+        else if (entry.isFile()) out.push(file(at, to))
+        else if (entry.isSymbolicLink()) out.push({ path: to, mode: Devd.SYMLINK, data: Buffer.from(readlinkSync(at)) })
       }
     }
     walk(local)
