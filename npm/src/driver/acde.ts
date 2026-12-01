@@ -85,7 +85,7 @@ export class Acde {
     if (options.session === Sessions.VM) return await Acde.attachGuest(undefined, timeout)
     const dir = Sessions.dir({ ...process.env, ...options.env })
     const session = await Sessions.find(options.cwd ?? process.cwd(), options.session, options.say, dir)
-    return new Acde(session, await Acde.#connect(session), null, null, timeout)
+    return new Acde(session, await Acde.#connect(session, dir), null, null, timeout)
   }
 
   static async attachGuest(open?: () => Promise<Duplex>, timeout = Acde.TIMEOUT_MS): Promise<Acde> {
@@ -174,7 +174,7 @@ export class Acde {
         alive()
         return Sessions.list(dir).find((s) => s.pid === child.pid) ?? null
       }, unregistered)
-      const client = await Acde.#connect(session)
+      const client = await Acde.#connect(session, dir)
       const acde = new Acde(session, client, { child, dir }, logs, options.timeout ?? Acde.TIMEOUT_MS)
       await Poll.until(Math.max(0, deadline - Date.now()), async () => {
         alive()
@@ -220,7 +220,7 @@ export class Acde {
     child.process.stderr?.destroy()
   }
 
-  static async #connect(session: Session): Promise<DevClient> {
+  static async #connect(session: Session, dir: string): Promise<DevClient> {
     try {
       return await DevClient.connect(session.endpoint)
     } catch (error) {
@@ -228,6 +228,10 @@ export class Acde {
       if (code === 'ECONNREFUSED' || code === 'ENOENT') {
         Sessions.remove(session.pid)
         throw new Error(`acdev dev ${session.pid} is gone (nothing answers on ${session.endpoint})`)
+      }
+      if (code === 'ECONNRESET' || code === 'EPIPE') {
+        await Sessions.live([session], dir)
+        throw new Error(`acdev dev ${session.pid} is gone (it closed the connection on ${session.endpoint}: ${(error as Error).message})`)
       }
       throw error
     }
