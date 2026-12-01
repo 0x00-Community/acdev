@@ -2,6 +2,7 @@ import { isAbsolute, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { InspectAction, InspectNode, InspectWindow } from '@acde/api'
 import { Approvals, type Wanted } from './approvals.ts'
+import * as Action from './driver/action/index.ts'
 import * as Call from './driver/call/index.ts'
 import * as Confirms from './driver/confirms/index.ts'
 import { ACTIONS, Acde, type ConsoleLevel, type DevPage } from './driver/acde.ts'
@@ -31,7 +32,7 @@ export type Region = { readonly ref: string } | { readonly rect: Box }
 export class Tools {
   static readonly COMMANDS = new Set([
     'webs', 'eval', 'shot', 'inspect', 'query', 'act', 'input', 'console', 'network', 'screen', 'pointer', 'choose', 'drop', 'permissions',
-    'allow', 'deny', 'revoke', 'stop', 'open', 'appearance', 'call', 'approvals', 'evidence', 'wait', 'render', 'hit', 'explain', 'timeline',
+    'allow', 'deny', 'revoke', 'stop', 'open', 'appearance', 'action', 'call', 'approvals', 'evidence', 'wait', 'render', 'hit', 'explain', 'timeline',
   ])
   static readonly ANSWER = 'acdev allow (or acdev deny)'
   static readonly NAMING = 'name one (its id, or <app> <capability>) or pass --all'
@@ -219,6 +220,19 @@ export class Tools {
     return { to, method: args[1]!, params: Call.params(text) }
   }
 
+  static async #act(acde: Acde, app: string, action: string, given: Record<string, unknown> | undefined): Promise<number> {
+    const stop = new AbortController()
+    const interrupted = () => stop.abort()
+    process.once('SIGINT', interrupted)
+    try {
+      const answer = await acde.action(app, action, given, { update: (update) => console.error(Action.updateLine(update)), signal: stop.signal })
+      console.log(JSON.stringify(answer, null, 2))
+      return Action.failed(answer) ? 1 : 0
+    } finally {
+      process.off('SIGINT', interrupted)
+    }
+  }
+
   static showing(args: readonly string[]): string | null {
     if (args.length === 0) return null
     if (args[0] === 'show' && args[1]) return args[1]
@@ -254,6 +268,7 @@ export class Tools {
     const opening = command === 'open' ? Tools.opening(args) : null
     const appearance = command === 'appearance' ? Tools.appearing(flags) : null
     const calling = command === 'call' ? await Tools.#calling(args) : null
+    const acting = command === 'action' ? Action.args(args[2] === '-' ? await Runtime.readStdin() : args[2]) : undefined
     const showing = command === 'approvals' ? Tools.showing(args) : null
     const waiting = command === 'wait' ? Wait.fromArgs(await Tools.#stdinCode(args, flags), flags) : null
     if (command === 'stop') return await Tools.#stop(session)
@@ -392,6 +407,8 @@ export class Tools {
           console.log(`dropped ${dropped.files.length} file${dropped.files.length === 1 ? '' : 's'} onto ${dropped.web}`)
           return 0
         }
+        case 'action':
+          return await Tools.#act(acde, args[0]!, args[1]!, acting)
         case 'call': {
           const { to, method, params } = calling!
           console.log(JSON.stringify((await acde.call(to, method, params)) ?? null, null, 2))

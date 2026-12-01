@@ -38,6 +38,7 @@ Other clients: the command is `acdev mcp`, with no arguments (add `--session <pi
 | `route` / `unroute` | Fakes responses to the page's requests, or makes them fail |
 | `pointer` | Moves the pointer to a screen point, as a real move (hover, screen edges) |
 | `clipboard` | Reads and writes the clipboard |
+| `action` | Calls an action an app declares, as an agent does, and answers its pending and progress lines and the answer as JSON; cancelling the tool call cancels it, see [action](tools.md#action) |
 | `call` | In a guest session (`--session vm`), calls the session manager (`manager`) or the Dopame backend (`desktop`) and answers the result as JSON; each side refuses what it does not let through, see [call](tools.md#call) |
 | `approvals` | In a guest session, lists the system confirms that wait, or with `show` puts one on the screen; answer it with `act` on the confirm window, see [System confirms](tools.md#system-confirms) |
 | `input` | Sends raw mouse and keyboard events to a page, at page coordinates; `wait` (`ms`) holds a key or button in between |

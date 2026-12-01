@@ -37,6 +37,7 @@ These commands find an `acdev dev` session in this order: `--session <pid>`; oth
 | `acdev permissions` | Lists the camera and microphone prompts that wait and the decisions made; see [Camera and microphone](#camera-and-microphone) |
 | `acdev allow` / `acdev deny` `[<prompt id> \| <app> <capability>] [--all]` | Answers a waiting camera or microphone prompt |
 | `acdev revoke <app> <capability>` | Takes back a decision |
+| `acdev action <app> <action> [args\|-]` | Calls an action the app declares, as an agent does, and prints the answer as JSON; see [action](#action) |
 | `acdev call <manager\|desktop> <method> [params\|-]` | In a guest session, calls the session manager or the Dopame backend and prints the result as JSON; see [call](#call) |
 | `acdev approvals [show <id>]` | In a guest session, lists the system confirms that wait, or puts one on the screen; see [System confirms](#system-confirms) |
 | `acdev evidence [label] [-o DIR] [--since WHEN] [--stuck NAMES]` | Keeps what the session shows now in a new folder, for a failure: the screen, the webs, the element tree with every window, the console, the network, and in a guest session the guest journal from `--since` on; see [Evidence](#evidence) |
@@ -270,6 +271,21 @@ acdev console --level errors --since reload
 ```
 
 The most recent 5000 entries of each kind are kept.
+
+### action
+
+`acdev action` calls an action an app declares in `acde.apps[].actions`, the way an agent calls it: the page's handler (`acde:actions` `handle`) runs with the arguments and answers.
+
+```sh
+acdev action notes export '{"format":"md"}'
+echo '{"query":"todo"}' | acdev action notes search -
+```
+
+- The arguments are a JSON object (`-` reads it from stdin; default `{}`). The app starts if it is not running.
+- While the action runs, `pending` and `progress 40% <text>` lines go to stderr; the answer goes to stdout as JSON, `{"ok": true, "output": …}` or `{"error": {"code": …, "message": …}}`, and an error exits 1.
+- `no_action`: the app declares no such action. `no_handler`: the page registered no handler for it within 10 s; `acdev dev` warns about an action whose name the built code never contains. `cancelled`: Ctrl-C cancels the action, and the handler's `call.signal` aborts.
+- In a session on this machine nothing approves the call, since there is no system agent: the answer has `"approved": false`. In the guest the system agent decides, as for an agent's call; that path (`--session vm`) is not available yet.
+- The same call is the MCP tool `action` and `acde.action(app, action, args, { update, signal })` in a test.
 
 ### call
 

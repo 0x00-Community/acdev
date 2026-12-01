@@ -36,6 +36,7 @@ export {
   type WaitRequestOptions,
   type Web,
 } from './acde.ts'
+export type { ActionAnswer, ActionOptions, ActionResult, ActionUpdate } from './action/index.ts'
 export { Clock, type ClockDuration, type ClockState, type ClockTime } from './clock.ts'
 export { Format } from './format.ts'
 export { Keyboard, Modifiers, Mouse, type InputEvent, type Modifier, type MouseButton } from './input.ts'

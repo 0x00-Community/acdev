@@ -352,6 +352,18 @@ export class Help {
       ], [{ flag: '--all', about: 'Every waiting prompt' }], ['acdev deny']),
       inspecting('revoke', '<app> <capability>', 'Take back a decision', ['Takes back a decision, so the app is asked '
         + 'again.'], [], ['acdev revoke recorder microphone']),
+      inspecting('action', '<app> <action> [args|-]', 'Call an action an app declares, as an agent does', [
+        'Calls an action the app declares in acde.apps[].actions with args, a JSON object (- reads it from stdin; '
+          + 'default {}). The app starts if it is not running; while the action runs, pending and progress lines go '
+          + 'to stderr; the answer prints as JSON: {ok: true, output} or {error: {code, message}}, and an error exits 1. '
+          + 'Ctrl-C cancels the action.',
+        'In a session on this machine nothing approves the call (there is no system agent), so the answer has '
+          + 'approved: false. no_handler: the page registered no handler for the action within 10 s (acdev dev warns '
+          + 'about an action the built code never names). A session in the guest (--session vm) cannot call actions yet.',
+      ], [], [
+        'acdev action notes export \'{"format":"md"}\'',
+        'echo \'{"query":"todo"}\' | acdev action notes search -',
+      ]),
       inspecting('call', '<target> <method> [params|-]', 'Call the session manager or the Dopame backend', [
         'Only in a session in the guest (--session vm), started by acdev or on a machine with the dev packages. '
           + 'Sends one call through the session manager\'s dev connection and prints the result as JSON; params is '

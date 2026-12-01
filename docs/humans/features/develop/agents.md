@@ -36,6 +36,7 @@ acdev mcp --session vm     # the tools against the session in the acdev guest
 - **sessions**: list and pick sessions, `start` (runs `acdev dev` itself; if one already runs exactly what was asked, it attaches to that instead), `stop`, `logs`, `webs`, `doctor` and `doctor_fix`;
 - **looking and acting**: `snapshot` (the text screen with refs), `query`, `act`, `run` (several act steps in order), `open`, `wait_for`, `input`, `pointer`, `resize`;
 - **pictures and logs**: `screenshot`, `console`, `network`, `hit`, `render`, `wait`, `evidence`, `timeline`;
+- **app actions**: `action` calls an action an app declares, as an agent would (in a session on this machine nothing approves it);
 - **guest-only**: `call`, `approvals`, `explain` (see [Screenshots, logs and diagnosis](observe.md));
 - **page control**: `eval`, `route`/`unroute` (fake a page's fetch), `clock`, `dialog`, `emulate` (colour scheme), `appearance`, `clipboard`;
 - **answers**: `permissions`, `answer`, `revoke`, and the three pickers (`choose_files`, `choose_folder`, `choose_save_file`).

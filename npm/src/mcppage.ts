@@ -2,6 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/server'
 import { resolve } from 'node:path'
 import * as z from 'zod'
 import { Acde, type ActResult, type DevPage } from './driver/acde.ts'
+import * as Action from './driver/action/index.ts'
 import * as Call from './driver/call/index.ts'
 import * as Confirms from './driver/confirms/index.ts'
 import { Clock } from './driver/clock.ts'
@@ -296,6 +297,30 @@ export class PageTools {
         host.safe(async () => {
           const result = await (await host.acde()).call(args.target, args.method, args.params)
           return host.text(JSON.stringify(result ?? null, null, 2))
+        }),
+    )
+
+    server.registerTool(
+      'action',
+      {
+        description: 'Call an action an app declares (acde.apps[].actions), as an agent does, and answer the pending '
+          + 'and progress lines it sent, then the answer as JSON: {ok: true, output} or {error: {code, message}}. The '
+          + 'app starts if it is not running; no_handler means its page registered no handler within 10 s. In a '
+          + 'session on this machine nothing approves the call, so the answer has approved: false. Cancelling this '
+          + 'tool call cancels the action. A session in the guest (--session vm) cannot call actions yet.',
+        inputSchema: z.object({
+          app: z.string().min(1).describe('the app id'),
+          action: z.string().min(1).describe('the action name, as the app declares it'),
+          args: z.record(z.string(), z.unknown()).optional().describe('the arguments, a JSON object (default {})'),
+        }),
+        annotations: DRIVE,
+      },
+      (args, ctx) =>
+        host.safe(async () => {
+          const lines: string[] = []
+          const update = (step: Action.ActionUpdate) => void lines.push(Action.updateLine(step))
+          const answer = await (await host.acde()).action(args.app, args.action, args.args, { update, signal: ctx.mcpReq.signal })
+          return host.text([...lines, JSON.stringify(answer, null, 2)].join('\n'))
         }),
     )
 

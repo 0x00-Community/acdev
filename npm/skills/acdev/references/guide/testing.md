@@ -270,6 +270,13 @@ test('records once the user allows the microphone', async ({ app, acde }) => {
 
 `acde.allow()` and `acde.deny()` wait for a matching prompt (`{ app, capability }`, both optional) and answer it; `acde.permissions()` lists what waits and what was decided; `acde.revoke(app, capability)` takes a decision back. To test how the app behaves when the user says no, `deny` the prompt: `getUserMedia()` then rejects with `NotAllowedError`.
 
+`acde.action(app, action, args?, { update?, signal? })` calls an action the app declares, as `acdev action` does, and returns the answer: `{ ok: true, output }` or `{ error: { code, message } }`, with `approved: false` in a session on this machine. `update` gets `{ kind: 'pending' }` and `{ kind: 'progress', done, text? }`; aborting `signal` cancels the action.
+
+```ts
+const answer = await acde.action('notes', 'export', { format: 'md' })
+expect(answer).toMatchObject({ ok: true, output: { path: expect.stringMatching(/\.md$/) } })
+```
+
 ## Failures
 
 Each run of `acdev test` gets its own folder `.acde/test-results/<UTC time>-run/`; the newest 20 runs are kept, older ones are deleted, and a run in which every test passed leaves no folder. A failed test leaves these in `<run>/<file>/<test>/` (with `--retries`, attempt n in `<test>.attempt-n/`):

@@ -12,6 +12,7 @@ import { Sessions, type Session } from '../session/sessions.ts'
 import { Logs, PageLogs } from './logs.ts'
 import type { ClockState } from './clock.ts'
 import type { InputEvent } from './input.ts'
+import * as Action from './action/index.ts'
 import * as Call from './call/index.ts'
 import * as Gone from './gone/index.ts'
 import * as GuestPlace from './place/index.ts'
@@ -484,6 +485,12 @@ export class Acde {
 
   async hit(x: number, y: number): Promise<Probe.Hit> {
     return (await this.#request('hit', { x, y })) as Probe.Hit
+  }
+
+  action(app: string, action: string, args?: Readonly<Record<string, unknown>>, options?: Action.ActionOptions): Promise<Action.ActionAnswer> {
+    const request = (body: Readonly<Record<string, unknown>>, update: (raw: unknown) => void) =>
+      this.#client.request('action', body, { update, timeoutMs: null })
+    return Action.run({ guest: this.guest, trace: this.trace, request }, app, action, args, options)
   }
 
   async call(target: Call.CallTarget, method: string, params?: unknown): Promise<unknown> {

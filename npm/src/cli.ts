@@ -65,6 +65,7 @@ class Cli {
     allow: { args: [0, 2], flags: ['session'], switches: ['all'] },
     deny: { args: [0, 2], flags: ['session'], switches: ['all'] },
     revoke: { args: [2, 2], flags: ['session'] },
+    action: { args: [2, 3], flags: ['session'] },
     call: { args: [2, 3], flags: ['session'] },
     approvals: { args: [0, 2], flags: ['session'] },
     evidence: { args: [0, 1], flags: ['session', 'output', 'since', 'stuck'] },
