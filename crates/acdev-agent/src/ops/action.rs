@@ -97,6 +97,32 @@ pub fn action(agent: &Agent, writer: &Writer, request: &Value) -> Result<Value, 
 mod tests {
     use super::*;
 
+    fn writer() -> (Writer, std::os::unix::net::UnixStream) {
+        let (ours, theirs) = std::os::unix::net::UnixStream::pair().expect("a socket pair");
+        (Arc::new(Mutex::new(ours)), theirs)
+    }
+
+    #[test]
+    fn a_cancel_waits_for_the_managers_call_id_and_the_events_reach_the_asking_connection() {
+        use std::io::{BufRead, BufReader};
+        let operations = Arc::new(Operations::default());
+        let (asker, host) = writer();
+        let (other, _) = writer();
+        operations.start(7, &asker, &json!(42), "c1");
+        let waiting = {
+            let (operations, asker) = (operations.clone(), asker.clone());
+            std::thread::spawn(move || operations.manager_id(&asker, "c1"))
+        };
+        operations.heard(&json!({ "type": "appoperate", "id": "op-3", "call": 7, "event": { "type": "pending", "id": "op-3" } }));
+        assert_eq!(waiting.join().expect("the cancel thread"), Some("op-3".to_string()));
+        assert_eq!(operations.manager_id(&other, "c1"), None);
+        let mut line = String::new();
+        BufReader::new(host).read_line(&mut line).expect("the update line");
+        assert_eq!(serde_json::from_str::<Value>(&line).expect("JSON"), json!({ "type": "update", "id": 42, "update": { "kind": "pending" } }));
+        operations.end(7);
+        assert_eq!(operations.manager_id(&asker, "c1"), None);
+    }
+
     #[test]
     fn page_events_become_the_hosts_updates() {
         assert_eq!(update_of(&json!({ "type": "pending", "id": "op-1" })), Some(json!({ "kind": "pending" })));
