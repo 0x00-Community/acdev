@@ -250,7 +250,7 @@
 - **别的**: `capture(window)` (出帧线程读回这个窗口的页面纹理编 PNG; 还没画出第一帧时等到画出, 最多 10 秒; 桌面窗口读回合成后的整屏, 同 acdes 里 `shot desktop` 是整屏: 钉住的面板 (菜单栏、Dock) 画在自己的窗口里, 桌面页的纹理里没有它们), `screenshot(path)` (合成线程按窗口表把所有页面
   画进一张离屏的 `Rgba8Unorm` 纹理, 读回编 PNG 写到 path, 回 `{width, height}`, 和会话的 `Shell.screenshot` 同一个接口; 最多等 10 秒),
   `approve` / `dismissApproval` (批准对话框, 见「批准」), `notify` (`notify.rs`: macOS osascript, Linux `org.freedesktop.Notifications`; Windows 不绑定, 见「通知」), `openDefault` (`handoff.rs`, 只在 macOS / Windows,
-  见「默认应用」), `devRespond`, `screen`, `shortcut`, `windows`,
+  见「默认应用」), `devRespond`, `devUpdate` (回答之前在同一条开发连接上发 `{type: 'update', id, update}`, 见 libacde `docs/agents/dev/dev-ipc.md`), `screen`, `shortcut`, `windows`,
   `launch`. `animate` 和会话一样走 model 的 `Transition` / `Look` (`State::animate` / `advance`): 合成线程每帧插值, 按 look 缩放、平移、
   调透明度画这个窗口 (最近点取样), 命中按 look 反算, 做完发 `windowanimated`; 窗口不存在时立刻发. 合成线程每帧把应用窗口 (不含桌面和面板, 画出第一帧之后) 的 rect 和上次报的比, 变了就发
   `windowgeometry {window, x, y, width, height}` (逻辑像素; 桌面快照的 `rect` 由它来, 拖动、`place`、铺满都会报). `requestGrab` 一律授予. 宿主窗口的关闭按钮发 `windowcloserequest`:

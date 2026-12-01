@@ -13,6 +13,7 @@ pub use acde::model::{DoubleClick, Event, FileFilter, Inbox, InjectEvent, Inject
 pub use dev::event as dev_event;
 pub use display::{HostDisplay, OUTPUT as HOST_OUTPUT};
 pub use dev::respond as dev_respond;
+pub use dev::update as dev_update;
 pub use output::surface::{Shot, Surface};
 pub use shell::{Animate, Grant, Shell, WindowInfo};
 #[cfg(windows)]

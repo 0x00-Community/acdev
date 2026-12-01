@@ -207,6 +207,15 @@ pub fn respond(id: i64, result: Result<&str, &str>) -> Result<(), String> {
     reply(&waiting.writer, &waiting.id, result)
 }
 
+pub fn update(id: i64, json: &str) -> Result<bool, String> {
+    let update = serde_json::from_str::<serde_json::Value>(json).map_err(|e| format!("acdev dev: an update is JSON: {e}"))?;
+    let Some((writer, asked)) = with_requests(|r| r.waiting.get(&id).map(|w| (w.writer.clone(), w.id.clone()))) else {
+        return Ok(false);
+    };
+    let line = serde_json::json!({ "type": "update", "id": asked, "update": update }).to_string();
+    Ok(send(&writer, &line).is_ok())
+}
+
 /// Sends an event to every connection that said hello as acde dev (the dev channel's `{"type":"event"}` line).
 /// Returns how many connections it reached.
 pub fn event(message: &str) -> Result<usize, String> {

@@ -7,6 +7,18 @@ import { Sessions } from './sessions.ts'
 
 export type Message = Readonly<Record<string, unknown>>
 
+export interface RequestOptions {
+  readonly update?: (update: unknown) => void
+  readonly timeoutMs?: number | null
+}
+
+interface Waiting {
+  readonly resolve: (value: unknown) => void
+  readonly reject: (error: Error) => void
+  readonly update: ((update: unknown) => void) | undefined
+  readonly timer: ReturnType<typeof setTimeout> | undefined
+}
+
 export class Lines {
   static read(socket: Duplex, line: (message: Message) => void, bad: (text: string) => void = () => undefined): void {
     socket.setEncoding('utf8')
@@ -46,7 +58,7 @@ export class DevClient {
   readonly closed: Promise<void>
   readonly #socket: Duplex
   readonly #timeoutMs: number
-  readonly #waiting = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>()
+  readonly #waiting = new Map<number, Waiting>()
   #next = 1
   #closed: Error | null = null
   #ended = false
@@ -119,19 +131,20 @@ export class DevClient {
     Lines.write(this.#socket, message)
   }
 
-  request(op: string, args: Readonly<Record<string, unknown>> = {}): Promise<unknown> {
+  request(op: string, args: Readonly<Record<string, unknown>> = {}, options: RequestOptions = {}): Promise<unknown> {
     if (this.#closed || this.#socket.destroyed)
       return Promise.reject(this.#closed ?? new Error('acdev runtime closed the connection'))
     const id = this.#next++
     const caller = new Error()
+    const timeoutMs = options.timeoutMs === undefined ? this.#timeoutMs : options.timeoutMs
     return new Promise((resolve, reject) => {
       const fail = (error: Error) => reject(DevClient.#calledFrom(error, caller))
-      const timer = setTimeout(() => {
+      const late = () => {
         this.#waiting.delete(id)
-        const seconds = Math.round(this.#timeoutMs / 1000)
-        fail(new Error(`timed out: acdev runtime did not answer "${op}" within ${seconds} s`))
-      }, this.#timeoutMs)
-      this.#waiting.set(id, { resolve, reject: fail, timer })
+        fail(new Error(`timed out: acdev runtime did not answer "${op}" within ${Math.round(timeoutMs! / 1000)} s`))
+      }
+      const timer = timeoutMs === null ? undefined : setTimeout(late, timeoutMs)
+      this.#waiting.set(id, { resolve, reject: fail, update: options.update, timer })
       Lines.write(this.#socket, { ...args, type: 'request', id, op })
     })
   }
@@ -149,6 +162,10 @@ export class DevClient {
     if (message['type'] === 'event' && typeof message['event'] === 'string') return this.onEvent(message)
     const id = message['id']
     const waiting = typeof id === 'number' ? this.#waiting.get(id) : undefined
+    if (message['type'] === 'update') {
+      waiting?.update?.(message['update'])
+      return
+    }
     if (message['type'] !== 'response' || !waiting) return
     clearTimeout(waiting.timer)
     this.#waiting.delete(id as number)

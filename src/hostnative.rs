@@ -291,6 +291,14 @@ acde::natives! { BROKER:
         let result = if ok { Ok(payload.as_str()) } else { Err(payload.as_str()) };
         done(with(|_| acde_hostwin::dev_respond(id as i64, result))?)
     }
+    "devUpdate" => fn dev_update(args) {
+        let id = args.f64(0);
+        if !id.is_finite() || id.fract() != 0.0 {
+            return Err(type_error("devUpdate: the id is an integer"));
+        }
+        let message = args.string(1);
+        with(|_| acde_hostwin::dev_update(id as i64, &message))?.map(Value::from).map_err(error)
+    }
     "devEvent" => fn dev_event(args) {
         let message = args.string(0);
         with(|_| acde_hostwin::dev_event(&message))?.map(|reached| Value::from(reached as f64)).map_err(error)
