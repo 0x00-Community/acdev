@@ -237,7 +237,11 @@ unsafe fn take(format: u32) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-pub(crate) fn clipboard_set(entries: Vec<ClipboardEntry>) {
+pub(crate) fn clipboard_files() -> Vec<std::path::PathBuf> {
+    Vec::new()
+}
+
+pub(crate) fn clipboard_set(entries: Vec<ClipboardEntry>, _: Vec<acde::runtime::Outgoing>) {
     if !open_clipboard() {
         log::warn!("clipboard: cannot open");
         return;

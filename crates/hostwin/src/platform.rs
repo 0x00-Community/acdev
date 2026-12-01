@@ -230,8 +230,12 @@ pub(crate) fn run(handler: Box<dyn Handler>) -> Result<i32, String> {
     if headless() { headless::run(handler) } else { native::run(handler) }
 }
 
-pub(crate) fn clipboard_set(entries: Vec<acde::render::ClipboardEntry>) {
-    if headless() { headless::clipboard_set(entries) } else { native::clipboard_set(entries) }
+pub(crate) fn clipboard_set(entries: Vec<acde::render::ClipboardEntry>, files: Vec<acde::runtime::Outgoing>) {
+    if headless() { headless::clipboard_set(entries, files) } else { native::clipboard_set(entries, files) }
+}
+
+pub(crate) fn clipboard_files() -> Vec<PathBuf> {
+    if headless() { headless::clipboard_files() } else { native::clipboard_files() }
 }
 
 pub(crate) fn clipboard_types() -> Vec<String> {

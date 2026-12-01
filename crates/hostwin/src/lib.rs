@@ -85,7 +85,7 @@ pub fn clipboard_text() -> String {
 }
 
 pub fn set_clipboard_text(text: String) {
-    platform::clipboard_set(vec![acde::render::ClipboardEntry::text(text)]);
+    platform::clipboard_set(vec![acde::render::ClipboardEntry::text(text)], Vec::new());
 }
 
 pub fn answer_folder(answer: Option<std::path::PathBuf>) {

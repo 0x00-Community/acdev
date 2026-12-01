@@ -186,7 +186,7 @@ impl Surface {
         use SurfaceCommand as C;
         match command {
             C::RequestFrame => self.link.send(Msg::Frame),
-            C::SetClipboard(entries) => platform::clipboard_set(entries),
+            C::SetClipboard(entries) => platform::clipboard_set(entries, Vec::new()),
             C::ClipboardTypes(reply) => reply(platform::clipboard_types()),
             C::ReadClipboard { mime, reply } => reply(platform::clipboard_read(&mime)),
             C::StartDrag(data, _) => match server() {
@@ -241,6 +241,14 @@ impl Surface {
             C::TextInput(_) => {}
             C::Material(material) => self.set_material(material),
         }
+    }
+
+    pub fn set_clipboard(&self, entries: Vec<acde::render::ClipboardEntry>, files: Vec<acde::runtime::Outgoing>) {
+        platform::clipboard_set(entries, files);
+    }
+
+    pub fn clipboard_files(&self) -> Vec<std::path::PathBuf> {
+        platform::clipboard_files()
     }
 
     fn set_grab_hint(&self, [x, y, w, h]: [i32; 4], edges: u32) {

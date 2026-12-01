@@ -56,9 +56,15 @@ impl super::Host for Host {
 }
 
 static CLIPBOARD: Mutex<Vec<ClipboardEntry>> = Mutex::new(Vec::new());
+static FILES: Mutex<Vec<std::path::PathBuf>> = Mutex::new(Vec::new());
 
-pub(crate) fn clipboard_set(entries: Vec<ClipboardEntry>) {
+pub(crate) fn clipboard_set(entries: Vec<ClipboardEntry>, files: Vec<acde::runtime::Outgoing>) {
     *CLIPBOARD.lock().unwrap_or_else(|e| e.into_inner()) = entries;
+    *FILES.lock().unwrap_or_else(|e| e.into_inner()) = crate::system::spill::locations(&files);
+}
+
+pub(crate) fn clipboard_files() -> Vec<std::path::PathBuf> {
+    FILES.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 pub(crate) fn clipboard_types() -> Vec<String> {

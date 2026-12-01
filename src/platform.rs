@@ -50,6 +50,14 @@ impl Window for Surface {
     fn pointer_lock(&self) -> bool {
         self.0.pointer_lock()
     }
+
+    fn set_clipboard_with_files(&self, entries: Vec<acde::render::ClipboardEntry>, files: Vec<acde::runtime::Outgoing>) {
+        self.0.set_clipboard(entries, files)
+    }
+
+    fn clipboard_files(&self, reply: acde::ClipboardFilesReply) {
+        reply(self.0.clipboard_files())
+    }
 }
 
 impl Platform for Host {

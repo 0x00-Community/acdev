@@ -178,4 +178,8 @@ addEventListener('drop', async (event) => {
 })
 ```
 
+## Pasted files
+
+When the user copies files in the host system (Finder on macOS) and pastes into a page, the `paste` event's `clipboardData` carries them exactly like a drop: `kind: 'file'` items with read-only handles, small files also in `clipboardData.files`, and no paths. Only a paste the user made (a key press or click in the window just before) gets files. `navigator.clipboard.read()` never returns files. Pasting files works in the host window on macOS; elsewhere a paste has text and images only.
+
 A handle (from a drop, a picker, or an open request) can also be handed to another app; see [Opening apps](open.md#files-and-links).

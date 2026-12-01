@@ -273,12 +273,19 @@
   macOS runner, 没验) 或有 GPU 的 Linux / Windows 上无人值守地跑; 没有 GPU 的 Linux CI 装了 lavapipe (Mesa 的 Vulkan 驱动包) 也能跑, 只是慢. Linux 上设了它就算「在别人的桌面里」, 不要 `WAYLAND_DISPLAY` / `DISPLAY`.
 - **剪贴板** (libacde 单子 11, 接口见 libacde `docs/agents/web/web-apps.md`「剪贴板」): 宿主按网页 MIME 类型收发 (`platform.rs` 的 `clipboard_set` /
   `clipboard_types` / `clipboard_read`, `output/surface.rs` 接 `SetClipboard` / `ClipboardTypes` / `ReadClipboard`).
-  - Linux、macOS (`platform/host_winit.rs`, arboard 加 `image-data`): 认 `text/plain` 和 `image/png`; arboard 的图片是 RGBA, 和 PNG 之间由
-    `clipimage.rs` (png crate) 换. **限制**: arboard 一次只能放一种类型, 写入时优先图片, 所以同时复制图片和文字时文字丢掉; `text/uri-list` 不写.
-    读自己放进去的内容也经 arboard: 它在自己的线程上应答, 不会自己等自己.
-  - Windows (`platform/win32.rs`): `text/plain` 是 `CF_UNICODETEXT`, `image/png` 是注册格式 `PNG`, 两种可以同时放; `text/uri-list` 不写. 〔未在
-    Windows 上测〕
-  - headless (`platform/headless.rs`): 进程里一张条目表, 读和列类型直接查它; 开发通道的 `clipboard` (`acde_hostwin::clipboard_text` /
+  - macOS (`system/pasteboard.rs`, 直接用 `NSPasteboard`; 函数都收一个 pasteboard, 平台层给 `generalPasteboard`, 测试给
+    `pasteboardWithUniqueName` 的私有板, 不碰用户的剪贴板): 写入一次换掉全部内容, 第一个 item 放 `public.utf8-plain-text` 和图片 (`public.png`,
+    另转一份 `public.tiff` 给只认 TIFF 的应用), 每个文件一个 item 放 `public.file-url` (和访达复制的样子一样, 粘到访达就是这些文件). 文件来自
+    `Window::set_clipboard_with_files` 的 `Outgoing`: 在磁盘上的用它的真实路径 (`location()`), 页面给的字节 (`system/spill.rs`) 先写进
+    `$TMPDIR/acde-clipboard/<pid>-<n>/` 再放路径, 下一次复制时删掉上一次的. `text/uri-list` 不写 (页面给的 `file:` 网址已在 libacde 换成核对过的文件).
+    读: `text/plain`; `image/png` 先取 PNG, 没有时把 TIFF 转成 PNG (`NSBitmapImageRep`); 剪贴板上有文件时不列 `image/png` (访达复制文件时
+    附带的是图标); 文件 (`clipboard_files`, 粘贴时 libacde 来要) 读 `public.file-url` (同 `drop_target::file_paths`), 不作为网页类型列出.
+  - Linux (`platform/host_winit.rs`, arboard 加 `image-data`): 认 `text/plain` 和 `image/png`; arboard 的图片是 RGBA, 和 PNG 之间由
+    `clipimage.rs` (png crate) 换. **限制**: arboard 一次只能放一种类型, 写入时优先图片, 所以同时复制图片和文字时文字丢掉; `text/uri-list` 和文件不写,
+    也不读文件. 读自己放进去的内容也经 arboard: 它在自己的线程上应答, 不会自己等自己.
+  - Windows (`platform/win32.rs`): `text/plain` 是 `CF_UNICODETEXT`, `image/png` 是注册格式 `PNG`, 两种可以同时放; `text/uri-list` 和文件不写,
+    也不读文件. 〔未在 Windows 上测〕
+  - headless (`platform/headless.rs`): 进程里一张条目表, 读和列类型直接查它, 复制的文件记成路径表 (同 macOS 的 `spill.rs`), 粘贴时照它借出; 开发通道的 `clipboard` (`acde_hostwin::clipboard_text` /
     `set_clipboard_text`) 用的是同一张表 (只看 `text/plain`), 没有第二份.
 - **系统能力**: fs、选文件夹、声音、剪贴板到处都有; 打开 / 保存文件在 Linux (portal)、macOS (`NSOpenPanel` / `NSSavePanel`) 和 Windows (Common Item Dialog, `platform/win32/dialog.rs`) 有; 应用后端的 unix socket 只在 unix; network、office、runtime 的 IME、语音、
   WebGPU 只在 Linux (WebGL 到处都有, 见「WebGL」). TLS 用 rustls (加密底层 ring, 三个平台一样; 不用 aws-lc-rs, 省掉 Windows 的 NASM 和 aws-lc 的 C 构建; ring 没有后量子混合密钥交换),

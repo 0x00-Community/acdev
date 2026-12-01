@@ -186,7 +186,28 @@ impl super::Host for Host {
     }
 }
 
-pub(crate) fn clipboard_set(entries: Vec<ClipboardEntry>) {
+#[cfg(target_os = "macos")]
+pub(crate) fn clipboard_set(entries: Vec<ClipboardEntry>, files: Vec<acde::runtime::Outgoing>) {
+    crate::system::pasteboard::copy(&crate::system::pasteboard::general(), entries, &files);
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn clipboard_types() -> Vec<String> {
+    crate::system::pasteboard::types(&crate::system::pasteboard::general())
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn clipboard_read(mime: &str) -> Option<Vec<u8>> {
+    crate::system::pasteboard::read(&crate::system::pasteboard::general(), mime)
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn clipboard_files() -> Vec<std::path::PathBuf> {
+    crate::system::pasteboard::files(&crate::system::pasteboard::general())
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn clipboard_set(entries: Vec<ClipboardEntry>, _: Vec<acde::runtime::Outgoing>) {
     let image = ClipboardEntry::find(&entries, ClipboardEntry::PNG).and_then(|entry| crate::clipimage::decode(&entry.data));
     let text = ClipboardEntry::find(&entries, ClipboardEntry::TEXT).map(|entry| String::from_utf8_lossy(&entry.data).into_owned());
     let done = arboard::Clipboard::new().and_then(|mut clipboard| match (image, text) {
@@ -199,6 +220,7 @@ pub(crate) fn clipboard_set(entries: Vec<ClipboardEntry>) {
     }
 }
 
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn clipboard_types() -> Vec<String> {
     let Ok(mut clipboard) = arboard::Clipboard::new() else { return Vec::new() };
     let image = clipboard.get_image().is_ok();
@@ -206,6 +228,7 @@ pub(crate) fn clipboard_types() -> Vec<String> {
     [(image, ClipboardEntry::PNG), (text, ClipboardEntry::TEXT)].into_iter().filter(|(has, _)| *has).map(|(_, mime)| mime.to_owned()).collect()
 }
 
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn clipboard_read(mime: &str) -> Option<Vec<u8>> {
     let mut clipboard = arboard::Clipboard::new().ok()?;
     match mime {
@@ -213,6 +236,11 @@ pub(crate) fn clipboard_read(mime: &str) -> Option<Vec<u8>> {
         ClipboardEntry::PNG => clipboard.get_image().ok().and_then(|image| crate::clipimage::encode(image.width, image.height, &image.bytes)),
         _ => None,
     }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn clipboard_files() -> Vec<std::path::PathBuf> {
+    Vec::new()
 }
 
 pub(crate) fn click_settings() -> acde::model::ClickSettings {

@@ -1,0 +1,182 @@
+use std::path::PathBuf;
+
+use acde::render::ClipboardEntry;
+use objc2::rc::Retained;
+use objc2::runtime::ProtocolObject;
+use objc2_app_kit::{
+    NSBitmapImageFileType, NSBitmapImageRep, NSPasteboard, NSPasteboardItem, NSPasteboardType, NSPasteboardTypeFileURL, NSPasteboardTypePNG,
+    NSPasteboardTypeString, NSPasteboardTypeTIFF, NSPasteboardWriting,
+};
+use objc2_foundation::{NSArray, NSData, NSDictionary, NSString, NSURL};
+
+pub(crate) fn general() -> Retained<NSPasteboard> {
+    NSPasteboard::generalPasteboard()
+}
+
+pub(crate) fn write(pasteboard: &NSPasteboard, entries: &[ClipboardEntry], files: &[PathBuf]) {
+    let text = ClipboardEntry::find(entries, ClipboardEntry::TEXT).map(|entry| String::from_utf8_lossy(&entry.data).into_owned());
+    let png = ClipboardEntry::find(entries, ClipboardEntry::PNG).map(|entry| entry.data.as_slice());
+    let first = NSPasteboardItem::new();
+    if let Some(text) = &text {
+        first.setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString });
+    }
+    if let Some(png) = png {
+        let data = NSData::with_bytes(png);
+        first.setData_forType(&data, unsafe { NSPasteboardTypePNG });
+        if let Some(tiff) = NSBitmapImageRep::imageRepWithData(&data).and_then(|image| image.TIFFRepresentation()) {
+            first.setData_forType(&tiff, unsafe { NSPasteboardTypeTIFF });
+        }
+    }
+    let urls: Vec<Retained<NSURL>> = files.iter().filter_map(NSURL::from_file_path).collect();
+    let mut items = vec![first];
+    for (i, url) in urls.iter().enumerate() {
+        if i > 0 {
+            items.push(NSPasteboardItem::new());
+        }
+        let Some(string) = url.absoluteString() else { continue };
+        items[i].setString_forType(&string, unsafe { NSPasteboardTypeFileURL });
+    }
+    pasteboard.clearContents();
+    if text.is_none() && png.is_none() && urls.is_empty() {
+        return;
+    }
+    let writers: Vec<Retained<ProtocolObject<dyn NSPasteboardWriting>>> = items.into_iter().map(ProtocolObject::from_retained).collect();
+    if !pasteboard.writeObjects(&NSArray::from_retained_slice(&writers)) {
+        log::warn!("clipboard: the pasteboard did not take what was copied");
+    }
+}
+
+fn has(pasteboard: &NSPasteboard, kinds: &[&NSPasteboardType]) -> bool {
+    pasteboard.availableTypeFromArray(&NSArray::from_slice(kinds)).is_some()
+}
+
+pub(crate) fn types(pasteboard: &NSPasteboard) -> Vec<String> {
+    let files = !files(pasteboard).is_empty();
+    let images = unsafe { [NSPasteboardTypePNG, NSPasteboardTypeTIFF] };
+    let image = !files && has(pasteboard, &images);
+    let text = pasteboard.stringForType(unsafe { NSPasteboardTypeString }).is_some_and(|text| text.length() > 0);
+    [(image, ClipboardEntry::PNG), (text, ClipboardEntry::TEXT)].into_iter().filter(|(has, _)| *has).map(|(_, mime)| mime.to_owned()).collect()
+}
+
+pub(crate) fn read(pasteboard: &NSPasteboard, mime: &str) -> Option<Vec<u8>> {
+    match mime {
+        ClipboardEntry::TEXT => {
+            pasteboard.stringForType(unsafe { NSPasteboardTypeString }).map(|text| text.to_string().into_bytes()).filter(|text| !text.is_empty())
+        }
+        ClipboardEntry::PNG => png(pasteboard),
+        _ => None,
+    }
+}
+
+fn png(pasteboard: &NSPasteboard) -> Option<Vec<u8>> {
+    if let Some(png) = pasteboard.dataForType(unsafe { NSPasteboardTypePNG }) {
+        return Some(png.to_vec());
+    }
+    let tiff = pasteboard.dataForType(unsafe { NSPasteboardTypeTIFF })?;
+    let image = NSBitmapImageRep::imageRepWithData(&tiff)?;
+    let png = unsafe { image.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new()) }?;
+    Some(png.to_vec())
+}
+
+pub(crate) fn files(pasteboard: &NSPasteboard) -> Vec<PathBuf> {
+    crate::system::drop_target::file_paths(pasteboard)
+}
+
+pub(crate) fn copy(pasteboard: &NSPasteboard, entries: Vec<ClipboardEntry>, files: &[acde::runtime::Outgoing]) {
+    let located = crate::system::spill::locations(files);
+    write(pasteboard, &entries, &located);
+    if !files.is_empty() {
+        log::info!("clipboard: {} of {} file(s) copied for the system", located.len(), files.len());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use objc2::msg_send;
+
+    struct Private(Retained<NSPasteboard>);
+
+    impl Private {
+        fn new() -> Self {
+            let pasteboard = NSPasteboard::pasteboardWithUniqueName();
+            pasteboard.clearContents();
+            Self(pasteboard)
+        }
+    }
+
+    impl Drop for Private {
+        fn drop(&mut self) {
+            let _: () = unsafe { msg_send![&*self.0, releaseGlobally] };
+        }
+    }
+
+    const PNG: &[u8] = &[
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08,
+        0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, 0x89, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8, 0xcf, 0xc0, 0xf0, 0x1f, 0x00,
+        0x05, 0x00, 0x01, 0xff, 0x89, 0x99, 0x3d, 0x1d, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+    ];
+
+    #[test]
+    fn text_and_an_image_go_on_together_and_come_back() {
+        let board = Private::new();
+        write(&board.0, &[ClipboardEntry::text("caption"), ClipboardEntry::new(ClipboardEntry::PNG, PNG)], &[]);
+        assert_eq!(types(&board.0), ["image/png", "text/plain"]);
+        assert_eq!(read(&board.0, "text/plain").as_deref(), Some(&b"caption"[..]));
+        assert_eq!(read(&board.0, "image/png").as_deref(), Some(PNG));
+        assert!(files(&board.0).is_empty());
+        assert_eq!(read(&board.0, "text/uri-list"), None);
+    }
+
+    #[test]
+    fn an_image_another_app_put_there_as_tiff_is_read_as_png() {
+        let board = Private::new();
+        let tiff = NSBitmapImageRep::imageRepWithData(&NSData::with_bytes(PNG)).and_then(|image| image.TIFFRepresentation()).unwrap();
+        board.0.setData_forType(Some(&tiff), unsafe { NSPasteboardTypeTIFF });
+        assert_eq!(types(&board.0), ["image/png"]);
+        let png = read(&board.0, "image/png").unwrap();
+        assert_eq!(&png[..8], &PNG[..8]);
+        assert_eq!(crate::clipimage::decode(&png).map(|(w, h, _)| (w, h)), Some((1, 1)));
+    }
+
+    #[test]
+    fn files_go_on_as_one_item_each_with_the_text_on_the_first_like_finder_puts_them() {
+        let board = Private::new();
+        let paths = [PathBuf::from("/tmp/a b.txt"), PathBuf::from("/Users/x/Documents/报告.docx")];
+        write(&board.0, &[ClipboardEntry::text("a b.txt\n报告.docx")], &paths);
+        let items = board.0.pasteboardItems().unwrap();
+        assert_eq!(items.len(), 2);
+        assert!(items.objectAtIndex(0).stringForType(unsafe { NSPasteboardTypeString }).is_some());
+        assert!(items.objectAtIndex(1).stringForType(unsafe { NSPasteboardTypeString }).is_none());
+        assert_eq!(files(&board.0), paths);
+        assert_eq!(types(&board.0), ["text/plain"]);
+    }
+
+    #[test]
+    fn the_icon_finder_puts_next_to_copied_files_is_not_offered_as_an_image() {
+        let board = Private::new();
+        write(&board.0, &[ClipboardEntry::new(ClipboardEntry::PNG, PNG)], &[PathBuf::from("/tmp/icon-owner.txt")]);
+        assert_eq!(types(&board.0), Vec::<String>::new());
+        assert_eq!(files(&board.0), [PathBuf::from("/tmp/icon-owner.txt")]);
+    }
+
+    #[test]
+    fn copying_nothing_empties_the_pasteboard() {
+        let board = Private::new();
+        write(&board.0, &[ClipboardEntry::text("old")], &[]);
+        write(&board.0, &[], &[]);
+        assert!(types(&board.0).is_empty());
+        assert!(files(&board.0).is_empty());
+    }
+
+    #[test]
+    fn copied_files_that_live_on_disk_are_not_copied_again_and_made_ones_are() {
+        let board = Private::new();
+        let made = acde::runtime::Outgoing::bytes("made.txt", b"made".to_vec());
+        copy(&board.0, vec![ClipboardEntry::text("made.txt")], &[made]);
+        let on_board = files(&board.0);
+        assert_eq!(on_board.len(), 1);
+        assert_eq!(std::fs::read(&on_board[0]).unwrap(), b"made");
+        assert_eq!(on_board[0].file_name().and_then(|n| n.to_str()), Some("made.txt"));
+    }
+}

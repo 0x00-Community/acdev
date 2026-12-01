@@ -13,4 +13,7 @@ pub(crate) mod handoff;
 pub(crate) mod icon;
 pub(crate) mod notify;
 #[cfg(target_os = "macos")]
+pub(crate) mod pasteboard;
+pub(crate) mod spill;
+#[cfg(target_os = "macos")]
 pub(crate) mod tablet;
