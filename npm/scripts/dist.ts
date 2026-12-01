@@ -156,6 +156,8 @@ const sums = readdirSync(dir).filter((file) => file !== 'SHA256SUMS' && !file.st
   .map((file) => `${createHash('sha256').update(readFileSync(join(dir, file))).digest('hex')}  ${file}\n`)
 writeFileSync(join(dir, 'SHA256SUMS'), sums.join(''))
 writeFileSync(join(out, 'latest'), `${version}\n`)
+const latest = { version, sdk: sdkVersion, files: readdirSync(dir).filter((file) => !file.startsWith('.')).sort() }
+writeFileSync(join(out, 'latest.json'), `${JSON.stringify(latest, null, 2)}\n`)
 const scripts = ['install.sh', 'install.ps1'].map((file) => readFileSync(join(INSTALLERS, file), 'utf8'))
 const addresses = Pkgs.scriptProblems(scripts[0]!, scripts[1]!)
 if (addresses.length > 0) throw new Error(addresses.join('\n'))
