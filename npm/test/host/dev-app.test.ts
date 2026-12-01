@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/client'
@@ -61,7 +61,10 @@ describe.skipIf(skip)('acdev dev --app on the host, driven through the CLI again
       XDG_DATA_HOME: join(home, 'data'),
       XDG_CONFIG_HOME: join(home, 'config'),
       XDG_CACHE_HOME: join(home, 'cache'),
+      TMPDIR: join(home, 'tmp'),
+      ACDE_HEADLESS: '1',
     }
+    mkdirSync(env['TMPDIR']!, { recursive: true })
     dev = Bun.spawn([process.execPath, CLI, 'dev', project, '--app', 'hello-backend', '--headless', '--force'], {
       cwd: project, env, stdout: Bun.file(join(home, 'dev.out.log')), stderr: Bun.file(join(home, 'dev.err.log')),
     })
@@ -297,6 +300,49 @@ describe.skipIf(skip)('acdev dev --app on the host, driven through the CLI again
     expect(await settle('locks', ['lockbox', 'resolved', 'none'])).toEqual(['lockbox', 'resolved', 'none'])
     expect(await settle('ups', 1)).toBe(1)
     await page("document.getElementById('lockbox').remove()")
+  })
+
+  test('clipboard files: a copied File stays a file on the host and a paste lends it back; a file: URL the app may not read gives nothing', async () => {
+    await page(`(() => {
+      globalThis.copyWith = 'file'
+      globalThis.pasted = null
+      document.addEventListener('copy', (e) => {
+        e.preventDefault()
+        if (copyWith === 'file') {
+          e.clipboardData.setData('text/plain', 'made.txt')
+          e.clipboardData.items.add(new File(['made by the page'], 'made.txt', { type: 'text/plain' }))
+        } else {
+          e.clipboardData.setData('text/plain', 'hosts')
+          e.clipboardData.setData('text/uri-list', 'file:///etc/hosts\\r\\n')
+        }
+      })
+      document.addEventListener('paste', async (e) => {
+        e.preventDefault()
+        const items = [...e.clipboardData.items]
+        const handles = (await Promise.all(items.map((i) => i.getAsFileSystemHandle()))).filter(Boolean)
+        const files = await Promise.all([...e.clipboardData.files].map(async (f) => [f.name, await f.text()]))
+        globalThis.pasted = { text: e.clipboardData.getData('text/plain'), files, handles: handles.map((h) => [h.kind, h.name]) }
+      })
+      document.getElementById('name').focus()
+      return true
+    })()`)
+    const chord = (key: string) => [
+      { type: 'keydown', key: 'ctrl' }, { type: 'keydown', key }, { type: 'keyup', key }, { type: 'keyup', key: 'ctrl' },
+    ] as const
+    await driver!.input('hello-backend', [...chord('c')])
+    const spilled = join(home, 'tmp', 'acde-clipboard')
+    const deadline = Date.now() + 10_000
+    while (Date.now() < deadline && !(existsSync(spilled) && readdirSync(spilled).length)) await Bun.sleep(200)
+    const [dir] = readdirSync(spilled)
+    expect(readFileSync(join(spilled, dir!, 'made.txt'), 'utf8')).toBe('made by the page')
+    await driver!.input('hello-backend', [...chord('v')])
+    const lent = { text: 'made.txt', files: [['made.txt', 'made by the page']], handles: [['file', 'made.txt']] }
+    expect(await settle('pasted', lent)).toEqual(lent)
+    await page("copyWith = 'uri'; pasted = null; true")
+    await driver!.input('hello-backend', [...chord('c'), ...chord('v')])
+    const none = { text: 'hosts', files: [], handles: [] }
+    expect(await settle('pasted', none)).toEqual(none)
+    expect(await devLog('/etc/hosts is not given out')).toContain('/etc/hosts is not given out')
   })
 
   test('SIGTERM to acdev dev ends the runtime cleanly: the backend is stopped, and acdev dev exits 0', async () => {
