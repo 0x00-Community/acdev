@@ -154,6 +154,10 @@
   每个文件一个 `NSDraggingItem`, 内容是 `NSFilePromiseProvider` (类型按扩展名的 UTType, 目录 `public.folder`, 认不出 `public.data`; 图标
   `NSWorkspace iconForContentType`), 代理 `AcdeHostFilePromise` 由 provider 的 `userInfo` 拿着 (`delegate` 是弱引用): 文件名就是
   `Outgoing::name`, 放下处要文件时在自己的 `NSOperationQueue` 上 `Outgoing::write_to(那个 URL)` (已有同名文件就报错, 不覆盖), 写完和写失败各记一行日志.
+  **隔离**: 页面做的字节 (`Outgoing::made_by_page`) 写出后由 `system/quarantine.rs` 打上下载隔离 (`NSURLQuarantinePropertiesKey`,
+  `LSQuarantineTypeWebDownload`; 目录逐项), 和浏览器的下载一样, 页面拖出的 `.command` / `.app` / `.webloc` 打开前有门禁提示; 剪贴板落到
+  `$TMPDIR` 的字节同样打. 标记里也请求了来源名 `LSQuarantineAgentName` Dopame, 但在测试进程里写下的标记来源一栏是空的 (系统没采用它); 打包后的 Dopame.app 里来源显示什么还没验过. 位置和借出的文件
+  照抄原文件的隔离 (libacde `keep_quarantine`), 原来没有的不加: 它们是用户自己的文件, 在访达里本来就能这样打开.
   拖动源 `AcdeHostDragOut` 对应用内回 `None` (自己的 `drop_target` 不会收回去), 对应用外只给复制; `draggingSession:endedAtPoint:operation:` 经事件循环代理
   发 `Cmd::DragOutEnded {copied}`. 交出去时 (`Outbound::hand_off`) 窗口内部的拖动结束: 给正在悬停的窗口 `dndleave`, 去掉左键和隐式 grab (之后的
   `mouseUp` 归系统); 结束时源窗口收到一次 `dragend {button: 1 | 0}`. 交给系统和结束各记一行 info (手试时看日志). 别的平台 `drag_out` 回假, 照旧只在窗口内拖.

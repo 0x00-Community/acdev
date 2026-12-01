@@ -32,7 +32,13 @@ impl Spill {
             let dir = spilled.get_or_insert_with(|| self.base.join(format!("{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed))));
             let target = dir.join(file.name());
             match std::fs::create_dir_all(&*dir).and_then(|()| file.write_to(&target)) {
-                Ok(()) => found.push(target),
+                Ok(()) => {
+                    #[cfg(target_os = "macos")]
+                    if file.made_by_page() {
+                        crate::system::quarantine::mark(&target);
+                    }
+                    found.push(target)
+                }
                 Err(e) => log::warn!("clipboard: {} is not on the clipboard: {e}", file.name()),
             }
         }
@@ -56,6 +62,8 @@ mod tests {
         let first = spill.locations(&[Outgoing::bytes("a.txt", b"one".to_vec()), Outgoing::bytes("a.txt", b"two".to_vec())]);
         assert_eq!(first.len(), 1, "a second file of the same name is not written over the first");
         assert_eq!(std::fs::read(&first[0]).unwrap(), b"one");
+        #[cfg(target_os = "macos")]
+        assert!(crate::system::quarantine::quarantined(&first[0]).is_some());
         let second = spill.locations(&[Outgoing::bytes("b.txt", b"three".to_vec())]);
         assert_eq!(std::fs::read(&second[0]).unwrap(), b"three");
         assert!(!first[0].exists());

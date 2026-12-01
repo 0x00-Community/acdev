@@ -58,6 +58,9 @@ define_class!(
 fn write(file: &Outgoing, url: &NSURL) -> Result<(), String> {
     let target = url.to_file_path().ok_or_else(|| format!("{} is not a file URL", url.absoluteString().map(|s| s.to_string()).unwrap_or_default()))?;
     let written = file.write_to(&target).map_err(|e| e.to_string());
+    if written.is_ok() && file.made_by_page() {
+        crate::system::quarantine::mark(&target);
+    }
     match &written {
         Ok(()) => log::info!("host window: {} written where it was dropped ({})", file.name(), shown(&target)),
         Err(e) => log::warn!("host window: {} was not written to {}: {e}", file.name(), shown(&target)),
@@ -236,6 +239,7 @@ mod tests {
         let target = scratch.0.join("made.txt");
         assert!(fulfil(&promised, &target));
         assert_eq!(std::fs::read(&target).unwrap(), b"made");
+        assert!(crate::system::quarantine::quarantined(&target).is_some(), "bytes a page made are marked as downloaded");
         assert!(!fulfil(&promised, &target), "a second drop on the same name fails rather than replace it");
         assert_eq!(std::fs::read(&target).unwrap(), b"made");
     }
