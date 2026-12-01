@@ -1,6 +1,8 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, unlinkSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, posix, win32 } from 'node:path'
+import { cliFile, cliRuntime } from 'acdev/launcher'
+import { Channel } from './channel.ts'
 import type { Venus } from './gl.ts'
 
 export interface Host {
@@ -70,7 +72,7 @@ export function preferredAccel(host: Host, kvmOpens: boolean): Accel {
 export function accelArgs(accel: Accel, guest: Guest = 'x86_64', venus: Venus | null = null): string[] {
   if (accel === 'kvm' && guest === 'x86_64' && venus?.honorGuestPat) return ['-accel', 'kvm,honor-guest-pat=auto', '-cpu', 'host']
   if (accel === 'kvm' || accel === 'hvf') return ['-accel', accel, '-cpu', 'host']
-  if (accel === 'whpx') return ['-accel', 'whpx', '-cpu', guest === 'aarch64' ? 'host' : 'max']
+  if (accel === 'whpx') return ['-accel', 'whpx', '-cpu', guest === 'aarch64' ? 'host' : 'max', '-action', 'reboot=shutdown']
   return ['-accel', 'tcg,thread=multi', '-cpu', 'max']
 }
 
@@ -163,4 +165,96 @@ export function clearSockets(dir: string, names: readonly string[], unlink: (pat
     }
   }
   return clear
+}
+
+export interface Kept {
+  readonly argv: readonly string[]
+  readonly windowed: boolean
+}
+
+export type Shutdown = Readonly<Record<string, unknown>>
+
+export class Keeper {
+  readonly #run: string
+  readonly #logs: string
+  readonly qmp: string
+
+  constructor(dirs: { readonly run: string; readonly logs: string; readonly sockets: string }) {
+    this.#run = dirs.run
+    this.#logs = dirs.logs
+    this.qmp = join(dirs.sockets, 'keeper.sock')
+  }
+
+  static needed(accel: Accel): boolean {
+    return accel === 'whpx'
+  }
+
+  static restarts(shutdown: Shutdown | null): boolean {
+    return shutdown?.['reason'] === 'guest-reset'
+  }
+
+  get #pidFile(): string {
+    return join(this.#run, 'keeper.pid')
+  }
+
+  get #keptFile(): string {
+    return join(this.#run, 'qemu.json')
+  }
+
+  get #qemuLog(): string {
+    return join(this.#logs, 'qemu.log')
+  }
+
+  start(kept: Kept, env: NodeJS.ProcessEnv): ReturnType<typeof spawnDetached> {
+    writeFileSync(this.#keptFile, `${JSON.stringify(kept)}\n`)
+    writeFileSync(this.#qemuLog, '')
+    const keeper = spawnDetached([cliRuntime(), cliFile(), 'vm', 'keep'], openSync(join(this.#logs, 'keeper.log'), 'w'), env)
+    writeFileSync(this.#pidFile, `${keeper.pid}\n`)
+    return keeper
+  }
+
+  end(): void {
+    if (!existsSync(this.#pidFile)) return
+    try {
+      process.kill(Number(readFileSync(this.#pidFile, 'utf8').trim()), 'SIGKILL')
+    } catch {}
+    rmSync(this.#pidFile, { force: true })
+  }
+
+  async keep(env: NodeJS.ProcessEnv, say: (line: string) => void): Promise<void> {
+    const kept = JSON.parse(readFileSync(this.#keptFile, 'utf8')) as Kept
+    try {
+      for (;;) {
+        const log = openSync(this.#qemuLog, 'a')
+        const qemu = spawnDetached(kept.argv, log, env, kept.windowed)
+        closeSync(log)
+        say(`started qemu (pid ${qemu.pid})`)
+        const shutdown = await this.#shutdownOf(qemu)
+        while (!qemu.exited()) await new Promise((resolve) => setTimeout(resolve, 500))
+        if (!Keeper.restarts(shutdown)) {
+          say(`qemu ended (${shutdown ? `SHUTDOWN ${String(shutdown['reason'])}` : 'no SHUTDOWN event'}); nothing more to keep`)
+          return
+        }
+        say('the guest rebooted (SHUTDOWN guest-reset): starting qemu again')
+      }
+    } finally {
+      rmSync(this.#pidFile, { force: true })
+    }
+  }
+
+  async #shutdownOf(qemu: { exited: () => boolean }): Promise<Shutdown | null> {
+    while (!qemu.exited()) {
+      const channel = await Channel.open(this.qmp).catch(() => null)
+      const heard = channel && (await Keeper.#shutdownOn(channel).catch(() => undefined).finally(() => channel.close()))
+      if (heard) return heard
+      await new Promise((resolve) => setTimeout(resolve, 200))
+    }
+    return null
+  }
+
+  static async #shutdownOn(channel: Channel): Promise<Shutdown | null> {
+    await channel.line(10_000)
+    await channel.call('qmp_capabilities')
+    return channel.event('SHUTDOWN')
+  }
 }

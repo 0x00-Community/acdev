@@ -12,8 +12,8 @@ import { Pkgs } from '../pkgs.ts'
 import { GuestAgent, monitor, type ExecResult } from './channel.ts'
 import { stopDiagnostics } from './logs.ts'
 import {
-  accelArgs, bundledFirmware, clearSockets, findQemu, guestArch, guestDevices, HOST, missingFeatures, preferredAccel, spawnDetached, SYSTEM_FIRMWARE,
-  type Accel, type Guest, type Host, type Qemu,
+  accelArgs, bundledFirmware, clearSockets, findQemu, guestArch, guestDevices, HOST, Keeper, missingFeatures, preferredAccel, spawnDetached,
+  SYSTEM_FIRMWARE, type Accel, type Guest, type Host, type Kept, type Qemu,
 } from './host.ts'
 import { CHECKOUT, TOOL, crateBinary, crateDir, crateVersion } from './binary.ts'
 import { Devd, PORT, RelayTransport, SocketTransport, type Transport } from './devd.ts'
@@ -120,6 +120,10 @@ export class Machine {
 
   get qga(): string {
     return join(this.sockets, 'qga.sock')
+  }
+
+  get #keeper(): Keeper {
+    return new Keeper(this)
   }
 
   qemu(): Qemu {
@@ -282,8 +286,9 @@ export class Machine {
       '-chardev', `socket,path=${this.qga},server=on,wait=off,id=qga0`,
       '-device', 'virtio-serial', '-device', 'virtserialport,chardev=qga0,name=org.qemu.guest_agent.0',
       '-qmp', `unix:${this.qmp},server=on,wait=off`,
+      ...(Keeper.needed(accel) ? ['-qmp', `unix:${this.#keeper.qmp},server=on,wait=off`] : []),
       ...(link.kind === 'vsock' ? ['-device', `vhost-vsock-pci,guest-cid=${this.cid()}`] : []),
-      '-chardev', `file,id=serial0,path=${this.serial}`, '-serial', 'chardev:serial0',
+      '-chardev', `file,id=serial0,path=${this.serial},append=on`, '-serial', 'chardev:serial0',
       '-parallel', 'none',
       '-pidfile', join(this.run, 'qemu.pid'),
       ...Machine.HOTPLUG.flatMap((port, i) => ['-device', `pcie-root-port,id=${port},bus=pcie.0,chassis=${11 + i},slot=${11 + i}`]),
@@ -308,10 +313,10 @@ export class Machine {
   }
 
   async #freshRun(): Promise<Link> {
-    for (const name of ['qemu.pid', 'key', 'accel', 'usb.json']) rmSync(join(this.run, name), { force: true })
+    for (const name of ['qemu.pid', 'keeper.pid', 'key', 'accel', 'usb.json']) rmSync(join(this.run, name), { force: true })
     rmSync(this.#chosenSockets, { force: true })
     mkdirSync(this.sockets, { recursive: true })
-    if (!clearSockets(this.sockets, ['qga.sock', 'qmp.sock', 'devd.sock'])) {
+    if (!clearSockets(this.sockets, ['qga.sock', 'qmp.sock', 'keeper.sock', 'devd.sock'])) {
       const fresh = `${this.sockets}-${randomBytes(3).toString('hex')}`
       mkdirSync(fresh, { recursive: true })
       writeFileSync(this.#chosenSockets, fresh)
@@ -422,12 +427,13 @@ export class Machine {
 
   async #boot(qemu: Qemu, options: StartOptions, accel: Accel): Promise<{ pid: number | null; log: string }> {
     const args = this.args(options, accel, await this.#freshRun())
+    const kept: Kept = { argv: [qemu.system, ...args], windowed: Machine.windowed(options.display) }
     writeFileSync(join(this.run, 'accel'), `${accel}\n`)
-    writeFileSync(join(this.logs, 'qemu.cmd'), `${[qemu.system, ...args].join(' ')}\n`)
+    writeFileSync(join(this.logs, 'qemu.cmd'), `${kept.argv.join(' ')}\n`)
     writeFileSync(this.serial, '')
     const logFile = join(this.logs, 'qemu.log')
     const env = Machine.qemuEnv(this.env, args[args.indexOf('-display') + 1] ?? '')
-    const child = spawnDetached([qemu.system, ...args], openSync(logFile, 'w'), env, Machine.windowed(options.display))
+    const child = Keeper.needed(accel) ? this.#keeper.start(kept, env) : spawnDetached(kept.argv, openSync(logFile, 'w'), env, kept.windowed)
     for (let i = 0; i < 100; i++) {
       const pid = this.pid()
       if (pid !== null) return { pid, log: '' }
@@ -435,6 +441,7 @@ export class Machine {
       await new Promise((resolve) => setTimeout(resolve, 100))
     }
     if (!child.exited()) Machine.#end(child.pid)
+    this.#keeper.end()
     return { pid: null, log: readFileSync(logFile, 'utf8').trim() }
   }
 
@@ -456,6 +463,7 @@ export class Machine {
   static readonly POWEROFF = ['systemctl', 'poweroff', '--check-inhibitors=no']
 
   async stop(say: (line: string) => void = () => undefined): Promise<Stopped> {
+    this.#keeper.end()
     const pid = this.pid()
     if (pid === null) return 'not running'
     return await Machine.shutdown({ ...this.#stopWays(pid), diagnose: () => stopDiagnostics(this.qga, this.logs, Machine.ORDERLY_SECONDS, say) })

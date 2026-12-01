@@ -89,6 +89,15 @@ acdev vm stop                                   # 让客户机自己关机 (acde
 - 等待时按 Ctrl-C: 只停下等待, 不杀 QEMU (`start` 的 SIGINT 处理, 退出码 130), 说一句 `qemu (pid N) keeps running` 并指向 `acdev vm wait`、
   `acdev vm status`、`acdev vm stop`; 之后的命令照 `run/qemu.pid` 认出它. 只有 `start` 自己出错 (不是中断) 时才收掉 QEMU. QEMU 以分离进程起
   (Windows 上 `DETACHED_PROCESS`, 没有控制台), 收不到控制台的 Ctrl-C.
+- WHPX 客户机多一个看守进程 (`host.ts` `Keeper`, `Keeper.needed`): `#boot` 不直接起 QEMU, 而是由 `Keeper.start` 把命令行写进
+  `run/qemu.json`, 分离地起隐藏的 `acdev vm keep` (`Keeper.keep`, 不在帮助和子命令列表里), pid 记在 `run/keeper.pid`,
+  自己的输出写 `logs/keeper.log` (每行带时间).
+  看守进程起 QEMU (输出追加到 `logs/qemu.log`), 连 QEMU 为它多开的第二个 QMP 套接字 `keeper.sock`, 等 `SHUTDOWN` 事件
+  (`Channel.event`). 原因是 `guest-reset` (客户机重启) 时, 等 QEMU 退出后用同一条命令行再起一次; 别的原因、没有事件 (QEMU 被杀)
+  就结束 (`Keeper.restarts`). 这样 `run/qemu.pid` 始终是 QEMU 自己的 pid, `status`、`pid` 照旧; `stop` 先结束看守进程 (`Keeper.end`),
+  再按平常的办法关客户机.
+  重启的间隙 (旧 QEMU 已退、新的还没写 pid) 里 `run/qemu.pid` 不在, 这时的命令会以为客户机没在跑. 串口的 chardev 带 `append=on`,
+  重启后接着写 `serial.log` (`#boot` 每次启动前清空它). 为什么要看守进程见 [vm/host.md](vm/host.md) 硬件加速一条.
 - 上次留下的套接字 (Windows): `%TEMP%\acdev-<哈希>\qga.sock` 这类 AF_UNIX 套接字文件, Node 先 `lstat` 再删时报 `EACCES`, 所以逐个 `unlink` (`host.ts` `clearSockets`), 删不掉就换一个新的套接字目录 `acdev-<哈希>-<随机>` 并记在 `run/sockets`,
   这次启动和之后的命令都从那里找; 下次 `start` 先忘掉这条记录, 再试默认目录. 上次的 QEMU 已经不在时不会因此失败.
 - 串口里默认只有固件和 systemd-boot 的输出: 装好的系统是静默启动 (`quiet loglevel=3`, 没有 `console=ttyS0`). `console` 在客户机启动项命令行

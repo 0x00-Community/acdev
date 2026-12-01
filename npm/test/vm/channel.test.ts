@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
-import { GuestAgent, monitor } from '../../src/vm/channel.ts'
+import { Channel, GuestAgent, monitor } from '../../src/vm/channel.ts'
 import { Devd, encode, Frames, Kind, SocketTransport } from '../../src/vm/devd.ts'
 import { DEVD_LOGS, LineFilter, logCommand } from '../../src/vm/logs.ts'
 import { BIN, executables, profileFor, snapshot, startCommand } from '../../src/vm/loop.ts'
@@ -55,6 +55,23 @@ describe('the guest agent and QMP over their sockets', () => {
     try {
       expect(await monitor(join(dir, 'qmp.sock'), 'screendump', { filename: '/x.png' }))
         .toEqual({ got: 'screendump', args: { filename: '/x.png' } })
+    } finally {
+      server.close()
+    }
+  })
+
+  test('QMP events: other events are skipped, the asked one gives its data, a closed socket gives null', async () => {
+    const dir = tmp()
+    const server = serve(join(dir, 'qmp.sock'), (socket) => {
+      socket.write('{"event": "RESET", "data": {"guest": true}}\n')
+      socket.end('{"event": "SHUTDOWN", "data": {"guest": true, "reason": "guest-reset"}}\n')
+    })
+    try {
+      const channel = await Channel.open(join(dir, 'qmp.sock'))
+      channel.send('qmp_capabilities')
+      expect(await channel.event('SHUTDOWN')).toEqual({ guest: true, reason: 'guest-reset' })
+      expect(await channel.event('SHUTDOWN')).toBeNull()
+      channel.close()
     } finally {
       server.close()
     }

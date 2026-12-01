@@ -4,7 +4,9 @@ import { dirname, join } from 'node:path'
 import { relayed } from '../../src/vm/channel.ts'
 import { Devd } from '../../src/vm/devd.ts'
 import { TOOL, crateBinary, crateVersion } from '../../src/vm/binary.ts'
-import { accelArgs, bundledFirmware, clearSockets, findQemu, guestArch, guestDevices, missingFeatures, preferredAccel, qemuDirs } from '../../src/vm/host.ts'
+import {
+  accelArgs, bundledFirmware, clearSockets, findQemu, guestArch, guestDevices, Keeper, missingFeatures, preferredAccel, qemuDirs,
+} from '../../src/vm/host.ts'
 import { defaultLink, Machine } from '../../src/vm/machine.ts'
 import { displayOf, FIT_SIZE, fitsWindow, interruptedLine } from '../../src/vm/command.ts'
 import { audioDriver, audioOf, gpuArgs, hardwareArgs, resolutionOf, vgaOf } from '../../src/vm/hardware.ts'
@@ -27,6 +29,19 @@ describe('the QEMU command line', () => {
     expect(args).toContain(`-fw_cfg name=opt/acdev/key,file=${machine.key}`)
     expect(args).toContain('-serial chardev:serial0 -parallel none')
     expect(args).toContain('-qmp unix:')
+    expect(args).not.toContain('keeper.sock')
+    expect(args).toContain(`path=${machine.serial},append=on`)
+  })
+
+  test('only a WHPX guest has a keeper, and it starts QEMU again only after a guest reset', () => {
+    expect(Keeper.needed('whpx')).toBe(true)
+    for (const accel of ['kvm', 'hvf', 'tcg'] as const) expect(Keeper.needed(accel)).toBe(false)
+    expect(Keeper.restarts({ guest: true, reason: 'guest-reset' })).toBe(true)
+    for (const reason of ['guest-shutdown', 'host-signal', 'host-qmp-quit', 'guest-panic']) {
+      expect(Keeper.restarts({ guest: reason.startsWith('guest'), reason })).toBe(false)
+    }
+    expect(Keeper.restarts({})).toBe(false)
+    expect(Keeper.restarts(null)).toBe(false)
   })
 
   test('vm screenshot under --gl says why it cannot and what to use instead', async () => {
@@ -258,12 +273,12 @@ describe('hosts other than Linux (only the parts that run here)', () => {
   const windows = { platform: 'win32', arch: 'x64' } as const
   const mac = { platform: 'darwin', arch: 'x64' } as const
 
-  test('the accelerator: KVM when /dev/kvm opens, WHPX on Windows, HVF on macOS, else TCG; WHPX takes -cpu max', () => {
+  test('the accelerator: KVM when /dev/kvm opens, WHPX on Windows, HVF on macOS, else TCG; WHPX takes -cpu max and exits on a guest reboot', () => {
     expect(preferredAccel({ platform: 'linux', arch: 'x64' }, true)).toBe('kvm')
     expect(preferredAccel({ platform: 'linux', arch: 'x64' }, false)).toBe('tcg')
     expect(preferredAccel(windows, false)).toBe('whpx')
     expect(preferredAccel(mac, false)).toBe('hvf')
-    expect(accelArgs('whpx')).toEqual(['-accel', 'whpx', '-cpu', 'max'])
+    expect(accelArgs('whpx')).toEqual(['-accel', 'whpx', '-cpu', 'max', '-action', 'reboot=shutdown'])
     expect(accelArgs('hvf')).toEqual(['-accel', 'hvf', '-cpu', 'host'])
     expect(accelArgs('tcg')).toEqual(['-accel', 'tcg,thread=multi', '-cpu', 'max'])
   })
@@ -296,8 +311,8 @@ describe('hosts other than Linux (only the parts that run here)', () => {
     expect(dirname(machine.qmp)).toMatch(/[\\/]acdev-[0-9a-f]{12}$/)
     expect(machine.qmp.startsWith(temp)).toBe(true)
     expect(machine.accelerator()).toBe('WHPX (the Windows Hypervisor Platform feature); TCG if it does not start')
-    expect(args).toContain('-accel whpx -cpu max')
-    expect(args).toContain(`-qmp unix:${machine.qmp},server=on,wait=off`)
+    expect(args).toContain('-accel whpx -cpu max -action reboot=shutdown')
+    expect(args).toContain(`-qmp unix:${machine.qmp},server=on,wait=off -qmp unix:${join(dirname(machine.qmp), 'keeper.sock')},server=on,wait=off`)
     expect(args).toContain(`-chardev socket,path=${machine.qga},server=on,wait=off,id=qga0`)
     expect(args).toContain('hostfwd=tcp:127.0.0.1:4003-:5252')
     expect(machine.linkKind()).toBe('tcp')
@@ -348,7 +363,7 @@ describe('hosts other than Linux (only the parts that run here)', () => {
     expect(guestDevices('aarch64', 'hvf')).toEqual({
       machine: 'virt,gic-version=max', gpu: 'virtio-gpu-pci', gpuGl: 'virtio-gpu-gl-pci', gpuStd: 'bochs-display', console: 'ttyAMA0',
     })
-    expect(accelArgs('whpx', 'aarch64')).toEqual(['-accel', 'whpx', '-cpu', 'host'])
+    expect(accelArgs('whpx', 'aarch64')).toEqual(['-accel', 'whpx', '-cpu', 'host', '-action', 'reboot=shutdown'])
     const silicon = { platform: 'darwin', arch: 'arm64' } as const
     const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/a.fd', OVMF_VARS: '/b.fd' }, silicon)
     const args = machine.args({ outputs: 2 }, 'hvf', { kind: 'tcp', port: 4006 }).join(' ')

@@ -7,6 +7,7 @@ import { audioOf, resolutionOf, vgaOf, type Resolution } from './hardware.ts'
 import { graphicsAskedOf } from './gl.ts'
 import { Usb } from './usb.ts'
 import { WAIT_EVERY } from './channel.ts'
+import { Keeper } from './host.ts'
 import { Machine, type StartOptions, type Stopped } from './machine.ts'
 import { PROVISION_DIR, provisionOptions, provisionSources, stageProvision } from './provision.ts'
 import { guestHardware } from './guesthw.ts'
@@ -382,9 +383,17 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
   },
 }
 
+const INTERNAL: Readonly<Record<string, Handler>> = {
+  async keep(machine, rest) {
+    count('keep', rest, 0, 0, 'no arguments')
+    await new Keeper(machine).keep(machine.env, (line) => console.error(`${new Date().toISOString()} ${line}`))
+    return 0
+  },
+}
+
 export function runVm(args: readonly string[], flags: Flags): Promise<number> {
   const [sub = '', ...rest] = args
-  const handler = Object.hasOwn(HANDLERS, sub) ? HANDLERS[sub]! : null
+  const handler = Object.hasOwn(HANDLERS, sub) ? HANDLERS[sub]! : Object.hasOwn(INTERNAL, sub) ? INTERNAL[sub]! : null
   if (!handler) {
     throw new Error(`vm: ${sub ? `unknown subcommand ${JSON.stringify(sub)}` : 'a subcommand'}: `
       + `${Object.keys(HANDLERS).join(', ')} (acdev vm --help)`)

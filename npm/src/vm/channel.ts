@@ -3,7 +3,9 @@ import { connect } from 'node:net'
 import { Duplex } from 'node:stream'
 import { CHECKOUT, TOOL, crateBinary } from './binary.ts'
 
-type Reply = { return?: unknown; error?: { class?: string; desc?: string }; event?: string }
+type Reply = { return?: unknown; error?: { class?: string; desc?: string }; event?: string; data?: Record<string, unknown> }
+
+const A_DAY_MS = 86_400_000
 
 export function relayed(path: string, env: NodeJS.ProcessEnv = process.env): Duplex {
   const binary = crateBinary(CHECKOUT, TOOL, env)
@@ -129,6 +131,18 @@ export class Channel {
       if (message.event) continue
       if (message.error) throw new Error(`${message.error.class ?? 'error'}: ${message.error.desc ?? ''}`)
       return message.return
+    }
+  }
+
+  async event(name: string): Promise<Readonly<Record<string, unknown>> | null> {
+    for (;;) {
+      const line = await this.line(A_DAY_MS).catch(() => null)
+      if (line === null) {
+        if (this.#failed) return null
+        continue
+      }
+      const message = JSON.parse(line) as Reply
+      if (message.event === name) return message.data ?? {}
     }
   }
 

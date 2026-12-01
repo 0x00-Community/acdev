@@ -16,6 +16,11 @@
 - 硬件加速 (`src/vm/host.ts` `preferredAccel`): Linux 上 `/dev/kvm` 能读写就 KVM (`-cpu host`), 打不开就 TCG 软件模拟; Windows 上 WHPX
   (`-accel whpx -cpu max`), macOS 上 HVF (`-accel hvf -cpu host`). WHPX / HVF 起不来 (QEMU 马上退出, 输出里提到它) 时说一句原因,
   退回 TCG 重起一次; 慢得多. `start` 和 `status` 会说.
+- WHPX 下客户机重启 (`systemctl reboot`、QMP `system_reset`) 会让 QEMU 卡住: 串口停在 `reboot: Restarting system`, QEMU 还在但不再占
+  CPU (Windows 实测, acdev-next#53). 上游修复 ("target/i386/whpx: handle processor reset") 2026-08 发到 qemu-devel, 还没合入, 而且要用
+  Windows 10 没有的 `WHvResetPartition`, 所以不等新版 QEMU: WHPX 的参数多一个 `-action reboot=shutdown` (`accelArgs`), 重启时 QEMU
+  干净地退出 (实测重启命令后 22 s 退出), 再由看守进程用同一条命令行重新起 QEMU, 见 [../vm.md](../vm.md) 看守进程一条.
+  KVM、HVF 原地重置, 不加这些.
 - QEMU 进程用分离的子进程起 (Node 的 `detached`: POSIX 上是新会话, Windows 上不挂在当前控制台), 不随 `acdev` 退出, 不再要 `setsid`.
   Windows 上 `windowsHide` 只在没有窗口时打开 (`--headless`、`--vnc`、`--viewer`, `Machine.windowed`): 它让 libuv 在 `STARTUPINFO` 里写
   `SW_HIDE`, 而一个进程第一次 `ShowWindow` 时 Windows 用的是这个值, 不管程序自己要什么, 所以一直开着它的话 QEMU 的 gtk 窗口一建出来就是隐藏的
