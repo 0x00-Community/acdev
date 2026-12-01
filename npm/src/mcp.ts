@@ -428,7 +428,7 @@ export class Mcp {
     } catch (error) {
       if (!acde.closed) throw error
       await acde.close()
-      await Sessions.live([session])
+      Sessions.removeIfCurrent(session, Sessions.dir())
       const why = error instanceof Error ? error.message : String(error)
       throw new Error(`acdev dev ${session.pid} is gone (it closed the connection on ${session.endpoint}: ${why})`)
     }

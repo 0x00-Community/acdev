@@ -230,7 +230,7 @@ export class Acde {
         throw new Error(`acdev dev ${session.pid} is gone (nothing answers on ${session.endpoint})`)
       }
       if (code === 'ECONNRESET' || code === 'EPIPE') {
-        await Sessions.live([session], dir)
+        Sessions.removeIfCurrent(session, dir)
         throw new Error(`acdev dev ${session.pid} is gone (it closed the connection on ${session.endpoint}: ${(error as Error).message})`)
       }
       throw error

@@ -3,7 +3,9 @@
 > 路径相对 CLI 包根 `npm/`。
 
 都用 `DevClient` 直连会话的 `endpoint`. 挑会话 (`Sessions.pick`): `--session`; 否则 (不算测试会话) `dirs` 包含当前目录的 (取最深的); 否则当前目录不在任何工程里、只有一个会话时用它, 并在 stderr 说用的是哪个 (`say`, 命令行传入; driver 和 MCP 不传); 否则报错并列出.
-连不上 (`ECONNREFUSED` / `ENOENT`) 时删掉会话文件, 报 `acdev dev <pid> is gone`.
+连不上 (`ECONNREFUSED` / `ENOENT`) 时删掉会话文件, 报 `acdev dev <pid> is gone`. 连上了却马上被会话断开 (连接时 `ECONNRESET` / `EPIPE`, 或 MCP `start`
+接上后第一次请求就断开) 同样删掉会话文件 (`Sessions.removeIfCurrent`, 会话文件还是同一个时才删), 报 `is gone (it closed the connection on …)`;
+不再拿一次探测 (`Sessions.live`) 决定删不删: 这样的会话还接受连接, 探测的结果要看它关得快不快.
 
 **客户机里的会话** (`--session vm`; 命令、MCP 的 `acdev mcp --session vm`、driver 的 `Acde.attach({session: 'vm'})`): 不读会话文件,
 经 `acdev vm` 那台客户机的 acdevd 开 `C` 隧道 (`Devd.socket()`, 内容为空: acdevd 先连客户机代理, 再找 logind 活动会话的管家调试套接字
