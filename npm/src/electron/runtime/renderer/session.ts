@@ -60,15 +60,19 @@ export async function start(world: IsolatedWorld | null): Promise<void> {
     return ((await import('acde:open')) as { open: OpenFn }).open
   }
 
+  function zoom(): number {
+    return acde.zoom ?? 1
+  }
+
   function info(): WindowInfo {
     return {
       x: acde.bounds?.x ?? 0,
       y: acde.bounds?.y ?? 0,
-      width: innerWidth,
-      height: innerHeight,
+      width: innerWidth * zoom(),
+      height: innerHeight * zoom(),
       visible: acde.visible !== false,
       screen: { width: screen.width, height: screen.height, availWidth: screen.availWidth, availHeight: screen.availHeight },
-      scale: devicePixelRatio || 1,
+      scale: (devicePixelRatio || 1) / zoom(),
       dark: matchMedia('(prefers-color-scheme: dark)').matches,
       state: acde.state,
       focused: document.hasFocus(),
@@ -267,7 +271,7 @@ export async function start(world: IsolatedWorld | null): Promise<void> {
     if (closingFromMain) return true
     return transport.askClose().catch(() => true)
   })
-  addEventListener('resize', () => transport.event('resize', { width: innerWidth, height: innerHeight }))
+  addEventListener('resize', () => transport.event('resize', { width: innerWidth * zoom(), height: innerHeight * zoom() }))
   acde.on('bounds', ((bounds: { x: number; y: number; width: number; height: number }) => transport.event('bounds', bounds)) as never)
   if (boot && welcome.bw === null) {
     setTimeout(() => {
