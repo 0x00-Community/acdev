@@ -78,11 +78,11 @@ describe('acdev check --platform', () => {
 
     const desk = project({
       type: 'desktop', id: 'desk',
-      apps: [{ id: 'net', label: 'Net', entry: 'index.html', backend: false, capabilities: { network: true } }],
+      apps: [{ id: 'blue', label: 'Blue', entry: 'index.html', backend: false, capabilities: { bluetooth: true } }],
     })
     const mac = await cli(['check', '--platform', 'macos'], desk)
     expect(mac.code).toBe(1)
-    expect(mac.stderr).toContain('error: macos (desktop): app "net" requires network, which this mode lacks')
+    expect(mac.stderr).toContain('error: macos (desktop): app "blue" requires bluetooth, which this mode lacks')
 
     const unknown = await cli(['check', '--platform', 'beos'], desk)
     expect(unknown.code).toBe(1)
