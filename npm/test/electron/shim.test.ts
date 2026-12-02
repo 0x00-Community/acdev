@@ -232,7 +232,7 @@ describe('the main process and its windows', async () => {
     pageStream = await events('page-1')
   })
 
-  test('BrowserWindow geometry and visibility become calls on the window, and the page tells where it is', async () => {
+  test('BrowserWindow frame, geometry and visibility become calls on the window, and the page tells where it is', async () => {
     const window = electron['BrowserWindow'].fromId(1)
     const shown: string[] = []
     window.on('show', () => shown.push('show'))
@@ -246,12 +246,12 @@ describe('the main process and its windows', async () => {
     window.hide()
     window.show()
     const calls: unknown[][] = []
-    while (calls.length < 10) {
+    while (calls.length < 11) {
       const call = (await pageStream!.next()) as Extract<ToPage, { t: 'call' }>
       calls.push([call.op, ...new Codec().decodeArgs(call.args)])
     }
     expect(calls).toEqual([
-      ['bounds', NaN, NaN, 640, 480], ['center'], ['visible', true], ['activate'], ['bounds', NaN, NaN, 500, 400], ['bounds', 30, 40, NaN, NaN],
+      ['frame', { frame: true }], ['bounds', NaN, NaN, 640, 480], ['center'], ['visible', true], ['activate'], ['bounds', NaN, NaN, 500, 400], ['bounds', 30, 40, NaN, NaN],
       ['limits', 300, 200, 0, 0], ['visible', false], ['visible', true], ['activate'],
     ])
     await rpc({ op: 'event', doc: 'page-1', name: 'bounds', data: new Codec().encode({ x: 30, y: 40, width: 500, height: 400 }) })

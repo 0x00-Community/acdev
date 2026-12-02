@@ -24,6 +24,7 @@ interface AcdeWindow {
   setZoom?(factor: number): void
   setSizeLimits?(limits: { minWidth?: number; minHeight?: number; maxWidth?: number; maxHeight?: number }): void
   center?(): void
+  setFrame?(frame: boolean | 'overlay', controls?: object): void
   show?(): void
   hide?(): void
   setTitle(title: string): void
@@ -182,6 +183,7 @@ export async function start(world: IsolatedWorld | null): Promise<void> {
     limits: (minWidth: number, minHeight: number, maxWidth: number, maxHeight: number) =>
       geometry('setSizeLimits', () => acde.setSizeLimits!({ minWidth, minHeight, maxWidth, maxHeight })),
     center: () => geometry('center', () => acde.center!()),
+    frame: (choice: { frame: boolean | 'overlay'; controls?: object }) => geometry('setFrame', () => acde.setFrame!(choice.frame, choice.controls)),
     visible: (on: boolean) => geometry(on ? 'show' : 'hide', () => (on ? acde.show!() : acde.hide!())),
     attention: () => acde.requestAttention(),
     menus: (nodes: MenuNode[]) => setMenus(nodes),

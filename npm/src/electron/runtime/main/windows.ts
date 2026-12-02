@@ -5,6 +5,7 @@ import { note, unsupported } from './report.ts'
 import { NodeBridge } from './node-bridge.ts'
 import { IpcMain, DELIVER, INVOKE, HANDLES } from './ipc-main.ts'
 import { MessagePortMain, PortRouter, type PortLink } from './ports.ts'
+import { WindowChrome } from './chrome.ts'
 import type { Hello, MenuNode, Prefs, WindowInfo, Welcome } from '../protocol.ts'
 
 const { EventEmitter } = process.getBuiltinModule('node:events')
@@ -419,9 +420,12 @@ export class BrowserWindow extends (EventEmitter as unknown as new () => NodeEmi
       additionalArguments: Array.isArray(web['additionalArguments']) ? web['additionalArguments'].map(String) : [],
       zoomFactor: typeof web['zoomFactor'] === 'number' ? web['zoomFactor'] : 1,
     }
+    this.chrome = new WindowChrome(options, process.platform, os.release())
     this.webContents = new WebContents(this, windows)
     windows.register(this)
   }
+
+  readonly chrome: WindowChrome
 
   static readonly TOUCH_BAR = class TouchBar {}
 
@@ -449,6 +453,7 @@ export class BrowserWindow extends (EventEmitter as unknown as new () => NodeEmi
     this.#bounds = { x: info.x, y: info.y, width: info.width, height: info.height }
     this.#showing = info.visible
     if (!doc.boot) this.webContents.flush()
+    if (!doc.boot) this.#frame()
     if (!this.#placed && !doc.boot) {
       this.#placed = true
       this.#placeFirst()
@@ -471,6 +476,10 @@ export class BrowserWindow extends (EventEmitter as unknown as new () => NodeEmi
 
   #ask(op: string, ...args: unknown[]): void {
     if (this.doc) void this.call(op, ...args).catch(() => undefined)
+  }
+
+  #frame(): void {
+    this.#ask('frame', this.chrome.choice())
   }
 
   #limits(): void {
@@ -828,11 +837,32 @@ export class BrowserWindow extends (EventEmitter as unknown as new () => NodeEmi
   setProgressBar(): void {}
   setVibrancy(): void {}
   setBackgroundMaterial(): void {}
-  setWindowButtonVisibility(): void {}
-  setWindowButtonPosition(): void {}
-  getWindowButtonPosition(): null { return null }
-  setTrafficLightPosition(): void {}
-  setTitleBarOverlay(): void {}
+  setWindowButtonVisibility(visible: boolean): void {
+    this.chrome.setButtonsVisible(visible !== false)
+    if (this.doc && !this.doc.boot) this.#frame()
+  }
+
+  setWindowButtonPosition(position: { x: number; y: number } | null): void {
+    this.chrome.setPosition(position)
+    if (this.doc && !this.doc.boot) this.#frame()
+  }
+
+  getWindowButtonPosition(): { x: number; y: number } | null {
+    return this.chrome.position
+  }
+
+  setTrafficLightPosition(position: { x: number; y: number }): void {
+    this.setWindowButtonPosition(position)
+  }
+
+  getTrafficLightPosition(): { x: number; y: number } {
+    return this.chrome.position ?? { x: 0, y: 0 }
+  }
+
+  setTitleBarOverlay(options: { color?: string; symbolColor?: string; height?: number }): void {
+    this.chrome.setOverlay(options)
+    if (this.doc && !this.doc.boot) this.#frame()
+  }
   setTouchBar(): void {}
   setSheetOffset(): void {}
   setVisibleOnAllWorkspaces(): void {}

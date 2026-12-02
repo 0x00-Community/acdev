@@ -135,6 +135,18 @@
   `innerWidth` 和 `devicePixelRatio` 跟着变, 同 Chromium), 不再在 `<html>` 上设 CSS `zoom` (那样 `innerWidth` 不变, VS Code 按没缩放的宽度排版, 缩小后右边和下边留白).
   页面设好后用 `zoom` 事件报回夹过的值, 主进程记在 webContents 上; 换页 (重载、`loadURL`) 时欢迎消息的 `prefs.zoomFactor` 带上它, 新文档一开就照它缩放 (Electron 的缩放
   也跨导航保留); 初值是 `webPreferences.zoomFactor`.
+- **标题栏** (`main/chrome.ts` `WindowChrome`, libacde 的 `acde.window.setFrame`): 选项按主进程的 `process.platform` 照 Electron 换算成 acde 的窗框, 规则取自
+  Electron 的 `native_window.cc` / `native_window_mac.mm` (`has_frame = frame !== false && titleBarStyle 是 default`): 有框 → `true`; macOS 上
+  `titleBarStyle` 不是 default (`hidden` / `hiddenInset` / `customButtonsOnHover`, 带不带 `frame: false` 都一样) → `'overlay'`, 红绿灯在页面上
+  (`customButtonsOnHover` 是 `visible: 'hover'`, `setWindowButtonVisibility(false)` 是 `false`, 对 hover 的不起作用), `titlebarArea` 只在给了 `titleBarOverlay` 时为真
+  (Electron 只在那时给 `navigator.windowControlsOverlay`), `titleBarOverlay.height` 当高; `frame: false` 而样式是 default → `false` (没有按钮). Windows / Linux 上
+  样式不是 default 且给了 `titleBarOverlay` → `'overlay'` 带 `color` / `symbolColor` / `height`, 否则没有框就是 `false`. `trafficLightPosition` /
+  `setWindowButtonPosition` 是 Electron 的边距 (关闭按钮框的左上角), 交给运行时的是第一个按钮的中心: 加半个按钮 (macOS 26 起按钮 16 px, 之前 14 px, 按
+  `os.release()` 的大版本 ≥ 25 判断, 同 VS Code), `hiddenInset` 没给位置时用 Electron 的 (12, 11). 每个应用文档接上时 (`attach`, 启动页除外) 先发 `frame`
+  再摆位置; `setTitleBarOverlay` (并进已有的颜色和高)、`setWindowButtonPosition`、`setWindowButtonVisibility` 改了就再发一次. 页面一侧 `frame` 调用转
+  `acde.window.setFrame`, 平台做不到时 (acdes 会话) 打一次 `[electron] BrowserWindow setFrame: …`. 拖动区就是页面的 `-webkit-app-region` (acss 的别名), 双击按桌面
+  声明的动作铺满 / 还原, 铺满经 `state` 事件变成 `maximize` / `unmaximize`. VSCodium 在 macOS 宿主上 (`titleBarStyle: 'hidden'`, `titleBarOverlay: true`,
+  `setWindowButtonPosition` 按它的 35 px 标题栏居中) 的标题栏和桌面里的红绿灯合成一条, 见本文末尾「标题栏实测」.
 - **未实现的接口** 不抛错, 第一次用时在 stderr 打 `[electron] <接口>: …` (`main/report.ts` `unsupported`, `inert`), 跑真实应用时收集缺口.
 
 ## 缺口 (要改运行时的)
@@ -164,3 +176,8 @@
 - 端口探针 (桌面会话, macOS): `MessageChannelMain` 主进程 ↔ 页面往返并由页面关掉、页面的端口经主进程交给 utility 进程再答回页面、主进程建的通道一端给 utility
   一端给页面、utility 的 `parentPort` / argv / `process.type` / `stdout` / 退出码、`webContents.ipc.handle` 先于 `ipcMain.handle`, 以及 VS Code preload 的做法
   (`ipcRenderer` 收到的端口用 `window.postMessage` 交给页面, 页面在上面同主进程说话) 都通. 单应用的 `acdev dev` 会话没有 `apps.open`, 开不了第二个窗口.
+- 标题栏实测 (12-02, macOS 宿主, Dopame 桌面会话): VSCodium 的标题栏 (返回 / 前进、搜索框、布局按钮) 从窗口顶边开始, 桌面画的红绿灯在它左边、和它的 35 px
+  一行竖直居中, 没有第二条标题栏; 按住标题栏空白处能拖动窗口, 双击铺满 (`navigator.windowControlsOverlay` 跟着变宽). 探针应用 (`hidden` + `titleBarOverlay`、
+  `hiddenInset`、`frame: false`、`customButtonsOnHover`、Windows 样式带颜色的 `titleBarOverlay`) 各窗口的按钮、拖动、改尺寸、双击、`maximize` / `unmaximize`
+  事件、`getWindowButtonPosition`、重载后窗框不变都照 Electron; 单独跑 (`acdev dev <探针>`) 时 macOS 宿主窗口的标题栏透明, 系统红绿灯挪到给的位置.
+  VSCodium 铺满后页面成白底 (和改动前的运行时一样, 不是窗框的问题, 见上文「缩放后页面不铺满」的缺口).
