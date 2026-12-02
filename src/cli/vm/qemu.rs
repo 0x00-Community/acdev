@@ -67,6 +67,22 @@ impl Channel {
         channel.request(command, args, 2)
     }
 
+    #[cfg(windows)]
+    pub(super) fn shutdown_reason(path: &Path) -> io::Result<String> {
+        // The event normally arrives hours after this connection starts.
+        let mut channel = Self::open(path, Duration::from_secs(30 * 24 * 60 * 60))?;
+        if channel.read()?.get("QMP").is_none() {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid QMP greeting"));
+        }
+        channel.request("qmp_capabilities", json!({}), 1)?;
+        loop {
+            let message = channel.read()?;
+            if message["event"] == "SHUTDOWN" {
+                return Ok(message["data"]["reason"].as_str().unwrap_or_default().into());
+            }
+        }
+    }
+
     pub(super) fn ping(path: &Path, timeout: Duration) -> io::Result<()> {
         Self::guest(path, timeout).map(|_| ())
     }

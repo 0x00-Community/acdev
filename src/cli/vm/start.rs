@@ -229,7 +229,9 @@ pub(super) fn boot(machine: &Machine, args: &[String], installer: Option<&Path>)
     if native && cfg!(target_os = "linux") && fs::OpenOptions::new().read(true).write(true).open("/dev/kvm").is_ok() {
         accel.push("kvm");
     }
-    // WHPX needs the reboot keeper before it can safely replace TCG.
+    if native && cfg!(windows) && installer.is_none() {
+        accel.push("whpx");
+    }
     accel.push("tcg");
     let mut failure = String::new();
     for accelerator in accel {
@@ -242,7 +244,7 @@ pub(super) fn boot(machine: &Machine, args: &[String], installer: Option<&Path>)
             "-accel",
             accelerator,
             "-cpu",
-            if accelerator == "tcg" { "max" } else { "host" },
+            if accelerator == "tcg" || accelerator == "whpx" && !arm { "max" } else { "host" },
             "-smp",
             &env::var("ACDEV_VM_CPUS").unwrap_or_else(|_| "4".into()),
             "-m",
@@ -352,6 +354,14 @@ pub(super) fn boot(machine: &Machine, args: &[String], installer: Option<&Path>)
             use std::os::windows::process::CommandExt;
             command.creation_flags(8);
         }
+        #[cfg(windows)]
+        let mut child = if accelerator == "whpx" {
+            command.args(["-action", "reboot=shutdown"]);
+            super::keeper::spawn(machine, &mut command)?
+        } else {
+            command.spawn()?
+        };
+        #[cfg(unix)]
         let mut child = command.spawn()?;
         let limit = Instant::now() + Duration::from_secs(10);
         loop {
@@ -359,12 +369,14 @@ pub(super) fn boot(machine: &Machine, args: &[String], installer: Option<&Path>)
                 failure = format!("QEMU ({accelerator}) exited with {status}");
                 break;
             }
-            if machine.pid() == Some(child.id()) {
+            if let Some(pid) = machine.pid()
+                && (accelerator == "whpx" || pid == child.id())
+            {
                 fs::write(machine.state("accel"), accelerator)?;
                 fs::write(machine.state("outputs"), options.outputs.to_string())?;
                 let graphics = if gl { "virgl" } else { "off" };
                 fs::write(machine.state("gl"), format!("{graphics}\n3D: {graphics}\n"))?;
-                eprintln!("acdev vm: qemu is running (pid {}); serial log {}", child.id(), logs.join("serial.log").display());
+                eprintln!("acdev vm: qemu is running (pid {}); serial log {}", pid, logs.join("serial.log").display());
                 if options.display == "viewer" {
                     machine.view()?;
                 }

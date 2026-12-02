@@ -4,7 +4,10 @@ mod fetch;
 mod files;
 mod guest;
 mod install;
+#[cfg(windows)]
+mod keeper;
 mod logs;
+mod provision;
 mod qemu;
 mod shell;
 mod smoke;
@@ -24,7 +27,7 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 
 const HELP: &str =
-    "Usage: acdev vm <fetch|start|status|wait|stop|view|screenshot|wake|run|shell|dev|kill|logs|push|pull|mount|console|login|smoke|usb> [options]
+    "Usage: acdev vm <fetch|start|status|wait|stop|view|screenshot|wake|run|shell|dev|kill|logs|push|pull|mount|console|login|smoke|provision|usb> [options]
   fetch [--qcow2]                Fetch a verified Dopame OS image
   start [--image FILE]           Start a QEMU guest
   status                         Show the saved guest state and readiness
@@ -44,6 +47,7 @@ const HELP: &str =
   console                        Enable kernel output in the serial log
   login [USER]                   Log in to the guest (default tester)
   smoke                          Check guest login, desktop and pages
+  provision [options]            Apply packages and tools to an Arch guest
   usb <add|remove|list>          Manage USB images plugged into the guest";
 
 #[derive(Clone)]
@@ -260,6 +264,8 @@ fn command(args: &[String]) -> io::Result<i32> {
     }
     let machine = Machine::open()?;
     match (sub.as_str(), args) {
+        #[cfg(windows)]
+        ("keep", []) => keeper::run(&machine),
         ("fetch", args) => fetch::run(&machine, args),
         ("start", args) => start::run(&machine, args),
         ("status", []) => Ok(machine.status()),
@@ -289,6 +295,7 @@ fn command(args: &[String]) -> io::Result<i32> {
             machine.running()?;
             devd::Devd::connect(&machine)?.kill(pid, args.len() == 2)
         }
+        ("provision", args) => provision::run(&machine, args),
         ("smoke", []) => smoke::run(&machine),
         ("login", []) => guest::login(&machine, "tester"),
         ("login", [user]) => guest::login(&machine, user),
