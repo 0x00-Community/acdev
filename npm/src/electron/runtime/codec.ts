@@ -237,14 +237,27 @@ export class Codec {
   /** a byte view's contents, always a copy of its own (offset 0, its whole buffer): by index into the packed bins, or
    * inline base64; a bad index is empty */
   static #bin(tagged: { v?: string; i?: number }, bins: readonly Uint8Array[] | null): Uint8Array {
-    if (typeof tagged.i === 'number') return bins?.[tagged.i]?.slice() ?? new Uint8Array(0)
+    if (typeof tagged.i === 'number') {
+      const from = bins?.[tagged.i]
+      if (!from) return new Uint8Array(0)
+      // a copy of exactly these bytes into a buffer of their own: `from` may be a view into a larger buffer (a socket's
+      // batch, Node's Buffer pool; Buffer#slice is a view too), which an ArrayBuffer or typed array made from it would expose
+      const copy = new Uint8Array(from.byteLength)
+      copy.set(from)
+      return copy
+    }
     return typeof tagged.v === 'string' ? fromBase64(tagged.v) : new Uint8Array(0)
   }
 
+  /** `bytes` is the codec's own exact copy (`#bin`); the views below still take only its range, never its whole buffer */
   #bytes(kind: string, bytes: Uint8Array): unknown {
+    const exact = (): ArrayBuffer =>
+      (bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
+        ? bytes.buffer
+        : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)) as ArrayBuffer
     switch (kind) {
       case 'ArrayBuffer':
-        return bytes.buffer
+        return exact()
       case 'Buffer':
         return this.#host.buffer ? this.#host.buffer(bytes) : bytes
       case 'DataView':
@@ -256,7 +269,7 @@ export class Codec {
         if (!(BYTE_KINDS as readonly string[]).includes(kind)) return bytes
         const View = (globalThis as unknown as Record<string, new (buffer: ArrayBuffer) => unknown>)[kind]
         try {
-          return View ? new View(bytes.buffer as ArrayBuffer) : bytes
+          return View ? new View(exact()) : bytes
         } catch {
           return bytes
         }

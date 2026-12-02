@@ -28,6 +28,22 @@ describe('packed values: bytes beside the JSON', () => {
     expect(back['view']).toBeInstanceOf(DataView)
   })
 
+  test('bytes revived from a view into a larger buffer (a pooled Buffer, a batch) are exactly those bytes, in a buffer of their own', () => {
+    const pool = Buffer.alloc(64, 0xee)
+    pool.set([1, 2, 3, 4, 5, 6, 7, 8], 16)
+    const bin = pool.subarray(16, 24)
+    const kinds = ['ArrayBuffer', 'Uint8Array', 'Buffer', 'Float64Array', 'Uint16Array', 'DataView']
+    for (const k of kinds) {
+      const back = codec.unpack({ json: JSON.stringify({ $: 'bytes', k, i: 0 }), bins: [bin] }) as ArrayBuffer | ArrayBufferView
+      const buffer = back instanceof ArrayBuffer ? back : back.buffer
+      const offset = back instanceof ArrayBuffer ? 0 : back.byteOffset
+      expect([k, buffer.byteLength, offset, [...new Uint8Array(buffer)]]).toEqual([k, 8, 0, [1, 2, 3, 4, 5, 6, 7, 8]])
+    }
+    const viaWire = through([{ head: { t: 'ipc' }, value: codec.pack(new Uint8Array([9, 9, 9])) }])[0]!.value!
+    const revived = codec.unpack(viaWire) as Uint8Array
+    expect([revived.byteOffset, revived.buffer.byteLength]).toEqual([0, 3])
+  })
+
   test('a bad bin index is empty; a kind that is not a typed array is never constructed; text-only form still reads', () => {
     expect(codec.unpack({ json: JSON.stringify({ $: 'bytes', k: 'Uint8Array', i: 4 }), bins: [] })).toEqual(new Uint8Array(0))
     const odd = codec.unpack({ json: JSON.stringify({ $: 'bytes', k: 'Function', i: 0 }), bins: [new Uint8Array([65])] })
