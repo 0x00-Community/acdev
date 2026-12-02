@@ -91,6 +91,23 @@ describe('an Electron project as an acde app', () => {
   })
 })
 
+describe('an Electron Forge project', () => {
+  test('keeps the dot folder its main script is in (.webpack), and leaves other dot folders out', async () => {
+    const dir = tmp()
+    const pkg = { name: 'notes', productName: 'Notes', version: '2.0.0', main: '.webpack/main/index.js', devDependencies: { electron: '^39.2.0' } }
+    write(join(dir, 'package.json'), JSON.stringify(pkg))
+    write(join(dir, '.webpack', 'main', 'index.js'), "require('electron')\n")
+    write(join(dir, '.webpack', 'renderer', 'main_window', 'index.html'), '<!doctype html>')
+    write(join(dir, '.husky', 'pre-commit'), 'bun test')
+    const none = async () => {
+      throw new Error('no tool expected')
+    }
+    const built = await ElectronApp.build({ dir, pkg, scratch: tmp(), appId: 'notes' }, { tool: none, script: none, shell: none })
+    expect(existsSync(join(built.web, '.webpack', 'renderer', 'main_window', 'index.html'))).toBe(true)
+    expect(existsSync(join(built.web, '.husky'))).toBe(false)
+  })
+})
+
 describe('a packaged app', () => {
   test('is checked by what its packager shipped: a package that only lists nan, with no binary, is no error', async () => {
     const { Project } = await import('../../src/app.ts')
@@ -105,4 +122,20 @@ describe('a packaged app', () => {
     expect(app.prebuilt).toBe(true)
     expect(app.check().filter((line) => line.includes('native addon'))).toEqual([])
   })
+
+  test('built by Electron Forge: its .webpack folder is served under a prefix of its own, the runtime serves no dot segment otherwise', async () => {
+    const { Project } = await import('../../src/app.ts')
+    const resources = join(tmp(), 'Notes.app', 'Contents', 'Resources')
+    const dir = join(resources, 'app')
+    write(join(resources, 'electron.asar'), '')
+    write(join(dir, 'package.json'), JSON.stringify({ name: 'notes', productName: 'Notes', version: '2.0.0', main: '.webpack/main/index.js' }))
+    write(join(dir, '.webpack', 'main', 'index.js'), "require('electron')\n")
+    write(join(dir, '.webpack', 'renderer', 'main_window', 'index.html'), '<!doctype html><script src="index.js"></script>')
+    write(join(dir, '.webpack', 'renderer', 'main_window', 'index.js'), '')
+    const out = tmp()
+    const built = await new Project(dir).build(out)
+    const base = `/app/${built.acde.apps[0]!.id}/`
+    expect(built.acde.assets[`${base}.webpack/`]).toEqual(['web/.webpack'])
+    expect(existsSync(join(out, 'web', '.webpack', 'renderer', 'main_window', 'index.js'))).toBe(true)
+  }, 60_000)
 })

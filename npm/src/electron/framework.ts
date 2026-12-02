@@ -210,6 +210,7 @@ export class ElectronApp {
 
   static #copyApp(dir: string, web: string, pkg: Readonly<Record<string, unknown>>): void {
     const packaged = ElectronApp.#packagerOutput(dir, pkg)
+    const mainTop = ElectronApp.#main(pkg).split('/')[0]
     mkdirSync(web, { recursive: true })
     cpSync(dir, web, {
       recursive: true,
@@ -221,7 +222,8 @@ export class ElectronApp {
         const top = inside.split(sep)[0]!
         if (SKIPPED.has(top)) return false
         if (packaged.has(inside)) return false
-        return !(top.startsWith('.') && lstatSync(from).isDirectory())
+        // a dot folder is tooling, unless the main script is in it (Electron Forge builds into .webpack or .vite)
+        return !(top.startsWith('.') && top !== mainTop && lstatSync(from).isDirectory())
       },
     })
   }
