@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-js=$(cd "${1:?expected libacde js directory}" && pwd -P)
+js=$(cd "${1:-$(dirname "$0")/esbuild}" && pwd -P)
 case $(uname -s) in
   Darwin) os=darwin ;;
   Linux) os=linux ;;

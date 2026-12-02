@@ -89,7 +89,7 @@ jobs:
           targets: ${{ matrix.targets }}
       - name: Prepare locked esbuild
         run: |
-          tool=$(bash scripts/release/bootstrap-esbuild.sh vendor/libacde-next/js)
+          tool=$(bash scripts/release/bootstrap-esbuild.sh)
           echo "ACDEV_ESBUILD=$tool" >> "$GITHUB_ENV"
       - name: Verify embedded Cargo install resources
         if: matrix.target == 'x86_64-unknown-linux-gnu'
@@ -119,7 +119,7 @@ jobs:
         if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: |
           tools=$(mktemp -d)
-          for cmd in sh dirname readlink mktemp rm python3 git uname tar gzip cp mkdir touch ldd; do
+          for cmd in sh dirname readlink mktemp rm python3 git uname tar gzip cp mkdir touch ldd curl awk grep tr wc cut sha256sum xz zstd chmod ln mv ls basename ps cat sort; do
             ln -s "$(command -v "$cmd")" "$tools/$cmd"
           done
           export PATH="$tools"

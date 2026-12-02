@@ -41,7 +41,7 @@ acdev help
 ```sh
 git clone --recurse-submodules https://github.com/0x00-Community/acdev.git
 cd acdev
-export ACDEV_ESBUILD="$(bash scripts/release/bootstrap-esbuild.sh vendor/libacde-next/js)"
+export ACDEV_ESBUILD="$(bash scripts/release/bootstrap-esbuild.sh)"
 cargo build -p acdev --bin acde                              # runtime: target/debug/acde
 target/debug/acde cli --help
 ```

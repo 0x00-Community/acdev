@@ -6,7 +6,7 @@ acdev 是 Dopame 的开发仓库, 方向是多平台模拟器: 内部用各平�
 - `npm/`: 2.0 启动器、模板、技能与供校验器使用的 TypeScript 源码。2.0 的命令由原生 `acde cli` 执行。
 - `crates/acdevd`、`crates/acdev-agent`、`crates/acdevtool` 与 `npm/src/vm/`: QEMU 客户机、客户机里的守护进程与代理、acdev 自己的客户机窗口.
 
-运行时库在 libacde, 是子模块 `vendor/libacde-next` (`0x00-Community/libacde`, 钉提交号; 检出用 `git clone --recurse-submodules`), 以 path 依赖链它 (代码里 `use acde::…`). 跨仓契约 (包清单与清单规则、SDK `@acde/api`、契约级别、`acde_*` 协议) 和运行时的文档都在 libacde. 开源, 许可证 AGPL-3.0-only. 给人看的介绍是 `README.md` / `README.zh-CN.md` 和 `docs/humans/`; 给 Agent 的说明在本文件和 `docs/agents/`, 子目录不放 AGENTS.md.
+运行时库在 libacde, 是子模块 `vendor/libacde-next` (`0x00-Community/libacde`, 钉提交号; 检出用 `git clone --recurse-submodules`), 根包和 hostwin 从 Cargo registry 链接各自 Cargo.toml 钉住的 libacde (代码里 `use acde::…`)，子模块提供 SDK、清单和补丁源码. 跨仓契约 (包清单与清单规则、SDK `@acde/api`、契约级别、`acde_*` 协议) 和运行时的文档都在 libacde. 开源, 许可证 AGPL-3.0-only. 给人看的介绍是 `README.md` / `README.zh-CN.md` 和 `docs/humans/`; 给 Agent 的说明在本文件和 `docs/agents/`, 子目录不放 AGENTS.md.
 
 第一原则同 libacde 的 AGENTS.md: 不许在任何层次上魔改 web 接口; 系统能力只经 `acde:` 内置模块, 进程内注入, 不是 RPC. acdev 自己的补充:
 

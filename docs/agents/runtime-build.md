@@ -6,7 +6,7 @@
 rusty_v8 的预编译包可用 `RUSTY_V8_MIRROR` 指向自己的镜像. `Cargo.lock` 不入库, 见下文「依赖与 Cargo.lock」.
 
 ```sh
-export ACDEV_ESBUILD="$(bash scripts/release/bootstrap-esbuild.sh vendor/libacde-next/js)"
+export ACDEV_ESBUILD="$(bash scripts/release/bootstrap-esbuild.sh)"
 cargo build -p acdev --bin acde                              # target/debug/acde
 target/debug/acde doctor
 ```
@@ -30,9 +30,9 @@ main 上的运行时只有 V8; j8 的运行时在 for-j8 分支 (见 README「�
 
 ## acde.lock 引导
 
-上面的引导脚本按主机平台选择 libacde 的 `js/acde.lock` 中的 esbuild。已有原生 acdev 时用它安装；全新机器用 curl 下载锁定的包，核对 SHA-512 和可执行文件的版本。需要 Bash、jq、curl、OpenSSL 和 tar。
+上面的引导脚本按主机平台选择 本仓库的 `scripts/release/esbuild/acde.lock` 中的 esbuild。已有原生 acdev 时用它安装；全新机器用 curl 下载锁定的包，核对 SHA-512 和可执行文件的版本。需要 Bash、jq、curl、OpenSSL 和 tar。
 
-共享缓存由 `acdev pm cache` 打印，可用 `ACDE_PACKAGE_CACHE` 指定。构建 libacde 的 v1 工具锁仍将 esbuild 安装在 `.acde/packages`。
+共享缓存由 `acdev pm cache` 打印，可用 `ACDE_PACKAGE_CACHE` 指定。构建用的 v1 工具锁仍将 esbuild 安装在 `.acde/packages`。
 一般 npm 项目使用 v2 锁。首次运行 `acdev pm install` 从 package.json 解析 npm 依赖、别名、版本范围和 peer 上下文并写入 acde.lock。
 `acdev pm lock` 显式重新解析，`--frozen-lockfile` 要求已有锁，生成锁中记录的根版本要求须与清单相符。构建复用仓库提交的锁。
 安装器只物化当前平台可达的包；用 `--target linux-arm64` 选择其他平台，用 `ACDE_TARGET_LIBC=musl` 选择 libc。

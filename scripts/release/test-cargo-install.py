@@ -18,6 +18,12 @@ def test(stage, archives):
                 archive.extractall(src, filter="data")
         app, = src.glob("acdev-*")
         host, = src.glob("acde-hostwin-*")
+        with tarfile.open(app / "scripts/cli/assets.tar.gz") as assets:
+            expected_sdk = {
+                item.name.removeprefix("lib/acde-api/"): assets.extractfile(item).read()
+                for item in assets.getmembers() if item.isfile() and item.name.startswith("lib/acde-api/")
+            }
+            schema = assets.extractfile("lib/acdev/templates/config.schema.json").read()
         subprocess.run([
             "cargo", "install", "--debug", "--root", prefix, "--path", app,
             "--config", f"patch.crates-io.acde-hostwin.path={json.dumps(str(host))}",
@@ -36,8 +42,13 @@ def test(stage, archives):
     assert "HTML in" in run("acdev", "new", "sample", "--yes", "--no-install")
     assert "ok: sample" in run("acdev", "check", cwd=project)
     assert "up to date" in run("acdev", "sdk", "show", cwd=project)
-    assert (project / ".acde-sdk/src/index.d.ts").is_file()
-    assert (project / "acde.config.schema.json").is_file()
+    sdk = project / ".acde-sdk"
+    assert "src/index.d.ts" in expected_sdk and "LICENSE" in expected_sdk
+    actual = {f.relative_to(sdk).as_posix(): f.read_bytes() for f in sdk.rglob("*") if f.is_file()}
+    assert actual.keys() == expected_sdk.keys(), actual.keys() ^ expected_sdk.keys()
+    for name, content in expected_sdk.items():
+        assert actual[name] == content, name
+    assert (project / "acde.config.schema.json").read_bytes() == schema
     assert "built app sample" in run("acdev", "build", cwd=project)
     assert (project / ".acde/web/index.html").is_file()
     script = stage / "runtime.mjs"
