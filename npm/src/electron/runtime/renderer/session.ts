@@ -86,6 +86,13 @@ export async function start(world: IsolatedWorld | null): Promise<void> {
   const bw = boot ? await requestedWindow() : null
   const welcome = await transport.hello({ window: acde.id, url: location.href, boot, bw, info: info() })
   // the page's own vscode-file:// (or other app scheme) URLs load from the main process's handler, as Electron loads them
+  if (welcome.userAgent) {
+    const report = (userAgent: string) =>
+      Object.defineProperty(Object.getPrototypeOf(navigator), 'userAgent', { get: () => userAgent, configurable: true, enumerable: true })
+    // the page's navigator (the preload's world reaches it through the page)
+    if (world) world.executeInMainWorld({ func: report, args: [welcome.userAgent] })
+    else report(welcome.userAgent)
+  }
   // file:, http: and https: handlers intercept the web's own schemes, which the page already loads (its file: URLs map to the origin)
   for (const scheme of (welcome.schemes ?? []).filter((scheme) => !['file', 'http', 'https'].includes(scheme))) {
     try {

@@ -49,6 +49,7 @@ export class WebContents extends (EventEmitter as unknown as new () => NodeEmitt
   readonly #windows: Windows
   #url = ''
   #title = ''
+  #userAgent: string | null = null
   #loading = false
   #zoom = 1
   #openHandler: OpenHandler | null = null
@@ -298,12 +299,15 @@ export class WebContents extends (EventEmitter as unknown as new () => NodeEmitt
     return false
   }
 
-  setUserAgent(): void {
-    unsupported('webContents.setUserAgent')
+  /** takes effect from the next page the window loads (the page reads it when it starts) */
+  setUserAgent(userAgent: string): void {
+    this.#userAgent = String(userAgent)
   }
 
+  /** Electron's: the app's name and version, Chrome and Electron (pages and their workers tell Electron apart by it) */
   getUserAgent(): string {
-    return `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${this.#windows.config.chrome} Electron/${this.#windows.config.electron} Safari/537.36`
+    const { config } = this.#windows
+    return this.#userAgent ?? `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ${config.name}/${config.version} Chrome/${config.chrome} Electron/${config.electron} Safari/537.36`
   }
 
   print(): void {
@@ -1127,6 +1131,7 @@ export class Windows implements HubOwner {
       title: window?.title ?? null,
       menu: window && !doc.boot ? window.menuNodes() : null,
       schemes: [...this.#protocols.keys()],
+      userAgent: window?.webContents.getUserAgent() ?? null,
     }
   }
 

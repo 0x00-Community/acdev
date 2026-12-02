@@ -194,6 +194,7 @@ describe('the main process and its windows', async () => {
     const welcome = (await rpc({ op: 'hello', doc: 'boot-1', window: 7, url: 'http://acde.local/__acde_electron/boot.html', boot: true, bw: null, info })) as Welcome
     expect(welcome.bw).toBeNull()
     expect(welcome.schemes).toContain('probe-app')
+    expect(welcome.userAgent).toBeNull()
     electron['protocol'].unhandle('probe-app')
     const stream = await events('boot-1')
     const window = new electron['BrowserWindow']({ width: 640, height: 480, webPreferences: { preload: '/pkg/web/preload.js' } })
@@ -208,6 +209,9 @@ describe('the main process and its windows', async () => {
     const page = (await rpc({ op: 'hello', doc: 'page-1', window: 7, url: 'http://acde.local/index.html', boot: false, bw: null, info })) as Welcome
     expect([page.bw, page.prefs?.preload, page.prefs?.sandbox, page.prefs?.contextIsolation]).toEqual([window.id, 'http://acde.local/preload.js', true, true])
     expect(page.versions['electron']).toBe('39.2.0')
+    expect(page.userAgent).toMatch(/ probe\/1\.2\.3 Chrome\/142\.0\.0\.0 Electron\/39\.2\.0 /)
+    window.webContents.setUserAgent('Custom/1')
+    expect(window.webContents.getUserAgent()).toBe('Custom/1')
     pageStream = await events('page-1')
   })
 
@@ -511,7 +515,7 @@ describe('the main process and its windows', async () => {
     const started = (_: unknown, url: string, inPlace: boolean, main: boolean) => seen.push(`started ${url} ${inPlace} ${main}`)
     contents.on('will-navigate', will)
     contents.on('did-start-navigation', started)
-    await rpc({ op: 'event', doc: 'page1', name: 'navigating', data: new Codec().encode({ url: 'http://acde.local/next.html' }) })
+    await rpc({ op: 'event', doc: 'page-1', name: 'navigating', data: new Codec().encode({ url: 'http://acde.local/next.html' }) })
     contents.off('will-navigate', will)
     contents.off('did-start-navigation', started)
     expect(seen).toEqual(['started file:///pkg/web/next.html false true'])

@@ -57,6 +57,8 @@ export interface Welcome {
   readonly menu: unknown
   /** the schemes the main process serves (`protocol.handle` and the older register*Protocol): the page loads their URLs from the hub */
   readonly schemes: readonly string[]
+  /** the window's webContents user agent, which the page's navigator (and its workers) report */
+  readonly userAgent: string | null
 }
 
 export type FromPage =
