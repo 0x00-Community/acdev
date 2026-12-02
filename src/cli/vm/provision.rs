@@ -226,10 +226,10 @@ pub(super) fn run(machine: &Machine, args: &[String]) -> io::Result<i32> {
     drop(client);
     let restart = u8::from(!flags.contains_key("no-restart"));
     let result = Devd::connect(machine).and_then(|client| client.run(&format!("/bin/bash {REMOTE}/provision.sh {} {restart}", shell_quote(user)), false));
-    if result.is_err() {
-        if let Ok(client) = Devd::connect(machine) {
-            let _ = client.run(&format!("rm -f -- {remote_password}"), false);
-        }
+    if result.is_err()
+        && let Ok(client) = Devd::connect(machine)
+    {
+        let _ = client.run(&format!("rm -f -- {remote_password}"), false);
     }
     result
 }
