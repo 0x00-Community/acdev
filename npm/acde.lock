@@ -10,7 +10,7 @@
   "packages": {
     "p0": {
       "name": "@acde/api",
-      "version": "1.1.7",
+      "version": "1.1.8",
       "local": "../vendor/libacde-next/acde-api",
       "dependencies": {}
     }
