@@ -1,5 +1,6 @@
 mod devd;
 mod fetch;
+mod files;
 mod qemu;
 mod start;
 mod stop;
@@ -15,7 +16,7 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-const HELP: &str = "Usage: acdev vm <fetch|start|status|wait|stop|view|screenshot|wake|run|kill> [options]
+const HELP: &str = "Usage: acdev vm <fetch|start|status|wait|stop|view|screenshot|wake|run|kill|push|pull> [options]
   fetch [--qcow2]                Fetch a verified Dopame OS image
   start [--image FILE]           Start a QEMU guest
   status                         Show the saved guest state and readiness
@@ -25,7 +26,9 @@ const HELP: &str = "Usage: acdev vm <fetch|start|status|wait|stop|view|screensho
   screenshot FILE [--output N]   Take a PNG screenshot (output 0 by default)
   wake                           Wake a suspended guest
   run [--detach] -- COMMAND      Execute a command in the guest
-  kill PID [--force]             Stop a guest process group";
+  kill PID [--force]             Stop a guest process group
+  push LOCAL [REMOTE]            Send a file or directory to the guest
+  pull REMOTE [LOCAL]            Retrieve a file or directory from the guest";
 
 #[derive(Clone)]
 struct Machine {
@@ -227,6 +230,10 @@ fn process_exists(pid: u32) -> bool {
     }
 }
 
+fn shell_quote(word: &str) -> String {
+    format!("'{}'", word.replace('\'', "'\\''"))
+}
+
 fn command(args: &[String]) -> io::Result<i32> {
     let [sub, args @ ..] = args else {
         return Err(io::Error::other("a subcommand is required (acdev vm --help)"));
@@ -263,6 +270,10 @@ fn command(args: &[String]) -> io::Result<i32> {
             machine.running()?;
             devd::Devd::connect(&machine)?.kill(pid, args.len() == 2)
         }
+        ("push", [local]) => files::push(&machine, local, None),
+        ("push", [local, remote]) => files::push(&machine, local, Some(remote)),
+        ("pull", [remote]) => files::pull(&machine, remote, None),
+        ("pull", [remote, local]) => files::pull(&machine, remote, Some(local)),
         ("wake", []) => {
             machine.running()?;
             qemu::Channel::monitor(&machine.socket("qmp.sock"), "system_wakeup", json!({}))?;

@@ -90,7 +90,7 @@ impl Devd {
         Ok(client)
     }
 
-    fn send(&mut self, kind: u8, body: &[u8]) -> io::Result<()> {
+    pub(super) fn send(&mut self, kind: u8, body: &[u8]) -> io::Result<()> {
         if body.len() >= MAX_FRAME {
             return Err(io::Error::other("acdevd request is too large"));
         }
@@ -101,7 +101,7 @@ impl Devd {
         self.0.flush()
     }
 
-    fn receive(&mut self) -> io::Result<(u8, Vec<u8>)> {
+    pub(super) fn receive(&mut self) -> io::Result<(u8, Vec<u8>)> {
         let mut size = [0; 4];
         self.0.read_exact(&mut size)?;
         let size = u32::from_le_bytes(size) as usize;
@@ -158,6 +158,6 @@ impl Devd {
     }
 }
 
-fn integer(body: &[u8]) -> io::Result<[u8; 4]> {
+pub(super) fn integer(body: &[u8]) -> io::Result<[u8; 4]> {
     body.try_into().map_err(|_| io::Error::other("acdevd sent an invalid integer frame"))
 }
