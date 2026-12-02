@@ -84,6 +84,24 @@ impl<'a> Options<'a> {
     }
 }
 
+#[cfg(windows)]
+fn registered_qemu() -> Option<PathBuf> {
+    use std::os::windows::process::CommandExt;
+
+    let registry = PathBuf::from(env::var_os("SystemRoot")?).join(r"System32\reg.exe");
+    let result = Command::new(registry).args(["query", r"HKLM\SOFTWARE\QEMU", "/v", "Install_Dir"]).creation_flags(0x08000000).output().ok()?;
+    if !result.status.success() {
+        return None;
+    }
+    let output = String::from_utf8_lossy(&result.stdout);
+    let path = output.lines().find_map(|line| {
+        let line = line.trim().strip_prefix("Install_Dir")?.trim_start();
+        let (kind, path) = line.split_once(char::is_whitespace)?;
+        (kind == "REG_SZ").then_some(path.trim())
+    })?;
+    if path.is_empty() { None } else { Some(PathBuf::from(path)) }
+}
+
 pub(super) fn qemu_binaries(arch: &str) -> io::Result<(PathBuf, PathBuf)> {
     let ext = if cfg!(windows) { ".exe" } else { "" };
     let system = format!("qemu-system-{arch}{ext}");
@@ -101,9 +119,14 @@ pub(super) fn qemu_binaries(arch: &str) -> io::Result<(PathBuf, PathBuf)> {
     } else {
         Vec::new()
     };
+    #[cfg(windows)]
+    let registered = registered_qemu();
+    #[cfg(not(windows))]
+    let registered = None;
     explicit
         .into_iter()
         .chain(env::split_paths(&path))
+        .chain(registered)
         .chain(defaults)
         .map(|path| (path.join(&system), path.join(&img)))
         .find(|(system, img)| system.is_file() && img.is_file())
@@ -122,6 +145,7 @@ fn firmware(qemu: &Path, arm: bool) -> io::Result<(PathBuf, PathBuf)> {
         vec![
             ("/usr/share/AAVMF/AAVMF_CODE.fd", "/usr/share/AAVMF/AAVMF_VARS.fd"),
             ("/usr/share/edk2/aarch64/QEMU_CODE.fd", "/usr/share/edk2/aarch64/QEMU_VARS.fd"),
+            ("/usr/share/edk2/aarch64/QEMU_EFI-pflash.raw", "/usr/share/edk2/aarch64/vars-template-pflash.raw"),
         ]
     } else {
         vec![

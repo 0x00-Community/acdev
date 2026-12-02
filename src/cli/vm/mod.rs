@@ -329,16 +329,21 @@ fn command(args: &[String]) -> io::Result<i32> {
         ("dev", args) => dev::run(&machine, args),
         ("shell", args) => shell::run(&machine, args),
         ("run", args) => {
-            let (detach, args) = match args {
-                [flag, args @ ..] if flag == "--detach" => (true, args),
-                _ => (false, args),
-            };
-            let args = args.strip_prefix(&["--".to_owned()]).unwrap_or(args);
-            if args.is_empty() {
+            let mut detach = false;
+            let mut positional = false;
+            let mut command = Vec::new();
+            for arg in args {
+                match arg.as_str() {
+                    "--" if !positional => positional = true,
+                    "--detach" if !positional => detach = true,
+                    _ => command.push(arg.as_str()),
+                }
+            }
+            if command.is_empty() {
                 return Err(io::Error::other("run: a command is required"));
             }
             machine.running()?;
-            devd::Devd::connect(&machine)?.run(&args.join(" "), detach)
+            devd::Devd::connect(&machine)?.run(&command.join(" "), detach)
         }
         ("kill", [pid] | [pid, _]) if args.len() == 1 || args[1] == "--force" => {
             let pid = pid.parse::<u32>().ok().filter(|&pid| pid > 0).ok_or_else(|| io::Error::other("kill: expected a positive process group ID"))?;

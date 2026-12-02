@@ -114,6 +114,13 @@ pub(super) fn run(machine: &Machine, args: &[String]) -> io::Result<i32> {
     let mut marker = tempfile::NamedTempFile::new_in(&images)?;
     writeln!(marker, "{name}")?;
     marker.persist(images.join(latest))?;
+    #[cfg(unix)]
+    if native {
+        let link = tempfile::tempdir_in(&images)?;
+        let staged = link.path().join("latest.qcow2");
+        std::os::unix::fs::symlink(&name, &staged)?;
+        fs::rename(staged, images.join("latest.qcow2"))?;
+    }
     println!("{}", images.join(name).display());
     Ok(0)
 }
