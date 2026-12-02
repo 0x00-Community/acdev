@@ -7,11 +7,16 @@ acdev 用自己的运行时在原生窗口里跑它: V8 跑 JavaScript, Blitz �
 
 文档: [docs.dopame.ai](https://docs.dopame.ai) (上手指南、`acde:` 模块、命令行参考).
 
+## 2.0 不兼容变更
+
+开发命令仍用 `acdev`。直接调用运行时的脚本要改用 `libexec/acde`（Windows 为 `libexec/acde.exe`），也可以通过 `acdev runtime` 调用。已设置 `ACDEV_RUNTIME` 的环境需将它指向新二进制。`acdev --version` 显示 CLI 名称，`acdev runtime --version` 显示运行时名称 `acde`。
+
+发行启动器需要配对的原生运行时。2.0 移除了 1.x 的 JavaScript CLI 回退。`acdev help` 列出本版已实现的命令。原生 `new` 目前提供 HTML 和桌面模板。
+
 ## 组成
 
-- **命令行 `acdev`** (TypeScript, `npm/`): 工程、模板、构建、开发会话、端到端测试, 以及让 shell 或编码 agent 操作运行中应用的工具.
-- **`acdev runtime`** (Rust, `src/`、`crates/hostwin`): 在 Linux、macOS、Windows 的原生窗口里跑一个桌面或一个应用, 工程改了就重新加载.
-- **`acdev vm`**: 在 QEMU 里起一台 Dopame OS 客户机 (Linux 上用 KVM, Windows 上 WHPX, macOS 上 HVF), 在里面跑你的应用.
+- **`acdev`** 是开发者命令行。2.0 的启动器调用同一发行版的原生 `acde cli`。
+- **`acde`** 是 Rust 运行时, 在 Linux、macOS 和 Windows 上运行脚本、应用和桌面。
 
 运行时本身 (V8、DOM 和渲染器、`acde:` 模块) 是运行时库 [libacde](https://github.com/0x00-Community/libacde),
 检出在子模块 `vendor/libacde-next`.
@@ -24,53 +29,34 @@ curl -fsSL https://dl.0x00.community/agentcomputer/acdev/install.sh | sh
 # 安装 (Windows, PowerShell)
 irm https://dl.0x00.community/agentcomputer/acdev/install.ps1 | iex
 
-acdev new my-app --template react   # 或: bun create acde / npm create acde
-cd my-app
-acdev dev                           # 跑起来; 每次保存都重新构建、刷新
-acdev test                          # 端到端测试, 每个测试一个独立的运行时
-acdev install                       # 构建并把包装到本机
+acdev new my-app --template html --yes
+acdev sdk show my-app
+acdev help
 ```
 
-模板: `html` (默认)、`react`、`vue`、`svelte`、`solid`、`preact`、`vanilla`、`next`、`nuxt`、`sveltekit`、`astro`、`desktop`.
-已有的 Electron 工程不改代码就能构建成 acde 应用; 还没覆盖的 Electron 接口见 [docs/agents/electron.md](docs/agents/electron.md).
-
-`acdev doctor` 检查本机缺不缺 `acdev dev` 和 `acdev test` 要的东西; `acdev doctor --fix` 能修的直接修.
-
-### 环境要求
-
-| | 用于 | 版本 |
-| --- | --- | --- |
-| bun 或 Node.js | 命令行 | bun ≥ 1.4, Node.js ≥ 22.3 |
-| bun | `acdev test` | ≥ 1.4 |
-| 支持 DX12、Metal 或 Vulkan 的 GPU | `acdev runtime` | |
-| QEMU | `acdev vm` | |
-
-## 命令
-
-`acdev --help` 列出全部命令; `acdev <命令> --help` 看它的选项和例子. 命令分几组:
-
-- **工程:** `new`、`check`、`build`、`install`、`uninstall`、`sdk`
-- **开发:** `dev`、`test`、`doctor`、`push`
-- **查看运行中的会话:** `webs`、`inspect`、`query`、`act`、`eval`、`shot`、`console`、`network`、`wait`、`devtools`、`stop` 等
-- **模拟器:** `vm`
-- **Agent:** `mcp`、`skills`
-
-## 编码 agent
-
-- `acdev mcp` 把会话工具提供给任意 MCP 客户端, 例如 `claude mcp add acdev -- acdev mcp`.
-- 同样的工具也是普通命令 (`acdev eval`、`acdev shot`、`acdev query`、`acdev act` …), 有 shell 就够了.
-- `acdev skills install` 把 acdev skill 装给本机找到的编码 agent.
+2.0 退役了 1.x 的 JavaScript launcher、driver 和 E2E 包导出。`acdev help` 列出当前原生命令。
 
 ## 从源码构建
 
 ```sh
 git clone --recurse-submodules https://github.com/0x00-Community/acdev.git
 cd acdev
-cargo build -p acdev                              # acdev runtime: target/debug/acdev
-cd npm && bun install && bun run acdev -- --help  # 从源码跑命令行
+export ACDEV_ESBUILD="$(bash scripts/release/bootstrap-esbuild.sh vendor/libacde-next/js)"
+cargo build -p acdev --bin acde                              # runtime: target/debug/acde
+target/debug/acde cli --help
 ```
 
 公开的 libacde 子模块内含 Blitz 和场景 crate. 从源码构建用公开依赖. 细节见 [docs/agents/runtime-build.md](docs/agents/runtime-build.md).
+
+### 构建发布包
+
+在仓库根目录运行编好的原生运行时。打包需要 Python 3。
+
+```sh
+target/debug/acde run npm/scripts/dist.ts
+```
+
+CLI 和 SDK 归档写入 `npm/.dist/<版本>/`。选项见[发布打包说明](docs/agents/release-distribution.md)。
 
 ### 分支
 

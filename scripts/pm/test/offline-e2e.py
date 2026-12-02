@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run with python3 scripts/pm/test/offline-e2e.py /absolute/path/to/acdev."""
+"""Run with python3 scripts/pm/test/offline-e2e.py /absolute/path/to/acde."""
 
 import argparse
 import base64
@@ -223,9 +223,9 @@ if __name__ == "__main__":
         fixture_curl(sys.argv[2:])
     else:
         parser = argparse.ArgumentParser(description=__doc__)
-        parser.add_argument("acdev", type=Path, help="native acdev executable under test")
+        parser.add_argument("acde", type=Path, help="native acde runtime executable under test")
         args = parser.parse_args()
-        BINARY = args.acdev.resolve()
+        BINARY = args.acde.resolve()
         if not BINARY.is_file() or not os.access(BINARY, os.X_OK):
             parser.error(f"not an executable file: {BINARY}")
         unittest.main(argv=[sys.argv[0]], verbosity=2)

@@ -46,18 +46,22 @@ pub(crate) fn run(args: &[String], platform: acde::Shared) -> i32 {
             return 1;
         }
     }
+    run_script("pm", INSTALLER, &args, platform)
+}
+
+pub(crate) fn run_script(name: &str, source: &str, args: &[String], platform: acde::Shared) -> i32 {
     let script = match tempfile::tempdir().and_then(|temp| {
-        let path = temp.path().join("install.mjs");
-        std::fs::write(&path, INSTALLER)?;
+        let path = temp.path().join(format!("{name}.mjs"));
+        std::fs::write(&path, source)?;
         Ok((temp, path))
     }) {
         Ok(script) => script,
         Err(error) => {
-            eprintln!("acdev pm: cannot start the installer: {error}");
+            eprintln!("acdev {name}: cannot start the embedded script: {error}");
             return 1;
         }
     };
-    acde::start(acde::Entry::Script(script.1.to_string_lossy().into_owned()), &args, platform)
+    acde::start(acde::Entry::Script(script.1.to_string_lossy().into_owned()), args, platform)
 }
 
 fn installer_args(args: &[String]) -> Option<(Vec<String>, bool)> {

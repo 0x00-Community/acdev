@@ -3,7 +3,7 @@
 acdev 是 Dopame 的开发仓库, 方向是多平台模拟器: 内部用各平台的硬件虚拟化 (Linux KVM、Windows WHPX、macOS Hypervisor.framework) 跑装着 Dopame OS 的虚拟机, 开发者工具内置其中. 现在仓库里有:
 
 - 仓库根 `src/` 和 `crates/hostwin`: 跨平台调试运行时 `acdev runtime` (宿主窗口).
-- `npm/`: 开发者命令行 `acdev` (TypeScript), 跑在开发者已有的 bun ≥ 1.4 或 Node.js ≥ 22.3 上.
+- `npm/`: 2.0 启动器、模板、技能与保留的 1.x 开发工具。2.0 的命令由原生 `acde cli` 执行。
 - `crates/acdevd`、`crates/acdev-agent`、`crates/acdevtool` 与 `npm/src/vm/`: QEMU 客户机、客户机里的守护进程与代理、acdev 自己的客户机窗口.
 
 运行时库在 libacde, 是子模块 `vendor/libacde-next` (`0x00-Community/libacde`, 钉提交号; 检出用 `git clone --recurse-submodules`), 以 path 依赖链它 (代码里 `use acde::…`). 跨仓契约 (包清单与清单规则、SDK `@acde/api`、契约级别、`acde_*` 协议) 和运行时的文档都在 libacde. 开源, 许可证 AGPL-3.0-only. 给人看的介绍是 `README.md` / `README.zh-CN.md` 和 `docs/humans/`; 给 Agent 的说明在本文件和 `docs/agents/`, 子目录不放 AGENTS.md.
@@ -68,7 +68,7 @@ acdev 是 Dopame 的开发仓库, 方向是多平台模拟器: 内部用各平�
   第一次合并会带进 `main` 上删 j8 的提交 (f664bf35: 去掉特性 `engine-j8`、改钉 libacde-next 的 `main`): 提交合并前把这些改动还原,
   `for-j8` 的默认特性 `engine-j8` 和 j8 的内容一行不少. 每次合完先在 `for-j8` 上跑默认特性的 `cargo check --workspace --all-targets`
   和 `npm/` 的 `bun test`, 过了才提交、推送.
-- acdev 目前只构建不发版, 仓库里没有 CI 工作流; 构建与打包见 `docs/agents/release-distribution.md`.
+- 标签触发 .github/workflows/release.yaml，构建与打包见 `docs/agents/release-distribution.md`.
 
 ## 文件路由
 

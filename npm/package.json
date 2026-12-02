@@ -10,10 +10,6 @@
     "url": "https://github.com/0x00-Community/acdev",
     "directory": "npm"
   },
-  "engines": {
-    "node": ">=22.3",
-    "bun": ">=1.4"
-  },
   "bin": {
     "acdev": "./bin/acdev.mjs"
   },
@@ -22,12 +18,13 @@
     "./src/electron/runtime/renderer/polyfill-process.ts"
   ],
   "scripts": {
-    "acdev": "bun bin/acdev.mjs",
-    "test": "bun test",
+    "acdev": "acdev",
+    "test": "sh test/native/run.sh",
     "test:host": "ACDEV_HOST_E2E=1 bun test test/host",
     "typecheck": "tsc --noEmit -p . && tsc --noEmit -p src/electron/runtime/renderer",
-    "dist": "bun scripts/dist.ts",
-    "startup": "bun scripts/startup.ts"
+    "dist": "acdev run scripts/dist.ts",
+    "startup": "bun scripts/startup.ts",
+    "test:legacy": "bun test"
   },
   "dependencies": {
     "@clack/prompts": "^1.8.1",

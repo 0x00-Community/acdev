@@ -4,7 +4,8 @@ import {
   copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync,
 } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
-import { installed, runtimes, which } from 'acdev/launcher'
+import { installed, which } from 'acdev/launcher'
+import { runtimes } from './session/legacy-launcher.mjs'
 import { Project } from './app.ts'
 import { AppPackage } from './package.ts'
 import { SKIPPED, up } from './paths.ts'
@@ -252,7 +253,7 @@ export class Creator {
     Creator.#wire(dir, { 'acde:dev': 'dev', 'acde:build': 'build', 'acde:check': 'check' })
     Creator.#title(dir, label)
     Creator.#reloads(dir)
-    Creator.ignoreBuild(dir)
+    Creator.ignoreBuild(dir, ['.acde', '.acde-pm'])
     Creator.#readme(dir, label, framework, Creator.vite(dir))
     Creator.types(dir)
   }
@@ -381,11 +382,16 @@ export class Creator {
     walk(dir)
   }
 
-  static ignoreBuild(dir: string): string {
+  static ignoreBuild(dir: string, entries: readonly string[] = ['.acde']): string {
     const ignore = join(dir, '.gitignore')
     const ignored = existsSync(ignore) ? readFileSync(ignore, 'utf8') : ''
-    if (!/^\/?\.acde\/?$/m.test(ignored))
-      writeFileSync(ignore, `${ignored}${ignored && !ignored.endsWith('\n') ? '\n' : ''}.acde/\n`)
+    const present = new Set(ignored.split(/\r?\n/).map((line) => line.replace(/^\/|\/$/g, '')))
+    const missing = entries.filter((name) => !present.has(name))
+    if (missing.length) {
+      const newline = ignored.includes('\r\n') ? '\r\n' : '\n'
+      const prefix = ignored && !ignored.endsWith('\n') ? newline : ''
+      writeFileSync(ignore, ignored + prefix + missing.map((name) => name + '/' + newline).join(''))
+    }
     return ignore
   }
 

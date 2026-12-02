@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, test } from '../native/suite.mjs'
 import type { InspectWindow } from '@acde/api'
 import * as GuestPlace from '../../src/driver/place/index.ts'
 

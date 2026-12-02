@@ -8,13 +8,16 @@ on the GPU, and no browser engine underneath.
 
 Documentation: [docs.dopame.ai](https://docs.dopame.ai) (guides, the `acde:` modules, the CLI reference).
 
+## Breaking changes in 2.0
+
+Keep using `acdev` for developer commands. Scripts that invoke the runtime binary directly must use `libexec/acde` (`libexec/acde.exe` on Windows), or invoke it through `acdev runtime`. Update any `ACDEV_RUNTIME` override to the new binary. `acdev --version` identifies the CLI and `acdev runtime --version` identifies `acde`.
+
+The installed launcher requires the paired native runtime. The 1.x JavaScript CLI fallback has been removed. Use `acdev help` for the commands implemented in this release. Native `new` currently ships HTML and desktop templates.
+
 ## What is in it
 
-- **`acdev` CLI** (TypeScript, `npm/`): projects, templates, builds, dev sessions, end-to-end tests, and the tools that
-  let a shell or a coding agent drive a running app.
-- **`acdev runtime`** (Rust, `src/`, `crates/hostwin`): runs a desktop or one app in a native window on Linux, macOS and
-  Windows, and reloads it when the project changes.
-- **`acdev vm`**: boots a Dopame OS guest under QEMU (KVM on Linux, WHPX on Windows, HVF on macOS) and runs your app there.
+- **`acdev`** is the developer CLI. In 2.0 its launcher calls the native `acde cli` shipped with the release.
+- **`acde`** is the Rust runtime for scripts, apps and desktops on Linux, macOS and Windows.
 
 The runtime itself (V8, the DOM and renderer, the `acde:` modules) is the library
 [libacde](https://github.com/0x00-Community/libacde), checked out as the submodule `vendor/libacde-next`.
@@ -27,56 +30,35 @@ curl -fsSL https://dl.0x00.community/agentcomputer/acdev/install.sh | sh
 # install (Windows, PowerShell)
 irm https://dl.0x00.community/agentcomputer/acdev/install.ps1 | iex
 
-acdev new my-app --template react   # or: bun create acde / npm create acde
-cd my-app
-acdev dev                           # run it; rebuilds and reloads on every save
-acdev test                          # end-to-end tests, each in its own runtime
-acdev install                       # build and install the package on this machine
+acdev new my-app --template html --yes
+acdev sdk show my-app
+acdev help
 ```
 
-Templates: `html` (default), `react`, `vue`, `svelte`, `solid`, `preact`, `vanilla`, `next`, `nuxt`, `sveltekit`,
-`astro`, `desktop`. An existing Electron project builds as an acde app without code changes; the Electron APIs
-it does not cover yet are listed in [docs/agents/electron.md](docs/agents/electron.md).
-
-`acdev doctor` checks what `acdev dev` and `acdev test` need on this machine; `acdev doctor --fix` fixes what it can.
-
-### Requirements
-
-| | Needed for | Version |
-| --- | --- | --- |
-| bun or Node.js | the CLI | bun ≥ 1.4, Node.js ≥ 22.3 |
-| bun | `acdev test` | ≥ 1.4 |
-| A GPU with DX12, Metal or Vulkan | `acdev runtime` | |
-| QEMU | `acdev vm` | |
-
-## Commands
-
-`acdev --help` lists every command; `acdev <command> --help` shows its options and examples. They fall into groups:
-
-- **Project:** `new`, `check`, `build`, `install`, `uninstall`, `sdk`
-- **Develop:** `dev`, `test`, `doctor`, `push`
-- **Inspect a running session:** `webs`, `inspect`, `query`, `act`, `eval`, `shot`, `console`, `network`, `wait`,
-  `devtools`, `stop` and more
-- **Emulator:** `vm`
-- **Agents:** `mcp`, `skills`
-
-## Coding agents
-
-- `acdev mcp` serves the session tools to any MCP client, for example `claude mcp add acdev -- acdev mcp`.
-- The same tools are plain commands (`acdev eval`, `acdev shot`, `acdev query`, `acdev act` …), so a shell is enough.
-- `acdev skills install` installs the acdev skill for the coding agents it finds on this machine.
+The 2.0 release retires the 1.x JavaScript launcher, driver and E2E package exports. Run `acdev help` for the native command list.
 
 ## Building from source
 
 ```sh
 git clone --recurse-submodules https://github.com/0x00-Community/acdev.git
 cd acdev
-cargo build -p acdev                              # acdev runtime: target/debug/acdev
-cd npm && bun install && bun run acdev -- --help  # the CLI from source
+export ACDEV_ESBUILD="$(bash scripts/release/bootstrap-esbuild.sh vendor/libacde-next/js)"
+cargo build -p acdev --bin acde                              # runtime: target/debug/acde
+target/debug/acde cli --help
 ```
 
 The public libacde submodule includes Blitz and the scene crate. Source builds use public dependencies. Details:
 [docs/agents/runtime-build.md](docs/agents/runtime-build.md).
+
+### Packaging a release
+
+With Python 3 on PATH, run the native runtime from the repository root.
+
+```sh
+target/debug/acde run npm/scripts/dist.ts
+```
+
+The CLI and SDK archives are written to `npm/.dist/<version>/`. See the [release packaging instructions](docs/agents/release-distribution.md).
 
 ### Branches
 

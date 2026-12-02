@@ -1,4 +1,8 @@
-# CLI 总览: 启动、仓库脚本、工程目录、bun 和 Node
+# CLI 总览
+
+2.0 的开发者命令是 `acdev`。安装的启动器调用 `libexec/acde[.exe] cli`, 原生命令见 `src/cli/dispatch.rs` 和 `acdev help`。打包在仓库根执行 `acde run npm/scripts/dist.ts`, 见 `release-distribution.md`。
+
+## 1.x 实现记录
 
 > 路径相对 CLI 包根 `npm/`。
 
@@ -13,7 +17,7 @@ acdev 的开发者 CLI, 是本仓库的 `npm/` 子包 (原 acde-cli 仓库, 连�
   发布包的 cli.js 开 splitting (`chunk-<hash>.js`), 懒导入的模块才真的晚加载. `bun run startup [acdev 路径] [--max-version-ms N] [--max-help-ms N]`
   (`scripts/startup.ts`) 量 `acdev -v` 和 `acdev --help` 的中位数 (先跑一次热身), 超过上限退出 1.
 - 仓库脚本: `bun run acdev <命令> [参数]` 从源码跑 CLI (即 `bun bin/acdev.mjs`, 经 launcher 的 `run`, 退出码原样传回);
-  `bun run test`、`bun run typecheck`、`bun run dist -- <参数>` (见 `release-distribution.md`). 要在别的目录当 `acdev` 用时 `bun link` / `npm link`.
+  `bun run test`、`bun run typecheck`. 要在别的目录当 `acdev` 用时 `bun link` / `npm link`.
 
 ## 工程与工具目录
 
@@ -55,8 +59,4 @@ source map 里的来源是相对输出文件的路径，同一层才不变，改
 - 按 PATH 找程序只有 `launcher.mjs` 的 `which` (Windows 上按 `PATHEXT`: `nodejs\npm` 是给 Git Bash 的 sh 脚本, 要 `npm.cmd`), 不用 `Bun.which`.
   按 import 条件从工程目录解析包用 `Runtime.resolve`, 不用 `Bun.resolveSync`.
 - 打包: bun 上 `Bun.build`, Node 上工程自己的 Vite (见 `acde-build.md`). `acdev test` / `acdev/test` 只在 bun 上.
-- 后端 preload 的文本由 `Bundler.buildPreload` 在进程内 `Bun.build` `src/build/listen.ts` 得到 (target node、esm、只压缩语法). 从源码跑时
-  (`Bundler.preload` 看 `import.meta.url` 是 `.ts`) 每次现打; 打 `cli.js` 等时 `scripts/dist.ts` 先打一次, 经 `define` 把
-  `ACDEV_LISTEN_JSON` 换成它的 JSON 字面量, `src/build/listen-bundle.ts` 用 `JSON.parse` 还原. 不用宏也不起子进程: 宏里不许调 `Bun.build`,
-  起 `bun build` 子进程时父进程被杀会留下永不退出的子进程, Windows 上 bun 起子进程前几次还要等几秒. 只有 Node 时从源码跑出不了
-  preload (发布的不受影响).
+- 从源码运行 CLI 时, `Bundler.buildPreload` 用 `Bun.build` 编译 `src/build/listen.ts`。

@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { closeSync, existsSync, openSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, posix, win32 } from 'node:path'
-import { cliFile, cliRuntime } from 'acdev/launcher'
+import { cliFile, cliRuntime } from '../session/legacy-launcher.mjs'
 import { Channel } from './channel.ts'
 import type { Venus } from './gl.ts'
 

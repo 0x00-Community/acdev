@@ -1,11 +1,21 @@
+#[path = "cli/build.rs"]
+mod build;
 #[cfg(target_os = "macos")]
 mod bundle;
+#[path = "cli/check.rs"]
+mod check;
 mod chooser;
+#[path = "cli/dispatch.rs"]
+mod dispatch;
 mod doctor;
 mod hostinput;
 mod hostnative;
+#[path = "cli/new.rs"]
+mod new;
 mod platform;
 mod pm;
+#[path = "cli/sdk.rs"]
+mod sdk;
 
 #[cfg(target_os = "linux")]
 #[global_allocator]
@@ -21,15 +31,16 @@ static ALLOCATOR: acde::memory::Alloc = acde::memory::Alloc;
 static INFO_PLIST: [u8; include_bytes!("Info.plist").len()] = *include_bytes!("Info.plist");
 
 const USAGE: &str = "\
-usage: acdev app <id> | desktop <id|dir> [options]
-       acdev desktops [--desktop <id>] [--package <dir>]
-       acdev sessions <dir> [--package <dir>]
-       acdev applications <dir> [--package <dir>] [--exec <program>]
-       acdev open [--app <id>] <path|uri>...
-       acdev run <file> [args...]
-       acdev pm <install|fetch|cache> [options]
-       acdev doctor [--json]
-       acdev --version | --help
+usage: acde app <id> | desktop <id|dir> [options]
+       acde desktops [--desktop <id>] [--package <dir>]
+       acde sessions <dir> [--package <dir>]
+       acde applications <dir> [--package <dir>] [--exec <program>]
+       acde open [--app <id>] <path|uri>...
+       acde run <file> [args...]
+       acde pm <install|fetch> [directory] [options]
+       acde pm lock [directory] | acde pm cache
+       acde doctor [--json]
+       acde --version | --help
 
 app <id> opens one app and desktop <id|dir> a desktop, each in a host window (what acdev dev runs).
 doctor checks what that needs here (host files, GPU, display) and exits 1 when something is missing.
@@ -60,9 +71,14 @@ fn main() {
     let args = bundle::arguments(&args).unwrap_or(args);
     acde::log::init();
     let platform: acde::Shared = std::sync::Arc::new(platform::Host);
-    let code = match args.get(1).map(String::as_str) {
+    let code = if args.get(1).is_some_and(|arg| arg == "cli") { dispatch::run(&args[2..], platform) } else { runtime(&args, platform) };
+    acde::exit(code);
+}
+
+fn runtime(args: &[String], platform: acde::Shared) -> i32 {
+    match args.get(1).map(String::as_str) {
         Some("--version" | "-V") => {
-            println!("{}", acde::program_version("acdev", env!("CARGO_PKG_VERSION")));
+            println!("{}", acde::program_version("acde", env!("CARGO_PKG_VERSION")));
             0
         }
         Some("--help" | "-h") | None => {
@@ -71,7 +87,6 @@ fn main() {
         }
         Some("pm") => pm::run(&args[2..], platform),
         Some("doctor") => doctor::run(&args[2..]),
-        _ => acde::common(&args, &platform).unwrap_or_else(|| hosted(&args[1..], platform)),
-    };
-    acde::exit(code);
+        _ => acde::common(args, &platform).unwrap_or_else(|| hosted(&args[1..], platform)),
+    }
 }

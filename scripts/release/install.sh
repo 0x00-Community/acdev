@@ -44,10 +44,10 @@ usage: curl -fsSL $ACDEV_DIST/install.sh | sh
        sh install.sh [--version X.Y.Z] [--no-modify-path]
 
 Installs acdev (the developer CLI and its SDK) and the debug runtime released with it
-(acdev runtime) into \$ACDEV_INSTALL (default ~/.acdev) and puts \$ACDEV_INSTALL/bin on
+(acde runtime) into \$ACDEV_INSTALL (default ~/.acdev) and puts \$ACDEV_INSTALL/bin on
 PATH. No root needed. Every download is checked against its SHA256SUMS; if any part
 fails, nothing is installed and an earlier install stays as it was.
-  --version X.Y.Z    that version of acdev (and its acdev runtime) instead of the latest
+  --version X.Y.Z    that version of acdev (and its acde runtime) instead of the latest
   --no-modify-path   do not touch any shell startup file
   ACDEV_DIST          where to download acdev from (now $ACDEV_DIST)
 EOF
@@ -260,9 +260,9 @@ main() {
     supported=$(awk '{ f = $2; sub(/^\*/, "", f); if (f ~ /^acdevrt-/) {
       sub(/^acdevrt-/, "", f); sub(/\.tar\.(gz|xz|zst)$/, "", f); print f } }' "$tmp/SHA256SUMS" |
       sort -u | tr '\n' ' ')
-    die "acdev $version has no acdev runtime for this platform ($triple); it is built for: ${supported% }"
+    die "acdev $version has no acde runtime for this platform ($triple); it is built for: ${supported% }"
   fi
-  say "getting acdev runtime $version for $triple"
+  say "getting acde runtime $version for $triple"
   download "$ACDEV_DIST/$version/$binary" "$tmp/$binary" "$binary" || die "could not download $ACDEV_DIST/$version/$binary"
   got "$tmp/SHA256SUMS" "$binary" "$tmp/$binary"
   extras=
@@ -286,9 +286,10 @@ main() {
   unpacked=$stage/acdev-$version
   [ -x "$unpacked/bin/acdev" ] || die "$file does not hold bin/acdev"
   mkdir "$stage/runtime" && untar "$tmp/$binary" "$stage/runtime" || die "could not unpack $binary"
-  [ -f "$stage/runtime/acdev" ] && [ ! -h "$stage/runtime/acdev" ] || die "$binary does not hold the runtime acdev"
-  mkdir -p "$unpacked/libexec" && mv "$stage/runtime/acdev" "$unpacked/libexec/acdev" && chmod 755 "$unpacked/libexec/acdev" ||
-    die "could not place acdev runtime"
+  [ -f "$stage/runtime/acde" ] && [ ! -h "$stage/runtime/acde" ] || die "$binary does not hold the runtime acde"
+  mkdir -p "$unpacked/libexec" && mv "$stage/runtime/acde" "$unpacked/libexec/acde" && chmod 755 "$unpacked/libexec/acde" ||
+    die "could not place acde runtime"
+  ln -s ../libexec/acde "$unpacked/bin/acde" || die "could not link bin/acde to the runtime"
   for extra in $extras; do
     rm -rf "$stage/extra" && mkdir "$stage/extra" || die "cannot unpack $extra"
     untar "$tmp/$extra" "$stage/extra" || die "could not unpack $extra"
@@ -393,43 +394,11 @@ main() {
     fi
   fi
 
-  say "installed acdev $version with acdev runtime $version in $root/versions/$version"
+  say "installed acdev $version with acde runtime $version in $root/versions/$version"
   printf '  acdev        %s/acdev\n' "$bin"
-  printf '  runtime      %s/libexec/acdev\n' "$root/versions/$version"
+  printf '  acde         %s/acde\n' "$bin"
 
-  runs=
-  if command -v bun >/dev/null 2>&1; then
-    bun_version=$(bun --version 2>/dev/null || true)
-    case $bun_version in
-      1.[4-9]* | [2-9].* | [1-9][0-9]*) runs=bun ;;
-      *)
-        say "acdev needs Bun 1.4 or newer, and the bun on PATH is $bun_version:" \
-          "update it (bun upgrade, or https://bun.sh)"
-        ;;
-    esac
-  fi
-  if [ -z "$runs" ] && command -v node >/dev/null 2>&1; then
-    node_major=$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || true)
-    node_minor=$(node -p 'process.versions.node.split(".")[1]' 2>/dev/null || true)
-    case $node_major in
-      '' | *[!0-9]*) node_major=0 ;;
-    esac
-    case $node_minor in
-      '' | *[!0-9]*) node_minor=0 ;;
-    esac
-    if [ "$node_major" -gt 22 ] || { [ "$node_major" -eq 22 ] && [ "$node_minor" -ge 3 ]; }; then
-      runs=node
-    else
-      say "acdev needs Node.js 22.3 or newer, and the node on PATH is $(node --version 2>/dev/null):" \
-        "update it (https://nodejs.org)"
-    fi
-  fi
-  if [ -z "$runs" ]; then
-    say "acdev runs on Bun 1.4 or newer, or Node.js 22.3 or newer, and found neither:" \
-      "install Bun (https://bun.sh) or Node.js (https://nodejs.org)"
-  fi
-  say "next: acdev new my-app (it uses your bun, or npm / pnpm / yarn on Node.js)"
-  say "for a coding agent: acdev skills install (teaches Claude Code, Codex, Cursor and others to use acdev)"
+  say "next: acdev new my-app"
   if [ "$on_path" = 0 ]; then
     case $(basename "${SHELL:-sh}") in
       fish) now="fish_add_path \"$bin\"" ;;

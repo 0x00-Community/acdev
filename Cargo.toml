@@ -3,7 +3,7 @@ resolver = "3"
 # crates/*: the host window. The runtime library is libacde (library name acde), the submodule vendor/libacde-next
 # (0x00-Community/libacde at a pinned commit), a workspace of its own
 members = ["crates/*"]
-# npm/: the acde CLI (bun), not built as a member; vendor/: the libacde-next submodule; crates/acdevd, crates/acdev-agent
+# npm/: the acdev CLI, not built as a member; vendor/: the libacde-next submodule; crates/acdevd, crates/acdev-agent
 # (the guest's, built for musl) and crates/acdevtool: workspaces of their own
 exclude = ["npm", "vendor", "crates/acdevd", "crates/acdev-agent", "crates/acdevtool"]
 
@@ -25,6 +25,10 @@ publish = ["crates-io"]
 include = ["/src/**", "/scripts/pm/install.mjs", "/LICENSE", "/README.md"]
 # the build script lives in src/ so the repository root stays small
 build = "src/build.rs"
+
+[[bin]]
+name = "acde"
+path = "src/main.rs"
 
 [dependencies]
 libacde = "=1.1.2"

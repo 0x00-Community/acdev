@@ -4,6 +4,8 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { join } from 'node:path'
 import { cleanup, tmp } from '../helpers.ts'
 import { compression, systemTar } from '../../scripts/shipped.ts'
+import { baseUrl, tokenShapes } from '../../../scripts/release/guard-acde.mjs'
+import { TOKEN_SHAPES } from '../../src/redaction/index.ts'
 import { Pkgs } from '../../src/pkgs.ts'
 
 const ROOT = join(import.meta.dir, '..', '..')
@@ -16,7 +18,9 @@ function sha(file: string): string {
   return createHash('sha256').update(readFileSync(file)).digest('hex')
 }
 
-const TARGETS = ['x86_64-unknown-linux-gnu', 'x86_64-pc-windows-msvc']
+const TARGETS = [
+  'x86_64-unknown-linux-gnu', 'aarch64-unknown-linux-gnu', 'aarch64-apple-darwin', 'x86_64-apple-darwin', 'x86_64-pc-windows-msvc',
+]
 
 function pack(root: string, file: string, members: readonly string[], text: string): void {
   const stage = join(root, `.${members.join('+').replaceAll('/', '_')}`)
@@ -29,11 +33,6 @@ function pack(root: string, file: string, members: readonly string[], text: stri
   rmSync(stage, { recursive: true, force: true })
 }
 
-const TOOLS: Readonly<Record<string, { file: string; program: string }>> = {
-  'x86_64-unknown-linux-gnu': { file: 'acdevtools-x86_64-unknown-linux-gnu.tar.zst', program: 'acdevtool' },
-  'x86_64-pc-windows-msvc': { file: 'acdevtools-x86_64-pc-windows-msvc.tar.gz', program: 'acdevtool.exe' },
-}
-
 function release(plant: Plant[] = [], tamper = false, runtimeMember = ''): string {
   const root = tmp()
   const out = join(root, 'out')
@@ -42,10 +41,11 @@ function release(plant: Plant[] = [], tamper = false, runtimeMember = ''): strin
   const lines: string[] = []
   for (const target of TARGETS) {
     const windows = target.endsWith('-windows-msvc')
-    const file = `acdevrt-${target}${windows ? '.tar.gz' : '.tar.zst'}`
-    pack(root, join(version, file), [runtimeMember || (windows ? 'acdev.exe' : 'acdev')], 'binary')
+    const suffix = windows ? '.tar.gz' : target.includes('-linux-') ? '.tar.zst' : '.tar.xz'
+    const file = `acdevrt-${target}${suffix}`
+    pack(root, join(version, file), [runtimeMember || (windows ? 'acde.exe' : 'acde')], 'binary')
     lines.push(`${sha(join(version, file))}  ${file}`)
-    const tool = TOOLS[target]!
+    const tool = { file: `acdevtools-${target}${suffix}`, program: windows ? 'acdevtool.exe' : 'acdevtool' }
     pack(root, join(version, tool.file), [tool.program], 'binary')
     lines.push(`${sha(join(version, tool.file))}  ${tool.file}`)
   }
@@ -92,8 +92,9 @@ function latest(files: string[]) {
 }
 
 function guard(out: string): { code: number | null; out: string } {
+  const runner = [process.env.ACDEV_GUARD_RUNTIME ?? process.env.ACDEV_RUNTIME ?? 'acde', 'run']
   const child = Bun.spawnSync([
-    process.execPath, '../scripts/release/release-guard.ts', '--dir', out, '--version', VERSION, '--targets', TARGETS.join(','),
+    ...runner, '../scripts/release/release-guard.ts', '--dir', out, '--version', VERSION, '--targets', TARGETS.join(','),
   ], { cwd: ROOT, stdout: 'pipe', stderr: 'pipe' })
   return { code: child.exitCode, out: child.stdout.toString() + child.stderr.toString() }
 }
@@ -101,6 +102,11 @@ function guard(out: string): { code: number | null; out: string } {
 afterAll(cleanup)
 
 describe('release guard', () => {
+  test('the standalone guard uses the release origin and redaction patterns of the CLI', () => {
+    expect(baseUrl).toBe(Pkgs.ACDEV)
+    expect(tokenShapes).toEqual(TOKEN_SHAPES.map(pair => [...pair]))
+  })
+
   test('passes a release that holds exactly the allow-list', () => {
     const made = guard(release())
     expect(made.code, made.out).toBe(0)
@@ -133,9 +139,9 @@ describe('release guard', () => {
   }, 180_000)
 
   test('fails when a build holds anything but the acdev runtime, or a target or the guest daemons are missing', () => {
-    const wrong = guard(release([], false, 'acdert'))
+    const wrong = guard(release([], false, 'acdev'))
     expect(wrong.code).toBe(1)
-    expect(wrong.out).toContain('acdevrt-x86_64-unknown-linux-gnu.tar.zst: not exactly the files acdev')
+    expect(wrong.out).toContain('acdevrt-x86_64-unknown-linux-gnu.tar.zst: not exactly the files acde')
     const guestless = release()
     rmSync(join(guestless, VERSION, `acdev-guest-${VERSION}.tar.gz`))
     expect(guard(guestless).out).toContain(`${VERSION}/acdev-guest-${VERSION}.tar.gz: missing from the release`)
