@@ -19,13 +19,18 @@
   `capabilities.fs.paths: true` (文件对话框要宿主路径).
 - **打包好的应用** (`ElectronApp.packaged`): 没有 `electron` 依赖、但 `main` 是字符串, 且目录里有 `*.asar` / `*.asar.unpacked`, 或上一级 (`Resources/`) 有 `electron.asar` /
   `default_app.asar`, 或 `../Frameworks/Electron Framework.framework` 在 (macOS `.app` 的 `Contents/Resources/app`) 时, `Frameworks.detect` 也认成 electron
-  (检测带上了工程目录 `Detecting.dir`). 这时不跑构建: 整个目录 (去掉 `.git`、`.DS_Store`) 抄进 `web/`, 每个顶层 `*.asar` 由 `asar.ts` `Asar.extract` 解成同名的真目录
-  (头是 pickle: `4`、头长, 再 JSON; 文件数据从 `8 + 头长` 起; `unpacked` 的从 `<名>.asar.unpacked` 抄; `link` 改成相对链接, 出了归档就报错; `executable` 加执行位),
-  所以 VS Code 按 `node_modules.asar/...` 拼的路径照样能用. Electron 版本取 `Frameworks/Electron Framework.framework/Resources/Info.plist` 的 `CFBundleVersion`
+  (检测带上了工程目录 `Detecting.dir`). 这时 (`ElectronApp.prebuilt`, 框架表里的 `built`) 不装依赖、不跑构建: 整个目录 (`node_modules` 留着, 去掉 `SKIPPED` 里的 `.git`、`.acde` 等和 `.DS_Store`) 抄进 `web/`, 每个顶层 `*.asar` 由 `asar.ts` `Asar.extract` 解成同名的真目录
+  (头是 pickle: `4`、头长, 再 JSON; 文件数据从 `8 + 头长` 起; `executable` 加执行位). 归档当不可信输入: 名字只能是一个普通路径分量 (不能空、`.`、`..`, 不含 `/`、`\\`、NUL);
+  目标目录不能已存在, 文件用 `wx` 建 (不经已有路径写), 每次写前查 `realpath(dirname)` 还在目标里; 大小写不敏感的文件系统上 (现探) 同目录里 NFC + 小写后相同的名字报错;
+  `unpacked` 的只从 `<名>.asar.unpacked` 里抄普通文件 (lstat, 不跟链接, 所在目录的 realpath 要在 unpacked 目录里); `link` 最后才建, 绝对的或出归档的报错, 建完 realpath 再查一遍;
+  失败时删掉解了一半的目录. 解出的目录和归档同名, VS Code 按 `node_modules.asar/...` 拼的路径照样能用. Electron 版本取 `Frameworks/Electron Framework.framework/Resources/Info.plist` 的 `CFBundleVersion`
   (Linux/Windows 取 `../version`). 单独一个 `app.asar` 的应用要先解成 `app/` 再来 (skill 里说了).
-- **原生模块** (`addons.ts` `NativeAddons.report`): 打包时用后端会用的运行时 (node 优先) 逐个 `process.dlopen` 一次 `web/` 里的 `.node`, 载不进的打警告
-  (`ABI` 不对的说要为 Node.js 重编, 其他的可能到用时才载); 不自动重编. VSCodium 1.143 的 13 个里 11 个是 N-API, node/bun 都直接能载; kerberos 缺
-  `libgssapi_krb5.so.2` (Electron 里也是用时才载), `@vscode/deviceid` 只在 Windows 用.
+- **原生模块** (`addons.ts`): 打包时不载入任何 `.node` (载入会跑它的初始化代码). `NativeBinary.read` 用小解析器读 Mach-O (含 universal)、ELF、PE 的头和符号表:
+  导出 `napi_register_module_v1` 或引用 `napi_module_register` 是 N-API (哪个 Node/Bun 都能载), 导出 `node_register_module_v<N>` 是按 `NODE_MODULE_VERSION` N 编的,
+  只引用 `node_module_register` 是老式自注册 (ABI 不明), 都没有就是这个平台上不注册模块. `NativeAddons.judge` 再比格式/架构和后端运行时的
+  `process.versions.modules`, 载不了的打警告 (要为 Node.js 重编的会说). `ACDEV_ELECTRON_LOAD_ADDONS=1` 时另外用运行时 `process.dlopen` 每个看着能载的 (缺依赖库这类只有载了才知道).
+  `<x>.asar.unpacked` 和解好的 `<x>.asar` 里是同一批文件, 只看后者. VSCodium 1.143 的 13 个: 11 个 N-API; `@vscode/deviceid` 在 macOS 上不注册模块 (只在 Windows 用);
+  kerberos 是 N-API, 但要 `libgssapi_krb5.so.2`, 只有加载时才发现 (Electron 里也是用时才载). 不自动重编.
 - **后端运行时**: 清单 `backend.runtime: 'node'` (libacde `docs/agents/web/backend.md`), 两个都有时用 Node.js 起主进程: Electron 主进程就是 Node, VS Code 要
   `module.registerHooks` (Bun 没有). 主进程起来先挂 `original-fs` / `node:original-fs` → `node:fs` (Node 用 `registerHooks` 的 resolve, Bun 用 `Bun.plugin` 的虚拟模块).
 - **文件对话框**: `dialog.showOpenDialog` / `showSaveDialog` 请一个窗口调 `acde:fs.choose` (libacde `docs/agents/web/fs.md`「选路径」: 宿主的选择面板, 交回绝对路径, 只给有后端、
@@ -126,7 +131,8 @@
 - `test/electron/shim.test.ts`: 编解码、加速键、菜单摊平、地址换算, 以及主进程 hub 的端到端 (启动页认领、`send` 的顺序、`invoke` 的报错、第二个窗口的 `open` 调用、
   `close` 的拦截、`webContents.postMessage` 的端口在页面一侧收发和关闭、`event.ports`、`webContents.ipc` 优先、utility 进程的 `parentPort` / argv / 页面交来的端口).
   `test/electron/ports.test.ts`: `PortRouter` 本身 (排队到 `start`、端口随端口转移、关闭、跨链路的端点). `test/electron/framework.test.ts`: 认框架、包里有什么、没什么.
-  `test/electron/asar.test.ts`: 按 @electron/asar 的格式现写归档, 解包 (unpacked、链接、执行位) 和拒收 (出归档的链接、`..`、缺 unpacked 文件、不是归档), 打包好的应用的认法和构建.
+  `test/electron/asar.test.ts`: 按 @electron/asar 的格式现写归档, 解包 (unpacked、链接、执行位) 和拒收 (坏名字、已存在的目标、出归档的链接、同名 (大小写/NFC)、unpacked 里的链接、缺 unpacked 文件、不是归档), 打包好的应用的认法和构建.
+  `test/electron/addons.test.ts`: `test/fixtures/addons/` 里 zig 交叉编的小库 (`make.sh` 重做; ELF x64/arm64、PE、Mach-O 和 universal; N-API、ABI 137、老式、不注册) 的格式/架构/ABI 和判定.
 - 发版: `scripts/dist.ts` 把两份 bundle 嵌进 CLI (`ACDEV_ELECTRON_JSON`); 打包去掉空白 (否则 Bun 在每个模块前留 `// <路径>` 注释, 带出构建机路径), 发出去的 CLI 构建出的应用里查过没有路径.
 - `acdev dev`: 主进程自己的模块 (`main-files.ts` 从 `main` 顺着相对的 `require` / `import` 找, 不进 `node_modules`) 的摘要写进 `backend/main-files.json`, 它们变了
   后端目录就变, acdev dev 重起主进程 (共享后端只起一次); 只改页面的文件时主进程不动, 各窗口重载回自己的页面 (启动页回来时主进程让它回到窗口当前的地址).
