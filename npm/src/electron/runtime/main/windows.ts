@@ -1702,6 +1702,10 @@ body{display:flex;align-items:center;justify-content:center}p{opacity:.5}</style
     }
     const scheme = url.protocol.slice(0, -1)
     if (!this.#protocols.has(scheme) || Windows.WEB_SCHEMES.has(scheme)) return null
+    if (!this.#standard.has(scheme) || !url.host) {
+      unsupported(`loadURL(${scheme}:)`, 'a window shows pages of the app\'s own scheme only when it is standard (registerSchemesAsPrivileged) and the URL has a host')
+      return null
+    }
     return url.href
   }
 

@@ -196,6 +196,7 @@
   `protocol.handle` 等注册的 scheme (file / http / https 以外) 是窗口自己的 scheme (libacde `docs/agents/web/web-apps.md`「应用自己的 scheme」): 欢迎消息的
   `schemes` 带上主进程注册过的 scheme 和它是不是标准的 (`registerSchemesAsPrivileged` 的 `standard`, `Windows.privileged`), 预加载对每个调
   `acde:window` 的 `serveScheme(scheme, {standard})`; 主进程之后才注册的 (`Windows.registerProtocol` 第一次见到它时) 由 hub 对每个还在的文档发 `scheme` 调用.
+  只有标准的、带主机的地址能当页面 (`Windows.protocolUrl`; 别的 `loadURL` 打一次 `[electron] loadURL(<scheme>:)` 并 `did-fail-load`, 那样的文档在 Chromium 里是不透明源).
   这样 `loadURL('app://obsidian.md/index.html')` 的页面就在这个地址上 (`location.pathname` 是 `/index.html`, `/i18n/…` 落在 `app://obsidian.md/` 上, 源是
   `app://obsidian.md`), 文档和它的一切载入都由运行时发到后端, 带运行时写的 `acde-scheme: <scheme>` 和地址的 `Host`; hub (`#serve`) 见到这个头就把
   `<scheme>://<Host><路径>` 交给处理函数 (`#protocol`, 去掉 `acde-window`、`acde-scheme`、`host` 这几个运行时的头), 没有这个头的请求不进处理函数.
