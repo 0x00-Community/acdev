@@ -35,7 +35,8 @@ acdev install                       # build and install the package on this mach
 ```
 
 Templates: `html` (default), `react`, `vue`, `svelte`, `solid`, `preact`, `vanilla`, `next`, `nuxt`, `sveltekit`,
-`astro`, `desktop`. An existing Electron project builds as an acde app without code changes.
+`astro`, `desktop`. An existing Electron project builds as an acde app without code changes; the Electron APIs
+it does not cover yet are listed in [docs/agents/electron.md](docs/agents/electron.md).
 
 `acdev doctor` checks what `acdev dev` and `acdev test` need on this machine; `acdev doctor --fix` fixes what it can.
 

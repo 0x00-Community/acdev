@@ -32,7 +32,7 @@ acdev install                       # 构建并把包装到本机
 ```
 
 模板: `html` (默认)、`react`、`vue`、`svelte`、`solid`、`preact`、`vanilla`、`next`、`nuxt`、`sveltekit`、`astro`、`desktop`.
-已有的 Electron 工程不改代码就能构建成 acde 应用.
+已有的 Electron 工程不改代码就能构建成 acde 应用; 还没覆盖的 Electron 接口见 [docs/agents/electron.md](docs/agents/electron.md).
 
 `acdev doctor` 检查本机缺不缺 `acdev dev` 和 `acdev test` 要的东西; `acdev doctor --fix` 能修的直接修.
 
