@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-libacde = { path = "../../vendor/libacde-next" }
+libacde = "=1.1.2"
 serde_json = "1"
 log = "0"
 pollster = "0"

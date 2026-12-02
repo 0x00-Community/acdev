@@ -23,7 +23,7 @@ license.workspace = true
 build = "src/build.rs"
 
 [dependencies]
-libacde = { path = "vendor/libacde-next" }
+libacde = "=1.1.2"
 acde-hostwin = { path = "crates/hostwin" }
 # doctor.rs: draws a test frame on the GPU
 log = "0"
