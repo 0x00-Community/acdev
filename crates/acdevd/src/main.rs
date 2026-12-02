@@ -48,7 +48,7 @@ fn options(args: &[String]) -> Result<Options, String> {
 
 fn serve(args: &[String]) -> Result<(), String> {
     let Options { port, sockets } = options(args)?;
-    let settings = Arc::new(serve::Settings { logs: serve::log_dir().to_path_buf(), key: key::load(key::FW_CFG), sockets });
+    let settings = Arc::new(serve::Settings { logs: serve::log_dir().to_path_buf(), key: key::guest_key(), sockets });
     let mut loops = Vec::new();
     match vsock::Listener::bind(port) {
         Ok(listener) => loops.push(answer(format!("vsock port {port}"), move || listener.accept(), settings.clone())),

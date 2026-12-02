@@ -134,17 +134,49 @@ impl Devd {
         Ok((kind[0], body))
     }
 
+    pub(super) fn session_request(mut self, req: &serde_json::Value) -> io::Result<serde_json::Value> {
+        use std::io::BufRead;
+        self.send(b'C', &[])?;
+        if self.receive()?.0 != b'O' {
+            return Err(io::Error::other("acdevd could not tunnel to the active session"));
+        }
+        self.0.write_all(b"{\"type\":\"hello\",\"role\":\"dev\"}\n")?;
+        serde_json::to_writer(&mut self.0, req)?;
+        self.0.write_all(b"\n")?;
+        self.0.flush()?;
+        let mut stream = io::BufReader::new(self.0);
+        let mut data = String::new();
+        loop {
+            data.clear();
+            if stream.read_line(&mut data)? == 0 {
+                return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "guest session closed"));
+            }
+            let response: serde_json::Value = serde_json::from_str(&data)?;
+            if response["type"] == "response" && response["id"] == req["id"] {
+                return if response["ok"] == true {
+                    Ok(response["result"].clone())
+                } else {
+                    Err(io::Error::other(format!("guest session: {}", response["error"])))
+                };
+            }
+        }
+    }
+
+    pub(super) fn version(mut self) -> io::Result<String> {
+        self.send(b'V', &[])?;
+        let (kind, body) = self.receive()?;
+        if kind != b'O' {
+            return Err(io::Error::other("unexpected acdevd response to version"));
+        }
+        String::from_utf8(body).map_err(io::Error::other)
+    }
+
     pub(super) fn run(self, command: &str, detach: bool) -> io::Result<i32> {
         self.run_with(command, detach, &mut io::stdout())
     }
 
     pub(super) fn run_with(mut self, command: &str, detach: bool, output: &mut impl Write) -> io::Result<i32> {
-        let mut request = vec![u8::from(detach)];
-        for word in ["/bin/sh", "-c", command] {
-            request.extend_from_slice(word.as_bytes());
-            request.push(0);
-        }
-        self.send(b'R', &request)?;
+        self.send_run(command, detach)?;
         let mut pid = None;
         loop {
             let (kind, body) = self.receive()?;
@@ -160,6 +192,33 @@ impl Devd {
                     return Ok(0);
                 }
                 _ => return Err(io::Error::other("unexpected acdevd response to run")),
+            }
+        }
+    }
+
+    fn send_run(&mut self, command: &str, detach: bool) -> io::Result<()> {
+        let mut request = vec![u8::from(detach)];
+        for word in ["/bin/sh", "-c", command] {
+            request.extend_from_slice(word.as_bytes());
+            request.push(0);
+        }
+        self.send(b'R', &request)
+    }
+
+    pub(super) fn detach(mut self, command: &str) -> io::Result<(u32, String)> {
+        self.send_run(command, true)?;
+        let mut pid = None;
+        loop {
+            let (kind, body) = self.receive()?;
+            match kind {
+                b'I' => pid = Some(u32::from_le_bytes(integer(&body)?)),
+                b'O' => {
+                    return Ok((
+                        pid.ok_or_else(|| io::Error::other("acdevd omitted the process group ID"))?,
+                        String::from_utf8(body).map_err(io::Error::other)?,
+                    ));
+                }
+                _ => return Err(io::Error::other("unexpected acdevd response to a detached command")),
             }
         }
     }

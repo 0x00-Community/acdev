@@ -84,7 +84,7 @@ impl<'a> Options<'a> {
     }
 }
 
-fn qemu_binaries(arch: &str) -> io::Result<(PathBuf, PathBuf)> {
+pub(super) fn qemu_binaries(arch: &str) -> io::Result<(PathBuf, PathBuf)> {
     let ext = if cfg!(windows) { ".exe" } else { "" };
     let system = format!("qemu-system-{arch}{ext}");
     let img = format!("qemu-img{ext}");
@@ -166,6 +166,10 @@ fn prepare_disk(machine: &Machine, image: &Path, vars: &Path, img: &Path, fresh:
 }
 
 pub(super) fn run(machine: &Machine, args: &[String]) -> io::Result<i32> {
+    boot(machine, args, None)
+}
+
+pub(super) fn boot(machine: &Machine, args: &[String], installer: Option<&Path>) -> io::Result<i32> {
     let options = Options::read(args)?;
     if let Some(pid) = machine.pid() {
         return Err(io::Error::other(format!("qemu is already running (pid {pid}); use acdev vm stop")));
@@ -278,6 +282,14 @@ pub(super) fn run(machine: &Machine, args: &[String]) -> io::Result<i32> {
                 "-pidfile",
             ])
             .arg(machine.state("qemu.pid"));
+        if let Some(iso) = installer {
+            command.args(["-drive", &format!("file={},media=cdrom,readonly=on,if=none,id=cd0", option_path(iso))]);
+            if arm {
+                command.args(["-device", "virtio-scsi-pci,id=scsi0", "-device", "scsi-cd,drive=cd0,bootindex=0"]);
+            } else {
+                command.args(["-device", "ide-cd,drive=cd0,bootindex=0"]);
+            }
+        }
         let gl = options.graphics == "virgl";
         if options.graphics == "venus" {
             return Err(io::Error::other("explicit Venus requires QEMU Vulkan support"));
@@ -356,7 +368,11 @@ pub(super) fn run(machine: &Machine, args: &[String]) -> io::Result<i32> {
                 if options.display == "viewer" {
                     machine.view()?;
                 }
-                return if options.wait == 0 { Ok(0) } else { machine.wait(options.wait) };
+                if options.wait != 0 {
+                    machine.wait(options.wait)?;
+                    super::guest::start_devd(machine)?;
+                }
+                return Ok(0);
             }
             if Instant::now() >= limit {
                 child.kill()?;

@@ -20,7 +20,7 @@ const USAGE: &str = "usage: acdev-agent serve [--socket PATH]   (in a guest acde
        acdev-agent --version";
 
 fn agent() -> Result<std::sync::Arc<agent::Agent>, String> {
-    let key = key::load(key::FW_CFG).ok_or_else(|| format!("acdev-agent: no key at {}: it runs only in a guest acdev started", key::FW_CFG))?;
+    let key = key::guest_key().ok_or_else(|| format!("acdev-agent: no key at {}: it runs only in a guest acdev started", key::FW_CFG))?;
     let key = String::from_utf8(key).map_err(|_| format!("acdev-agent: the key at {} is not text", key::FW_CFG))?;
     Ok(agent::Agent::new(key))
 }

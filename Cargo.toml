@@ -37,6 +37,7 @@ path = "src/cli/launcher.rs"
 [dependencies]
 flate2 = "1"
 getrandom = "0.4"
+ctrlc = { version = "3", features = ["termination"] }
 sha2 = "0.11"
 tar = "0.4"
 libacde = "=1.1.4"

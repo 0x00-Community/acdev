@@ -39,6 +39,9 @@ pub(super) fn run(machine: &Machine) -> io::Result<i32> {
         eprintln!("acdev vm: stopped via acdevd");
         return Ok(0);
     }
+    if requested {
+        diagnostics(machine);
+    }
     if Channel::powerdown(&machine.socket("qga.sock")).is_ok() && exited(machine, pid, 30) {
         eprintln!("acdev vm: stopped via guest agent");
         return Ok(0);
@@ -60,6 +63,24 @@ pub(super) fn run(machine: &Machine) -> io::Result<i32> {
         eprintln!("acdev vm: stopped");
     }
     Ok(0)
+}
+
+fn diagnostics(machine: &Machine) {
+    let script = "printf '%s\\n' '$ systemctl list-jobs --no-pager'; systemctl list-jobs --no-pager; printf '%s\\n' '$ journalctl -b -n 80 --no-pager -o short-monotonic'; journalctl -b -n 80 --no-pager -o short-monotonic";
+    match super::guest::execute(machine, script, Duration::from_secs(15)) {
+        Ok(result) => {
+            let log = machine.dir.join("logs");
+            let timestamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis();
+            let path = log.join(format!("stop-{timestamp}.log"));
+            let data = [result.stdout, result.stderr].concat();
+            eprint!("{}", String::from_utf8_lossy(&data));
+            match std::fs::create_dir_all(log).and_then(|()| std::fs::write(&path, &data)) {
+                Ok(()) => eprintln!("acdev vm: the guest did not power off after 30 s; diagnostics: {}", path.display()),
+                Err(error) => eprintln!("acdev vm: could not save stop diagnostics: {error}"),
+            }
+        }
+        Err(error) => eprintln!("acdev vm: the guest agent did not answer for stop diagnostics: {error}"),
+    }
 }
 
 #[cfg(unix)]

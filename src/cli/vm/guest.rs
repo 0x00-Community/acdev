@@ -127,3 +127,82 @@ pub(super) fn login(machine: &Machine, user: &str) -> io::Result<i32> {
     }
     Ok(0)
 }
+
+const DEVD_UNIT: &str = "[Unit]\nDescription=acdev device daemon\nAfter=local-fs.target network.target\n\n[Service]\nExecStartPre=-/usr/bin/modprobe qemu_fw_cfg\nExecStart=/usr/local/bin/acdevd serve\nRestart=always\n\n[Install]\nWantedBy=multi-user.target\n";
+
+pub(super) fn write_guest(machine: &Machine, name: &str, data: &[u8]) -> io::Result<()> {
+    let mut agent = Channel::guest(&machine.socket("qga.sock"), Duration::from_secs(120))?;
+    let handle = agent.request("guest-file-open", json!({"path":name, "mode":"w"}), 1)?;
+    let transfer = (|| {
+        for (id, chunk) in (2..).zip(data.chunks(48 << 10)) {
+            let result = agent.request("guest-file-write", json!({"handle":handle, "buf-b64":STANDARD.encode(chunk)}), id)?;
+            if result["count"].as_u64() != Some(chunk.len() as u64) {
+                return Err(io::Error::other(format!("short write to guest file {name}")));
+            }
+        }
+        agent.request("guest-file-flush", json!({"handle":handle}), u32::MAX - 1)?;
+        Ok(())
+    })();
+    let close = agent.request("guest-file-close", json!({"handle":handle}), u32::MAX);
+    transfer.and(close.map(|_| ()))
+}
+
+pub(super) fn start_devd(machine: &Machine) -> io::Result<()> {
+    let exe = std::env::current_exe()?;
+    let shipped = exe.with_file_name(format!("acdevd-{}", machine.arch));
+    let binary = std::env::var_os("ACDEV_DEVD").map(std::path::PathBuf::from).or_else(|| shipped.is_file().then_some(shipped));
+    let timeout = Duration::from_secs(30);
+    let nix = execute(machine, "test -d /nix/store", timeout)?.code == 0;
+    let needs_key = execute(machine, "test -r /sys/firmware/qemu_fw_cfg/by_name/opt/acdev/key/raw", timeout)?.code != 0;
+    if needs_key {
+        let key = read_trim(&machine.state("key")).ok_or_else(|| io::Error::other("VM is missing its host key"))?;
+        execute(machine, "umask 077; mkdir -p /run/acdev; : > /run/acdev/host-key; chmod 600 /run/acdev/host-key", timeout)?.check("prepare guest host key")?;
+        write_guest(machine, "/run/acdev/host-key", key.as_bytes())?;
+    }
+    let command = if let Some(binary) = binary {
+        use sha2::{Digest, Sha256};
+        let data = std::fs::read(binary)?;
+        let sum: String = Sha256::digest(&data).iter().map(|byte| format!("{byte:02x}")).collect();
+        let old = execute(machine, "sha256sum /usr/local/bin/acdevd /usr/bin/acdevd 2>/dev/null", timeout)?;
+        let old = String::from_utf8_lossy(&old.stdout);
+        let matches = |path: &str| old.lines().any(|line| line.starts_with(&sum) && line.ends_with(path));
+        if nix {
+            let staged = "/var/lib/acdev/acdevd.new";
+            execute(machine, "mkdir -p /var/lib/acdev", timeout)?.check("prepare acdevd directory")?;
+            write_guest(machine, staged, &data)?;
+            "chmod 755 /var/lib/acdev/acdevd.new && mv /var/lib/acdev/acdevd.new /var/lib/acdev/acdevd && (modprobe qemu_fw_cfg || true) && (systemctl stop acdevd.service || true) && systemd-run --quiet --unit=acdevd.service --property=Restart=always --setenv=PATH=/run/current-system/sw/bin:/run/wrappers/bin:/usr/bin:/bin /var/lib/acdev/acdevd serve"
+        } else if matches("/usr/bin/acdevd") {
+            "if [ -f /usr/local/bin/acdevd ]; then rm -f /usr/local/bin/acdevd /etc/systemd/system/acdevd.service && systemctl daemon-reload && systemctl restart acdevd; else systemctl is-active -q acdevd || systemctl restart acdevd; fi"
+        } else if matches("/usr/local/bin/acdevd") {
+            "systemctl is-active -q acdevd || systemctl restart acdevd"
+        } else {
+            eprintln!("acdev vm: installing acdevd in the guest");
+            execute(machine, "mkdir -p /usr/local/bin", timeout)?.check("prepare acdevd directory")?;
+            write_guest(machine, "/usr/local/bin/acdevd.new", &data)?;
+            write_guest(machine, "/etc/systemd/system/acdevd.service", DEVD_UNIT.as_bytes())?;
+            "chmod 755 /usr/local/bin/acdevd.new && mv /usr/local/bin/acdevd.new /usr/local/bin/acdevd && systemctl daemon-reload && systemctl enable acdevd && systemctl restart acdevd"
+        }
+    } else {
+        "systemctl is-active -q acdevd || systemctl start acdevd"
+    };
+    execute(machine, command, timeout)?
+        .check("start acdevd")
+        .map_err(|error| io::Error::other(format!("{error}; install the guest tools or set ACDEV_DEVD to an acdevd binary for Linux {}", machine.arch)))?;
+    if nix {
+        let rule = r#"export PATH=/run/current-system/sw/bin:$PATH
+            if systemctl is-active -q firewall && iptables -S nixos-fw >/dev/null 2>&1 &&
+               ip -o -4 addr show | grep -q ' 10\.0\.2\.15/'; then
+                iptables -C nixos-fw -s 10.0.2.2/32 -d 10.0.2.15/32 -p tcp --dport 5252 -j ACCEPT 2>/dev/null ||
+                iptables -I nixos-fw 1 -s 10.0.2.2/32 -d 10.0.2.15/32 -p tcp --dport 5252 -j ACCEPT
+            fi"#;
+        execute(machine, rule, timeout)?.check("allow the development host to reach acdevd")?;
+    }
+    let guest = machine.clone();
+    let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+    thread::spawn(move || {
+        let _ = sender.send(super::devd::Devd::connect(&guest).and_then(super::devd::Devd::version));
+    });
+    let version = receiver.recv_timeout(timeout).map_err(io::Error::other)??;
+    eprintln!("acdev vm: the guest is ready; acdevd {version} answers");
+    Ok(())
+}

@@ -1,10 +1,13 @@
+mod dev;
 mod devd;
 mod fetch;
 mod files;
 mod guest;
+mod install;
 mod logs;
 mod qemu;
 mod shell;
+mod smoke;
 mod start;
 mod stop;
 mod usb;
@@ -20,7 +23,8 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-const HELP: &str = "Usage: acdev vm <fetch|start|status|wait|stop|view|screenshot|wake|run|shell|kill|logs|push|pull|mount|console|login|usb> [options]
+const HELP: &str =
+    "Usage: acdev vm <fetch|start|status|wait|stop|view|screenshot|wake|run|shell|dev|kill|logs|push|pull|mount|console|login|smoke|usb> [options]
   fetch [--qcow2]                Fetch a verified Dopame OS image
   start [--image FILE]           Start a QEMU guest
   status                         Show the saved guest state and readiness
@@ -31,6 +35,7 @@ const HELP: &str = "Usage: acdev vm <fetch|start|status|wait|stop|view|screensho
   wake                           Wake a suspended guest
   run [--detach] -- COMMAND      Execute a command in the guest
   shell [-- COMMAND]             Open a guest terminal
+  dev [DIR]                      Rebuild and restart a Cargo project in the guest
   kill PID [--force]             Stop a guest process group
   logs [SOURCE] [--follow]       Read the guest journal, file or process log
   push LOCAL [REMOTE]            Send a file or directory to the guest
@@ -38,6 +43,7 @@ const HELP: &str = "Usage: acdev vm <fetch|start|status|wait|stop|view|screensho
   mount                          Mount the shared directory in the guest
   console                        Enable kernel output in the serial log
   login [USER]                   Log in to the guest (default tester)
+  smoke                          Check guest login, desktop and pages
   usb <add|remove|list>          Manage USB images plugged into the guest";
 
 #[derive(Clone)]
@@ -264,6 +270,7 @@ fn command(args: &[String]) -> io::Result<i32> {
         ("view", []) => machine.view(),
         ("screenshot", [file]) => machine.screenshot(file, 0),
         ("screenshot", [file, flag, head]) if flag == "--output" => machine.screenshot(file, head.parse().map_err(io::Error::other)?),
+        ("dev", args) => dev::run(&machine, args),
         ("shell", args) => shell::run(&machine, args),
         ("run", args) => {
             let (detach, args) = match args {
@@ -282,6 +289,7 @@ fn command(args: &[String]) -> io::Result<i32> {
             machine.running()?;
             devd::Devd::connect(&machine)?.kill(pid, args.len() == 2)
         }
+        ("smoke", []) => smoke::run(&machine),
         ("login", []) => guest::login(&machine, "tester"),
         ("login", [user]) => guest::login(&machine, user),
         ("usb", args) => usb::run(&machine, args),

@@ -72,14 +72,22 @@ pub(super) fn push(machine: &Machine, local: &str, remote: Option<&str>) -> io::
         }
         Some(remote) => remote.to_owned(),
     };
+    upload(machine, [(local.as_path(), to.as_str())])?;
+    eprintln!("acdev vm: {} -> guest:{to}", local.display());
+    Ok(0)
+}
+
+pub(super) fn upload<'a>(machine: &Machine, files: impl IntoIterator<Item = (&'a Path, &'a str)>) -> io::Result<()> {
     let mut devd = Devd::connect(machine)?;
-    frame_file(&mut devd, &local, &to, &mut vec![0; 1 << 20])?;
+    let mut buffer = vec![0; 1 << 20];
+    for (local, remote) in files {
+        frame_file(&mut devd, local, remote, &mut buffer)?;
+    }
     devd.send(b'Z', &[])?;
     if devd.receive()?.0 != b'O' {
         return Err(io::Error::other("unexpected acdevd response to push"));
     }
-    eprintln!("acdev vm: {} -> guest:{to}", local.display());
-    Ok(0)
+    Ok(())
 }
 
 fn landing(target: &Path, name: &str) -> io::Result<PathBuf> {
