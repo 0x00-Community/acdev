@@ -40,16 +40,15 @@ def violations(graph):
             current, path = pending.popleft()
             for edge in nodes[current]["deps"]:
                 target = edge["pkg"]
-                if target in visited:
-                    continue
-                visited.add(target)
                 dependency = packages[target]["name"]
                 if dependency == "libacde":
                     continue
                 route = (*path, dependency)
                 if matches(dependency) or matches(edge["name"]):
                     yield f"render dependency bypasses libacde: {' -> '.join(route)}"
-                pending.append((target, route))
+                if target not in visited:
+                    visited.add(target)
+                    pending.append((target, route))
 
 
 def main():
