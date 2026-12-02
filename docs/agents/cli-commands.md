@@ -1,5 +1,7 @@
 # CLI 命令、帮助、输出与退出码
 
+本文记录 1.x 的开发工具；2.0 的命令见 `acdev help`，仓库测试见 `docs/agents/cli-tests.md`。
+
 > 路径相对 CLI 包根 `npm/`。
 
 | 命令 | 做什么 |

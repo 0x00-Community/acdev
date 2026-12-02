@@ -110,7 +110,8 @@ class PackageManager(unittest.TestCase):
     def output(self, imports, expression, expected):
         entry = self.project / "check.mjs"
         entry.write_text(f"{imports}\nacde_sys.stdout(JSON.stringify({expression}) + '\\n')\n")
-        self.assertEqual(self.cli("run", str(entry), offline=True).stdout.strip(), json.dumps(expected, separators=(",", ":")))
+        result = self.cli("run", str(entry), offline=True)
+        self.assertEqual(result.stdout.strip(), json.dumps(expected, separators=(",", ":")), result.stderr)
 
     def two_versions(self):
         for version in (VERSION, "2.0.0"):

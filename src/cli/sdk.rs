@@ -89,34 +89,6 @@ fn tar_version(spec: &str) -> Option<&str> {
     parts.next().is_none().then_some(version)
 }
 
-fn manager(dir: &Path) -> Result<String, String> {
-    let managers = ["bun", "npm", "pnpm", "yarn"];
-    for at in dir.ancestors() {
-        for (file, pm) in [("bun.lock", "bun"), ("bun.lockb", "bun"), ("pnpm-lock.yaml", "pnpm"), ("yarn.lock", "yarn"), ("package-lock.json", "npm")] {
-            if at.join(file).exists() {
-                return Ok(pm.into());
-            }
-        }
-        let file = at.join("package.json");
-        if file.exists() {
-            let pkg = json(&file)?;
-            if let Some(name) = pkg["packageManager"].as_str().and_then(|s| s.split('@').next()).filter(|s| managers.contains(s)) {
-                return Ok(name.into());
-            }
-        }
-    }
-    let agent = env::var("npm_config_user_agent").unwrap_or_default();
-    let name = agent.split(['/', ' ']).next().unwrap_or("");
-    Ok(if managers.contains(&name) {
-        name
-    } else if env::var("ACDEV_HOST_RUNTIME").as_deref() == Ok("bun") {
-        "bun"
-    } else {
-        "npm"
-    }
-    .into())
-}
-
 fn version(file: &Path) -> Result<Option<String>, String> {
     Ok(json(file)?["version"].as_str().map(str::to_owned))
 }
@@ -162,7 +134,7 @@ fn show(assets: &crate::assets::Assets, dir: &Path) -> Result<String, String> {
         .and_then(|file| version(&file).ok().flatten())
         .filter(|v| Some(v) != ver.as_ref())
     {
-        format!("package.json names {NAME} {paired}, but {found} is installed: run {} install", manager(dir)?)
+        format!("package.json names {NAME} {paired}, but {found} is installed: run acdev pm install")
     } else {
         "up to date".into()
     };

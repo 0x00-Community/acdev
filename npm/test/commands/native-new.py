@@ -75,10 +75,11 @@ def check(stage, binary, sdk):
         keep.write_text("mine")
         label = '用户 "A" & B'
         options = ["--backend"] if template == "html" else []
-        new(name, "--yes", "--git", "--template", template, "--label", label, *options)
+        new(name, "--yes", "--git", "--template", template, "--label", label, *options, extra={"npm_config_user_agent": "bun/1.4.4"})
         assert keep.read_text() == "mine"
         pkg = read(dest / "package.json")
         assert pkg["scripts"] == {key: f"acdev {key}" for key in ["dev", "build", "check"]}
+        assert "packageManager" not in pkg
         assert pkg["devDependencies"] == {"@acde/api": "file:./.acde-sdk"}
         assert (dest / "server.ts").exists() == bool(options)
         assert (dest / "acde.config.schema.json").read_bytes() == (npm / "templates/config.schema.json").read_bytes()
@@ -95,6 +96,18 @@ def check(stage, binary, sdk):
         before = (dest / "acde.lock").read_bytes()
         assert "not empty" in new(name, code=1).stderr
         assert (dest / "acde.lock").read_bytes() == before
+
+    static = project / "static"
+    new("static", "--yes")
+    invoke("check", cwd=static, extra={"ACDEV_BUNDLER": "bun"})
+    invoke("build", cwd=static)
+    output = static / ".acde/web/index.html"
+    original = output.read_bytes()
+    assert original == (static / "index.html").read_bytes()
+    (static / "index.html").unlink()
+    assert "index.html" in invoke("check", cwd=static, code=1).stderr
+    invoke("build", cwd=static, code=1)
+    assert output.read_bytes() == original
 
     script = project / "My first/check argv.mjs"
     script.write_text("acde_sys.stdout(JSON.stringify(acde_sys.argv))", encoding="utf-8")

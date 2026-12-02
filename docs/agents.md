@@ -29,5 +29,5 @@
 | 打包, 改 `npm/scripts/dist.ts`、`scripts/release/install.sh` / `install.ps1`、launcher 或安装目录布局 | [agents/release-distribution.md](agents/release-distribution.md) |
 | 改 `npm/skills/acdev/`、`acdev skills`、`scripts/release/install.md`, 或对外行为变了要同步文档 | [agents/skills.md](agents/skills.md) |
 | 改命令行和运行时之间的东西: 清单校验、运行时命令行与环境变量、后端启动、Windows 后端契约 | [agents/contract-with-libacde.md](agents/contract-with-libacde.md) |
-| 跑或加命令行的测试, 在 Windows 上跑 `bun test` | [agents/cli-tests.md](agents/cli-tests.md) |
+| 运行或添加原生命令行测试 | [agents/cli-tests.md](agents/cli-tests.md) |
 | 挑下一件命令行的事做, 或判断某个功能是不是已经计划过 | [agents/roadmap.md](agents/roadmap.md) |

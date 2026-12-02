@@ -7,7 +7,7 @@ description: Build, run, debug, and test apps and desktops for Dopame OS with th
 
 The 2.0 installer pairs the developer CLI `acdev` with the native runtime `acde`. Run `acdev --version`, `acdev runtime --version`, and `acdev help` to inspect the installation. Use `acdev runtime doctor` for host diagnostics. See [Install](references/start/install.md).
 
-Create a static application with `acdev new my-app --template html --yes`, then run `acdev check my-app` and `acdev build my-app`. The desktop template uses `--template desktop`. Use `acdev run script.mjs` to execute a script. Dependencies are managed by `acdev pm`.
+Create a static application with `acdev new my-app --template html --yes`, then run `acdev check my-app` and `acdev build my-app`. The desktop template uses `--template desktop`. Use `acdev run script.mjs` to execute a script. New projects use `acdev pm` by default, including when a different package manager launched the parent process.
 
 The reference material below includes the 1.x development tools. Use the command list from the installed version before following a guide that uses dev sessions, VM management, MCP, or end-to-end drivers.
 

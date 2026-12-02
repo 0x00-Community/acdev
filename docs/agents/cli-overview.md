@@ -2,6 +2,8 @@
 
 2.0 的开发者命令是 `acdev`。安装的启动器调用 `libexec/acde[.exe] cli`, 原生命令见 `src/cli/dispatch.rs` 和 `acdev help`。打包在仓库根执行 `acde run npm/scripts/dist.ts`, 见 `release-distribution.md`。
 
+2.0 的仓库验证见 [CLI 测试](cli-tests.md)。
+
 ## 1.x 实现记录
 
 > 路径相对 CLI 包根 `npm/`。
@@ -10,14 +12,6 @@ acdev 的开发者 CLI, 是本仓库的 `npm/` 子包 (原 acde-cli 仓库, 连�
 和运行时的关系像 wrangler 和 workerd: 子模块 `vendor/libacde-next` 里的 libacde 是运行时库 (原 acdert), 二进制是仓库根上的 `acdev runtime`
 (跨平台调试) 和 acdes (Dopame OS 的会话); acdev 建工程、构建、装包, `acdev dev` 拉起 acdev runtime. 运行时的一切 (清单、`acde:` 模块、后端怎么跑、
 窗口模型、dev IPC 的 op) 以仓库根 `AGENTS.md` 的第一原则和 libacde 的 `docs/agents/runtime/`、`docs/agents/web/` 为准, 这里只写工具.
-
-- 对外介绍见仓库根的 `README.md`, 开发说明在 `AGENTS.md` 和 `docs/agents/` 里. TypeScript, 跑在开发者已有的 bun ≥ 1.4 或 Node.js ≥ 22.3 (`process.getBuiltinModule`) 上: 这是装好的 acdev (`dist/cli.js`) 的要求. 从检出直接跑源码 (`node bin/acdev.mjs`, PATH 上没有 bun 时 launcher 用 Node 跑 `src/cli.ts`) 要 Node.js ≥ 22.18, 它起默认擦除类型 (https://nodejs.org/en/blog/release/v22.18.0 「Type stripping is enabled by default」); 更早的 22.x 要 `--experimental-strip-types`. 只擦除类型时不支持要转译的写法 (构造函数参数属性、`enum`、`namespace`), 所以 `tsconfig.json` 开了 `erasableSyntaxOnly`, 这类写法类型检查就报错. 测试 `bun test`, 类型检查 `bun run typecheck`.
-- 启动快: `src/cli.ts` 只静态导入轻模块 (`test/commands/launcher.test.ts` 核对清单), 其余在用到的命令里 `await import()`;
-  `-v` 探 acdev runtime 用 `Runtime.level` (`DevSession.runtimeLevel` 转给它), 帮助用 `src/starters.ts` 和 `driver/types.ts` 的 `ACTIONS`.
-  发布包的 cli.js 开 splitting (`chunk-<hash>.js`), 懒导入的模块才真的晚加载. `bun run startup [acdev 路径] [--max-version-ms N] [--max-help-ms N]`
-  (`scripts/startup.ts`) 量 `acdev -v` 和 `acdev --help` 的中位数 (先跑一次热身), 超过上限退出 1.
-- 仓库脚本: `bun run acdev <命令> [参数]` 从源码跑 CLI (即 `bun bin/acdev.mjs`, 经 launcher 的 `run`, 退出码原样传回);
-  `bun run test`、`bun run typecheck`. 要在别的目录当 `acdev` 用时 `bun link` / `npm link`.
 
 ## 工程与工具目录
 

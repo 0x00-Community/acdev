@@ -123,11 +123,7 @@ jobs:
             ln -s "$(command -v "$cmd")" "$tools/$cmd"
           done
           export PATH="$tools"
-          runtime="$PWD/built/$T/acde"
-          ACDE="$runtime" ESBUILD="$ACDEV_ESBUILD" sh npm/test/native/run.sh
-          python3 npm/test/commands/native-new.py "$runtime" vendor/libacde-next/acde-api
-          python3 npm/test/commands/native-sdk.py "$runtime"
-          python3 scripts/pm/test/offline-e2e.py "$runtime"
+          ACDE="$PWD/built/$T/acde" sh npm/test/run.sh
       - name: acdevd and acdev-agent for both guest architectures (static musl)
         if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: |

@@ -1,5 +1,7 @@
 # End-to-end tests: acdev test and the driver
 
+This page documents the 1.x host and test tools. For the 2.0 commands run `acdev help`.
+
 Synced with docs/agents on 2026-11-24
 
 `acdev test` runs end-to-end tests that drive your app or desktop the way a person does: find elements, click, type, check what the screen says, compare screenshots. Tests use a Playwright-like API from `acdev/test`, and each test gets a fresh, isolated session, so tests do not depend on each other or on your own data.

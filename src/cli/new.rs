@@ -10,7 +10,7 @@ use std::time::Instant;
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 const TEMPLATES: &[&str] = &["html", "desktop"];
-const MANAGERS: &[&str] = &["bun", "npm", "pnpm", "yarn"];
+const MANAGERS: &[&str] = &["acdev", "npm", "pnpm", "yarn"];
 const HELP: &str = "Usage: acdev new [dir] [options]
 
 Create a project and install its dependencies with acdev pm lock and acdev pm install.
@@ -20,7 +20,7 @@ Options:
   --id ID         The app id (default: from the directory name)
   --label NAME    The name shown on the window (default: the id)
   --backend       Add server.ts to an HTML app
-  --pm PM         Project package manager: bun, npm, pnpm, yarn
+  --pm PM         Project metadata: acdev (default), npm, pnpm, yarn
   --install       Install project dependencies (default)
   --no-install    Skip dependency installation
   --git           Start a git repository
@@ -237,7 +237,7 @@ fn builtin(root: &Path, dir: &Path, template: &str, id: &str, label: &str, pm: &
         pkg["scripts"][cmd] = json!(format!("acdev {cmd}"));
     }
     pkg["devDependencies"]["@acde/api"] = json!("file:./.acde-sdk");
-    if pm != "bun" {
+    if pm != "acdev" {
         pkg["devDependencies"]["vite"] = json!("^8");
     }
     if pm == "yarn" {
@@ -317,12 +317,7 @@ fn create(mut opts: Options) -> Result<()> {
     } else if ask && !opts.backend {
         opts.backend = confirm("Add a backend (server.ts)?", false)?;
     }
-    let agent = env::var("npm_config_user_agent").unwrap_or_default();
-    let default_pm = agent.split(['/', ' ']).next().filter(|v| MANAGERS.contains(v)).unwrap_or("bun");
-    if ask && opts.pm.is_none() {
-        opts.pm = Some(prompt("Project package manager (bun, npm, pnpm, yarn)", default_pm)?);
-    }
-    let pm = opts.pm.as_deref().unwrap_or(default_pm);
+    let pm = opts.pm.as_deref().unwrap_or("acdev");
     if !MANAGERS.contains(&pm) {
         return Err(format!("package manager {pm:?}: one of {}", MANAGERS.join(", ")).into());
     }

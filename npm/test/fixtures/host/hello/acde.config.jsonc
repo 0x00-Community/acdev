@@ -1,8 +1,0 @@
-{
-  "type": "app",
-  "id": "hello-backend",
-  "label": "Hello Backend",
-  "icon": "application-x-executable",
-  "entry": "index.html",
-  "capabilities": { "fs": { "roots": ["documents"] } }
-}

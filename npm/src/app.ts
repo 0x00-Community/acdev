@@ -77,7 +77,8 @@ export class Project {
   readonly config: AcdeConfig
   readonly pkg: Readonly<Record<string, unknown>>
   readonly entryGiven: boolean
-  readonly #bundler: Bundler
+  #selectedBundler?: Bundler
+  get #bundler(): Bundler { return this.#selectedBundler ??= Bundler.for(this.dir) }
   #dev = false
 
   constructor(dir: string) {
@@ -109,7 +110,6 @@ export class Project {
     this.entryGiven = this.config.entry !== undefined
     this.name = text(this.config.name) ?? text(pkg['name']) ?? basename(this.dir)
     this.version = text(this.config.version) ?? text(pkg['version']) ?? '0.0.0'
-    this.#bundler = Bundler.for(this.dir)
   }
 
   get framework(): string | null {

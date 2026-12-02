@@ -13,7 +13,6 @@ import { Imports, type ImportFindings, type ImportOwner } from './build/imports.
 import { Output } from './output.ts'
 import { Jsonc } from './session/runtime.ts'
 import { Sdk } from './sdk.ts'
-import { PackageManager } from './pm.ts'
 
 export interface PlatformReport {
   readonly modes: readonly RunningMode[]
@@ -138,7 +137,7 @@ export class AppPackage {
 
   sdkWarning(): string | null {
     if (!this.project) return null
-    const pm = () => PackageManager.of(this.dir).name
+    const pm = () => 'acdev pm'
     return Sdk.warning(Sdk.state(this.dir, this.project.pkg), pm, this.dir)
   }
 

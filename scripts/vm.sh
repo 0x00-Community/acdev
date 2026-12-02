@@ -8,5 +8,5 @@ export ACDEV_VM_DIR=${ACDEV_VM_DIR:-$root/.vm}
 if [[ ${1:-} == logs ]]; then
   exec tail -F "$ACDEV_VM_DIR/logs/serial.log"
 fi
-command -v bun >/dev/null || { echo 'vm: bun not found' >&2; exit 1; }
-exec bun "$root/npm/bin/acdev.mjs" vm "$@"
+echo 'vm: the native CLI supports reading existing serial logs with scripts/vm.sh logs; VM management was a 1.x command' >&2
+exit 1

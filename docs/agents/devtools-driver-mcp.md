@@ -1,5 +1,7 @@
 # 开发工具、driver、MCP、e2e
 
+本文记录 1.x 的开发工具；2.0 的命令见 `acdev help`，仓库测试见 `docs/agents/cli-tests.md`。
+
 > 路径相对 CLI 包根 `npm/`。
 
 都用 `DevClient` 直连会话的 `endpoint`. 挑会话 (`Sessions.pick`): `--session`; 否则 (不算测试会话) `dirs` 包含当前目录的 (取最深的); 否则当前目录不在任何工程里、只有一个会话时用它, 并在 stderr 说用的是哪个 (`say`, 命令行传入; driver 和 MCP 不传); 否则报错并列出.

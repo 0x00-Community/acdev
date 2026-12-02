@@ -66,7 +66,7 @@ def exercise(stage, binary):
     assert run("sdk").splitlines()[-1] == "up to date"
     package(stage / "node_modules/@acde/api", version="0.8.1")
     (stage / "pnpm-lock.yaml").touch()
-    assert run("sdk").endswith("but 0.8.1 is installed: run pnpm install\n")
+    assert run("sdk").endswith("but 0.8.1 is installed: run acdev pm install\n")
     package(project / ".acde-sdk", version="0.7.0")
     assert "but this acdev pairs with 1.0.0" in run("sdk")
     package(project, dependencies={"@acde/api": "https://example.org/acde-api-0.7.0-beta.2.tar.gz"})

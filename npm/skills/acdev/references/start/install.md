@@ -10,28 +10,15 @@ Give your agent this prompt:
 Read https://dl.0x00.community/agentcomputer/acdev/install.md and follow it to set up acdev on this machine.
 ```
 
-The page it reads tells it to check for Bun or Node.js, run the installer below, install the acdev skill for itself, and report what is ready. See [Coding agents](../guide/agents.md).
+The agent installs the native CLI and paired runtime, checks their versions and runs a script.
 
 ## Requirements
 
-acdev runs on a JavaScript runtime you already have. Either one works:
-
-- [Bun](https://bun.sh) 1.4 or later
-- [Node.js](https://nodejs.org) 22.3 or later
-
-If you have both, acdev uses Bun. The install script doesn't install either of them for you.
-
-`acdev test` (end-to-end tests) runs on Bun only. With only Node.js, every other command works.
+The installer requires the normal operating system tools. On Linux, install zstd or use tar with zstd support.
 
 ## Supported platforms
 
-| System | CPU |
-| --- | --- |
-| macOS | Apple silicon (arm64), Intel (x86_64) |
-| Linux | x86_64 |
-| Windows | x64 |
-
-acdev itself is JavaScript; these are the platforms the runtime is built for (`aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`), and the installer stops with this list on any other. The Windows installer is x64 only. What the runtime can do differs somewhat between them; see [Platform support](../reference/platforms.md).
+macOS on Apple silicon and Intel, Linux on x86_64 and ARM64, and Windows x64.
 
 ## macOS / Linux
 
@@ -70,18 +57,6 @@ irm https://dl.0x00.community/agentcomputer/acdev/install.ps1 | iex
 & ([scriptblock]::Create((irm https://dl.0x00.community/agentcomputer/acdev/install.ps1))) -Version X.Y.Z -NoModifyPath
 ```
 
-## With npm
-
-Where tools are installed with npm (a CI image, a container, a machine set up by a script that already uses npm), install acdev from the npm registry instead of running the installer:
-
-```sh
-npm install -g @dopame/acdev
-```
-
-This needs Node.js 22.3 or later: the `acdev` command npm puts on PATH starts with Node.js. It installs `@dopame/acdev` and, through it, the package for this platform (`@dopame/acdev-linux-x64`, `@dopame/acdev-darwin-arm64`, `@dopame/acdev-darwin-x64` or `@dopame/acdev-win32-x64`), which holds acdev and the runtime binary laid out as the installer lays them out, so acdev finds the runtime next to it and `acdev doctor` checks it the same way. The platforms are the ones above; npm skips the packages of the others. The versions are those of the installer's releases: `npm install -g @dopame/acdev@X.Y.Z` installs that one, and running the command again upgrades acdev and the runtime together. No shell startup file is changed; acdev is wherever npm puts global commands (`npm prefix -g`). To remove it: `npm uninstall -g @dopame/acdev`.
-
-The installer below is still the way for a machine without npm, and the one the rest of these pages assume (`~/.acdev`, the PATH lines, the upgrade notes).
-
 ## Installer options
 
 Both installers take the same options, each in its own form:
@@ -96,17 +71,7 @@ In PowerShell, environment variables set this way stay set in that terminal; rem
 
 ## Verify
 
-> **Open a new terminal first.** The installer changes `PATH` only for terminals opened after it, so in the terminal you installed from, `acdev` is `command not found`. To use that terminal anyway, run the last line the installer printed (`export PATH=…`, or `$env:Path = …` in PowerShell).
-
-In the new terminal, run:
-
-```sh
-acdev doctor
-```
-
-It checks what `acdev dev` and `acdev test` need: acdev on PATH, Bun and Node.js, the runtime (found, runs, pairs with this acdev, and its own check of its files and the GPU, on which it draws a test frame), and more. Each line begins `ok`, `warn`, `error` or `skip`, a line beginning `fix:` follows each problem, and the last line says whether everything is there. See [Check the setup](../guide/doctor.md).
-
-`acdev --version` prints just the versions: acdev, the SDK and contract level it was built with, and the runtime it found with its version and contract level.
+Run `acdev help` and `acde --version`. To check the graphics environment, use `acdev runtime doctor`.
 
 ## The runtime
 
@@ -119,9 +84,9 @@ acdev looks for the runtime in this order:
 
 There is no other place: acdev does not look for a runtime built in a source checkout next to it, even when acdev itself runs from source; set `ACDEV_RUNTIME` to use one.
 
-When neither is there, `acdev dev` stops and says so (`acdev dev needs the Dopame runtime (libexec/acde of an install) and found none: …`), and `acdev doctor` says where it looked and what to do.
+If the paired runtime is missing, rerun the installer or set `ACDEV_RUNTIME` to the matching executable.
 
-The runtime renders pages on the GPU and wants a working one (Metal on macOS, DirectX 12 on Windows, Vulkan on Linux). On Linux that means the hardware Vulkan driver of the machine's GPU (Mesa: `vulkan-intel` or `vulkan-radeon` on Arch, `mesa-vulkan-drivers` on Debian, Ubuntu and Fedora; NVIDIA: the vendor's driver). A software Vulkan driver (lavapipe, `llvmpipe` in `vulkaninfo`) is used only when no GPU driver is there: pages then render on the CPU and animate slowly, and `acdev doctor` warns about it. In WSL the GPU's Vulkan driver is Dozen (Vulkan on Direct3D 12), which is not a conformant driver, so it is passed over for the software one unless `WGPU_ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER=1` is set. With no driver at all `acdev dev` fails at startup with a log line that begins `web layer unavailable:` and says `no usable Vulkan driver was found: install the GPU's Vulkan driver …`: install the driver and check that `vulkaninfo --summary` lists the GPU. `acdev doctor` shows the same line as an error of its `gpu` check before you start anything.
+The runtime renders pages on the GPU and wants a working one (Metal on macOS, DirectX 12 on Windows, Vulkan on Linux). On Linux that means the hardware Vulkan driver of the machine's GPU (Mesa: `vulkan-intel` or `vulkan-radeon` on Arch, `mesa-vulkan-drivers` on Debian, Ubuntu and Fedora; NVIDIA: the vendor's driver). A software Vulkan driver (lavapipe, `llvmpipe` in `vulkaninfo`) is used only when no GPU driver is there: pages then render on the CPU and animate slowly, and `acdev runtime doctor` warns about it. In WSL the GPU's Vulkan driver is Dozen (Vulkan on Direct3D 12), which is not a conformant driver, so it is passed over for the software one unless `WGPU_ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER=1` is set. With no driver at all `acdev dev` fails at startup with a log line that begins `web layer unavailable:` and says `no usable Vulkan driver was found: install the GPU's Vulkan driver …`: install the driver and check that `vulkaninfo --summary` lists the GPU. `acdev runtime doctor` shows the same line as an error of its `gpu` check before you start anything.
 
 ### Install the runtime by hand
 

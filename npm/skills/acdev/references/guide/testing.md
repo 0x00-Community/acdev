@@ -1,5 +1,7 @@
 # Testing
 
+This page documents the 1.x host and test tools. For the 2.0 commands run `acdev help`.
+
 `acdev test` tests your app in the real runtime: each test gets a fresh, isolated `acdev dev` session, and a Playwright-like API finds elements, clicks, types, asserts, and compares screenshots. Requires Bun, even when the project itself runs on Node.js.
 
 ## A first test

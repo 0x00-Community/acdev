@@ -1,11 +1,12 @@
 # 客户机: QEMU 里跑 Dopame OS (`acdev vm`)
 
+本文记录 1.x 的开发工具；2.0 的命令见 `acdev help`，仓库测试见 `docs/agents/cli-tests.md`。
+
 > 命令行的路径相对 `npm/`, 其余相对仓库根。
 
 `acdev vm` 在 QEMU 里起一台 Dopame OS 客户机 (Linux 上用 KVM, Windows 上 WHPX, macOS 上 HVF, 都没有时退回 TCP), 把宿主上编好的程序送进去跑, 截图、读日志、
 经客户机守护进程 acdevd 执行命令. 实现在命令行 `src/vm/`: `machine.ts` (目录、镜像、覆盖盘、QEMU 命令行、起停)、`channel.ts`
-(QMP 和 QEMU guest agent 的按行 JSON 协议)、`command.ts` (`acdev vm` 的子命令). 仓库根的 `scripts/vm.sh` 只是从检出跑 `acdev vm` 的入口
-(`scripts/vm.sh logs` 跟着看串口日志; 目录默认是仓库里的 `.vm/`). acdevd 见 [devd.md](devd.md).
+(QMP 和 QEMU guest agent 的按行 JSON 协议)、`command.ts` (`acdev vm` 的子命令). 仓库根的 `scripts/vm.sh logs` 可读已有串口日志，目录默认是仓库里的 `.vm/`。 acdevd 见 [devd.md](devd.md).
 
 ## 分篇
 
