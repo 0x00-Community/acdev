@@ -89,28 +89,38 @@
 
 - 主进程是应用的后端 (`backend.lifetime: 'app'`: 本地会话里这个应用的窗口共用一个, 页面导航、重载不重起, 最后一个窗口关掉才停, 见 libacde
   `docs/agents/web/backend.md`「后端的寿命」). 它在后端端口上起一个 HTTP 服务 (`main/hub.ts`), 页面经同源路径 `/__acde_electron/` 连它:
-  `POST /rpc` (JSON) 是页面发给主进程的, `GET /events?doc=` (SSE) 是主进程发给页面的. 每个文档一个 `doc` 号; SSE 断了算文档没了.
+  每个文档一条 WebSocket (`/__acde_electron/socket`, `wire.ts`), 两个方向都走它; 另有 `POST /rpc` (只给阻塞页面线程的调用, 见「同步调用不排队」)
+  和 `protocol/` (应用的 scheme). 套接字关了算文档没了.
+- **通道的格式** (`wire.ts` `Wire`): 一条消息是一批 (一个任务里攒下的都在一批里, 按序): `u32` 条数, 每条是头 (JSON, 操作和序号等)、值 (codec 的 JSON, 可无) 和
+  若干块字节 (值里的 Buffer / TypedArray / ArrayBuffer 按序号指到这里, `Codec.pack`, 不再 base64). 一批大于 1 MiB 时拆成几条套接字消息, 每条第一个字节 1 表示后面还有、
+  0 是最后一条 (运行时的 WebSocket 收不下几 MiB 的单条消息; `Reassembly` 拼回, 一批至多 1 GiB). hub 的 `ws` (`noServer`) 单条消息上限 1 MiB 多一点, 超了断开 (1009);
+  拼不成批、头不是对象、字节块没有值、不是二进制, 断开 (1007). 页面一侧攒到本任务的微任务里一起发, 主进程一侧每个文档一个队列, 也在微任务里发;
+  `#hand` 先 `deliver` 再 `give` 仍在同一个队列里, 先后不乱. 以前是一条消息一个 POST、主进程经 SSE 回, 都是带 base64 的 JSON (VSCodium 一次启动 1800 多个 POST).
 - 谁连得上: 后端的 `listen` 被 acde-listen 换成每用户 0700 目录里的 unix socket (Windows 是通道或 ACL 只给本用户的目录), 运行时只把这个应用自己的页面的同源请求
   路由过去, 本机别的程序和网络连不上.
 - 谁是谁: 同一个应用的窗口权限不同 (沙箱窗口 / 有 Node.js 的窗口), 所以 hub 不信页面自报的身份. 运行时给到后端的每个请求写上 `acde-window` (发请求的窗口号,
-  页面改不了, 见 libacde `docs/agents/web/backend.md`), hub 只认它 (`Hub.sender`): 没有这个头的请求拒绝; hello 里自报的窗口号和它不同拒绝; 别的操作和 SSE 的
-  文档必须属于这个窗口. 新窗口只能由主进程正在开的那个 `BrowserWindow` (`#opening`) 的启动页认领, 开窗口的页面回报的窗口号不用; 一个已经属于某个
-  `BrowserWindow` 的窗口再说自己是启动页也认领不了别的. Node.js 调用按窗口的 `webPreferences` 放行. 同一个 `doc` 号只能 hello 一次.
+  页面改不了, 见 libacde `docs/agents/web/backend.md`, WebSocket 的升级请求也有), hub 只认它 (`Hub.sender`): 没有这个头的升级 403、`/rpc` 拒绝.
+  一条套接字只属于升级时的那个窗口, 上面第一条必须是 hello (之前别的都断开), 只能一次 (第二次断开); hello 里自报的窗口号和套接字的不同拒绝; 之后的条目都是这个文档的,
+  不带 `doc` 号, 别的文档的端口号不认 (`ports.owns`). 一个窗口同时只认一个活着的文档 (`#greeting` / `#leaving` 跨套接字算: 另一条套接字上的 hello 等旧文档走, 3 秒还在就拒).
+  `/rpc` 的阻塞调用照旧带 `doc`, 文档须属于这个窗口. 新窗口只能由主进程正在开的那个 `BrowserWindow` (`#opening`) 的启动页认领, 开窗口的页面回报的窗口号不用;
+  一个已经属于某个 `BrowserWindow` 的窗口再说自己是启动页也认领不了别的. Node.js 调用按窗口的 `webPreferences` 放行. 同一个 `doc` 号只能 hello 一次.
 - **preload 在隔离世界里** (清单 `window.world: 'isolated'`, 见 libacde `docs/agents/runtime/realms.md`「隔离世界」): `renderer.js` 和应用的 preload、我们的
   `ipcRenderer` / 通道 / Node 桥都在这个窗口的隔离世界里, 有自己的全局和内建; 页面改 `fetch`、`JSON`、`Array.prototype` 也看不到通道上的东西, 拿不到 `doc` 号.
   `contextBridge.exposeInMainWorld` 用 `acde:world` 的 `exposeInMainWorld` (抄数据, 函数变成页面的函数, promise 和错误两边都过; 类实例抄成普通对象, 同 Electron),
-  `executeInMainWorld` 同理; `window.open` 由 `executeInMainWorld` 在页面里换掉. `contextIsolation: false` 的窗口: 世界里的 `renderer.js` 先用不建文档的
-  `prefs` 问主进程 (按 `acde-window` 认窗口), 是 false 就 `importInMainWorld` 自己, 在页面的世界里照旧跑 (Electron 也把这种 preload 放在页面的世界里);
+  `executeInMainWorld` 同理; `window.open` 由 `executeInMainWorld` 在页面里换掉. `contextIsolation: false` 的窗口: 套接字连上时主进程先说 `prefs`
+  (按 `acde-window` 认窗口, 不是它的窗口是 null), 世界里的 `renderer.js` 看到 false 就关掉这条、`importInMainWorld` 自己, 在页面的世界里照旧跑 (Electron 也把这种 preload 放在页面的世界里);
   `nodeIntegration` 时页面才看得到 `require` / `process`, 而且只在页面的世界里. 启动页不问, 总在世界里. 没有隔离世界的引擎 (j8) 上一律在页面的世界里跑, 门槛照旧:
-  一个窗口同时只认一个活着的文档 (页面自己发 hello 被拒), 通道用的 `fetch` 等在 preload 求值时存下.
-- 页面发来的 `ipc` / `invoke` / `sync` 带序号, hub 按序号开始处理 (`#inOrder`), 保住同一页面 `send` 的先后 (几个 fetch 可能走不同连接、乱序到达);
-  `invoke` 只按序开始, 不等前一个做完.
+  一个窗口同时只认一个活着的文档 (页面自己发 hello 被拒), 通道用的 `WebSocket`、`XMLHttpRequest`、`TextEncoder` / `TextDecoder`、`JSON`、`Reflect.apply` 等在 preload 求值时存下.
+- 页面发来的 `ipc` / `port` / `portclose` / `invoke` / `node` / `sync` 带序号, hub 按序号开始处理 (`#inOrder`): 套接字本身有序, 序号管的是和阻塞调用的先后;
+  重复或已过的序号断开 (阻塞调用回错误). `invoke` 只按序开始, 不等前一个做完; 回答 (`answer`) 和主进程发的消息在同一条套接字上, 先后同 Electron.
 - 值经 `Codec` (带标记的 JSON): undefined、NaN、-0、BigInt、Date、RegExp、Map、Set、各种 TypedArray / ArrayBuffer / Buffer、Error (含自有字段)、共享和循环引用都保留, 函数丢掉.
+  套接字和 utility 进程上用 `pack` / `unpack` (字节放在旁边, 打包时拷一份, 之后发送方改了也不影响); 只能走文本的地方 (`/rpc`) 用 `encode` / `decode` (字节 base64).
+  解出的类型只认 TypedArray / DataView / ArrayBuffer / Buffer, 对方写别的名字当 Uint8Array, 不去构造全局里的别的东西.
 - **窗口身份**: 一个 `BrowserWindow` 是应用的一个 acde 窗口 (实例). 页面的 `acde.window.id` 是窗口号, hello 时报给主进程.
   - 应用一启动, 运行时开的第一个窗口是启动页; 它没有 `electron-window` 请求, 主进程把它交给第一个 `BrowserWindow` (还没建就排队等, `#unbound` / `#waiting`).
   - 之后的 `BrowserWindow` 由主进程请一个开着的页面调 `acde.open(<自己>, {kind: 'electron-window', bw}, {newWindow, size, parent, modal})`; 新窗口的启动页从
     请求里拿到 `bw`, 开窗口的页面也回报窗口号, 两条路哪条先到都行.
-  - 启动页拿到要载入的地址 (`loadFile` / `loadURL`) 后 `location.replace`; 换了文档 SSE 会断, 15 秒内同一窗口号的新文档 hello 上来就接上, 否则算渲染进程没了.
+  - 启动页拿到要载入的地址 (`loadFile` / `loadURL`) 后 `location.replace`; 换了文档套接字会断, 15 秒内同一窗口号的新文档 hello 上来就接上, 否则算渲染进程没了.
   - 开新窗口要借一个页面, 所以借哪个要挑: 正在离开的文档 (`Doc.leaving`: 主进程让它 `navigate` / `reload`、启动页被交了地址、页面报了 `navigating`;
     同文档的导航报回 `loaded` 时清掉) 不借, 调用会随它丢掉; 已经销毁的窗口不借; 优先不在关的, 都在关时借在关的 (见下). 借的文档在答复前没了, 换一个再开
     (`#open` 重试), 不当作开失败. 都没有就排队, 下一个文档接上时开. 带 `bw` 的启动页认领正在开或还在排队、还没绑窗口的那个; 认领不了的
@@ -136,7 +146,8 @@
   在别处就经那条链路送过去; 跟着消息走的端口在消息之后才搬到收方那边 (`#hand` 先 `deliver` 再 `give`), 收方先知道有这个号, 再收到发给它的消息. 一端关了另一端发 `close`;
   页面没了 / 子进程退出时它那边的端点都按关掉算 (`forget`).
   - 主进程 → 页面: `webContents.postMessage(channel, message, [port])` 把端口号放进 `ipc` 消息的 `ports`; 页面 (`renderer/ports.ts` `PagePorts.adopt`) 为每个号建一对
-    本地 `MessageChannel`, 一端给应用 (`event.ports`), 一端绑在这个号上转发 (hub 的 `port` / `portclose` 操作, 带序号走 `#inOrder`; SSE 的 `port` / `portclose`).
+    本地 `MessageChannel`, 一端给应用 (`event.ports`), 一端绑在这个号上转发 (套接字上页面的 `port` / `portclose`, 带序号走 `#inOrder`; 主进程的 `port` / `portclose`).
+    端口消息的值在路由里一直是打包的 (`Packed`), 页面之间、页面和 utility 进程之间转手不解开.
   - 页面 → 主进程: `ipcRenderer.postMessage(channel, message, [port])` 先把应用的端口用 `structuredClone` 转移到自己手里 (应用那个就废了), 给它一个 `<doc>.<n>` 号绑上;
     主进程只认这个文档前缀的号 (`#bridged`), 为它配一个主进程端点交给 `event.ports`. 页面收到的端口再转出去时同样配新号, 消息经页面转一手, 顺序不乱.
   - libacde 的页面 `MessagePort` 支持在页面内转移 (`postMessage` / `structuredClone` 的转移列表、`MessageEvent.ports`), 以及在隔离世界和页面之间过 (世界的端口过去时
@@ -146,7 +157,7 @@
   (`utility`)、`process.argv[1]` (模块路径)、`require('electron')` 的 `parentPort` / `net` 后 `import()` 模块. 子进程报 `ready` 前主进程发的消息排队 (Bun 的子进程
   不缓存监听装上之前到的 IPC 消息). 消息是 Codec 编码的 JSON 行 (`ToChild` / `FromChild`): `parent` (`postMessage` 和 `parentPort.postMessage`, 前者可带端口)、
   `port` / `portclose` (子进程里的端口; 子进程用同一个 `PortRouter`, 收到的号配一个本地端点, 转出去的端口同页面那样配新号). `stdio` 的 `pipe` 给 `stdout` /
-  `stderr`; `spawn` / `exit` (信号退出给 128+信号号) / `message` / `error` 事件、`pid`、`kill()` 同 Electron; 不是 `kill()` 引起的非零退出、信号退出和起不来时
+  `stderr` (IPC 用 `serialization: 'advanced'`, 打包的值里的字节仍是字节, 不转 base64); `spawn` / `exit` (信号退出给 128+信号号) / `message` / `error` 事件、`pid`、`kill()` 同 Electron; 不是 `kill()` 引起的非零退出、信号退出和起不来时
   `app` 发 `child-process-gone` (`{type: 'Utility', reason, exitCode, serviceName, name}`, VS Code 靠它认 utility 进程崩了). bun 后端忽略 `execArgv` (Node 的参数) 并提示一次;
   主进程退出时杀掉还在的子进程, 子进程在 IPC 断开时退出. `serviceName` 只当进程标题.
 - **页面一侧** (`renderer/index.ts`, 清单 `window.preload`, 每个文档在自己的脚本前跑完): 沙箱语义同 Electron 20 起的默认: preload 的 `require` 只有
@@ -161,8 +172,8 @@
   文件描述符在主进程里 (`open` / `write` / `fsync` / `close` 的回调版调主进程的 `*Sync`; `read` / `readSync` 由主进程读出再拷回页面的 buffer). `Stats` / `Dirent`
   带着 `isFile()` 这些结果过来, 在页面里还原成方法. 沙箱窗口 (`sandbox` 默认为真) 调不到 (主进程按窗口的 `webPreferences` 拒绝). 没有: `fs.watch`、
   `child_process.spawn` / `fork`、`http` / `net`; `createReadStream` 一次读完, `createWriteStream` 每块一次追加.
-- **同步调用不排队**: `sendSync` 和同步的 Node 调用阻塞页面线程, 它之前发的异步消息可能还没真正发出去; hub 不让它们等前面的序号 (`#inOrder` 的 `blocking`), 到了就处理,
-  序号记为已处理, 之后到的照旧按序. 否则会死锁 (Heynote 启动时就是这样卡住的).
+- **同步调用不排队**: `sendSync` 和同步的 Node 调用阻塞页面线程, 走同步 XHR `POST /rpc`; 发之前先把攒着的一批发出去, 但那批可能还没到; hub 不让它们等前面的序号
+  (`#inOrder` 的 `blocking`), 到了就处理, 序号记为已处理, 之后到的照旧按序. 否则会死锁 (Heynote 启动时就是这样卡住的). 同步 XHR 失败时改用异步请求再发一次, 序号不空着.
   `window.open` 和 `target="_blank"` 的链接交给主进程 (`setWindowOpenHandler`). 菜单按 acde 的两层菜单栏摊平 (更深的子菜单折成 `父 › 子`), 加速键换成 acde 的组合键
   (`CmdOrCtrl` → `mod`); `Menu.popup` 和消息框在页面里画. 加速键同 Electron 在页面之后: 键先给页面, 页面没拦 (`preventDefault`)、
   也不是它的编辑键 (文本框里打字、复制粘贴等) 时才选中菜单项 (libacde `docs/agents/runtime/layout.md`「菜单快捷键」), 主进程和宿主都不先截.
@@ -175,7 +186,7 @@
   (只在 trace 级记一行), 失焦时重建的菜单换成「没有窗口」的后备处理 (实测「新建文本文件」开了新窗口). 同一时刻只有一扇窗口算焦点: 另一扇获得焦点时
   (`focusChanged`, 文档接上时页面报的 `focused` 也走 `focused()`), 原来那扇发 `blur`.
 - **几何和显隐** (libacde 的 `acde.window.setBounds` / `setSizeLimits` / `center` / `show` / `hide` / `bounds`): 包的清单写 `window.hidden: true`, 新窗口也带
-  `hidden: true` 开, 所以每个窗口都藏着开. 第一个应用文档接上时 (`#placeFirst`, 不在启动页上做: 启动页还没接上 SSE 就跳走了, 发过去的调用会丢) 按选项发
+  `hidden: true` 开, 所以每个窗口都藏着开. 第一个应用文档接上时 (`#placeFirst`, 不在启动页上做: 启动页拿到地址就跳走了, 发过去的调用会丢) 按选项发
   尺寸限制、`width` / `height` (当内容区尺寸, 窗框由 acde 另加)、`x` / `y` (没给就 `center`)、`resizable: false`; 之后 `show !== false` 的窗口在页面载完时
   (`ready-to-show`) 显示, `show: false` 的等应用 `show()`; 没载任何页面的窗口在启动页上直接显示. `setSize` / `setContentSize` / `setPosition` / `setBounds` /
   `center` / `setMinimumSize` / `setMaximumSize` / `hide` / `show` / `showInactive` 都转成对窗口的调用, `getBounds` 等读页面报回来的 `bounds`, 变了发
@@ -232,7 +243,9 @@
 - 应用自己的 scheme 的绝对地址: 预加载按欢迎消息的 `schemes` (主进程注册过 handler 的, 不含 file/http/https) 设 `acde:window` `alias(<scheme>://, /__acde_electron/protocol/<scheme>/~)`,
   模块、fetch、样式表、字体、图片、Worker 都从 hub 取 (libacde `docs/agents/web/web-apps.md`「地址别名」). 主进程之后才注册的 scheme (`Windows.registerProtocol`
   第一次见到它时) 由 hub 对每个还在的文档发 `alias` 调用, 页面照样设上别名; file / http / https 不发.
-- `test/electron/shim.test.ts`: 编解码、加速键、菜单摊平、地址换算, 以及主进程 hub 的端到端 (启动页认领、`send` 的顺序、`invoke` 的报错、第二个窗口的 `open` 调用、
+- `test/electron/wire.test.ts`: 打包的值 (字节旁放、打包时拷贝、坏序号、不构造别的类型)、通道格式 (先后、分块拼回、各种坏批).
+- `test/electron/shim.test.ts`: 编解码、加速键、菜单摊平、地址换算, 以及主进程 hub 的端到端 (页面一侧是带 `acde-window` 的 WebSocket: 启动页认领、一个任务的消息一批到、
+  `send` 的顺序、`invoke` 的报错、阻塞调用、第二个窗口的 `open` 调用、拒收 (没有窗口头、别的窗口号、hello 两次、hello 之前的条目、坏批、超长消息)、
   `close` 的拦截、`webContents.postMessage` 的端口在页面一侧收发和关闭、`event.ports`、`webContents.ipc` 优先、utility 进程的 `parentPort` / argv / 页面交来的端口).
   `test/electron/ports.test.ts`: `PortRouter` 本身 (排队到 `start`、端口随端口转移、关闭、跨链路的端点). `test/electron/framework.test.ts`: 认框架、包里有什么、没什么.
   `test/electron/asar-fs.test.ts`: 归档文件系统 (在 fs 的副本上包, 不碰测试进程的 fs): 读、目录、链接、只读、`open` 的副本、`original-fs` / `noAsar`、

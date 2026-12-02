@@ -4,6 +4,7 @@ import type { Readable } from 'node:stream'
 import type { ShimConfig } from './config.ts'
 import { MessagePortMain, type PortLink, type PortRouter } from './ports.ts'
 import { note } from './report.ts'
+import { Codec } from '../codec.ts'
 import { UTILITY_ENV, type FromChild, type ToChild, type UtilitySetup } from '../protocol.ts'
 
 const { EventEmitter } = process.getBuiltinModule('node:events')
@@ -70,7 +71,7 @@ export class UtilityProcess extends (EventEmitter as unknown as new () => NodeEm
     const execArgv = process.versions['bun'] ? [] : [...(options.execArgv ?? [])]
     if (process.versions['bun'] && (options.execArgv?.length ?? 0) > 0) note(`utilityProcess.fork(${serviceName}): execArgv ${JSON.stringify(options.execArgv)} are Node flags; the bun backend runs the child without them`)
     this.#child = fork(shim, [...args].map(String), {
-      cwd: options.cwd, env, execArgv, stdio: ['ignore', out, err, 'ipc'] as StdioOptions, serialization: 'json',
+      cwd: options.cwd, env, execArgv, stdio: ['ignore', out, err, 'ipc'] as StdioOptions, serialization: 'advanced',
     })
     this.stdout = this.#child.stdout ?? null
     this.stderr = this.#child.stderr ?? null
@@ -127,7 +128,7 @@ export class UtilityProcess extends (EventEmitter as unknown as new () => NodeEm
       return port
     })
     const ids = ports.map((port) => this.#router.detach(port))
-    this.#send({ t: 'parent', data: this.#router.codec.encode(message), ports: ids })
+    this.#send({ t: 'parent', data: this.#router.codec.pack(message), ports: ids })
     this.#router.give(this.#link, ids)
   }
 
@@ -156,14 +157,14 @@ export class UtilityProcess extends (EventEmitter as unknown as new () => NodeEm
         for (const queued of this.#pending.splice(0)) this.#send(queued)
         return
       case 'parent':
-        this.emit('message', this.#router.codec.decode(String(message.data)))
+        this.emit('message', this.#router.codec.unpack(Codec.packed(message.data)))
         return
       case 'port': {
         const id = String(message.id)
         if (!this.#router.owns(this.#link, id)) return
         const given = Array.isArray(message.ports) ? message.ports.map(String) : []
         const ports = given.filter((port) => port.startsWith(this.#prefix) && !this.#router.known(port)).map((port) => this.#router.bridged(this.#link, port))
-        this.#router.send(id, String(message.data), ports)
+        this.#router.send(id, Codec.packed(message.data), ports)
         return
       }
       case 'portclose': {

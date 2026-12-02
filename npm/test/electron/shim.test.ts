@@ -9,7 +9,9 @@ import { Menu, MenuItem } from '../../src/electron/runtime/main/menu.ts'
 import { ElectronShim } from '../../src/electron/shim.ts'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { MenuNode, ToPage, Welcome } from '../../src/electron/runtime/protocol.ts'
+import type { Down, MenuNode, Welcome } from '../../src/electron/runtime/protocol.ts'
+import { Wire } from '../../src/electron/runtime/wire.ts'
+import { TestPage } from './page-socket.ts'
 import { pathToFileURL } from 'node:url'
 import { cleanup, tmp } from '../helpers.ts'
 
@@ -205,6 +207,7 @@ describe('Electron\'s builtin modules', () => {
   })
 })
 
+
 describe('the main process and its windows', async () => {
   process.env['PORT'] = '0'
   process.env['ACDE_APP_DATA'] = tmp()
@@ -216,42 +219,26 @@ describe('the main process and its windows', async () => {
   }) as Record<string, any>
   const port = await (electron as unknown as Record<symbol, Promise<number>>)[LISTENING]
   const base = `http://127.0.0.1:${port}/__acde_electron`
-  const info = {
-    x: 0, y: 0, visible: false, width: 800, height: 600, screen: { width: 1440, height: 900, availWidth: 1440, availHeight: 860 },
-    scale: 2, dark: false, state: 'normal', focused: true, title: '',
-  }
-  const windows: Record<string, number> = { 'boot-1': 7, 'page-1': 7, 'boot-2': 9, 'page-9': 9, 'intruder-1': 7, 'twin-1': 7, 'twin-2': 7, 'liar-1': 7, 'focus-9': 9 }
-  const rpc = async (message: Record<string, unknown>, sender = windows[String(message['doc'])] ?? 0) => {
+  TestPage.base = `http://127.0.0.1:${port}`
+  const codec = new Codec()
+  /** a call that blocks the page (a synchronous XHR to /rpc) */
+  const blocking = async (message: Record<string, unknown>, sender: number) => {
     const response = await fetch(`${base}/rpc`, { method: 'POST', body: JSON.stringify(message), headers: { 'acde-window': String(sender) } })
     const { ok, value } = (await response.json()) as { ok: boolean; value: string }
-    const decoded = new Codec().decode(value)
+    const decoded = codec.decode(value)
     if (!ok) throw decoded
     return decoded
   }
-  const events = async (doc: string) => {
-    const response = await fetch(`${base}/events?doc=${doc}`, { headers: { 'acde-window': String(windows[doc] ?? 0) } })
-    const reader = response.body!.getReader()
-    let text = ''
-    return {
-      async next(): Promise<ToPage> {
-        for (;;) {
-          const at = text.indexOf('\n\n')
-          if (at >= 0) {
-            const block = text.slice(0, at)
-            text = text.slice(at + 2)
-            const data = block.split('\n').find((line) => line.startsWith('data: '))
-            if (data) return JSON.parse(data.slice(6)) as ToPage
-            continue
-          }
-          const { value } = await reader.read()
-          text += new TextDecoder().decode(value)
-        }
-      },
-      close: () => reader.cancel(),
-    }
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
+  /** new windows open through the focused window's page: make that page-1 */
+  const focusPage = async () => {
+    page.send([{ op: 'event', name: 'focus' }, { on: true }])
+    await settle()
   }
   await electron['app'].whenReady()
-  let pageStream: Awaited<ReturnType<typeof events>> | null = null
+  electron['app'].on('window-all-closed', () => {})
+  let page: TestPage
+  let child: TestPage
 
   test('process has Electron\'s linked bindings (v8_util hidden values, features) and resourcesPath; other names are not linked', () => {
     const linked = (process as unknown as { _linkedBinding(name: string): Record<string, (...args: unknown[]) => unknown> })._linkedBinding
@@ -279,33 +266,32 @@ describe('the main process and its windows', async () => {
 
   test('the launch window is adopted by the first BrowserWindow and sent to the page it loads', async () => {
     electron['protocol'].handle('probe-app', () => new Response('x'))
-    const welcome = (await rpc({ op: 'hello', doc: 'boot-1', window: 7, url: 'http://acde.local/__acde_electron/boot.html', boot: true, bw: null, info })) as Welcome
-    expect(welcome.bw).toBeNull()
-    expect([welcome.appPath, welcome.resourcesPath]).toEqual(['/pkg/web', '/pkg/resources'])
-    expect(welcome.schemes).toContain('probe-app')
-    expect(welcome.userAgent).toBeNull()
+    const boot = await TestPage.open(7)
+    expect(boot.prefs).toBeNull()
+    const booted = await boot.hello('boot-1', 7, 'http://acde.local/__acde_electron/boot.html', { boot: true })
+    expect([booted.bw, booted.userAgent]).toEqual([null, null])
+    expect([booted.appPath, booted.resourcesPath]).toEqual(['/pkg/web', '/pkg/resources'])
+    expect(booted.schemes).toContain('probe-app')
     electron['protocol'].unhandle('probe-app')
-    const stream = await events('boot-1')
     const window = new electron['BrowserWindow']({ width: 640, height: 480, webPreferences: { preload: '/pkg/web/preload.js' } })
-    void window.loadFile('index.html')
-    const calls: Extract<ToPage, { t: 'call' }>[] = []
-    for (let call = (await stream.next()) as Extract<ToPage, { t: 'call' }>; ; call = (await stream.next()) as Extract<ToPage, { t: 'call' }>) {
-      calls.push(call)
-      if (call.op === 'bound') break
-    }
-    expect(calls.map((call) => [call.op, ...new Codec().decodeArgs(call.args)])).toEqual([['bound', window.id, 'Probe', 'http://acde.local/index.html']])
-    await stream.close()
-    const page = (await rpc({ op: 'hello', doc: 'page-1', window: 7, url: 'http://acde.local/index.html', boot: false, bw: null, info })) as Welcome
-    expect([page.bw, page.prefs?.preload, page.prefs?.sandbox, page.prefs?.contextIsolation]).toEqual([window.id, 'http://acde.local/preload.js', true, true])
-    expect(page.versions['electron']).toBe('39.2.0')
-    expect(page.userAgent).toMatch(/ probe\/1\.2\.3 Chrome\/142\.0\.0\.0 Electron\/39\.2\.0 /)
+    void window.loadFile('index.html').catch(() => undefined)
+    const { head, args } = await boot.until('call')
+    expect([head.op, ...args]).toEqual(['bound', window.id, 'Probe', 'http://acde.local/index.html'])
+    boot.close()
+    page = await TestPage.open(7)
+    expect(page.prefs).toBe(true)
+    const welcome = await page.hello('page-1', 7, 'http://acde.local/index.html')
+    expect([welcome.bw, welcome.navigate, welcome.prefs?.preload, welcome.prefs?.sandbox, welcome.prefs?.contextIsolation]).toEqual([
+      window.id, null, 'http://acde.local/preload.js', true, true,
+    ])
+    expect(welcome.versions['electron']).toBe('39.2.0')
+    expect(welcome.userAgent).toMatch(/ probe\/1\.2\.3 Chrome\/142\.0\.0\.0 Electron\/39\.2\.0 /)
     expect(window.webContents.isOffscreen()).toBe(false)
     expect(window.webContents.getOwnerBrowserWindow()).toBe(window)
     expect(window.webContents.getLastWebPreferences()?.contextIsolation).toBe(true)
     expect([window.webContents.zoomLevel, window.webContents.zoomFactor]).toEqual([0, 1])
     window.webContents.setUserAgent('Custom/1')
     expect(window.webContents.getUserAgent()).toBe('Custom/1')
-    pageStream = await events('page-1')
   })
 
   test('BrowserWindow frame, geometry and visibility become calls on the window, and the page tells where it is', async () => {
@@ -315,36 +301,40 @@ describe('the main process and its windows', async () => {
     window.on('hide', () => shown.push('hide'))
     window.on('move', () => shown.push('move'))
     window.on('resize', () => shown.push('resize'))
-    await rpc({ op: 'event', doc: 'page-1', name: 'loaded', data: new Codec().encode({ url: 'http://acde.local/index.html', title: 'Probe' }) })
+    page.send([{ op: 'event', name: 'loaded' }, { url: 'http://acde.local/index.html', title: 'Probe' }])
+    await settle()
     window.setSize(500, 400)
     window.setPosition(30, 40)
     window.setMinimumSize(300, 200)
     window.hide()
     window.show()
-    const calls: unknown[][] = []
-    while (calls.length < 11) {
-      const call = (await pageStream!.next()) as Extract<ToPage, { t: 'call' }>
-      calls.push([call.op, ...new Codec().decodeArgs(call.args)])
-    }
-    expect(calls).toEqual([
+    expect(await page.calls(11)).toEqual([
       ['frame', { frame: true }], ['bounds', NaN, NaN, 640, 480], ['center'], ['visible', true], ['activate'], ['bounds', NaN, NaN, 500, 400], ['bounds', 30, 40, NaN, NaN],
       ['limits', 300, 200, 0, 0], ['visible', false], ['visible', true], ['activate'],
     ])
-    await rpc({ op: 'event', doc: 'page-1', name: 'bounds', data: new Codec().encode({ x: 30, y: 40, width: 500, height: 400 }) })
+    page.send([{ op: 'event', name: 'bounds' }, { x: 30, y: 40, width: 500, height: 400 }])
+    await settle()
     expect(window.getBounds()).toEqual({ x: 30, y: 40, width: 500, height: 400 })
     expect(shown).toEqual(['show', 'hide', 'show', 'resize', 'move'])
+  })
+
+  test('what the main process says to a page in one task arrives as one batch, in order, and bytes stay bytes', async () => {
+    const window = electron['BrowserWindow'].fromId(1)
+    const before = page.batches.length
+    window.webContents.send('a', 1)
+    window.webContents.send('b', new Uint8Array([1, 2, 3]))
+    window.webContents.send('c', Buffer.from('hi'))
+    const got = [await page.until('ipc'), await page.until('ipc'), await page.until('ipc')]
+    expect(got.map(({ head, args }) => [head.channel, ...args])).toEqual([['a', 1], ['b', new Uint8Array([1, 2, 3])], ['c', Buffer.from('hi')]])
+    expect(page.batches.slice(before).map((batch) => batch.length)).toEqual([3])
+    expect(page.batches.at(-1)![1]!.value!.bins.map((bin) => [...bin])).toEqual([[1, 2, 3]])
   })
 
   test('a scheme handled after the page said hello is aliased there too (not file:, http: or https:)', async () => {
     electron['protocol'].handle('late-app', () => new Response('late'))
     electron['protocol'].handle('https', () => new Response('web'))
     electron['protocol'].handle('late-app2', () => new Response('late'))
-    const calls: unknown[][] = []
-    while (calls.length < 2) {
-      const call = (await pageStream!.next()) as Extract<ToPage, { t: 'call' }>
-      calls.push([call.op, ...new Codec().decodeArgs(call.args)])
-    }
-    expect(calls).toEqual([['alias', 'late-app'], ['alias', 'late-app2']])
+    expect(await page.calls(2)).toEqual([['alias', 'late-app'], ['alias', 'late-app2']])
     for (const scheme of ['late-app', 'https', 'late-app2']) electron['protocol'].unhandle(scheme)
   })
 
@@ -352,33 +342,28 @@ describe('the main process and its windows', async () => {
     const window = electron['BrowserWindow'].fromId(1)
     window.webContents.setZoomFactor(0.8)
     window.webContents.setZoomLevel(1)
-    const calls: unknown[][] = []
-    while (calls.length < 2) {
-      const call = (await pageStream!.next()) as Extract<ToPage, { t: 'call' }>
-      calls.push([call.op, ...new Codec().decodeArgs(call.args)])
-    }
-    expect(calls).toEqual([['zoom', 0.8], ['zoom', 1.2]])
+    expect(await page.calls(2)).toEqual([['zoom', 0.8], ['zoom', 1.2]])
     expect(() => window.webContents.setZoomFactor(0)).toThrow(/greater than 0/)
-    await rpc({ op: 'event', doc: 'page-1', name: 'zoom', data: new Codec().encode({ factor: 1.25 }) })
+    page.send([{ op: 'event', name: 'zoom' }, { factor: 1.25 }])
+    await settle()
     expect(window.webContents.getZoomFactor()).toBe(1.25)
   })
 
-  test('send and invoke reach ipcMain in the order the page sent them; handlers answer, errors come back', async () => {
+  test('send and invoke reach ipcMain in sequence order; handlers answer, errors come back; bytes arrive as Buffers', async () => {
     const seen: unknown[] = []
-    electron['ipcMain'].on('note', (_event: unknown, n: number) => seen.push(n))
+    electron['ipcMain'].on('note', (_event: unknown, n: unknown) => seen.push(n))
     electron['ipcMain'].handle('twice', (_event: unknown, n: number) => n * 2)
     electron['ipcMain'].handle('fails', () => {
       throw new RangeError('nope')
     })
-    const codec = new Codec()
-    const late = rpc({ op: 'ipc', doc: 'page-1', seq: 2, channel: 'note', args: codec.encodeArgs([2]) })
-    await rpc({ op: 'ipc', doc: 'page-1', seq: 1, channel: 'note', args: codec.encodeArgs([1]) })
-    await late
+    page.send([{ op: 'ipc', seq: 2, channel: 'note' }, [2]], [{ op: 'ipc', seq: 1, channel: 'note' }, [1]])
+    expect(await page.request({ op: 'invoke', seq: 3, channel: 'twice' }, [21])).toBe(42)
     expect(seen).toEqual([1, 2])
-    expect(await rpc({ op: 'invoke', doc: 'page-1', seq: 3, channel: 'twice', args: codec.encodeArgs([21]) })).toBe(42)
-    await expect(rpc({ op: 'invoke', doc: 'page-1', seq: 4, channel: 'fails', args: codec.encodeArgs([]) })).rejects.toThrow(
-      "Error invoking remote method 'fails': RangeError: nope",
-    )
+    await expect(page.request({ op: 'invoke', seq: 4, channel: 'fails' }, [])).rejects.toThrow("Error invoking remote method 'fails': RangeError: nope")
+    page.send([{ op: 'ipc', seq: 5, channel: 'note' }, [Buffer.from('raw')]])
+    await settle()
+    expect(Buffer.isBuffer(seen[2])).toBe(true)
+    expect(String(seen[2])).toBe('raw')
   })
 
   test('a blocking sendSync does not wait for an earlier send that the blocked page has not delivered yet', async () => {
@@ -389,54 +374,86 @@ describe('the main process and its windows', async () => {
       seen.push('ask')
       event.returnValue = 'answer'
     })
-    const codec = new Codec()
-    expect(await rpc({ op: 'sync', doc: 'page-1', seq: 6, channel: 'ask', args: codec.encodeArgs([]) })).toBe('answer')
-    await rpc({ op: 'ipc', doc: 'page-1', seq: 7, channel: 'later', args: codec.encodeArgs([]) })
+    expect(await blocking({ op: 'sync', doc: 'page-1', seq: 7, channel: 'ask', args: codec.encodeArgs([]) }, 7)).toBe('answer')
+    page.send([{ op: 'ipc', seq: 8, channel: 'later' }, []])
+    await settle()
     expect(seen).toEqual(['ask'])
-    await rpc({ op: 'ipc', doc: 'page-1', seq: 5, channel: 'early', args: codec.encodeArgs([]) })
+    page.send([{ op: 'ipc', seq: 6, channel: 'early' }, []])
+    await settle()
     expect(seen).toEqual(['ask', 'early', 'later'])
+    await expect(blocking({ op: 'sync', doc: 'page-1', seq: 7, channel: 'ask', args: codec.encodeArgs([]) }, 7)).rejects.toThrow('call 7 is out of sequence')
+    await expect(blocking({ op: 'sync', doc: 'page-1', seq: 9, channel: 'ask', args: codec.encodeArgs([]) }, 9)).rejects.toThrow('unknown document page-1')
   })
 
-  test('a second BrowserWindow is opened through a page of the app, with its size and parent', async () => {
-    const stream = pageStream!
+  test('a second BrowserWindow is opened through a page of the app, with its size and parent, and its boot page claims it', async () => {
     const parent = electron['BrowserWindow'].fromId(1)
-    const child = new electron['BrowserWindow']({ width: 420, height: 300, parent })
-    let call = (await stream.next()) as Extract<ToPage, { t: 'call' }>
-    while (call.op !== 'open') call = (await stream.next()) as Extract<ToPage, { t: 'call' }>
-    expect(new Codec().decodeArgs(call.args)).toEqual([child.id, [420, 300], 7, false])
-    await rpc({ op: 'reply', doc: 'page-1', id: call.id, ok: true, value: new Codec().encode({ window: 9 }) })
-    const opened = (await rpc({ op: 'hello', doc: 'boot-2', window: 9, url: 'http://acde.local/__acde_electron/boot.html', boot: true, bw: child.id, info })) as Welcome
-    expect(opened.bw).toBe(child.id)
+    await focusPage()
+    const window = new electron['BrowserWindow']({ width: 420, height: 300, parent })
+    const { head, args } = await page.until('call')
+    expect([head.op, ...args]).toEqual(['open', window.id, [420, 300], 7, false])
+    page.send([{ op: 'reply', id: head.id, ok: true }, { window: 9 }])
+    const boot = await TestPage.open(9)
+    const opened = await boot.hello('boot-9', 9, 'http://acde.local/__acde_electron/boot.html', { boot: true, bw: window.id })
+    expect(opened.bw).toBe(window.id)
+    void window.loadFile('child.html').catch(() => undefined)
+    const calls = await boot.calls(3)
+    expect(calls).toEqual([['visible', true], ['activate'], ['navigate', 'http://acde.local/child.html']])
+    boot.close()
+    child = await TestPage.open(9)
+    const welcome = await child.hello('page-9', 9, 'http://acde.local/child.html')
+    expect(welcome.bw).toBe(window.id)
     expect(electron['BrowserWindow'].getAllWindows().length).toBe(2)
   })
 
-  test('who a page is comes from the runtime: another window\'s documents, a different window number and a stolen window are refused', async () => {
-    const codec = new Codec()
-    await expect(rpc({ op: 'ipc', doc: 'page-1', seq: 99, channel: 'x', args: codec.encodeArgs([]) }, 9)).rejects.toThrow('unknown document page-1')
-    await expect(rpc({ op: 'hello', doc: 'liar-1', window: 7, url: 'http://acde.local/', boot: false, bw: null, info }, 9)).rejects.toThrow(
-      'the page says window 7, the runtime says 9',
-    )
+  test('who a page is comes from the runtime: a socket without the window, a different window number and a stolen window are refused', async () => {
+    await expect(TestPage.open(null)).rejects.toThrow('refused')
+    await expect(TestPage.open(7, '/__acde_electron/elsewhere')).rejects.toThrow('refused')
+    const liar = await TestPage.open(9)
+    await expect(liar.hello('liar-1', 7, 'http://acde.local/')).rejects.toThrow('the page says window 7, the runtime says 9')
+    expect((await liar.closed).code).toBe(1008)
+    await focusPage()
     const pending = new electron['BrowserWindow']({ width: 300, height: 200 })
-    await expect(
-      rpc({ op: 'hello', doc: 'intruder-1', window: 7, url: 'http://acde.local/__acde_electron/boot.html', boot: true, bw: pending.id, info }),
-    ).rejects.toThrow('window 7 already has a document')
+    await page.until('call')
+    const intruder = await TestPage.open(7)
+    await expect(intruder.hello('intruder-1', 7, 'http://acde.local/__acde_electron/boot.html', { boot: true, bw: pending.id })).rejects.toThrow(
+      'window 7 already has a document',
+    )
     pending.destroy()
-    const twice = await Promise.allSettled([
-      rpc({ op: 'hello', doc: 'twin-1', window: 7, url: 'http://acde.local/', boot: false, bw: null, info }),
-      rpc({ op: 'hello', doc: 'twin-2', window: 7, url: 'http://acde.local/', boot: false, bw: null, info }),
-    ])
+    const twins = await Promise.all([TestPage.open(7), TestPage.open(7)])
+    const twice = await Promise.allSettled(twins.map((twin, i) => twin.hello(`twin-${i + 1}`, 7, 'http://acde.local/')))
     expect(twice.map((r) => r.status)).toEqual(['rejected', 'rejected'])
   }, 15_000)
 
-  test('a world asks, without a document, whether its window keeps the preload apart (contextIsolation)', async () => {
-    expect(await rpc({ op: 'prefs', doc: '', window: 7 }, 7)).toEqual({ contextIsolation: true })
-    expect(await rpc({ op: 'prefs', doc: '', window: 404 }, 404)).toBeNull()
-    await expect(rpc({ op: 'prefs', doc: '', window: 7 }, 9)).rejects.toThrow('the page says window 7, the runtime says 9')
+  test('a document says hello once and first; a socket that breaks the framing is cut off', async () => {
+    const early = await TestPage.open(7)
+    early.send([{ op: 'ipc', seq: 1, channel: 'x' }, []])
+    expect((await early.closed).code).toBe(1008)
+    const twice = await TestPage.open(13)
+    void twice.hello('once-1', 13, 'http://acde.local/').catch(() => undefined)
+    const second = twice.hello('once-2', 13, 'http://acde.local/').catch((error: Error) => error)
+    expect((await twice.closed).code).toBe(1008)
+    expect(await second).toBeInstanceOf(Error)
+    const garbled = await TestPage.open(13)
+    garbled.raw(new Uint8Array([0, 0, 0, 0, 1, 0, 0, 0, 9, 1]))
+    expect((await garbled.closed).code).toBe(1007)
+    const huge = await TestPage.open(13)
+    huge.raw(new Uint8Array(Wire.CHUNK + 2))
+    expect((await huge.closed).code).toBe(1009)
+  })
+
+  test('the first thing a socket hears is whether its window keeps the preload apart (contextIsolation)', async () => {
+    const own = await TestPage.open(7)
+    const stranger = await TestPage.open(404)
+    expect([own.prefs, stranger.prefs]).toEqual([true, null])
+    own.close()
+    stranger.close()
   })
 
   test('a document id names its MessagePorts alone: ids with dots, utility prefixes or other characters are refused', async () => {
-    for (const doc of ['u3', 'page-1.5', 'a-b.c', 'Page-1', '', 'm1'])
-      await expect(rpc({ op: 'hello', doc, window: 7, url: 'http://acde.local/', boot: false, bw: null, info }, 7)).rejects.toThrow('a document id is')
+    for (const doc of ['u3', 'page-1.5', 'a-b.c', 'Page-1', '', 'm1']) {
+      const socket = await TestPage.open(21)
+      await expect(socket.hello(doc, 21, 'http://acde.local/')).rejects.toThrow('a document id is')
+    }
   })
 
   test('a document keeps the origin it said hello with: a later URL under another origin is not taken', async () => {
@@ -444,33 +461,24 @@ describe('the main process and its windows', async () => {
     const before = window.webContents.getURL()
     electron['protocol'].handle('probe-scheme', () => new Response('x'))
     try {
-      await rpc({ op: 'event', doc: 'page-1', name: 'loaded', data: new Codec().encode({ url: 'http://acde.local/__acde_electron/protocol/probe-scheme/~h/', title: 'Probe' }) })
+      page.send([{ op: 'event', name: 'loaded' }, { url: 'http://acde.local/__acde_electron/protocol/probe-scheme/~h/', title: 'Probe' }])
+      await settle()
       expect(window.webContents.getURL()).toBe(before)
-      await rpc({ op: 'event', doc: 'page-1', name: 'loaded', data: new Codec().encode({ url: 'http://acde.local/index.html#moved', title: 'Probe' }) })
+      page.send([{ op: 'event', name: 'loaded' }, { url: 'http://acde.local/index.html#moved', title: 'Probe' }])
+      await settle()
       expect(window.webContents.getURL()).toBe('file:///pkg/web/index.html#moved')
     } finally {
       electron['protocol'].unhandle('probe-scheme')
-      await rpc({ op: 'event', doc: 'page-1', name: 'loaded', data: new Codec().encode({ url: 'http://acde.local/index.html', title: 'Probe' }) })
+      page.send([{ op: 'event', name: 'loaded' }, { url: 'http://acde.local/index.html', title: 'Probe' }])
+      await settle()
     }
   })
 
   test('only a window that is not sandboxed reaches Node.js in the main process', async () => {
-    const codec = new Codec()
-    const boot = await events('boot-2')
-    await boot.close()
-    await rpc({ op: 'hello', doc: 'page-9', window: 9, url: 'http://acde.local/child.html', boot: false, bw: null, info })
-    await expect(rpc({ op: 'node', doc: 'page-9', seq: 1, module: 'os', member: 'platform', args: codec.encodeArgs([]) })).rejects.toThrow(/a sandboxed window has no Node.js/)
+    await expect(child.request({ op: 'node', seq: 1, module: 'os', member: 'platform' }, [])).rejects.toThrow(/a sandboxed window has no Node.js/)
   })
 
-  const codec = new Codec()
-  let seq = 8
-  const until = async <T extends ToPage['t']>(t: T, stream = pageStream!): Promise<Extract<ToPage, { t: T }>> => {
-    for (;;) {
-      const message = await stream.next()
-      if (message.t === t) return message as Extract<ToPage, { t: T }>
-    }
-  }
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
+  let seq = 9
 
   test('webContents.postMessage hands a MessagePortMain to the page, which talks back on it and closes it', async () => {
     const window = electron['BrowserWindow'].fromId(1)
@@ -482,18 +490,18 @@ describe('the main process and its windows', async () => {
     port1.start()
     port1.postMessage('queued for the page')
     window.webContents.postMessage('take-port', { why: 'test' }, [port2])
-    const ipc = await until('ipc')
-    expect([ipc.channel, codec.decodeArgs(ipc.args), ipc.ports?.length]).toEqual(['take-port', [{ why: 'test' }], 1])
-    const id = ipc.ports![0]!
-    const queued = await until('port')
-    expect([queued.id, codec.decode(queued.data)]).toEqual([id, 'queued for the page'])
-    await rpc({ op: 'port', doc: 'page-1', seq: seq++, id, data: codec.encode({ back: 1 }) })
+    const ipc = await page.until('ipc')
+    expect([ipc.head.channel, ipc.args, ipc.head.ports?.length]).toEqual(['take-port', [{ why: 'test' }], 1])
+    const id = ipc.head.ports![0]!
+    const queued = await page.until('port')
+    expect([queued.head.id, queued.value]).toEqual([id, 'queued for the page'])
+    page.send([{ op: 'port', seq: seq++, id }, { back: new Uint8Array([7]) }])
     await settle()
-    expect(got).toEqual([{ back: 1 }])
-    await expect(rpc({ op: 'port', doc: 'page-9', seq: 2, id, data: codec.encode('not yours') })).resolves.toBeNull()
+    expect(got).toEqual([{ back: new Uint8Array([7]) }])
+    child.send([{ op: 'port', seq: 2, id }, 'not yours'])
     await settle()
-    expect(got).toEqual([{ back: 1 }])
-    await rpc({ op: 'portclose', doc: 'page-1', seq: seq++, id })
+    expect(got).toEqual([{ back: new Uint8Array([7]) }])
+    page.send([{ op: 'portclose', seq: seq++, id }])
     await settle()
     expect(closed).toBe(true)
   })
@@ -509,20 +517,20 @@ describe('the main process and its windows', async () => {
     window.webContents.ipc.on('give-port', () => seen.push('webContents.ipc'))
     electron['ipcMain'].handle('who', () => 'ipcMain')
     window.webContents.ipc.handle('who', () => 'webContents.ipc')
-    await rpc({ op: 'ipc', doc: 'page-1', seq: seq++, channel: 'give-port', args: codec.encodeArgs(['hello']), ports: ['page-1.1', 'other.1'] })
+    page.send([{ op: 'ipc', seq: seq++, channel: 'give-port', ports: ['page-1.1', 'other.1'] }, ['hello']])
+    expect(await page.request({ op: 'invoke', seq: seq++, channel: 'who' }, [])).toBe('webContents.ipc')
     expect(seen).toEqual(['webContents.ipc', 'ipcMain'])
     expect(received!.ports.length).toBe(1)
     expect([received!.senderFrame.url, received!.senderFrame.origin]).toEqual(['file:///pkg/web/index.html', 'file://'])
-    expect(await rpc({ op: 'invoke', doc: 'page-1', seq: seq++, channel: 'who', args: codec.encodeArgs([]) })).toBe('webContents.ipc')
     window.webContents.ipc.removeHandler('who')
-    expect(await rpc({ op: 'invoke', doc: 'page-1', seq: seq++, channel: 'who', args: codec.encodeArgs([]) })).toBe('ipcMain')
-    const port = received!.ports[0] as { postMessage(data: unknown): void; on(name: string, run: (e: { data: unknown }) => void): void; start(): void }
+    expect(await page.request({ op: 'invoke', seq: seq++, channel: 'who' }, [])).toBe('ipcMain')
+    const port = received!.ports[0] as { postMessage(data: unknown): void }
     port.postMessage('to the page port')
-    const message = await until('port')
-    expect([message.id, codec.decode(message.data)]).toEqual(['page-1.1', 'to the page port'])
+    const message = await page.until('port')
+    expect([message.head.id, message.value]).toEqual(['page-1.1', 'to the page port'])
   })
 
-  test('a utility process gets parentPort, argv and a port from the page; the page and the child talk over it', async () => {
+  test('a utility process gets parentPort, argv and a port from the page; the page and the child talk over it, bytes included', async () => {
     const web = join(placed, 'web')
     mkdirSync(web, { recursive: true })
     writeFileSync(join(web, 'child.mjs'), `
@@ -534,6 +542,7 @@ describe('the main process and its windows', async () => {
           const [port] = event.ports
           port.on('message', (inner) => {
             if (inner.data === 'pass') inner.ports[0].postMessage('over the passed port')
+            else if (inner.data instanceof Uint8Array) port.postMessage(inner.data.map((n) => n * 2))
             else port.postMessage('echo:' + inner.data)
           })
           port.start()
@@ -541,20 +550,20 @@ describe('the main process and its windows', async () => {
         if (event.data === 'exit') process.exit(3)
       })
     `)
-    const child = electron['utilityProcess'].fork(join(web, 'child.mjs'), ['--flag', 'x'], { serviceName: 'probe-service', stdio: 'pipe' })
+    const utility = electron['utilityProcess'].fork(join(web, 'child.mjs'), ['--flag', 'x'], { serviceName: 'probe-service', stdio: 'pipe' })
     const out: string[] = []
-    child.stdout.on('data', (chunk: Buffer) => out.push(String(chunk)))
-    await new Promise((resolve) => child.once('spawn', resolve))
-    expect(typeof child.pid).toBe('number')
-    const next = () => new Promise<unknown>((resolve) => child.once('message', resolve))
-    child.postMessage('about')
+    utility.stdout.on('data', (chunk: Buffer) => out.push(String(chunk)))
+    await new Promise((resolve) => utility.once('spawn', resolve))
+    expect(typeof utility.pid).toBe('number')
+    const next = () => new Promise<unknown>((resolve) => utility.once('message', resolve))
+    utility.postMessage('about')
     expect(await next()).toEqual({ argv: ['--flag', 'x'], type: 'utility', same: true, electron: '39.2.0', fetch: 'function' })
 
     const { port1, port2 } = new electron['MessageChannelMain']()
     const heard: unknown[] = []
     port1.on('message', (event: { data: unknown }) => heard.push(event.data))
     port1.start()
-    child.postMessage('port', [port2])
+    utility.postMessage('port', [port2])
     port1.postMessage('main')
     const extra = new electron['MessageChannelMain']()
     const viaPassed: unknown[] = []
@@ -564,50 +573,48 @@ describe('the main process and its windows', async () => {
 
     let pagePort: unknown = null
     electron['ipcMain'].once('page-port', (event: { ports: unknown[] }) => (pagePort = event.ports[0]))
-    await rpc({ op: 'ipc', doc: 'page-1', seq: seq++, channel: 'page-port', args: codec.encodeArgs([]), ports: ['page-1.2'] })
-    child.postMessage('port', [pagePort])
-    await rpc({ op: 'port', doc: 'page-1', seq: seq++, id: 'page-1.2', data: codec.encode('page') })
-    const echoed = await until('port')
-    expect([echoed.id, codec.decode(echoed.data)]).toEqual(['page-1.2', 'echo:page'])
+    page.send([{ op: 'ipc', seq: seq++, channel: 'page-port', ports: ['page-1.2'] }, []])
+    await settle()
+    utility.postMessage('port', [pagePort])
+    page.send([{ op: 'port', seq: seq++, id: 'page-1.2' }, 'page'], [{ op: 'port', seq: seq++, id: 'page-1.2' }, new Uint8Array([1, 2, 3])])
+    const echoed = [await page.until('port'), await page.until('port')]
+    expect(echoed.map(({ head, value }) => [head.id, value])).toEqual([['page-1.2', 'echo:page'], ['page-1.2', new Uint8Array([2, 4, 6])]])
     for (let i = 0; i < 50 && (heard.length < 1 || viaPassed.length < 1); i++) await settle()
     expect([heard, viaPassed]).toEqual([['echo:main'], ['over the passed port']])
 
     let portClosed = false
     port1.on('close', () => (portClosed = true))
-    const exited = new Promise<number>((resolve) => child.once('exit', resolve))
+    const exited = new Promise<number>((resolve) => utility.once('exit', resolve))
     const gone = new Promise<unknown>((resolve) => electron['app'].once('child-process-gone', (_event: unknown, details: unknown) => resolve(details)))
-    child.postMessage('exit')
+    utility.postMessage('exit')
     expect(await exited).toBe(3)
     expect(await gone).toEqual({ type: 'Utility', reason: 'abnormal-exit', exitCode: 3, serviceName: 'probe-service', name: 'probe-service' })
-    const pageClosed = await until('portclose')
-    expect(pageClosed.id).toBe('page-1.2')
+    expect((await page.until('portclose')).head.id).toBe('page-1.2')
     await settle()
-    expect([portClosed, child.pid, out.join('')]).toEqual([true, undefined, 'child up\n'])
+    expect([portClosed, utility.pid, out.join('')]).toEqual([true, undefined, 'child up\n'])
   }, 20_000)
 
   test('the two ends of one MessageChannelMain go to two windows, which then talk to each other', async () => {
     const first = electron['BrowserWindow'].fromId(1)
     const second = electron['BrowserWindow'].getAllWindows().find((window: { id: number }) => window.id !== 1)
-    const other = await events('page-9')
     const { port1, port2 } = new electron['MessageChannelMain']()
     first.webContents.postMessage('pair', 'first', [port1])
     second.webContents.postMessage('pair', 'second', [port2])
-    const [one, two] = [(await until('ipc')).ports![0]!, (await until('ipc', other)).ports![0]!]
-    await rpc({ op: 'port', doc: 'page-1', seq: seq++, id: one, data: codec.encode('across windows') })
-    const arrived = await until('port', other)
-    expect([arrived.id, codec.decode(arrived.data)]).toEqual([two, 'across windows'])
-    await rpc({ op: 'portclose', doc: 'page-9', seq: 3, id: two })
-    expect((await until('portclose')).id).toBe(one)
-    await other.close()
+    const [one, two] = [(await page.until('ipc')).head.ports![0]!, (await child.until('ipc')).head.ports![0]!]
+    page.send([{ op: 'port', seq: seq++, id: one }, 'across windows'])
+    const arrived = await child.until('port')
+    expect([arrived.head.id, arrived.value]).toEqual([two, 'across windows'])
+    child.send([{ op: 'portclose', seq: 3, id: two }])
+    expect((await page.until('portclose')).head.id).toBe(one)
   })
 
   test('a close the main process prevents keeps the window; app paths sit in the app\'s data', async () => {
     const window = electron['BrowserWindow'].fromId(1)
     const prevent = (event: { preventDefault(): void }) => event.preventDefault()
     window.on('close', prevent)
-    expect(await rpc({ op: 'close', doc: 'page-1' })).toBe(false)
+    expect(await page.request({ op: 'close' })).toBe(false)
     window.off('close', prevent)
-    expect(await rpc({ op: 'close', doc: 'page-1' })).toBe(true)
+    expect(await page.request({ op: 'close' })).toBe(true)
     expect(electron['app'].getPath('userData')).toBe(process.env['ACDE_APP_DATA'])
     expect([electron['app'].getName(), electron['app'].getVersion(), process.versions.electron]).toEqual(['Probe', '1.2.3', '39.2.0'])
   })
@@ -646,7 +653,8 @@ describe('the main process and its windows', async () => {
     const started = (_: unknown, url: string, inPlace: boolean, main: boolean) => seen.push(`started ${url} ${inPlace} ${main}`)
     contents.on('will-navigate', will)
     contents.on('did-start-navigation', started)
-    await rpc({ op: 'event', doc: 'page-1', name: 'navigating', data: new Codec().encode({ url: 'http://acde.local/next.html' }) })
+    page.send([{ op: 'event', name: 'navigating' }, { url: 'http://acde.local/next.html' }])
+    await settle()
     contents.off('will-navigate', will)
     contents.off('did-start-navigation', started)
     expect(seen).toEqual(['started file:///pkg/web/next.html false true'])
@@ -667,19 +675,50 @@ describe('the main process and its windows', async () => {
     electron['Menu'].setApplicationMenu(electron['Menu'].buildFromTemplate([{ label: 'File', submenu: [{ id: 'which', label: 'Which', click: (_item: unknown, from: unknown) => {
       seen.push([electron['BrowserWindow'].getFocusedWindow() === window, from === window])
     } }] }]))
-    await rpc({ op: 'event', doc: 'page-1', name: 'focus', data: new Codec().encode({ on: true }) })
+    page.send([{ op: 'event', name: 'focus' }, { on: true }])
+    await settle()
     const blurred: unknown[] = []
     window.once('blur', () => blurred.push('blur'))
     window.once('focus', () => blurred.push('focus'))
-    await rpc({ op: 'event', doc: 'page-1', name: 'focus', data: new Codec().encode({ on: false }) })
+    page.send([{ op: 'event', name: 'focus' }, { on: false }])
+    await settle()
     expect([blurred, electron['BrowserWindow'].getFocusedWindow()]).toEqual([['blur'], null])
-    await rpc({ op: 'menu', doc: 'page-1', item: 'which', accelerator: false })
+    page.send([{ op: 'menu', item: 'which', accelerator: false }])
+    await settle()
     expect(seen).toEqual([[true, true]])
     expect(blurred).toEqual(['blur', 'focus'])
     const other = electron['BrowserWindow'].getAllWindows().find((w: unknown) => w !== window)
     window.once('blur', () => blurred.push('blur again'))
-    await rpc({ op: 'hello', doc: 'focus-9', window: 9, url: 'http://acde.local/child.html', boot: false, bw: null, info })
+    child.close()
+    await child.closed
+    child = await TestPage.open(9)
+    await child.hello('focus-9', 9, 'http://acde.local/child.html')
     expect([electron['BrowserWindow'].getFocusedWindow() === other, window.isFocused(), other.isFocused(), blurred.at(-1)]).toEqual([true, false, true, 'blur again'])
     electron['Menu'].setApplicationMenu(null)
+  })
+
+  test('when its document goes, the window waits for the next one; one that never comes closes it', async () => {
+    const window = electron['BrowserWindow'].fromId(1)
+    let gone = false
+    window.on('closed', () => (gone = true))
+    page.close()
+    await settle()
+    expect(gone).toBe(false)
+    page = await TestPage.open(7)
+    const welcome = await page.hello('page-2', 7, 'http://acde.local/index.html')
+    expect([welcome.bw, gone]).toEqual([1, false])
+  })
+
+  test('with no BrowserWindow left, a launch window\'s boot page is adopted by the next one (a runtime that does not take redirects)', async () => {
+    for (const window of electron['BrowserWindow'].getAllWindows()) window.closed()
+    expect(electron['BrowserWindow'].getAllWindows().length).toBe(0)
+    const boot = await TestPage.open(31)
+    const welcome = await boot.hello('boot-31', 31, 'http://acde.local/__acde_electron/boot.html', { boot: true })
+    expect(welcome.bw).toBeNull()
+    const window = new electron['BrowserWindow']({ width: 640, height: 480 })
+    void window.loadFile('again.html').catch(() => undefined)
+    const { head, args } = await boot.until('call')
+    expect([head.op, ...args]).toEqual(['bound', window.id, 'Probe', 'http://acde.local/again.html'])
+    boot.close()
   })
 })

@@ -68,7 +68,7 @@ class ParentPort extends (EventEmitter as unknown as new () => NodeEmitter) {
   }
 
   postMessage(message: unknown): void {
-    send({ t: 'parent', data: codec.encode(message) })
+    send({ t: 'parent', data: codec.pack(message) })
   }
 }
 
@@ -91,11 +91,11 @@ process.on('message', (raw: unknown) => {
   if (!message || typeof message !== 'object') return
   switch (message.t) {
     case 'parent':
-      parentPort.received({ data: codec.decode(String(message.data)), ports: bridged(message.ports).map((id) => router.main(id)) })
+      parentPort.received({ data: codec.unpack(Codec.packed(message.data)), ports: bridged(message.ports).map((id) => router.main(id)) })
       return
     case 'port': {
       const id = String(message.id)
-      if (router.owns(parent, id)) router.send(id, String(message.data), bridged(message.ports))
+      if (router.owns(parent, id)) router.send(id, Codec.packed(message.data), bridged(message.ports))
       return
     }
     case 'portclose': {

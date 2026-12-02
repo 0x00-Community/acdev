@@ -6,6 +6,7 @@ import { NodeBridge } from './node-bridge.ts'
 import { IpcMain, DELIVER, INVOKE, HANDLES } from './ipc-main.ts'
 import { MessagePortMain, PortRouter, type PortLink } from './ports.ts'
 import { WindowChrome } from './chrome.ts'
+import type { Packed } from '../codec.ts'
 import type { Hello, MenuNode, Prefs, WindowInfo, Welcome } from '../protocol.ts'
 
 const { EventEmitter } = process.getBuiltinModule('node:events')
@@ -204,7 +205,7 @@ export class WebContents extends (EventEmitter as unknown as new () => NodeEmitt
       return
     }
     const ids = ports.map((port) => port.id)
-    this.#windows.hub.send(doc, { t: 'ipc', channel, args: this.#windows.hub.codec.encodeArgs(args), ...(ids.length > 0 && { ports: ids }) })
+    this.#windows.hub.send(doc, { t: 'ipc', channel, ...(ids.length > 0 && { ports: ids }) }, this.#windows.hub.codec.packArgs(args))
     this.#windows.handPorts(doc, ids)
   }
 
@@ -1266,7 +1267,7 @@ export class Windows implements HubOwner {
     return event.returnValue
   }
 
-  port(doc: Doc, id: string, data: string, ports: readonly string[]): void {
+  port(doc: Doc, id: string, data: Packed, ports: readonly string[]): void {
     const link = this.#link(doc)
     if (!this.ports.owns(link, id)) return
     this.ports.send(id, data, this.#bridged(doc, link, ports))
@@ -1286,7 +1287,7 @@ export class Windows implements HubOwner {
       const hub = this.hub
       link = {
         name: doc.id,
-        deliver: (id, data, ports) => void hub.send(doc, { t: 'port', id, data, ports: [...ports] }),
+        deliver: (id, data, ports) => void hub.send(doc, { t: 'port', id, ports: [...ports] }, data),
         closed: (id) => void hub.send(doc, { t: 'portclose', id }),
       }
       this.#links.set(doc, link)

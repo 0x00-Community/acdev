@@ -4,7 +4,7 @@ type Tagged =
   | { $: 'big'; v: string }
   | { $: 'date'; v: number }
   | { $: 're'; s: string; f: string }
-  | { $: 'bytes'; k: string; v: string }
+  | { $: 'bytes'; k: string; v?: string; i?: number }
   | { $: 'map'; v: unknown[] }
   | { $: 'set'; v: unknown[] }
   | { $: 'err'; name: string; message: string; stack?: string; props: Record<string, unknown> }
@@ -20,6 +20,12 @@ type ByteKind = (typeof BYTE_KINDS)[number]
 
 export interface CodecHost {
   readonly buffer?: (bytes: Uint8Array) => Uint8Array
+}
+
+/** A value packed for a binary channel: its JSON, whose byte views name their bytes by index into `bins` */
+export interface Packed {
+  readonly json: string
+  readonly bins: readonly Uint8Array[]
 }
 
 const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
@@ -78,12 +84,41 @@ export class Codec {
     this.#host = host
   }
 
+  /** the text form (bytes as base64), for channels that carry text only */
   encode(value: unknown): string {
-    return JSON.stringify(this.#out(value, new Map()))
+    return JSON.stringify(this.#out(value, new Map(), null))
   }
 
   decode(text: string): unknown {
-    return this.#in(JSON.parse(text), [])
+    return this.#in(JSON.parse(text), [], null)
+  }
+
+  /** bytes stay bytes: each byte view's contents are copied into `bins` as they are now (the sender may change it after) */
+  pack(value: unknown): Packed {
+    const bins: Uint8Array[] = []
+    return { json: JSON.stringify(this.#out(value, new Map(), bins)), bins }
+  }
+
+  unpack(packed: Packed): unknown {
+    return this.#in(JSON.parse(packed.json), [], packed.bins)
+  }
+
+  /** `given` as a packed value, if it has the shape of one (from another process); else the packed `undefined` */
+  static packed(given: unknown): Packed {
+    const value = given as { json?: unknown; bins?: unknown } | null
+    if (typeof value?.json === 'string' && Array.isArray(value.bins) && value.bins.every((bin) => bin instanceof Uint8Array)) {
+      return { json: value.json, bins: value.bins as Uint8Array[] }
+    }
+    return { json: JSON.stringify({ $: 'u' }), bins: [] }
+  }
+
+  packArgs(args: readonly unknown[]): Packed {
+    return this.pack([...args])
+  }
+
+  unpackArgs(packed: Packed): unknown[] {
+    const value = this.unpack(packed)
+    return Array.isArray(value) ? value : []
   }
 
   encodeArgs(args: readonly unknown[]): string {
@@ -95,7 +130,7 @@ export class Codec {
     return Array.isArray(value) ? value : []
   }
 
-  #out(value: unknown, seen: Map<object, number>): unknown {
+  #out(value: unknown, seen: Map<object, number>, bins: Uint8Array[] | null): unknown {
     if (value === undefined) return { $: 'u' }
     if (value === null || typeof value === 'boolean' || typeof value === 'string') return value
     if (typeof value === 'number') {
@@ -114,30 +149,33 @@ export class Codec {
     if (object instanceof Date) return { $: 'date', v: object.getTime() }
     if (object instanceof RegExp) return { $: 're', s: object.source, f: object.flags }
     const kind = byteKind(object)
-    if (kind) return { $: 'bytes', k: kind, v: toBase64(bytesOf(object as ArrayBufferView)) }
-    if (object instanceof Map) return { $: 'map', v: [...object].map(([k, v]) => [this.#out(k, seen), this.#out(v, seen)]) }
-    if (object instanceof Set) return { $: 'set', v: [...object].map((v) => this.#out(v, seen)) }
+    if (kind) {
+      const bytes = bytesOf(object as ArrayBufferView)
+      return bins ? { $: 'bytes', k: kind, i: bins.push(bytes.slice()) - 1 } : { $: 'bytes', k: kind, v: toBase64(bytes) }
+    }
+    if (object instanceof Map) return { $: 'map', v: [...object].map(([k, v]) => [this.#out(k, seen, bins), this.#out(v, seen, bins)]) }
+    if (object instanceof Set) return { $: 'set', v: [...object].map((v) => this.#out(v, seen, bins)) }
     if (object instanceof Error) {
       const props: Record<string, unknown> = {}
-      for (const key of Object.keys(object)) props[key] = this.#out((object as unknown as Record<string, unknown>)[key], seen)
+      for (const key of Object.keys(object)) props[key] = this.#out((object as unknown as Record<string, unknown>)[key], seen, bins)
       return { $: 'err', name: object.name, message: object.message, ...(object.stack && { stack: object.stack }), props }
     }
-    if (Array.isArray(object)) return object.map((v) => this.#out(v, seen))
+    if (Array.isArray(object)) return object.map((v) => this.#out(v, seen, bins))
     const plain: Record<string, unknown> = {}
     for (const key of Object.keys(object)) {
       const field = (object as Record<string, unknown>)[key]
       if (typeof field === 'function' || typeof field === 'symbol') continue
-      plain[key] = this.#out(field, seen)
+      plain[key] = this.#out(field, seen, bins)
     }
     return { $: 'obj', v: plain }
   }
 
-  #in(value: unknown, refs: unknown[]): unknown {
+  #in(value: unknown, refs: unknown[], bins: readonly Uint8Array[] | null): unknown {
     if (value === null || typeof value !== 'object') return value
     if (Array.isArray(value)) {
       const list: unknown[] = []
       refs.push(list)
-      for (const item of value) list.push(this.#in(item, refs))
+      for (const item of value) list.push(this.#in(item, refs, bins))
       return list
     }
     const tagged = value as Tagged
@@ -161,20 +199,20 @@ export class Codec {
         return re
       }
       case 'bytes': {
-        const bytes = this.#bytes(tagged.k, fromBase64(tagged.v))
+        const bytes = this.#bytes(tagged.k, Codec.#bin(tagged, bins))
         refs.push(bytes)
         return bytes
       }
       case 'map': {
         const map = new Map()
         refs.push(map)
-        for (const pair of tagged.v as [unknown, unknown][]) map.set(this.#in(pair[0], refs), this.#in(pair[1], refs))
+        for (const pair of tagged.v as [unknown, unknown][]) map.set(this.#in(pair[0], refs, bins), this.#in(pair[1], refs, bins))
         return map
       }
       case 'set': {
         const set = new Set()
         refs.push(set)
-        for (const item of tagged.v) set.add(this.#in(item, refs))
+        for (const item of tagged.v) set.add(this.#in(item, refs, bins))
         return set
       }
       case 'err': {
@@ -182,13 +220,13 @@ export class Codec {
         refs.push(error)
         error.name = tagged.name
         if (tagged.stack) error.stack = tagged.stack
-        for (const [key, field] of Object.entries(tagged.props)) (error as unknown as Record<string, unknown>)[key] = this.#in(field, refs)
+        for (const [key, field] of Object.entries(tagged.props)) (error as unknown as Record<string, unknown>)[key] = this.#in(field, refs, bins)
         return error
       }
       case 'obj': {
         const object: Record<string, unknown> = {}
         refs.push(object)
-        for (const [key, field] of Object.entries(tagged.v)) object[key] = this.#in(field, refs)
+        for (const [key, field] of Object.entries(tagged.v)) object[key] = this.#in(field, refs, bins)
         return object
       }
       default:
@@ -196,10 +234,17 @@ export class Codec {
     }
   }
 
+  /** a byte view's contents, always a copy of its own (offset 0, its whole buffer): by index into the packed bins, or
+   * inline base64; a bad index is empty */
+  static #bin(tagged: { v?: string; i?: number }, bins: readonly Uint8Array[] | null): Uint8Array {
+    if (typeof tagged.i === 'number') return bins?.[tagged.i]?.slice() ?? new Uint8Array(0)
+    return typeof tagged.v === 'string' ? fromBase64(tagged.v) : new Uint8Array(0)
+  }
+
   #bytes(kind: string, bytes: Uint8Array): unknown {
     switch (kind) {
       case 'ArrayBuffer':
-        return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+        return bytes.buffer
       case 'Buffer':
         return this.#host.buffer ? this.#host.buffer(bytes) : bytes
       case 'DataView':
@@ -207,9 +252,14 @@ export class Codec {
       case 'Uint8Array':
         return bytes
       default: {
+        // only the typed arrays: the kind comes from the other side, which must not name any other constructor
+        if (!(BYTE_KINDS as readonly string[]).includes(kind)) return bytes
         const View = (globalThis as unknown as Record<string, new (buffer: ArrayBuffer) => unknown>)[kind]
-        const copy = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
-        return View ? new View(copy) : bytes
+        try {
+          return View ? new View(bytes.buffer as ArrayBuffer) : bytes
+        } catch {
+          return bytes
+        }
       }
     }
   }

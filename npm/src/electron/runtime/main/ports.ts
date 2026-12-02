@@ -1,11 +1,11 @@
 import type { EventEmitter as NodeEmitter } from 'node:events'
-import { Codec } from '../codec.ts'
+import { Codec, type Packed } from '../codec.ts'
 
 const { EventEmitter } = process.getBuiltinModule('node:events')
 
 export interface PortLink {
   readonly name: string
-  deliver(id: string, data: string, ports: readonly string[]): void
+  deliver(id: string, data: Packed, ports: readonly string[]): void
   closed(id: string): void
 }
 
@@ -15,7 +15,7 @@ interface Endpoint {
   readonly id: string
   readonly peer: string
   at: Place | null
-  readonly queue: { data: string; ports: string[] }[]
+  readonly queue: { data: Packed; ports: string[] }[]
   closed: boolean
 }
 
@@ -110,7 +110,7 @@ export class PortRouter {
     if (endpoint?.at?.kind === 'main' && endpoint.at.port === port) this.#flush(endpoint)
   }
 
-  send(from: string, data: string, ports: readonly string[]): void {
+  send(from: string, data: Packed, ports: readonly string[]): void {
     const sender = this.#endpoints.get(from)
     if (!sender || sender.closed) return
     const target = this.#endpoints.get(sender.peer)
@@ -120,14 +120,14 @@ export class PortRouter {
     else target.queue.push({ data, ports: [...ports] })
   }
 
-  #hand(target: Endpoint, data: string, ports: string[]): void {
+  #hand(target: Endpoint, data: Packed, ports: string[]): void {
     const at = target.at!
     if (at.kind === 'link') {
       at.link.deliver(target.id, data, ports)
       this.give(at.link, ports)
       return
     }
-    at.port.received(this.codec.decode(data), ports.map((id) => this.main(id)))
+    at.port.received(this.codec.unpack(data), ports.map((id) => this.main(id)))
   }
 
   close(id: string): void {
@@ -183,7 +183,7 @@ export class MessagePortMain extends (EventEmitter as unknown as new () => NodeE
       if (port === this) throw new Error('MessagePortMain.postMessage: a port cannot transfer itself')
       return this.#router.detach(port)
     })
-    this.#router.send(this.id, this.#router.codec.encode(message), ports)
+    this.#router.send(this.id, this.#router.codec.pack(message), ports)
   }
 
   start(): void {

@@ -1,3 +1,5 @@
+import type { Packed } from './codec.ts'
+
 export const ELECTRON_VERSION = '39.2.0'
 export const CHROME_VERSION = '142.0.7444.59'
 export const BASE = '/__acde_electron'
@@ -24,8 +26,12 @@ export interface WindowInfo {
   readonly title: string
 }
 
+/** a document's socket to the main process (WebSocket, binary batches: `wire.ts`); the runtime stamps the upgrade with `acde-window` */
+export const SOCKET = `${BASE}/socket`
+
 export interface Hello {
   readonly op: 'hello'
+  readonly req: number
   readonly window: number
   readonly doc: string
   readonly url: string
@@ -62,25 +68,36 @@ export interface Welcome {
   readonly userAgent: string | null
 }
 
-export type FromPage =
+/**
+ * Page to main process, on the document's socket. The first item is `hello`, once; every other item is about that
+ * document. `seq` orders what the main process starts (`Hub.#inOrder`); `req` is answered by an `answer` item.
+ * The value (args, data, a reply) is the codec's, packed.
+ */
+export type Up =
   | Hello
-  | { readonly op: 'prefs'; readonly doc: string; readonly window: number }
-  | { readonly op: 'ipc'; readonly doc: string; readonly seq: number; readonly channel: string; readonly args: string; readonly ports?: readonly string[] }
-  | { readonly op: 'port'; readonly doc: string; readonly seq: number; readonly id: string; readonly data: string; readonly ports?: readonly string[] }
-  | { readonly op: 'portclose'; readonly doc: string; readonly seq: number; readonly id: string }
-  | { readonly op: 'invoke'; readonly doc: string; readonly seq: number; readonly channel: string; readonly args: string }
-  | { readonly op: 'sync'; readonly doc: string; readonly seq: number; readonly channel: string; readonly args: string }
-  | { readonly op: 'reply'; readonly doc: string; readonly id: number; readonly ok: boolean; readonly value: string }
-  | { readonly op: 'event'; readonly doc: string; readonly name: string; readonly data: string }
-  | { readonly op: 'close'; readonly doc: string }
-  | { readonly op: 'menu'; readonly doc: string; readonly item: string; readonly accelerator?: boolean }
-  | { readonly op: 'node'; readonly doc: string; readonly seq: number; readonly module: string; readonly member: string; readonly args: string; readonly blocking?: true }
+  | { readonly op: 'ipc'; readonly seq: number; readonly channel: string; readonly ports?: readonly string[] }
+  | { readonly op: 'port'; readonly seq: number; readonly id: string; readonly ports?: readonly string[] }
+  | { readonly op: 'portclose'; readonly seq: number; readonly id: string }
+  | { readonly op: 'invoke'; readonly seq: number; readonly req: number; readonly channel: string }
+  | { readonly op: 'node'; readonly seq: number; readonly req: number; readonly module: string; readonly member: string }
+  | { readonly op: 'reply'; readonly id: number; readonly ok: boolean }
+  | { readonly op: 'event'; readonly name: string }
+  | { readonly op: 'close'; readonly req: number }
+  | { readonly op: 'menu'; readonly item: string; readonly accelerator?: boolean }
 
-export type ToPage =
-  | { readonly t: 'ipc'; readonly channel: string; readonly args: string; readonly ports?: readonly string[] }
-  | { readonly t: 'port'; readonly id: string; readonly data: string; readonly ports: readonly string[] }
+/** Main process to page, on the document's socket: `prefs` first (before hello), then answers, messages and calls in order. */
+export type Down =
+  | { readonly t: 'prefs'; readonly contextIsolation: boolean | null }
+  | { readonly t: 'answer'; readonly req: number; readonly ok: boolean }
+  | { readonly t: 'ipc'; readonly channel: string; readonly ports?: readonly string[] }
+  | { readonly t: 'port'; readonly id: string; readonly ports: readonly string[] }
   | { readonly t: 'portclose'; readonly id: string }
-  | { readonly t: 'call'; readonly id: number; readonly op: string; readonly args: string }
+  | { readonly t: 'call'; readonly id: number; readonly op: string }
+
+/** A call that blocks the page's thread (a synchronous XHR to `/rpc`, JSON with the codec's text form): it cannot wait for the socket. */
+export type Blocking =
+  | { readonly op: 'sync'; readonly doc: string; readonly seq: number; readonly channel: string; readonly args: string }
+  | { readonly op: 'node'; readonly doc: string; readonly seq: number; readonly module: string; readonly member: string; readonly args: string }
 
 export interface MenuNode {
   readonly id: string
@@ -107,13 +124,14 @@ export interface UtilitySetup {
   readonly resourcesPath: string
 }
 
+/** messages to and from a utility process: Node's IPC with advanced serialization, so a packed value's bins stay bytes */
 export type ToChild =
-  | { readonly t: 'parent'; readonly data: string; readonly ports: readonly string[] }
-  | { readonly t: 'port'; readonly id: string; readonly data: string; readonly ports: readonly string[] }
+  | { readonly t: 'parent'; readonly data: Packed; readonly ports: readonly string[] }
+  | { readonly t: 'port'; readonly id: string; readonly data: Packed; readonly ports: readonly string[] }
   | { readonly t: 'portclose'; readonly id: string }
 
 export type FromChild =
   | { readonly t: 'ready' }
-  | { readonly t: 'parent'; readonly data: string }
-  | { readonly t: 'port'; readonly id: string; readonly data: string; readonly ports: readonly string[] }
+  | { readonly t: 'parent'; readonly data: Packed }
+  | { readonly t: 'port'; readonly id: string; readonly data: Packed; readonly ports: readonly string[] }
   | { readonly t: 'portclose'; readonly id: string }

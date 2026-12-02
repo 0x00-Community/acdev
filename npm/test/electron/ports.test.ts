@@ -75,16 +75,21 @@ describe('MessageChannelMain and MessagePortMain', () => {
     const closed: string[] = []
     const link: PortLink = {
       name: 'page',
-      deliver: (id, data, ports) => delivered.push([id, router.codec.decode(data), ports]),
+      deliver: (id, data, ports) => delivered.push([id, router.codec.unpack(data), ports]),
       closed: (id) => closed.push(id),
     }
     const local = router.bridged(link, 'page.1')
     const port = router.main(local)
     const got = inbox(port)
     port.start()
-    router.send('page.1', router.codec.encode('from the page'), [])
+    router.send('page.1', router.codec.pack('from the page'), [])
     await tick()
     expect(got.map((event) => event.data)).toEqual(['from the page'])
+    const bytes = new Uint8Array([1, 2, 3])
+    port.postMessage({ bytes })
+    bytes[0] = 9
+    const [, carried] = delivered.splice(0)[0]!
+    expect(carried).toEqual({ bytes: new Uint8Array([1, 2, 3]) })
     const extra = new MessageChannelMain()
     port.postMessage({ n: 1 }, [extra.port2])
     expect(delivered.length).toBe(1)

@@ -1,20 +1,23 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { Codec } from '../codec.ts'
-import { BASE, WINDOW_HEADER, type FromPage, type Hello, type ToPage, type Welcome } from '../protocol.ts'
+import type { Duplex } from 'node:stream'
+import { WebSocketServer, type WebSocket } from 'ws'
+import { Codec, type Packed } from '../codec.ts'
+import { BASE, SOCKET, WINDOW_HEADER, type Blocking, type Down, type Hello, type Up, type Welcome } from '../protocol.ts'
+import { Reassembly, Wire, type Item } from '../wire.ts'
 import { Places } from './config.ts'
 
 const http = process.getBuiltinModule('node:http')
 
+/** a page's document: it said hello on its own socket, which carries everything else it says and hears */
 export interface Doc {
   readonly id: string
   readonly window: number
   boot: boolean
   url: string
-  stream: ServerResponse | null
   closing: boolean
+  /** told to go elsewhere (navigate, reload, a boot page given its URL): no page to open a window through */
   leaving: boolean
   gone: boolean
-  readonly queue: string[]
   expected: number
   readonly held: Map<number, () => void>
   readonly done: Set<number>
@@ -23,7 +26,7 @@ export interface Doc {
 export interface HubOwner {
   hello(doc: Doc, hello: Hello): Promise<Welcome>
   ipc(doc: Doc, channel: string, args: unknown[], ports: readonly string[]): void
-  port(doc: Doc, id: string, data: string, ports: readonly string[]): void
+  port(doc: Doc, id: string, data: Packed, ports: readonly string[]): void
   portClose(doc: Doc, id: string): void
   invoke(doc: Doc, channel: string, args: unknown[]): Promise<unknown>
   sync(doc: Doc, channel: string, args: unknown[]): unknown
@@ -36,12 +39,24 @@ export interface HubOwner {
   prefs(window: number): { readonly contextIsolation: boolean } | null
 }
 
+interface Socket {
+  readonly ws: WebSocket
+  readonly window: number
+  readonly reassembly: Reassembly
+  doc: Doc | null
+  greeting: boolean
+  closed: boolean
+  out: Item<Down>[]
+}
+
 export class Hub {
   readonly codec: Codec
   readonly docs = new Map<string, Doc>()
   readonly #owner: HubOwner
   readonly #greeting = new Set<number>()
+  readonly #sockets = new Map<Doc, Socket>()
   readonly #calls = new Map<number, { resolve(value: unknown): void; reject(error: unknown): void; doc: Doc }>()
+  readonly #wss = new WebSocketServer({ noServer: true, maxPayload: Wire.CHUNK + 1, perMessageDeflate: false })
   #next = 1
 
   constructor(owner: HubOwner) {
@@ -52,6 +67,7 @@ export class Hub {
   listen(port: number): Promise<number> {
     const server = http.createServer((request, response) => void this.#serve(request, response))
     server.keepAliveTimeout = 0
+    server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => this.#upgrade(request, socket, head))
     return new Promise((resolve) => {
       server.listen(port, () => {
         const address = server.address()
@@ -60,11 +76,11 @@ export class Hub {
     })
   }
 
-  send(doc: Doc, message: ToPage): boolean {
-    if (doc.gone) return false
-    const line = `data: ${JSON.stringify(message)}\n\n`
-    if (doc.stream) doc.stream.write(line)
-    else doc.queue.push(line)
+  /** queues a message for the document; the messages queued in one task leave together, in order */
+  send(doc: Doc, head: Down, value: Packed | null = null): boolean {
+    const socket = this.#sockets.get(doc)
+    if (doc.gone || !socket) return false
+    Hub.#queue(socket, head, value)
     return true
   }
 
@@ -72,17 +88,29 @@ export class Hub {
     const id = this.#next++
     return new Promise((resolve, reject) => {
       this.#calls.set(id, { resolve, reject, doc })
-      if (!this.send(doc, { t: 'call', id, op, args: this.codec.encodeArgs(args) })) {
+      if (!this.send(doc, { t: 'call', id, op }, this.codec.packArgs(args))) {
         this.#calls.delete(id)
         reject(new Error(`the window of ${doc.url} is gone`))
       }
     })
   }
 
+  static #queue(socket: Socket, head: Down, value: Packed | null): void {
+    if (socket.closed) return
+    socket.out.push({ head, value })
+    if (socket.out.length === 1) queueMicrotask(() => Hub.#flush(socket))
+  }
+
+  static #flush(socket: Socket): void {
+    const items = socket.out
+    socket.out = []
+    if (socket.closed || items.length === 0) return
+    for (const message of Wire.encode(items)) socket.ws.send(message, { binary: true })
+  }
+
   async #serve(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const url = new URL(request.url ?? '/', 'http://acde.local')
     try {
-      if (url.pathname === `${BASE}/events`) return this.#events(url, request, response)
       if (url.pathname === `${BASE}/rpc` && request.method === 'POST') return await this.#rpc(request, response)
       if (url.pathname.startsWith(`${BASE}/protocol/`)) return await this.#protocol(url, request, response)
       response.writeHead(404, { 'content-type': 'text/plain' }).end(`${url.pathname}: not an Electron endpoint`)
@@ -132,18 +160,19 @@ export class Hub {
   }
 
   static readonly LEAVE_MS = 3000
-  static readonly CONNECT_MS = 10_000
   /**
    * a page's document id: no dots, so `${id}.` names that document's MessagePorts and no other's,
    * and a dash, so it is never a utility process's `u<n>` port prefix
    */
   static readonly DOC_ID = /^[0-9a-z]+-[0-9a-z]+$/
 
-  #inOrder(doc: Doc, seq: number, run: () => void, blocking = false): void {
+  /** starts `run` when every lower `seq` of the document has started; false (and never runs) for a number it had already */
+  #inOrder(doc: Doc, seq: number, run: () => void, blocking = false): boolean {
+    if (!Number.isSafeInteger(seq) || seq < doc.expected || doc.held.has(seq) || doc.done.has(seq)) return false
     if (blocking && seq > doc.expected) {
       doc.done.add(seq)
       run()
-      return
+      return true
     }
     doc.held.set(seq, run)
     for (;;) {
@@ -157,6 +186,7 @@ export class Hub {
       doc.expected++
       next()
     }
+    return true
   }
 
   static #ids(given: unknown): string[] {
@@ -169,27 +199,57 @@ export class Hub {
     return Number.isSafeInteger(window) ? window : null
   }
 
-  #events(url: URL, request: IncomingMessage, response: ServerResponse): void {
-    const doc = this.docs.get(url.searchParams.get('doc') ?? '')
-    if (!doc || doc.window !== Hub.sender(request)) {
-      response.writeHead(404).end()
+  #upgrade(request: IncomingMessage, raw: Duplex, head: Buffer): void {
+    const url = new URL(request.url ?? '/', 'http://acde.local')
+    const window = Hub.sender(request)
+    if (url.pathname !== SOCKET || window === null) {
+      const why = url.pathname !== SOCKET ? '404 Not Found' : '403 Forbidden'
+      raw.end(`HTTP/1.1 ${why}\r\nconnection: close\r\ncontent-length: 0\r\n\r\n`)
       return
     }
-    response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' })
-    response.write(': open\n\n')
-    doc.stream = response
-    for (const line of doc.queue.splice(0)) response.write(line)
-    response.on('close', () => {
-      if (doc.stream !== response) return
-      doc.stream = null
-      this.#gone(doc)
+    this.#wss.handleUpgrade(request, raw, head, (ws) => {
+      const socket: Socket = { ws, window, reassembly: new Reassembly(), doc: null, greeting: false, closed: false, out: [] }
+      ws.on('message', (data, binary) => {
+        if (socket.closed) return
+        try {
+          if (!binary) throw new TypeError('a document\'s socket carries binary batches')
+          const bytes = Hub.#bytes(data)
+          const batch = socket.reassembly.push(bytes)
+          if (batch) for (const item of Wire.decode<Up>(batch)) this.#item(socket, item)
+        } catch (error) {
+          this.#cut(socket, 1007, (error as Error).message)
+        }
+      })
+      ws.on('error', () => this.#cut(socket, 1011, 'socket error'))
+      ws.on('close', () => this.#closed(socket))
+      Hub.#queue(socket, { t: 'prefs', contextIsolation: this.#owner.prefs(window)?.contextIsolation ?? null }, null)
     })
+  }
+
+  static #bytes(data: Buffer | ArrayBuffer | Buffer[]): Uint8Array {
+    if (Array.isArray(data)) return Buffer.concat(data)
+    return data instanceof ArrayBuffer ? new Uint8Array(data) : data
+  }
+
+  #cut(socket: Socket, code: number, why: string): void {
+    if (socket.closed) return
+    Hub.#flush(socket)
+    socket.ws.close(code, why.slice(0, 120))
+    this.#closed(socket)
+  }
+
+  #closed(socket: Socket): void {
+    if (socket.closed) return
+    socket.closed = true
+    socket.out = []
+    if (socket.doc) this.#gone(socket.doc)
   }
 
   #gone(doc: Doc): void {
     if (doc.gone) return
     doc.gone = true
     this.docs.delete(doc.id)
+    this.#sockets.delete(doc)
     for (const [id, call] of this.#calls) {
       if (call.doc !== doc) continue
       this.#calls.delete(id)
@@ -198,108 +258,131 @@ export class Hub {
     this.#owner.disconnected(doc)
   }
 
+  #answer(socket: Socket, req: number, ok: boolean, value: unknown): void {
+    Hub.#queue(socket, { t: 'answer', req, ok }, this.codec.pack(value))
+  }
+
+  #settle(socket: Socket, req: number, run: () => unknown): void {
+    let result: Promise<unknown>
+    try {
+      result = Promise.resolve(run())
+    } catch (error) {
+      result = Promise.reject(error)
+    }
+    result.then(
+      (value) => this.#answer(socket, req, true, value),
+      (error) => this.#answer(socket, req, false, error),
+    )
+  }
+
+  #item(socket: Socket, { head, value }: Item<Up>): void {
+    if (head.op === 'hello') {
+      if (socket.doc || socket.greeting) return this.#cut(socket, 1008, 'a document says hello once')
+      socket.greeting = true
+      void this.#hello(socket, head)
+      return
+    }
+    const doc = socket.doc
+    if (!doc) return this.#cut(socket, 1008, 'a document says hello first')
+    const args = () => (value ? this.codec.unpackArgs(value) : [])
+    const data = () => (value ? this.codec.unpack(value) : undefined)
+    const ordered = (run: () => void) => {
+      const seq = (head as { seq?: unknown }).seq as number
+      if (!this.#inOrder(doc, seq, run)) this.#cut(socket, 1008, `item ${String(seq)} is out of sequence`)
+    }
+    switch (head.op) {
+      case 'ipc':
+        return ordered(() => this.#owner.ipc(doc, String(head.channel), args(), Hub.#ids(head.ports)))
+      case 'port':
+        return ordered(() => this.#owner.port(doc, String(head.id), value ?? this.codec.pack(undefined), Hub.#ids(head.ports)))
+      case 'portclose':
+        return ordered(() => this.#owner.portClose(doc, String(head.id)))
+      case 'invoke':
+        return ordered(() => this.#settle(socket, head.req, () => this.#owner.invoke(doc, String(head.channel), args())))
+      case 'node':
+        return ordered(() => this.#settle(socket, head.req, () => this.#owner.node(doc, String(head.module), String(head.member), args())))
+      case 'reply': {
+        const call = this.#calls.get(head.id)
+        if (!call || call.doc !== doc) return
+        this.#calls.delete(head.id)
+        return head.ok ? call.resolve(data()) : call.reject(data())
+      }
+      case 'event':
+        return this.#owner.event(doc, String(head.name), data())
+      case 'close':
+        return this.#settle(socket, head.req, () => this.#owner.close(doc))
+      case 'menu':
+        return this.#owner.menu(doc, String(head.item), head.accelerator === true)
+      default:
+        return this.#cut(socket, 1008, `no operation ${String((head as { op?: unknown }).op)}`)
+    }
+  }
+
+  async #hello(socket: Socket, hello: Hello): Promise<void> {
+    const refuse = (message: string) => {
+      this.#answer(socket, hello.req, false, new Error(message))
+      this.#cut(socket, 1008, message)
+    }
+    const sender = socket.window
+    if (typeof hello.doc !== 'string' || !Hub.DOC_ID.test(hello.doc))
+      return refuse(`a document id is two dash-joined runs of [0-9a-z], not ${JSON.stringify(hello.doc)}`)
+    if (this.docs.has(hello.doc)) return refuse(`document ${hello.doc} said hello already`)
+    if (hello.window !== sender) return refuse(`the page says window ${hello.window}, the runtime says ${sender}`)
+    if (this.#greeting.has(sender)) return refuse(`window ${sender} is already saying hello`)
+    this.#greeting.add(sender)
+    let left: boolean
+    try {
+      left = await this.#leaving(sender)
+    } finally {
+      this.#greeting.delete(sender)
+    }
+    if (!left || this.docs.has(hello.doc)) return refuse(`window ${sender} already has a document; a document says hello once, before its scripts`)
+    if (socket.closed) return
+    const doc: Doc = {
+      id: hello.doc, window: sender, boot: hello.boot === true, url: String(hello.url),
+      closing: false, leaving: false, gone: false, expected: 1, held: new Map(), done: new Set(),
+    }
+    this.docs.set(doc.id, doc)
+    this.#sockets.set(doc, socket)
+    socket.doc = doc
+    try {
+      this.#answer(socket, hello.req, true, await this.#owner.hello(doc, hello))
+    } catch (error) {
+      this.#answer(socket, hello.req, false, error)
+    }
+  }
+
+  /** the calls that block the page's thread: a synchronous XHR, which cannot wait for the socket */
   async #rpc(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const chunks: Buffer[] = []
     for await (const chunk of request) chunks.push(chunk as Buffer)
-    const message = JSON.parse(Buffer.concat(chunks).toString('utf8')) as FromPage
+    const message = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Blocking
     const answer = (ok: boolean, value: unknown): void => {
       response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok, value: this.codec.encode(value) }))
     }
     const sender = Hub.sender(request)
     if (sender === null) return answer(false, new Error('the request names no window (the runtime sets acde-window)'))
-    if (message.op === 'prefs') {
-      if (message.window !== sender) return answer(false, new Error(`the page says window ${message.window}, the runtime says ${sender}`))
-      return answer(true, this.#owner.prefs(sender))
-    }
-    if (message.op === 'hello') {
-      if (typeof message.doc !== 'string' || !Hub.DOC_ID.test(message.doc))
-        return answer(false, new Error(`a document id is two dash-joined runs of [0-9a-z], not ${JSON.stringify(message.doc)}`))
-      if (this.docs.has(message.doc)) return answer(false, new Error(`document ${message.doc} said hello already`))
-      if (message.window !== sender) return answer(false, new Error(`the page says window ${message.window}, the runtime says ${sender}`))
-      if (this.#greeting.has(sender)) return answer(false, new Error(`window ${sender} is already saying hello`))
-      this.#greeting.add(sender)
-      let left: boolean
-      try {
-        left = await this.#leaving(sender)
-      } finally {
-        this.#greeting.delete(sender)
-      }
-      if (!left || this.docs.has(message.doc))
-        return answer(false, new Error(`window ${sender} already has a document; a document says hello once, before its scripts`))
-      const doc: Doc = {
-        id: message.doc, window: sender, boot: message.boot, url: message.url,
-        stream: null, closing: false, leaving: false, gone: false, queue: [], expected: 1, held: new Map(), done: new Set(),
-      }
-      this.docs.set(doc.id, doc)
-      setTimeout(() => {
-        if (!doc.stream && !doc.gone) this.#gone(doc)
-      }, Hub.CONNECT_MS)
-      return answer(true, await this.#owner.hello(doc, message))
-    }
     const doc = this.docs.get(message.doc)
     if (!doc || doc.window !== sender) return answer(false, new Error(`unknown document ${message.doc}`))
-    switch (message.op) {
-      case 'ipc':
-        answer(true, null)
-        return this.#inOrder(doc, message.seq, () => this.#owner.ipc(doc, message.channel, this.codec.decodeArgs(message.args), Hub.#ids(message.ports)))
-      case 'port':
-        answer(true, null)
-        return this.#inOrder(doc, message.seq, () => this.#owner.port(doc, String(message.id), String(message.data), Hub.#ids(message.ports)))
-      case 'portclose':
-        answer(true, null)
-        return this.#inOrder(doc, message.seq, () => this.#owner.portClose(doc, String(message.id)))
-      case 'invoke': {
-        const started = new Promise<unknown>((resolve) =>
-          this.#inOrder(doc, message.seq, () => resolve(this.#owner.invoke(doc, message.channel, this.codec.decodeArgs(message.args)))),
-        )
+    const done = new Promise<unknown>((resolve, reject) => {
+      const run = (): unknown => {
+        if (message.op === 'sync') return this.#owner.sync(doc, String(message.channel), this.codec.decodeArgs(message.args))
+        if (message.op === 'node') return this.#owner.node(doc, String(message.module), String(message.member), this.codec.decodeArgs(message.args))
+        throw new Error(`no blocking operation ${String((message as { op?: unknown }).op)}`)
+      }
+      const started = this.#inOrder(doc, message.seq, () => {
         try {
-          return answer(true, await started)
+          resolve(run())
         } catch (error) {
-          return answer(false, error)
+          reject(error)
         }
-      }
-      case 'sync': {
-        const done = new Promise<unknown>((resolve, reject) =>
-          this.#inOrder(doc, message.seq, () => {
-            try {
-              resolve(this.#owner.sync(doc, message.channel, this.codec.decodeArgs(message.args)))
-            } catch (error) {
-              reject(error)
-            }
-          }, true),
-        )
-        try {
-          return answer(true, await done)
-        } catch (error) {
-          return answer(false, error)
-        }
-      }
-      case 'node': {
-        const done = new Promise<unknown>((resolve) =>
-          this.#inOrder(doc, message.seq, () => resolve(this.#owner.node(doc, message.module, message.member, this.codec.decodeArgs(message.args))), message.blocking === true),
-        )
-        try {
-          return answer(true, await done)
-        } catch (error) {
-          return answer(false, error)
-        }
-      }
-      case 'reply': {
-        const call = this.#calls.get(message.id)
-        this.#calls.delete(message.id)
-        answer(true, null)
-        const value = this.codec.decode(message.value)
-        if (call) message.ok ? call.resolve(value) : call.reject(value)
-        return
-      }
-      case 'event':
-        answer(true, null)
-        return this.#owner.event(doc, message.name, this.codec.decode(message.data))
-      case 'close':
-        return answer(true, await this.#owner.close(doc))
-      case 'menu':
-        answer(true, null)
-        return this.#owner.menu(doc, message.item, message.accelerator === true)
+      }, true)
+      if (!started) reject(new Error(`call ${String(message.seq)} is out of sequence`))
+    })
+    try {
+      return answer(true, await done)
+    } catch (error) {
+      return answer(false, error)
     }
   }
 }

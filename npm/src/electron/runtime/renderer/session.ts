@@ -1,13 +1,12 @@
 import { Buffer } from 'buffer'
 import * as events from 'events'
-import { Codec } from '../codec.ts'
 import { BOOT_PAGE, PROTOCOL_PREFIX, REQUEST_KIND, type MenuNode, type Welcome, type WindowInfo } from '../protocol.ts'
 import { CjsLoader } from './cjs.ts'
 import { ElectronBindings } from '../bindings.ts'
 import { IpcRenderer, contextBridge, pathModule, processObject, unsupported, webFrame, webUtils } from './electron.ts'
 import { nodeModules } from './node.ts'
 import { PagePorts } from './ports.ts'
-import { Transport } from './transport.ts'
+import type { Transport } from './transport.ts'
 import * as util from 'util'
 import * as assert from 'assert'
 import * as stream from 'stream-browserify'
@@ -51,12 +50,10 @@ export interface IsolatedWorld {
   importInMainWorld(url: string): Promise<void>
 }
 
-export async function start(world: IsolatedWorld | null): Promise<void> {
+export async function start(world: IsolatedWorld | null, transport: Transport): Promise<void> {
   const page = window as unknown as Window & Record<string, unknown>
   const acde = ((await import('acde:window')) as { window: AcdeWindow }).window
   const boot = location.pathname === BOOT_PAGE
-  const codec = new Codec({ buffer: (bytes) => Buffer.from(bytes.buffer as ArrayBuffer, bytes.byteOffset, bytes.byteLength) })
-  const transport = new Transport(codec)
 
   async function openModule(): Promise<OpenFn> {
     return ((await import('acde:open')) as { open: OpenFn }).open
