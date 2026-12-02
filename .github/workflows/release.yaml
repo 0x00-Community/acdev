@@ -99,6 +99,9 @@ jobs:
           key: ${{ matrix.target }}
           workspaces: '. -> target'
           cache-on-failure: true
+      - name: Verify render dependencies through libacde
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        run: python3 scripts/release/check-render-dependencies.py
       - name: the libraries libacde links on Linux
         if: runner.os == 'Linux'
         run: |
