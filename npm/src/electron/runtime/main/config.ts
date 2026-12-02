@@ -8,6 +8,7 @@ export interface ShimConfig {
   readonly version: string
   readonly electron: string
   readonly chrome: string
+  readonly utility?: string
 }
 
 const path = process.getBuiltinModule('node:path')

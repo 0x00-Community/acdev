@@ -86,3 +86,25 @@ export interface MenuNode {
   readonly role: string | null
   readonly submenu: readonly MenuNode[] | null
 }
+
+export const UTILITY_ENV = 'ACDE_ELECTRON_UTILITY'
+
+export interface UtilitySetup {
+  readonly module: string
+  readonly prefix: string
+  readonly serviceName: string
+  readonly electron: string
+  readonly chrome: string
+  readonly appPath: string
+}
+
+export type ToChild =
+  | { readonly t: 'parent'; readonly data: string; readonly ports: readonly string[] }
+  | { readonly t: 'port'; readonly id: string; readonly data: string; readonly ports: readonly string[] }
+  | { readonly t: 'portclose'; readonly id: string }
+
+export type FromChild =
+  | { readonly t: 'ready' }
+  | { readonly t: 'parent'; readonly data: string }
+  | { readonly t: 'port'; readonly id: string; readonly data: string; readonly ports: readonly string[] }
+  | { readonly t: 'portclose'; readonly id: string }

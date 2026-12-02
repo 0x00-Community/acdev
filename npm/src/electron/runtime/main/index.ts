@@ -7,9 +7,10 @@ import {
   NativeTheme, PowerMonitor, Screen, Tray, autoUpdaterModule, clipboardModule, contentsViewClasses, crashReporterModule,
   desktopCapturerModule, dialogModule, globalShortcutModule, nativeImage, netModule, notificationClass,
   powerSaveBlockerModule, protocolModule, protocolResponse, safeStorageModule, sessionModule, shareMenuClass, shellModule,
-  systemPreferencesModule, touchBarClass, utilityProcessModule,
+  systemPreferencesModule, touchBarClass,
 } from './system.ts'
 import { channelClass } from './ports.ts'
+import { utilityProcessModule } from './utility.ts'
 import { BrowserWindow, WebContents, Windows, type BrowserWindow as Window } from './windows.ts'
 import { GLOBAL, PORT } from '../protocol.ts'
 
@@ -179,7 +180,7 @@ export function electronModule(config: ShimConfig): Record<string, unknown> {
     systemPreferences: systemPreferencesModule(theme),
     TouchBar: touchBarClass(),
     Tray,
-    utilityProcess: utilityProcessModule(),
+    utilityProcess: utilityProcessModule(() => windows.ports, config),
     View: views['View'],
     webContents: {
       getAllWebContents: () => windows.all().map((window) => window.webContents),

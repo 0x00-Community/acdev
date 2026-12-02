@@ -572,23 +572,6 @@ export function safeStorageModule(): object {
   }
 }
 
-export function utilityProcessModule(): object {
-  const { fork } = process.getBuiltinModule('node:child_process')
-  return {
-    fork(modulePath: string, args: string[] = [], options: Record<string, unknown> = {}) {
-      const child = fork(modulePath, args, {
-        cwd: options['cwd'] as string | undefined,
-        env: (options['env'] as NodeJS.ProcessEnv | undefined) ?? process.env,
-        stdio: options['stdio'] === 'pipe' ? 'pipe' : 'inherit',
-        serialization: 'advanced',
-      })
-      return Object.assign(child, {
-        postMessage: (message: unknown) => child.send(message as never),
-      })
-    },
-  }
-}
-
 export function desktopCapturerModule(): object {
   return {
     getSources: async () => {

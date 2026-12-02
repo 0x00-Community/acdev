@@ -6,6 +6,7 @@ import { BASE, BOOT_PAGE, CHROME_VERSION, GLOBAL, PRELOAD_MODULE } from './runti
 export interface ShimBundles {
   readonly main: string
   readonly renderer: string
+  readonly utility: string
 }
 
 export interface ShimPlacement {
@@ -60,7 +61,11 @@ export class ElectronShim {
       if (!built.success || !output) throw new Error(`bundling the Electron ${entry} failed: ${built.logs.join('\n')}`)
       return output.text()
     }
-    return { main: await one('main/index.ts', 'node', []), renderer: await one('renderer/index.ts', 'browser', ['acde:*']) }
+    return {
+      main: await one('main/index.ts', 'node', []),
+      renderer: await one('renderer/index.ts', 'browser', ['acde:*']),
+      utility: await one('utility/child.ts', 'node', []),
+    }
   }
 
   static place(web: string, backend: string, bundles: ShimBundles, placement: ShimPlacement): void {
@@ -86,6 +91,7 @@ export class ElectronShim {
     write(join(pkg, 'index.d.ts'), 'declare const electron: any\nexport = electron\n')
     write(join(backend, 'package.json'), '{ "type": "module" }\n')
     write(join(backend, 'electron-main.js'), bundles.main)
+    write(join(backend, 'electron-utility.js'), bundles.utility)
     const config = {
       appId: placement.appId,
       main: placement.main,
@@ -99,7 +105,7 @@ export class ElectronShim {
     write(join(backend, 'server.js'), [
       "import { fileURLToPath } from 'node:url'",
       "import { start } from './electron-main.js'",
-      `await start({ ...${JSON.stringify(config)}, appPath: fileURLToPath(new URL('../web/', import.meta.url)) })`,
+      `await start({ ...${JSON.stringify(config)}, appPath: fileURLToPath(new URL('../web/', import.meta.url)), utility: fileURLToPath(new URL('./electron-utility.js', import.meta.url)) })`,
       '',
     ].join('\n'))
   }

@@ -3,6 +3,9 @@ import { Codec } from '../../src/electron/runtime/codec.ts'
 import { Places } from '../../src/electron/runtime/main/config.ts'
 import { LISTENING, electronModule } from '../../src/electron/runtime/main/index.ts'
 import { appMenus, shortcutOf } from '../../src/electron/runtime/menus.ts'
+import { ElectronShim } from '../../src/electron/shim.ts'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { MenuNode, ToPage, Welcome } from '../../src/electron/runtime/protocol.ts'
 import { cleanup, tmp } from '../helpers.ts'
 
@@ -107,11 +110,12 @@ describe('where the app\'s files are for its windows', () => {
 describe('the main process and its windows', async () => {
   process.env['PORT'] = '0'
   process.env['ACDE_APP_DATA'] = tmp()
+  const placed = tmp()
+  const placement = { appId: 'probe', main: 'main.js', module: false, name: 'probe', productName: 'Probe', version: '1.2.3', electron: '39.2.0' }
+  ElectronShim.place(join(placed, 'web'), join(placed, 'backend'), await ElectronShim.build(), placement)
   const electron = electronModule({
-    appId: 'probe', appPath: '/pkg/web', main: 'main.js', module: false, name: 'probe', productName: 'Probe',
-    version: '1.2.3', electron: '39.2.0', chrome: '142.0.0.0',
+    ...placement, appPath: '/pkg/web', chrome: '142.0.0.0', utility: join(placed, 'backend', 'electron-utility.js'),
   }) as Record<string, any>
-
   const port = await (electron as unknown as Record<symbol, Promise<number>>)[LISTENING]
   const base = `http://127.0.0.1:${port}/__acde_electron`
   const info = {
@@ -335,6 +339,67 @@ describe('the main process and its windows', async () => {
     const message = await until('port')
     expect([message.id, codec.decode(message.data)]).toEqual(['page1.1', 'to the page port'])
   })
+
+  test('a utility process gets parentPort, argv and a port from the page; the page and the child talk over it', async () => {
+    const web = join(placed, 'web')
+    mkdirSync(web, { recursive: true })
+    writeFileSync(join(web, 'child.mjs'), `
+      import electron, { parentPort } from 'electron'
+      console.log('child up')
+      process.parentPort.on('message', (event) => {
+        if (event.data === 'about') process.parentPort.postMessage({ argv: process.argv.slice(2), type: process.type, same: parentPort === process.parentPort, electron: process.versions.electron, fetch: typeof electron.net.fetch })
+        if (event.data === 'port') {
+          const [port] = event.ports
+          port.on('message', (inner) => {
+            if (inner.data === 'pass') inner.ports[0].postMessage('over the passed port')
+            else port.postMessage('echo:' + inner.data)
+          })
+          port.start()
+        }
+        if (event.data === 'exit') process.exit(3)
+      })
+    `)
+    const child = electron['utilityProcess'].fork(join(web, 'child.mjs'), ['--flag', 'x'], { serviceName: 'probe-service', stdio: 'pipe' })
+    const out: string[] = []
+    child.stdout.on('data', (chunk: Buffer) => out.push(String(chunk)))
+    await new Promise((resolve) => child.once('spawn', resolve))
+    expect(typeof child.pid).toBe('number')
+    const next = () => new Promise<unknown>((resolve) => child.once('message', resolve))
+    child.postMessage('about')
+    expect(await next()).toEqual({ argv: ['--flag', 'x'], type: 'utility', same: true, electron: '39.2.0', fetch: 'function' })
+
+    const { port1, port2 } = new electron['MessageChannelMain']()
+    const heard: unknown[] = []
+    port1.on('message', (event: { data: unknown }) => heard.push(event.data))
+    port1.start()
+    child.postMessage('port', [port2])
+    port1.postMessage('main')
+    const extra = new electron['MessageChannelMain']()
+    const viaPassed: unknown[] = []
+    extra.port1.on('message', (event: { data: unknown }) => viaPassed.push(event.data))
+    extra.port1.start()
+    port1.postMessage('pass', [extra.port2])
+
+    let pagePort: unknown = null
+    electron['ipcMain'].once('page-port', (event: { ports: unknown[] }) => (pagePort = event.ports[0]))
+    await rpc({ op: 'ipc', doc: 'page1', seq: seq++, channel: 'page-port', args: codec.encodeArgs([]), ports: ['page1.2'] })
+    child.postMessage('port', [pagePort])
+    await rpc({ op: 'port', doc: 'page1', seq: seq++, id: 'page1.2', data: codec.encode('page') })
+    const echoed = await until('port')
+    expect([echoed.id, codec.decode(echoed.data)]).toEqual(['page1.2', 'echo:page'])
+    for (let i = 0; i < 50 && (heard.length < 1 || viaPassed.length < 1); i++) await settle()
+    expect([heard, viaPassed]).toEqual([['echo:main'], ['over the passed port']])
+
+    let portClosed = false
+    port1.on('close', () => (portClosed = true))
+    const exited = new Promise<number>((resolve) => child.once('exit', resolve))
+    child.postMessage('exit')
+    expect(await exited).toBe(3)
+    const pageClosed = await until('portclose')
+    expect(pageClosed.id).toBe('page1.2')
+    await settle()
+    expect([portClosed, child.pid, out.join('')]).toEqual([true, undefined, 'child up\n'])
+  }, 20_000)
 
   test('a close the main process prevents keeps the window; app paths sit in the app\'s data', async () => {
     const window = electron['BrowserWindow'].fromId(1)
