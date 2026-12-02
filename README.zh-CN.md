@@ -70,8 +70,7 @@ cargo build -p acdev                              # acdev runtime: target/debug/
 cd npm && bun install && bun run acdev -- --help  # 从源码跑命令行
 ```
 
-libacde 依赖一个 Blitz fork 和 acde-scene, 这两个是 GitHub 上的私有仓库, 经 ssh 拉取. 没有它们的权限, 从源码构建解析不了依赖;
-上面的安装脚本装的是编好的版本. 细节见 [docs/agents/runtime-build.md](docs/agents/runtime-build.md).
+公开的 libacde 子模块内含 Blitz 和场景 crate. 从源码构建用公开依赖. 细节见 [docs/agents/runtime-build.md](docs/agents/runtime-build.md).
 
 ### 分支
 

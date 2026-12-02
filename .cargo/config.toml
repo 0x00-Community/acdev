@@ -1,4 +1,3 @@
-# acde-scene is a private repository on GitHub: fetch git dependencies with the git CLI so ssh keys work
 [net]
 git-fetch-with-cli = true
 

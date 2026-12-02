@@ -18,9 +18,7 @@
   Linux ARM64 用 lld 链接 libacde, GNU ld 拒绝它的两个版本脚本.
   缓存: `Swatinem/rust-cache` (按目标分开, 所有 crate 共用一个 `CARGO_TARGET_DIR`) 和 bun 的安装缓存, macOS 按 10 倍计费, 靠它少编依赖.
   macOS 的 `MACOSX_DEPLOYMENT_TARGET` 是 11.0. Rust 版本和 bun 版本写在工作流的 `env` 里.
-- **私有依赖**: libacde-next 子模块、它的 blitz 子模块、Cargo 的 git 依赖 acde-scene、acss 都是私有仓库. 工作流用一个只读令牌 (secret
-  `RELEASE_DEPS_TOKEN`) 取它们: 检出用它, 另把 `ssh://git@github.com/`、`git@github.com:`、`https://github.com/` 改写成带令牌的 HTTPS 地址
-  (`git config --global url.*.insteadOf`), Cargo 照 `.cargo/config.toml` 用 git 命令行取, 也走这条. 不依赖 gitea.
+- **依赖**: 新 tag 的源码只用公开依赖. 手动重发仍依赖旧私库的 tag 时可配置只读 `RELEASE_DEPS_TOKEN`.
 - **publish** (五个都成功才跑): 检出发布的那个提交 (dist.ts、release-guard.ts 用它的), 另检出工作流所在提交的 `scripts/release/`
   (pack.sh、publish.sh 用这一份, 手动重发旧标签时它比那个提交新); `pack.sh` 把各平台程序打成归档, `dist.ts --runtime` 放进版本目录并写
   `SHA256SUMS`、`latest`、`latest.json`; 从归档起 CLI (`--help`、`acdev check`), `release-guard.ts` 查五个平台; 最后 `publish.sh` 上传.

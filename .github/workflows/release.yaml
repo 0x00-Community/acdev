@@ -79,11 +79,11 @@ jobs:
       CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
       MACOSX_DEPLOYMENT_TARGET: '11.0'
     steps:
-      - name: the private repositories (submodules and Cargo git dependencies) over HTTPS with the read-only token
+      - name: optional authentication for legacy release tags
         env:
           TOKEN: ${{ secrets.RELEASE_DEPS_TOKEN }}
         run: |
-          [ -n "$TOKEN" ] || { echo "::error::no RELEASE_DEPS_TOKEN secret"; exit 1; }
+          [ -n "$TOKEN" ] || exit 0
           base="https://x-access-token:$TOKEN@github.com/"
           git config --global url."$base".insteadOf 'ssh://git@github.com/'
           git config --global --add url."$base".insteadOf 'git@github.com:'
@@ -92,7 +92,7 @@ jobs:
         with:
           ref: ${{ needs.plan.outputs.sha }}
           submodules: recursive
-          token: ${{ secrets.RELEASE_DEPS_TOKEN }}
+          token: ${{ secrets.RELEASE_DEPS_TOKEN || github.token }}
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@master
         with:
@@ -155,11 +155,11 @@ jobs:
       SHA: ${{ needs.plan.outputs.sha }}
       TARGETS: x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu,x86_64-pc-windows-msvc,aarch64-apple-darwin,x86_64-apple-darwin
     steps:
-      - name: the private libacde-next submodule over HTTPS with the read-only token
+      - name: optional authentication for legacy release tags
         env:
           TOKEN: ${{ secrets.RELEASE_DEPS_TOKEN }}
         run: |
-          [ -n "$TOKEN" ] || { echo "::error::no RELEASE_DEPS_TOKEN secret"; exit 1; }
+          [ -n "$TOKEN" ] || exit 0
           git config --global url."https://x-access-token:$TOKEN@github.com/".insteadOf 'https://github.com/'
       - name: the release's own commit
         uses: actions/checkout@v5
@@ -167,7 +167,7 @@ jobs:
           ref: ${{ env.SHA }}
           path: src
           submodules: true
-          token: ${{ secrets.RELEASE_DEPS_TOKEN }}
+          token: ${{ secrets.RELEASE_DEPS_TOKEN || github.token }}
           persist-credentials: false
       - name: this workflow's packing and publishing scripts (newer than the release's commit when dispatched)
         uses: actions/checkout@v5

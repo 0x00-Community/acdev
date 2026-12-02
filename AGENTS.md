@@ -53,7 +53,7 @@ acdev 是 Dopame 的开发仓库, 方向是多平台模拟器: 内部用各平�
 - 命令、参数、配置字段、清单、`acde:` 模块、测试 API、MCP 工具、对外可见的行为变了, 同一个提交里改 skill (`npm/skills/acdev/`, 见 `docs/agents/skills.md`); skill 只写对外的用法, 实现和取舍写在 `docs/agents/`.
 - 系统调用走 rustix, 不直接依赖 libc; rustix 没有的用专门的 crate (signal-hook、jiff). 按平台的代码用 `#[cfg]` / `cfg_select!`, 先用 std.
 - 依赖版本 1.0 及以上只写主版本号 (`wgpu = "30"`), 0.x 写到次版本 (`log = "0.4"`), 用最新的. 0.x 只写 `"0"` 时, workspace 版本号一变 cargo 会把它们解到旧锁里的老版本上.
-- `Cargo.lock` 不入库, 按子模块里的 libacde 解析; acde-scene 以 git 依赖钉和子模块里 libacde 同一个提交. 升 libacde 就是把子模块指到新提交, 同时对齐 acde-scene 的 `rev`. 更新依赖见 `docs/agents/runtime-build.md`「依赖与 Cargo.lock」. `npm/bun.lock` 进 git, 改依赖时放在同一个提交里.
+- `Cargo.lock` 不入库, 按子模块里的 libacde 解析; 场景源码随 libacde 子模块更新. 更新依赖见 `docs/agents/runtime-build.md`「依赖与 Cargo.lock」. `npm/bun.lock` 进 git, 改依赖时放在同一个提交里.
 - 诊断用 `log` 的宏, 不用 `eprintln!` (测试、命令行输出除外).
 - 格式化: Rust 只格式化自己改的文件: `rustfmt --edition 2024 --config-path rustfmt.toml <文件...>` (宽 160). 不跑不带参数的 `cargo fmt` / `cargo fmt --all`: 路径依赖 (子模块 `vendor/libacde-next` 和它的 `vendor/blitz`) 会被一起改写.
 - Cargo.toml / package.json 里的仓库地址写 `https://github.com/0x00-Community/acdev`.

@@ -75,8 +75,7 @@ cargo build -p acdev                              # acdev runtime: target/debug/
 cd npm && bun install && bun run acdev -- --help  # the CLI from source
 ```
 
-libacde depends on a Blitz fork and on acde-scene, which are private GitHub repositories fetched over ssh. Without access
-to them a build from source does not resolve; the installers above ship ready-made builds. Details:
+The public libacde submodule includes Blitz and the scene crate. Source builds use public dependencies. Details:
 [docs/agents/runtime-build.md](docs/agents/runtime-build.md).
 
 ### Branches

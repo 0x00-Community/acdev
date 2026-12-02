@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use acde::model::{BTN_LEFT, Injected, Pen, WheelSource};
 use acde_hostwin::Shell;
-use acde_scene::input::{Event, pace};
+use acde::scene::input::{Event, pace};
 
 const BTN_RIGHT: u32 = 0x111;
 const BTN_MIDDLE: u32 = 0x112;

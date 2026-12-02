@@ -2,9 +2,8 @@
 
 > 路径相对仓库根。
 
-运行时库是子模块 `vendor/libacde-next` 里的 libacde (path 依赖, 不是本工作区的成员, 自成一个工作区), 它的 `vendor/blitz` 又是子模块
-(`git submodule update --init --recursive`); acde-scene 是 git 依赖 (`Akira-TL/acde-scene`, 私有仓库, `.cargo/config.toml` 让 cargo 用 git 命令行取, ssh 密钥才生效),
-`rev` 和子模块里 libacde 钉的同一个提交. rusty_v8 的预编译包可用 `RUSTY_V8_MIRROR` 指向自己的镜像. `Cargo.lock` 不入库, 见下文「依赖与 Cargo.lock」.
+运行时库来自公开的 `vendor/libacde-next` 子模块. 宿主使用 `acde::scene`，客户机代理取同一个子模块的 `scene/`.
+rusty_v8 的预编译包可用 `RUSTY_V8_MIRROR` 指向自己的镜像. `Cargo.lock` 不入库, 见下文「依赖与 Cargo.lock」.
 
 ```sh
 cargo build -p acdev                              # target/debug/acdev
@@ -75,7 +74,7 @@ SHA-256 校验, 所以根包在 Windows MSVC (x86_64) 上直接依赖 `mach-dxco
 - `Cargo.lock` 不入库 (`.gitignore`): 锁文件由每个检出按子模块里的 libacde 自己解析生成; libacde 的直接依赖都写死了版本,
   间接依赖每次重新解析, 要复现一次构建, 记下本仓库的提交 (它钉住了子模块) 即可. 另编的 `crates/acdevd`、`crates/acdev-agent`、`crates/acdevtool` 同样不入库.
 - 版本号提交在仓库里: `Cargo.toml` 的 `[workspace.package]` 和 `npm/package.json`. libacde 的版本号归 libacde.
-- 升 libacde: 把子模块指到 libacde-next 的新提交, 同时把根 `Cargo.toml` 和 `crates/acdev-agent/Cargo.toml` 里 acde-scene 的 `rev` 对齐到它钉的那个.
+- 升 libacde 时更新子模块提交. 场景源码随子模块更新.
 - 只升某一个包用 `cargo update -p <包>`; libacde 改了依赖 (Cargo.toml 增删或改版本要求) 后, 本地已有的锁文件跟着 `cargo update -p libacde` (必要时加上新依赖的名字).
 
 ## 全局分配器 (`src/main.rs`)
