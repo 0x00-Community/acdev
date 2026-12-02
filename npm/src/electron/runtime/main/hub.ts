@@ -35,6 +35,7 @@ export class Hub {
   readonly codec: Codec
   readonly docs = new Map<string, Doc>()
   readonly #owner: HubOwner
+  readonly #greeting = new Set<number>()
   readonly #calls = new Map<number, { resolve(value: unknown): void; reject(error: unknown): void; doc: Doc }>()
   #next = 1
 
@@ -186,7 +187,16 @@ export class Hub {
     if (message.op === 'hello') {
       if (this.docs.has(message.doc)) return answer(false, new Error(`document ${message.doc} said hello already`))
       if (message.window !== sender) return answer(false, new Error(`the page says window ${message.window}, the runtime says ${sender}`))
-      if (!(await this.#leaving(sender))) return answer(false, new Error(`window ${sender} already has a document; a document says hello once, before its scripts`))
+      if (this.#greeting.has(sender)) return answer(false, new Error(`window ${sender} is already saying hello`))
+      this.#greeting.add(sender)
+      let left: boolean
+      try {
+        left = await this.#leaving(sender)
+      } finally {
+        this.#greeting.delete(sender)
+      }
+      if (!left || this.docs.has(message.doc))
+        return answer(false, new Error(`window ${sender} already has a document; a document says hello once, before its scripts`))
       const doc: Doc = {
         id: message.doc, window: sender, boot: message.boot, url: message.url,
         stream: null, closing: false, gone: false, queue: [], expected: 1, held: new Map(), done: new Set(),

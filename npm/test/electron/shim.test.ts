@@ -112,7 +112,7 @@ describe('the main process and its windows', async () => {
     width: 800, height: 600, screen: { width: 1440, height: 900, availWidth: 1440, availHeight: 860 },
     scale: 2, dark: false, state: 'normal', focused: true, title: '',
   }
-  const windows: Record<string, number> = { boot1: 7, page1: 7, boot2: 9, page9: 9, intruder: 7 }
+  const windows: Record<string, number> = { boot1: 7, page1: 7, boot2: 9, page9: 9, intruder: 7, 'twin-a': 7, 'twin-b': 7 }
   const rpc = async (message: Record<string, unknown>, sender = windows[String(message['doc'])] ?? 0) => {
     const response = await fetch(`${base}/rpc`, { method: 'POST', body: JSON.stringify(message), headers: { 'acde-window': String(sender) } })
     const { ok, value } = (await response.json()) as { ok: boolean; value: string }
@@ -219,7 +219,12 @@ describe('the main process and its windows', async () => {
       rpc({ op: 'hello', doc: 'intruder', window: 7, url: 'http://acde.local/__acde_electron/boot.html', boot: true, bw: pending.id, info }),
     ).rejects.toThrow('window 7 already has a document')
     pending.destroy()
-  })
+    const twice = await Promise.allSettled([
+      rpc({ op: 'hello', doc: 'twin-a', window: 7, url: 'http://acde.local/', boot: false, bw: null, info }),
+      rpc({ op: 'hello', doc: 'twin-b', window: 7, url: 'http://acde.local/', boot: false, bw: null, info }),
+    ])
+    expect(twice.map((r) => r.status)).toEqual(['rejected', 'rejected'])
+  }, 15_000)
 
   test('only a window that is not sandboxed reaches Node.js in the main process', async () => {
     const codec = new Codec()
