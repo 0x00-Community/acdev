@@ -111,6 +111,7 @@ describe('the main process and its windows', async () => {
     appId: 'probe', appPath: '/pkg/web', main: 'main.js', module: false, name: 'probe', productName: 'Probe',
     version: '1.2.3', electron: '39.2.0', chrome: '142.0.0.0',
   }) as Record<string, any>
+
   const port = await (electron as unknown as Record<symbol, Promise<number>>)[LISTENING]
   const base = `http://127.0.0.1:${port}/__acde_electron`
   const info = {
@@ -273,6 +274,66 @@ describe('the main process and its windows', async () => {
     await boot.close()
     await rpc({ op: 'hello', doc: 'page9', window: 9, url: 'http://acde.local/child.html', boot: false, bw: null, info })
     await expect(rpc({ op: 'node', doc: 'page9', seq: 1, module: 'os', member: 'platform', args: codec.encodeArgs([]) })).rejects.toThrow(/a sandboxed window has no Node.js/)
+  })
+
+  const codec = new Codec()
+  let seq = 8
+  const until = async <T extends ToPage['t']>(t: T, stream = pageStream!): Promise<Extract<ToPage, { t: T }>> => {
+    for (;;) {
+      const message = await stream.next()
+      if (message.t === t) return message as Extract<ToPage, { t: T }>
+    }
+  }
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
+
+  test('webContents.postMessage hands a MessagePortMain to the page, which talks back on it and closes it', async () => {
+    const window = electron['BrowserWindow'].fromId(1)
+    const { port1, port2 } = new electron['MessageChannelMain']()
+    const got: unknown[] = []
+    port1.on('message', (event: { data: unknown }) => got.push(event.data))
+    let closed = false
+    port1.on('close', () => (closed = true))
+    port1.start()
+    port1.postMessage('queued for the page')
+    window.webContents.postMessage('take-port', { why: 'test' }, [port2])
+    const ipc = await until('ipc')
+    expect([ipc.channel, codec.decodeArgs(ipc.args), ipc.ports?.length]).toEqual(['take-port', [{ why: 'test' }], 1])
+    const id = ipc.ports![0]!
+    const queued = await until('port')
+    expect([queued.id, codec.decode(queued.data)]).toEqual([id, 'queued for the page'])
+    await rpc({ op: 'port', doc: 'page1', seq: seq++, id, data: codec.encode({ back: 1 }) })
+    await settle()
+    expect(got).toEqual([{ back: 1 }])
+    await expect(rpc({ op: 'port', doc: 'page9', seq: 2, id, data: codec.encode('not yours') })).resolves.toBeNull()
+    await settle()
+    expect(got).toEqual([{ back: 1 }])
+    await rpc({ op: 'portclose', doc: 'page1', seq: seq++, id })
+    await settle()
+    expect(closed).toBe(true)
+  })
+
+  test('ipcRenderer.postMessage gives the main process event.ports; webContents.ipc answers before ipcMain', async () => {
+    const window = electron['BrowserWindow'].fromId(1)
+    const seen: string[] = []
+    let received: { ports: unknown[]; senderFrame: { url: string; origin: string } } | null = null
+    electron['ipcMain'].on('give-port', (event: typeof received) => {
+      seen.push('ipcMain')
+      received = event
+    })
+    window.webContents.ipc.on('give-port', () => seen.push('webContents.ipc'))
+    electron['ipcMain'].handle('who', () => 'ipcMain')
+    window.webContents.ipc.handle('who', () => 'webContents.ipc')
+    await rpc({ op: 'ipc', doc: 'page1', seq: seq++, channel: 'give-port', args: codec.encodeArgs(['hello']), ports: ['page1.1', 'other.1'] })
+    expect(seen).toEqual(['webContents.ipc', 'ipcMain'])
+    expect(received!.ports.length).toBe(1)
+    expect([received!.senderFrame.url, received!.senderFrame.origin]).toEqual(['file:///pkg/web/index.html', 'file://'])
+    expect(await rpc({ op: 'invoke', doc: 'page1', seq: seq++, channel: 'who', args: codec.encodeArgs([]) })).toBe('webContents.ipc')
+    window.webContents.ipc.removeHandler('who')
+    expect(await rpc({ op: 'invoke', doc: 'page1', seq: seq++, channel: 'who', args: codec.encodeArgs([]) })).toBe('ipcMain')
+    const port = received!.ports[0] as { postMessage(data: unknown): void; on(name: string, run: (e: { data: unknown }) => void): void; start(): void }
+    port.postMessage('to the page port')
+    const message = await until('port')
+    expect([message.id, codec.decode(message.data)]).toEqual(['page1.1', 'to the page port'])
   })
 
   test('a close the main process prevents keeps the window; app paths sit in the app\'s data', async () => {

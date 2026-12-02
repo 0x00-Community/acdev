@@ -5,10 +5,11 @@ import { Menu, MenuItem, type RoleActions } from './menu.ts'
 import { inert, note, unsupported } from './report.ts'
 import {
   NativeTheme, PowerMonitor, Screen, Tray, autoUpdaterModule, clipboardModule, contentsViewClasses, crashReporterModule,
-  desktopCapturerModule, dialogModule, globalShortcutModule, messageChannelClass, nativeImage, netModule, notificationClass,
+  desktopCapturerModule, dialogModule, globalShortcutModule, nativeImage, netModule, notificationClass,
   powerSaveBlockerModule, protocolModule, protocolResponse, safeStorageModule, sessionModule, shareMenuClass, shellModule,
   systemPreferencesModule, touchBarClass, utilityProcessModule,
 } from './system.ts'
+import { channelClass } from './ports.ts'
 import { BrowserWindow, WebContents, Windows, type BrowserWindow as Window } from './windows.ts'
 import { GLOBAL, PORT } from '../protocol.ts'
 
@@ -159,7 +160,7 @@ export function electronModule(config: ShimConfig): Record<string, unknown> {
     ipcMain,
     Menu,
     MenuItem,
-    MessageChannelMain: messageChannelClass(),
+    MessageChannelMain: channelClass(() => windows.ports),
     nativeImage,
     nativeTheme: theme,
     net: netModule(),

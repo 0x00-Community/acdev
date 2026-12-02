@@ -1,4 +1,5 @@
 import { EventEmitter } from 'events'
+import type { PagePorts } from './ports.ts'
 import type { Transport } from './transport.ts'
 import type { Welcome } from '../protocol.ts'
 
@@ -12,10 +13,12 @@ export function unsupported(what: string, why = 'not supported on acde yet'): vo
 
 export class IpcRenderer extends EventEmitter {
   readonly #transport: Transport
+  readonly #ports: PagePorts
 
-  constructor(transport: Transport) {
+  constructor(transport: Transport, ports: PagePorts) {
     super()
     this.#transport = transport
+    this.#ports = ports
   }
 
   send(channel: string, ...args: unknown[]): void {
@@ -31,8 +34,8 @@ export class IpcRenderer extends EventEmitter {
   }
 
   postMessage(channel: string, message: unknown, transfer?: unknown[]): void {
-    if (transfer && transfer.length > 0) unsupported('ipcRenderer.postMessage with MessagePorts')
-    this.send(channel, message)
+    const ports = transfer === undefined || transfer === null ? [] : this.#ports.bridge([...transfer])
+    this.#transport.send(String(channel), [message], ports)
   }
 
   sendTo(): void {
@@ -43,8 +46,8 @@ export class IpcRenderer extends EventEmitter {
     unsupported('ipcRenderer.sendToHost')
   }
 
-  deliver(channel: string, args: unknown[]): void {
-    this.emit(channel, { sender: this, senderId: 0, ports: [] }, ...args)
+  deliver(channel: string, args: unknown[], ports: readonly string[]): void {
+    this.emit(channel, { sender: this, senderId: 0, ports: this.#ports.adopt(ports) }, ...args)
   }
 }
 

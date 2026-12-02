@@ -651,16 +651,6 @@ export function touchBarClass(): unknown {
   })
 }
 
-export function messageChannelClass(): unknown {
-  return class MessageChannelMain {
-    constructor() {
-      unsupported('MessageChannelMain')
-      const { MessageChannel } = process.getBuiltinModule('node:worker_threads')
-      return new MessageChannel()
-    }
-  }
-}
-
 export function resolveFile(given: string): string {
   return given.startsWith('file:') ? fileURLToPath(given) : given
 }

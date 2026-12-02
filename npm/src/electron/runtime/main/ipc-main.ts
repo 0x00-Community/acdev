@@ -6,6 +6,7 @@ type Handler = (event: object, ...args: unknown[]) => unknown
 
 export const DELIVER = Symbol('deliver')
 export const INVOKE = Symbol('invoke')
+export const HANDLES = Symbol('handles')
 
 export class IpcMain extends (EventEmitter as unknown as new () => NodeEmitter) {
   readonly #handlers = new Map<string, Handler>()
@@ -24,6 +25,10 @@ export class IpcMain extends (EventEmitter as unknown as new () => NodeEmitter) 
 
   removeHandler(channel: string): void {
     this.#handlers.delete(channel)
+  }
+
+  [HANDLES](channel: string): boolean {
+    return this.#handlers.has(channel)
   }
 
   [DELIVER](channel: string, event: object, args: unknown[]): boolean {

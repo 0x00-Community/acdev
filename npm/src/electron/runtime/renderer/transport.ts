@@ -3,6 +3,11 @@ import { BASE, type FromPage, type Hello, type ToPage, type Welcome } from '../p
 
 type Call = (op: string, args: unknown[]) => unknown
 
+export interface PortSink {
+  deliver(id: string, data: unknown, ports: readonly string[]): void
+  closed(id: string): void
+}
+
 const nativeFetch = globalThis.fetch.bind(globalThis)
 const NativeEventSource = globalThis.EventSource
 const NativeXhr = globalThis.XMLHttpRequest
@@ -27,7 +32,8 @@ export class Transport {
   #seq = 1
   #source: EventSource | null = null
   #calls: Call = () => undefined
-  #ipc: (channel: string, args: unknown[]) => void = () => {}
+  #ipc: (channel: string, args: unknown[], ports: readonly string[]) => void = () => {}
+  #ports: PortSink = { deliver: () => {}, closed: () => {} }
 
   constructor(codec: Codec) {
     this.codec = codec
@@ -38,9 +44,10 @@ export class Transport {
     return (await this.#post({ op: 'hello', doc: this.doc, ...hello })) as Welcome
   }
 
-  listen(calls: Call, ipc: (channel: string, args: unknown[]) => void): void {
+  listen(calls: Call, ipc: (channel: string, args: unknown[], ports: readonly string[]) => void, ports: PortSink): void {
     this.#calls = calls
     this.#ipc = ipc
+    this.#ports = ports
     const source = new NativeEventSource(`${BASE}/events?doc=${encodeURIComponent(this.doc)}`)
     source.onmessage = (event) => this.#message(parse(String(event.data)) as ToPage)
     this.#source = source
@@ -52,10 +59,9 @@ export class Transport {
   }
 
   #message(message: ToPage): void {
-    if (message.t === 'ipc') {
-      this.#ipc(message.channel, this.codec.decodeArgs(message.args))
-      return
-    }
+    if (message.t === 'ipc') return this.#ipc(message.channel, this.codec.decodeArgs(message.args), message.ports ?? [])
+    if (message.t === 'port') return this.#ports.deliver(message.id, this.codec.decode(message.data), message.ports)
+    if (message.t === 'portclose') return this.#ports.closed(message.id)
     const id = message.id
     let result: unknown
     try {
@@ -74,8 +80,17 @@ export class Transport {
     return this.#post({ op: 'reply', doc: this.doc, id, ok, value: this.codec.encode(value) }).catch(() => undefined)
   }
 
-  send(channel: string, args: unknown[]): void {
-    void this.#post({ op: 'ipc', doc: this.doc, seq: this.#seq++, channel, args: this.codec.encodeArgs(args) }).catch(() => undefined)
+  send(channel: string, args: unknown[], ports: readonly string[] = []): void {
+    const message: FromPage = { op: 'ipc', doc: this.doc, seq: this.#seq++, channel, args: this.codec.encodeArgs(args), ...(ports.length > 0 && { ports }) }
+    void this.#post(message).catch(() => undefined)
+  }
+
+  port(id: string, data: unknown, ports: readonly string[]): void {
+    void this.#post({ op: 'port', doc: this.doc, seq: this.#seq++, id, data: this.codec.encode(data), ...(ports.length > 0 && { ports }) }).catch(() => undefined)
+  }
+
+  portClose(id: string): void {
+    void this.#post({ op: 'portclose', doc: this.doc, seq: this.#seq++, id }).catch(() => undefined)
   }
 
   invoke(channel: string, args: unknown[]): Promise<unknown> {
@@ -126,7 +141,6 @@ export class Transport {
   menu(item: string): void {
     void this.#post({ op: 'menu', doc: this.doc, item }).catch(() => undefined)
   }
-
 
   async #post(message: FromPage): Promise<unknown> {
     const response = await nativeFetch(`${BASE}/rpc`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: stringify(message) })

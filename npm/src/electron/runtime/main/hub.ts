@@ -20,7 +20,9 @@ export interface Doc {
 
 export interface HubOwner {
   hello(doc: Doc, hello: Hello): Promise<Welcome>
-  ipc(doc: Doc, channel: string, args: unknown[]): void
+  ipc(doc: Doc, channel: string, args: unknown[], ports: readonly string[]): void
+  port(doc: Doc, id: string, data: string, ports: readonly string[]): void
+  portClose(doc: Doc, id: string): void
   invoke(doc: Doc, channel: string, args: unknown[]): Promise<unknown>
   sync(doc: Doc, channel: string, args: unknown[]): unknown
   event(doc: Doc, name: string, data: unknown): void
@@ -141,6 +143,10 @@ export class Hub {
     }
   }
 
+  static #ids(given: unknown): string[] {
+    return Array.isArray(given) ? given.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length < 200) : []
+  }
+
   static sender(request: IncomingMessage): number | null {
     const given = request.headers[WINDOW_HEADER]
     const window = typeof given === 'string' && /^\d+$/.test(given) ? Number(given) : NaN
@@ -217,7 +223,13 @@ export class Hub {
     switch (message.op) {
       case 'ipc':
         answer(true, null)
-        return this.#inOrder(doc, message.seq, () => this.#owner.ipc(doc, message.channel, this.codec.decodeArgs(message.args)))
+        return this.#inOrder(doc, message.seq, () => this.#owner.ipc(doc, message.channel, this.codec.decodeArgs(message.args), Hub.#ids(message.ports)))
+      case 'port':
+        answer(true, null)
+        return this.#inOrder(doc, message.seq, () => this.#owner.port(doc, String(message.id), String(message.data), Hub.#ids(message.ports)))
+      case 'portclose':
+        answer(true, null)
+        return this.#inOrder(doc, message.seq, () => this.#owner.portClose(doc, String(message.id)))
       case 'invoke': {
         const started = new Promise<unknown>((resolve) =>
           this.#inOrder(doc, message.seq, () => resolve(this.#owner.invoke(doc, message.channel, this.codec.decodeArgs(message.args)))),

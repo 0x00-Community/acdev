@@ -3,6 +3,8 @@ import { Hub, type Doc, type HubOwner } from './hub.ts'
 import { Places, type ShimConfig } from './config.ts'
 import { note, unsupported } from './report.ts'
 import { NodeBridge } from './node-bridge.ts'
+import { IpcMain, DELIVER, INVOKE, HANDLES } from './ipc-main.ts'
+import { MessagePortMain, PortRouter, type PortLink } from './ports.ts'
 import type { Hello, MenuNode, Prefs, WindowInfo, Welcome } from '../protocol.ts'
 
 const { EventEmitter } = process.getBuiltinModule('node:events')
@@ -50,7 +52,8 @@ export class WebContents extends (EventEmitter as unknown as new () => NodeEmitt
   #loading = false
   #zoom = 1
   #openHandler: OpenHandler | null = null
-  #queue: [string, unknown[]][] = []
+  #queue: [string, unknown[], MessagePortMain[]][] = []
+  readonly ipc = new IpcMain()
   readonly session: unknown
   readonly debugger: unknown
   readonly mainFrame: unknown
@@ -163,17 +166,28 @@ export class WebContents extends (EventEmitter as unknown as new () => NodeEmitt
 
   send(channel: string, ...args: unknown[]): void {
     if (this.isDestroyed()) throw new Error('Object has been destroyed')
-    const doc = this.#window.doc
-    if (!doc || doc.boot) {
-      this.#queue.push([channel, args])
-      return
-    }
-    this.#windows.hub.send(doc, { t: 'ipc', channel, args: this.#windows.hub.codec.encodeArgs(args) })
+    this.#post(channel, args, [])
   }
 
-  postMessage(channel: string, message: unknown, transfer?: unknown[]): void {
-    if (transfer && transfer.length > 0) unsupported('webContents.postMessage with MessagePorts')
-    this.send(channel, message)
+  #post(channel: string, args: unknown[], ports: MessagePortMain[]): void {
+    const doc = this.#window.doc
+    if (!doc || doc.boot) {
+      this.#queue.push([channel, args, ports])
+      return
+    }
+    const ids = ports.map((port) => port.id)
+    this.#windows.hub.send(doc, { t: 'ipc', channel, args: this.#windows.hub.codec.encodeArgs(args), ...(ids.length > 0 && { ports: ids }) })
+    this.#windows.handPorts(doc, ids)
+  }
+
+  postMessage(channel: string, message: unknown, transfer: unknown[] = []): void {
+    if (this.isDestroyed()) throw new Error('Object has been destroyed')
+    const ports = (Array.isArray(transfer) ? transfer : []).map((port) => {
+      if (!(port instanceof MessagePortMain)) throw new TypeError('webContents.postMessage: transfer lists MessagePortMain objects')
+      return port
+    })
+    for (const port of ports) this.#windows.ports.detach(port)
+    this.#post(channel, [message], ports)
   }
 
   sendToFrame(_frame: unknown, channel: string, ...args: unknown[]): void {
@@ -183,7 +197,7 @@ export class WebContents extends (EventEmitter as unknown as new () => NodeEmitt
   flush(): void {
     const doc = this.#window.doc
     if (!doc || doc.boot) return
-    for (const [channel, args] of this.#queue.splice(0)) this.#windows.hub.send(doc, { t: 'ipc', channel, args: this.#windows.hub.codec.encodeArgs(args) })
+    for (const [channel, args, ports] of this.#queue.splice(0)) this.#post(channel, args, ports)
   }
 
   async executeJavaScript(code: string, _userGesture?: boolean): Promise<unknown> {
@@ -942,6 +956,8 @@ export class Windows implements HubOwner {
   readonly #unbound: { doc: Doc; since: number }[] = []
   readonly #protocols = new Map<string, unknown>()
   readonly #node = new NodeBridge()
+  readonly #links = new Map<Doc, PortLink>()
+  readonly ports: PortRouter
   readonly #serveProtocol: (record: unknown, request: Request, root: string) => Promise<Response>
   #focused: BrowserWindow | null = null
   #next = 1
@@ -961,6 +977,7 @@ export class Windows implements HubOwner {
     this.session = options.session
     this.nativeImage = options.nativeImage
     this.hub = new Hub(this)
+    this.ports = new PortRouter(this.hub.codec)
     Windows.current = this
   }
 
@@ -1112,10 +1129,12 @@ export class Windows implements HubOwner {
     }
   }
 
-  ipc(doc: Doc, channel: string, args: unknown[]): void {
+  ipc(doc: Doc, channel: string, args: unknown[], ports: readonly string[]): void {
     const window = this.#of(doc)
     if (!window) return
-    const event = this.#event(window, doc)
+    const link = this.#link(doc)
+    const event = { ...this.#event(window, doc), ports: this.#bridged(doc, link, ports).map((id) => this.ports.main(id)) }
+    window.webContents.ipc[DELIVER](channel, event, args)
     this.#ipc.deliver(channel, event, args)
     window.webContents.emit('ipc-message', event, channel, ...args)
   }
@@ -1123,16 +1142,51 @@ export class Windows implements HubOwner {
   invoke(doc: Doc, channel: string, args: unknown[]): Promise<unknown> {
     const window = this.#of(doc)
     if (!window) return Promise.reject(new Error('the window is gone'))
-    return this.#ipc.invoke(channel, this.#event(window, doc), args)
+    const event = this.#event(window, doc)
+    const own = window.webContents.ipc
+    return own[HANDLES](channel) ? own[INVOKE](channel, event, args) : this.#ipc.invoke(channel, event, args)
   }
 
   sync(doc: Doc, channel: string, args: unknown[]): unknown {
     const window = this.#of(doc)
     if (!window) throw new Error('the window is gone')
     const event = this.#event(window, doc) as { returnValue: unknown }
+    window.webContents.ipc[DELIVER](channel, event, args)
     this.#ipc.deliver(channel, event, args)
     window.webContents.emit('ipc-message-sync', event, channel, ...args)
     return event.returnValue
+  }
+
+  port(doc: Doc, id: string, data: string, ports: readonly string[]): void {
+    const link = this.#link(doc)
+    if (!this.ports.owns(link, id)) return
+    this.ports.send(id, data, this.#bridged(doc, link, ports))
+  }
+
+  portClose(doc: Doc, id: string): void {
+    if (this.ports.owns(this.#link(doc), id)) this.ports.close(id)
+  }
+
+  #bridged(doc: Doc, link: PortLink, ids: readonly string[]): string[] {
+    return ids.filter((id) => id.startsWith(`${doc.id}.`) && !this.ports.known(id)).map((id) => this.ports.bridged(link, id))
+  }
+
+  #link(doc: Doc): PortLink {
+    let link = this.#links.get(doc)
+    if (!link) {
+      const hub = this.hub
+      link = {
+        name: doc.id,
+        deliver: (id, data, ports) => void hub.send(doc, { t: 'port', id, data, ports: [...ports] }),
+        closed: (id) => void hub.send(doc, { t: 'portclose', id }),
+      }
+      this.#links.set(doc, link)
+    }
+    return link
+  }
+
+  handPorts(doc: Doc, ids: readonly string[]): void {
+    this.ports.give(this.#link(doc), ids)
   }
 
   #event(window: BrowserWindow, doc: Doc): object {
@@ -1241,6 +1295,11 @@ export class Windows implements HubOwner {
   }
 
   disconnected(doc: Doc): void {
+    const link = this.#links.get(doc)
+    if (link) {
+      this.#links.delete(doc)
+      this.ports.forget(link)
+    }
     const unbound = this.#unbound.findIndex((entry) => entry.doc === doc)
     if (unbound >= 0) this.#unbound.splice(unbound, 1)
     const window = this.#of(doc)

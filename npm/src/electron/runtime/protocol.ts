@@ -58,7 +58,9 @@ export interface Welcome {
 export type FromPage =
   | Hello
   | { readonly op: 'prefs'; readonly doc: string; readonly window: number }
-  | { readonly op: 'ipc'; readonly doc: string; readonly seq: number; readonly channel: string; readonly args: string }
+  | { readonly op: 'ipc'; readonly doc: string; readonly seq: number; readonly channel: string; readonly args: string; readonly ports?: readonly string[] }
+  | { readonly op: 'port'; readonly doc: string; readonly seq: number; readonly id: string; readonly data: string; readonly ports?: readonly string[] }
+  | { readonly op: 'portclose'; readonly doc: string; readonly seq: number; readonly id: string }
   | { readonly op: 'invoke'; readonly doc: string; readonly seq: number; readonly channel: string; readonly args: string }
   | { readonly op: 'sync'; readonly doc: string; readonly seq: number; readonly channel: string; readonly args: string }
   | { readonly op: 'reply'; readonly doc: string; readonly id: number; readonly ok: boolean; readonly value: string }
@@ -68,7 +70,9 @@ export type FromPage =
   | { readonly op: 'node'; readonly doc: string; readonly seq: number; readonly module: string; readonly member: string; readonly args: string; readonly blocking?: true }
 
 export type ToPage =
-  | { readonly t: 'ipc'; readonly channel: string; readonly args: string }
+  | { readonly t: 'ipc'; readonly channel: string; readonly args: string; readonly ports?: readonly string[] }
+  | { readonly t: 'port'; readonly id: string; readonly data: string; readonly ports: readonly string[] }
+  | { readonly t: 'portclose'; readonly id: string }
   | { readonly t: 'call'; readonly id: number; readonly op: string; readonly args: string }
 
 export interface MenuNode {

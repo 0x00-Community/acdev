@@ -5,6 +5,7 @@ import { BOOT_PAGE, REQUEST_KIND, type MenuNode, type Welcome, type WindowInfo }
 import { CjsLoader } from './cjs.ts'
 import { IpcRenderer, contextBridge, pathModule, processObject, unsupported, webFrame, webUtils } from './electron.ts'
 import { nodeModules } from './node.ts'
+import { PagePorts } from './ports.ts'
 import { Transport } from './transport.ts'
 import * as util from 'util'
 import * as assert from 'assert'
@@ -84,7 +85,8 @@ export async function start(world: IsolatedWorld | null): Promise<void> {
   const bw = boot ? await requestedWindow() : null
   const welcome = await transport.hello({ window: acde.id, url: location.href, boot, bw, info: info() })
   const popup = new MenuPopup()
-  const ipcRenderer = new IpcRenderer(transport)
+  const ports = new PagePorts(transport)
+  const ipcRenderer = new IpcRenderer(transport, ports)
   const inserted = new Map<string, HTMLStyleElement>()
   const shortcuts = new Map<string, string>()
   let closingFromMain = false
@@ -223,7 +225,8 @@ export async function start(world: IsolatedWorld | null): Promise<void> {
       if (!call) throw new Error(`unknown window call ${op}`)
       return (call as (...args: unknown[]) => unknown)(...args)
     },
-    (channel, args) => ipcRenderer.deliver(channel, args),
+    (channel, args, given) => ipcRenderer.deliver(channel, args, given),
+    ports,
   )
 
   acde.on('activate', () => transport.event('focus', { on: true }))
