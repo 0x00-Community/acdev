@@ -5,8 +5,8 @@ import { Reassembly, Wire, type Item } from '../../src/electron/runtime/wire.ts'
 const codec = new Codec({ buffer: (bytes) => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength) })
 
 function through(items: Item<unknown>[]): Item<Record<string, unknown>>[] {
-  const reassembly = new Reassembly()
-  let batch: Uint8Array | null = null
+  const reassembly = new Reassembly(Wire.MAIN_LIMIT)
+  let batch: Uint8Array[] | null = null
   for (const message of Wire.encode(items)) batch = reassembly.push(message)
   return Wire.decode<Record<string, unknown>>(batch!)
 }
@@ -73,11 +73,42 @@ describe('the framing of a document socket', () => {
     const messages = Wire.encode([{ head: { t: 'ipc' }, value: codec.pack(big) }])
     expect(messages.map((message) => message[0])).toEqual([1, 1, 0])
     expect(messages.every((message) => message.length <= Wire.CHUNK + 1)).toBe(true)
-    const reassembly = new Reassembly()
+    const reassembly = new Reassembly(Wire.MAIN_LIMIT)
     expect(reassembly.push(messages[0]!)).toBeNull()
     expect(reassembly.push(messages[1]!)).toBeNull()
     const [item] = Wire.decode<Record<string, unknown>>(reassembly.push(messages[2]!)!)
     expect(codec.unpack(item!.value!)).toEqual(big)
+  })
+
+  test('a batch decodes from its parts as they came, wherever they split it; the size of a value is what it takes', () => {
+    const items = [
+      { head: { op: 'ipc', seq: 1, channel: 'ünïcödé 漢字 🙂' }, value: codec.packArgs(['漢字🙂', new Uint8Array(300).fill(3)]) },
+      { head: { op: 'menu', item: 'x' }, value: null },
+      { head: { op: 'port', seq: 2, id: 'a-b.1' }, value: codec.pack({ big: new Uint8Array(5000).fill(4), text: 'é'.repeat(100) }) },
+    ]
+    const [message] = Wire.encode(items)
+    const batch = message!.subarray(1)
+    for (const step of [1, 3, 7, 64, 4096]) {
+      const parts: Uint8Array[] = []
+      for (let at = 0; at < batch.length; at += step) parts.push(batch.subarray(at, at + step))
+      const back = Wire.decode<Record<string, unknown>>(parts)
+      expect(back.map((item) => item.head)).toEqual(items.map((item) => item.head))
+      expect(codec.unpack(back[2]!.value!)).toEqual({ big: new Uint8Array(5000).fill(4), text: 'é'.repeat(100) })
+    }
+    const sized = items.reduce((sum, item) => sum + 4 + new TextEncoder().encode(JSON.stringify(item.head)).length + 4 + 4 + Wire.size(item.value) - (item.value ? 4 : 0), 4)
+    expect(sized).toBe(batch.length)
+  })
+
+  test('a batch over its limit is refused while it arrives; the parts of one under it come back as they came', () => {
+    const reassembly = new Reassembly(10)
+    const part = (more: boolean, n: number) => new Uint8Array([more ? 1 : 0, ...new Array(n).fill(9)])
+    expect(reassembly.push(part(true, 6))).toBeNull()
+    const parts = reassembly.push(part(false, 4))!
+    expect(parts.map((p) => p.length)).toEqual([6, 4])
+    expect(reassembly.push(part(true, 8))).toBeNull()
+    expect(() => reassembly.push(part(true, 3))).toThrow('larger than 10 bytes')
+    reassembly.limit = 100
+    expect(new Reassembly(4).push(part(false, 4))!.length).toBe(1)
   })
 
   test('anything malformed throws: a cut batch, bytes after the items, a head that is not an object, bins without a value, bad text, a bad lead byte', () => {
@@ -92,7 +123,7 @@ describe('the framing of a document socket', () => {
     expect(() => Wire.decode(item('[1]', [255, 255, 255, 255, 0, 0, 0, 0]))).toThrow('an object')
     expect(() => Wire.decode(item('{}', [255, 255, 255, 255, 0, 0, 0, 1, 0, 0, 0, 0]))).toThrow('bins belong to a value')
     expect(() => Wire.decode(new Uint8Array([0, 0, 0, 1, 0, 0, 0, 2, 0xc3, 0x28]))).toThrow()
-    expect(() => new Reassembly().push(new Uint8Array([2, 0]))).toThrow('starts with 0 or 1')
-    expect(() => new Reassembly().push(new Uint8Array(0))).toThrow()
+    expect(() => new Reassembly(Wire.MAIN_LIMIT).push(new Uint8Array([2, 0]))).toThrow('starts with 0 or 1')
+    expect(() => new Reassembly(Wire.MAIN_LIMIT).push(new Uint8Array(0))).toThrow()
   })
 })

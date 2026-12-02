@@ -47,7 +47,7 @@ export class Transport {
   readonly #socket: WebSocket
   readonly #reassembly: Reassembly
   readonly #asked = new Map<number, { resolve(value: unknown): void; reject(error: unknown): void }>()
-  #out: Item<Up>[] = []
+  #out: (Item<Up> & { readonly size: number })[] = []
   #early: Item<Down>[] | null = []
   #open = true
   #seq = 1
@@ -68,7 +68,7 @@ export class Transport {
     return new Promise((resolve, reject) => {
       const socket = new NativeSocket(SOCKET)
       socket.binaryType = 'arraybuffer'
-      const reassembly = new Reassembly()
+      const reassembly = new Reassembly(Wire.MAIN_LIMIT)
       let transport: Transport | null = null
       socket.onmessage = (event) => {
         let items: Item<Down>[]
@@ -148,7 +148,11 @@ export class Transport {
   }
 
   #reply(id: number, ok: boolean, value: unknown): void {
-    this.#queue({ op: 'reply', id, ok }, this.#pack(value))
+    try {
+      this.#queue({ op: 'reply', id, ok }, this.#pack(value))
+    } catch (error) {
+      this.#queue({ op: 'reply', id, ok: false }, this.#pack(error))
+    }
   }
 
   /** the value, packed; one the codec cannot pack (it throws) goes as the error that says why */
@@ -160,17 +164,36 @@ export class Transport {
     }
   }
 
+  /** a message larger than the main process takes in one batch (`Wire.PAGE_LIMIT`) is refused here, where the page can hear why */
   #queue(head: Up, value: Packed | null): void {
+    const size = Wire.size(value)
+    if (size > Transport.#ITEM_LIMIT) throw new RangeError(`[electron] a message of about ${size} bytes is more than a page sends at once (${Wire.PAGE_LIMIT})`)
     if (!this.#open) return
-    this.#out.push({ head, value })
+    this.#out.push({ head, value, size })
     if (this.#out.length === 1) microtask(() => this.#flush())
   }
+
+  static readonly #ITEM_LIMIT = Wire.PAGE_LIMIT - (64 << 10)
 
   #flush(): void {
     const items = this.#out
     this.#out = []
     if (!this.#open || items.length === 0) return
-    for (const message of Wire.encode(items)) apply(socketSend, this.#socket, [message])
+    // batches the main process takes: a new one before the items so far would make it too large
+    let batch: Item<Up>[] = []
+    let size = 0
+    const send = () => {
+      for (const message of Wire.encode(batch)) apply(socketSend, this.#socket, [message])
+      batch = []
+      size = 0
+    }
+    for (const item of items) {
+      const more = item.size + 1024
+      if (batch.length > 0 && size + more > Transport.#ITEM_LIMIT) send()
+      batch.push(item)
+      size += more
+    }
+    send()
   }
 
   #request(head: UpHead, value: Packed | null): Promise<unknown> {

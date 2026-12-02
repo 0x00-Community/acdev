@@ -48,6 +48,8 @@ interface Socket {
   readonly reassembly: Reassembly
   doc: Doc | null
   greeting: boolean
+  /** it said hello or closed: it no longer counts against its window's sockets that have not said hello (once) */
+  readonly greeted: () => void
   closed: boolean
   out: Item<Down>[]
 }
@@ -57,6 +59,8 @@ export class Hub {
   readonly docs = new Map<string, Doc>()
   readonly #owner: HubOwner
   readonly #greeting = new Set<number>()
+  /** per window, its sockets that have not said hello yet */
+  readonly #ungreeted = new Map<number, number>()
   readonly #sockets = new Map<Doc, Socket>()
   readonly #calls = new Map<number, { resolve(value: unknown): void; reject(error: unknown): void; doc: Doc }>()
   readonly #wss = new WebSocketServer({ noServer: true, maxPayload: Wire.CHUNK + 1, perMessageDeflate: false })
@@ -235,29 +239,53 @@ export class Hub {
   #upgrade(request: IncomingMessage, raw: Duplex, head: Buffer): void {
     const url = new URL(request.url ?? '/', 'http://acde.local')
     const window = Hub.sender(request)
-    if (url.pathname !== SOCKET || window === null) {
-      const why = url.pathname !== SOCKET ? '404 Not Found' : '403 Forbidden'
-      raw.end(`HTTP/1.1 ${why}\r\nconnection: close\r\ncontent-length: 0\r\n\r\n`)
-      return
+    const refuse = (why: string): void => void raw.end(`HTTP/1.1 ${why}\r\nconnection: close\r\ncontent-length: 0\r\n\r\n`)
+    if (url.pathname !== SOCKET) return refuse('404 Not Found')
+    if (window === null) return refuse('403 Forbidden')
+    // a window's document opens one socket (two while a contextIsolation: false preload moves to the page's world)
+    if ((this.#ungreeted.get(window) ?? 0) >= Hub.UNGREETED) return refuse('429 Too Many Requests')
+    this.#ungreeted.set(window, (this.#ungreeted.get(window) ?? 0) + 1)
+    let counted = true
+    const greeted = () => {
+      if (!counted) return
+      counted = false
+      const left = (this.#ungreeted.get(window) ?? 1) - 1
+      if (left > 0) this.#ungreeted.set(window, left)
+      else this.#ungreeted.delete(window)
     }
+    raw.once('close', greeted)
     this.#wss.handleUpgrade(request, raw, head, (ws) => {
-      const socket: Socket = { ws, window, reassembly: new Reassembly(), doc: null, greeting: false, closed: false, out: [] }
+      const socket: Socket = {
+        ws, window, reassembly: new Reassembly(Wire.GREETING), doc: null, greeting: false, greeted, closed: false, out: [],
+      }
+      const quiet = setTimeout(() => {
+        if (!socket.doc) this.#cut(socket, 1008, `no hello in ${Hub.GREETING_MS} ms`)
+      }, Hub.GREETING_MS)
+      quiet.unref?.()
       ws.on('message', (data, binary) => {
         if (socket.closed) return
         try {
           if (!binary) throw new TypeError('a document\'s socket carries binary batches')
-          const bytes = Hub.#bytes(data)
-          const batch = socket.reassembly.push(bytes)
+          const batch = socket.reassembly.push(Hub.#bytes(data))
           if (batch) for (const item of Wire.decode<Up>(batch)) this.#item(socket, item)
         } catch (error) {
           this.#cut(socket, 1007, (error as Error).message)
         }
       })
       ws.on('error', () => this.#cut(socket, 1011, 'socket error'))
-      ws.on('close', () => this.#closed(socket))
+      ws.on('close', () => {
+        clearTimeout(quiet)
+        this.#closed(socket)
+      })
       Hub.#queue(socket, { t: 'prefs', contextIsolation: this.#owner.prefs(window)?.contextIsolation ?? null }, null)
     })
   }
+
+  /** how many sockets of one window may be open without having said hello */
+  static readonly UNGREETED = 4
+  /** how long a socket may stay open without saying hello */
+  static readonly GREETING_MS = 10_000
+
 
   static #bytes(data: Buffer | ArrayBuffer | Buffer[]): Uint8Array {
     if (Array.isArray(data)) return Buffer.concat(data)
@@ -378,6 +406,8 @@ export class Hub {
     this.docs.set(doc.id, doc)
     this.#sockets.set(doc, socket)
     socket.doc = doc
+    socket.reassembly.limit = Wire.PAGE_LIMIT
+    socket.greeted()
     try {
       this.#answer(socket, hello.req, true, await this.#owner.hello(doc, hello))
     } catch (error) {

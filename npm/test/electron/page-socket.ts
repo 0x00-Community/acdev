@@ -16,7 +16,7 @@ export class TestPage {
   readonly made: { head: Extract<Down, { t: 'call' }>; args: unknown[] }[] = []
   readonly closed: Promise<{ code: number; reason: string }>
   readonly #socket: WebSocket
-  readonly #reassembly = new Reassembly()
+  readonly #reassembly = new Reassembly(Wire.MAIN_LIMIT)
   readonly #items: Item<Down>[] = []
   readonly #wake: (() => void)[] = []
   readonly #asked = new Map<number, { resolve(value: unknown): void; reject(error: unknown): void }>()

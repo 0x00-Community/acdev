@@ -24,12 +24,35 @@ const NONE = 0xffff_ffff
  *     u32 count of bins, then per bin: u32 length + bytes          (lengths big-endian, JSON as UTF-8)
  *
  * A batch travels as one or more socket messages of at most `CHUNK` bytes, each led by one byte: 1 when more of the
- * batch follows, 0 on its last part (the runtime's WebSocket takes messages of a few MiB; a batch has no such limit).
+ * batch follows, 0 on its last part (the runtime's WebSocket takes messages of a few MiB; a batch can be larger).
  */
 export class Wire {
   static readonly CHUNK = 1 << 20
-  /** the largest batch one end puts together; a peer that sends more is cut off */
-  static readonly LIMIT = 1 << 30
+  /** the largest batch the main process takes from a socket before it said hello (a hello is far smaller) */
+  static readonly GREETING = 1 << 20
+  /** the largest batch the main process takes from a document; a page cannot send one item larger than this */
+  static readonly PAGE_LIMIT = 128 << 20
+  /** the largest batch a page takes from the main process (which it trusts) */
+  static readonly MAIN_LIMIT = 1 << 30
+
+  /** the bytes a packed value takes in a batch (its JSON as UTF-8, its bins and their lengths) */
+  static size(value: Packed | null): number {
+    return value ? 4 + Wire.#utf8(value.json) + value.bins.reduce((sum, bin) => sum + 4 + bin.length, 0) : 0
+  }
+
+  static #utf8(text: string): number {
+    let bytes = 0
+    for (let i = 0; i < text.length; i++) {
+      const code = text.charCodeAt(i)
+      if (code < 0x80) bytes += 1
+      else if (code < 0x800) bytes += 2
+      else if (code >= 0xd800 && code < 0xdc00 && i + 1 < text.length && (text.charCodeAt(i + 1) & 0xfc00) === 0xdc00) {
+        bytes += 4
+        i++
+      } else bytes += 3
+    }
+    return bytes
+  }
 
   static encode(items: readonly Item<unknown>[]): Uint8Array[] {
     const parts: Uint8Array[] = []
@@ -78,65 +101,100 @@ export class Wire {
     return messages
   }
 
-  /** the items of one whole batch; throws on anything malformed. Bins are views into `batch` (the codec copies them). */
-  static decode<Head>(batch: Uint8Array): Item<Head>[] {
-    let at = 0
-    const u32 = (): number => {
-      if (at + 4 > batch.length) throw new RangeError('a batch ended early')
-      const n = ((batch[at]! << 24) | (batch[at + 1]! << 16) | (batch[at + 2]! << 8) | batch[at + 3]!) >>> 0
-      at += 4
-      return n
-    }
-    const take = (length: number): Uint8Array => {
-      if (length > batch.length - at) throw new RangeError('a batch ended early')
-      const bytes = batch.subarray(at, at + length)
-      at += length
-      return bytes
-    }
-    const count = u32()
+  /**
+   * The items of one whole batch, read across its parts as they arrived (no copy of the batch); throws on anything
+   * malformed. A bin is a view into its part unless it spans two (then a copy); the codec copies it again when it revives it.
+   */
+  static decode<Head>(batch: Uint8Array | readonly Uint8Array[]): Item<Head>[] {
+    const reader = new Reader(batch instanceof Uint8Array ? [batch] : batch)
+    const count = reader.u32()
     const items: Item<Head>[] = []
     for (let i = 0; i < count; i++) {
-      const head = parse(apply(text, decoder, [take(u32())]) as string) as Head
+      const head = parse(apply(text, decoder, [reader.take(reader.u32())]) as string) as Head
       if (typeof head !== 'object' || head === null || Array.isArray(head)) throw new TypeError('an item\'s head is an object')
-      const length = u32()
-      const json = length === NONE ? null : (apply(text, decoder, [take(length)]) as string)
+      const length = reader.u32()
+      const json = length === NONE ? null : (apply(text, decoder, [reader.take(length)]) as string)
       const bins: Uint8Array[] = []
-      for (let n = u32(); n > 0; n--) bins.push(take(u32()))
+      for (let n = reader.u32(); n > 0; n--) bins.push(reader.take(reader.u32()))
       if (json === null && bins.length > 0) throw new TypeError('bins belong to a value')
       items.push({ head, value: json === null ? null : { json, bins } })
     }
-    if (at !== batch.length) throw new RangeError('a batch has bytes after its items')
+    if (!reader.done) throw new RangeError('a batch has bytes after its items')
     return items
   }
 }
 
-/** Puts the parts of each batch back together. */
+/** reads a batch across the parts it came in */
+class Reader {
+  readonly #parts: readonly Uint8Array[]
+  #part = 0
+  #at = 0
+  #left: number
+
+  constructor(parts: readonly Uint8Array[]) {
+    this.#parts = parts.filter((part) => part.length > 0)
+    this.#left = this.#parts.reduce((sum, part) => sum + part.length, 0)
+  }
+
+  get done(): boolean {
+    return this.#left === 0
+  }
+
+  u32(): number {
+    const bytes = this.take(4)
+    return ((bytes[0]! << 24) | (bytes[1]! << 16) | (bytes[2]! << 8) | bytes[3]!) >>> 0
+  }
+
+  take(length: number): Uint8Array {
+    if (length > this.#left) throw new RangeError('a batch ended early')
+    this.#left -= length
+    const part = this.#parts[this.#part]
+    if (part && this.#at + length <= part.length) {
+      const view = part.subarray(this.#at, this.#at + length)
+      this.#step(length)
+      return view
+    }
+    const out = new Uint8Array(length)
+    for (let filled = 0; filled < length; ) {
+      const from = this.#parts[this.#part]!
+      const n = Math.min(length - filled, from.length - this.#at)
+      out.set(from.subarray(this.#at, this.#at + n), filled)
+      filled += n
+      this.#step(n)
+    }
+    return out
+  }
+
+  #step(n: number): void {
+    this.#at += n
+    while (this.#part < this.#parts.length && this.#at >= this.#parts[this.#part]!.length) {
+      this.#at -= this.#parts[this.#part]!.length
+      this.#part++
+    }
+  }
+}
+
+/** Puts the parts of each batch back together, up to `limit` bytes a batch. */
 export class Reassembly {
+  limit: number
   #parts: Uint8Array[] = []
   #size = 0
 
-  /** the whole batch once its last part arrived, else null; throws on a message that breaks the framing */
-  push(message: Uint8Array): Uint8Array | null {
+  constructor(limit: number) {
+    this.limit = limit
+  }
+
+  /** the parts of the whole batch once its last part arrived, else null; throws on a message that breaks the framing or the limit */
+  push(message: Uint8Array): Uint8Array[] | null {
     if (message.length < 1 || message[0]! > 1) throw new TypeError('a socket message starts with 0 or 1')
     const piece = message.subarray(1)
     this.#size += piece.length
-    if (this.#size > Wire.LIMIT) throw new RangeError(`a batch is larger than ${Wire.LIMIT} bytes`)
-    if (message[0] === 1) {
-      this.#parts.push(piece)
-      return null
-    }
-    if (this.#parts.length === 0) {
-      this.#size = 0
-      return piece
-    }
-    const whole = new Uint8Array(this.#size)
-    let at = 0
-    for (const part of [...this.#parts, piece]) {
-      whole.set(part, at)
-      at += part.length
-    }
+    if (this.#size > this.limit) throw new RangeError(`a batch is larger than ${this.limit} bytes`)
+    this.#parts.push(piece)
+    if (message[0] === 1) return null
+    const parts = this.#parts
     this.#parts = []
     this.#size = 0
-    return whole
+    return parts
   }
 }

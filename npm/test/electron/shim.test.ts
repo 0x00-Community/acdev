@@ -3,6 +3,7 @@ import { Codec } from '../../src/electron/runtime/codec.ts'
 import { ElectronBindings } from '../../src/electron/runtime/bindings.ts'
 import { NodeBridge } from '../../src/electron/runtime/main/node-bridge.ts'
 import { Places } from '../../src/electron/runtime/main/config.ts'
+import { Hub } from '../../src/electron/runtime/main/hub.ts'
 import { LISTENING, electronModule, originalFs, packagedArgv } from '../../src/electron/runtime/main/index.ts'
 import { appMenus, shortcutOf, type AppMenuItemWire } from '../../src/electron/runtime/menus.ts'
 import { Menu, MenuItem } from '../../src/electron/runtime/main/menu.ts'
@@ -507,6 +508,35 @@ describe('the main process and its windows', async () => {
     huge.raw(new Uint8Array(Wire.CHUNK + 2))
     expect((await huge.closed).code).toBe(1009)
   })
+
+  test('before hello a socket gets small batches, few sockets and a short time; after it, batches up to the page limit', async () => {
+    const early = await TestPage.open(61)
+    early.raw(new Uint8Array(Wire.CHUNK + 1).fill(0).map((_, i) => (i === 0 ? 1 : 0)))
+    early.raw(new Uint8Array([1, 0, 0]))
+    expect((await early.closed).code).toBe(1007)
+    const open = await Promise.all([1, 2, 3, 4].map(() => TestPage.open(62)))
+    await expect(TestPage.open(62)).rejects.toThrow('refused')
+    open[0]!.close()
+    await open[0]!.closed
+    await settle()
+    const again = await TestPage.open(62)
+    for (const page of [...open.slice(1), again]) page.close()
+    const hub = Hub as unknown as { GREETING_MS: number }
+    const wait = hub.GREETING_MS
+    hub.GREETING_MS = 100
+    try {
+      const silent = await TestPage.open(63)
+      expect((await silent.closed).code).toBe(1008)
+    } finally {
+      hub.GREETING_MS = wait
+    }
+    const big = new Uint8Array(3 << 20).map((_, i) => i & 255)
+    const got: Uint8Array[] = []
+    electron['ipcMain'].on('big', (_event: unknown, bytes: Uint8Array) => got.push(bytes))
+    page.send([{ op: 'ipc', seq: seq++, channel: 'big' }, [big]])
+    for (let i = 0; i < 100 && got.length === 0; i++) await settle()
+    expect([got[0]!.length, Buffer.compare(Buffer.from(got[0]!), Buffer.from(big))]).toEqual([3 << 20, 0])
+  }, 15_000)
 
   test('the first thing a socket hears is whether its window keeps the preload apart (contextIsolation)', async () => {
     const own = await TestPage.open(7)
