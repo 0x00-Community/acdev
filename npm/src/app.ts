@@ -186,7 +186,8 @@ export class Project {
     if (config.type === 'app') {
       icon(config.icon, 'icon')
       try {
-        if (this.framework) return [...errors, ...unloadableAddons(this.dir)]
+        // a packaged app's addons are what its packager shipped; the framework judges them (Electron warns per addon)
+        if (this.framework) return this.prebuilt ? errors : [...errors, ...unloadableAddons(this.dir)]
       } catch (error) {
         return [...errors, (error as Error).message]
       }

@@ -90,3 +90,19 @@ describe('an Electron project as an acde app', () => {
     await expect(ElectronApp.build({ dir, pkg, scratch: tmp(), appId: 'notes' }, tools)).resolves.toBeDefined()
   })
 })
+
+describe('a packaged app', () => {
+  test('is checked by what its packager shipped: a package that only lists nan, with no binary, is no error', async () => {
+    const { Project } = await import('../../src/app.ts')
+    const resources = join(tmp(), 'Notes.app', 'Contents', 'Resources')
+    const dir = join(resources, 'app')
+    write(join(resources, 'electron.asar'), '')
+    write(join(dir, 'package.json'), JSON.stringify({ name: 'notes', productName: 'Notes', version: '2.0.0', main: 'main.js', dependencies: { websocket: '1' } }))
+    write(join(dir, 'main.js'), "require('electron')\n")
+    // websocket lists nan for its optional native parts and falls back to JavaScript without them, as it does in Electron
+    write(join(dir, 'node_modules', 'websocket', 'package.json'), JSON.stringify({ name: 'websocket', dependencies: { nan: '2' } }))
+    const app = new Project(dir)
+    expect(app.prebuilt).toBe(true)
+    expect(app.check().filter((line) => line.includes('native addon'))).toEqual([])
+  })
+})

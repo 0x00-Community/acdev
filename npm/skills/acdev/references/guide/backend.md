@@ -82,7 +82,7 @@ To stop a backend on Windows the runtime asks it to shut down: it takes no new c
 
 ## Native addons
 
-On Dopame the backend runs on Bun, which loads N-API addons (`sharp`, `argon2`) but not addons written against V8's own API. `acdev check`, `acdev build` and `acdev dev` stop with an error naming such a package anywhere in your `dependencies`, and say what to use instead: `bun:sqlite` or `node:sqlite` for `better-sqlite3`, `sqlite3` and `@louislam/sqlite3`, `bcryptjs` for `bcrypt`.
+On Dopame the backend runs on Bun, which loads N-API addons (`sharp`, `argon2`) but not addons written against V8's own API. `acdev check`, `acdev build` and `acdev dev` stop with an error naming such a package anywhere in your `dependencies`, and say what to use instead (an addon counts as N-API whichever way it registers, including node-addon-api's older constructor registration; a framework's packaged output, such as a built Electron app, is judged by the framework instead): `bun:sqlite` or `node:sqlite` for `better-sqlite3`, `sqlite3` and `@louislam/sqlite3`, `bcryptjs` for `bcrypt`.
 
 N-API addons in your `dependencies` (a package with a `.node` file, or with platform packages such as `@img/sharp-linux-x64`) are not bundled: `acdev build` leaves them as imports and copies each, with its dependencies and its Linux platform packages, into `node_modules` next to the bundle. Apps run on Dopame OS, so only the Linux builds travel; build on a Linux machine, or install the Linux platform packages, so they are there to copy.
 
