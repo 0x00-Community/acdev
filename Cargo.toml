@@ -37,7 +37,7 @@ path = "src/cli/launcher.rs"
 [dependencies]
 flate2 = "1"
 tar = "0.4"
-libacde = "=1.1.3"
+libacde = "=1.1.4"
 acde-hostwin = { path = "crates/hostwin", version = "=2.0.0" }
 # doctor.rs: draws a test frame on the GPU
 log = "0"
@@ -55,7 +55,7 @@ tikv-jemallocator = "0"
 
 # bundle.rs: the bundle's Info.plist, its places folders and its log file
 [target.'cfg(target_os = "macos")'.dependencies]
-acde-dirs = "=1.1.3"
+acde-dirs = "=1.1.4"
 libc = "0.2"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSBundle", "NSString"] }
 
