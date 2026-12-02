@@ -61,6 +61,7 @@ export type FromPage =
   | { readonly op: 'close'; readonly doc: string }
   | { readonly op: 'menu'; readonly doc: string; readonly item: string }
   | { readonly op: 'opened'; readonly doc: string; readonly bw: number; readonly window: number }
+  | { readonly op: 'node'; readonly doc: string; readonly seq: number; readonly module: string; readonly member: string; readonly args: string; readonly blocking?: true }
 
 export type ToPage =
   | { readonly t: 'ipc'; readonly channel: string; readonly args: string }

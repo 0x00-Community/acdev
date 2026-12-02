@@ -64,6 +64,24 @@ export class Transport {
     return this.#post({ op: 'invoke', doc: this.doc, seq: this.#seq++, channel, args: this.codec.encodeArgs(args) })
   }
 
+  node(module: string, member: string, args: unknown[]): Promise<unknown> {
+    return this.#post({ op: 'node', doc: this.doc, seq: this.#seq++, module, member, args: this.codec.encodeArgs(args) })
+  }
+
+  nodeSync(module: string, member: string, args: unknown[]): unknown {
+    const message: FromPage = { op: 'node', doc: this.doc, seq: this.#seq++, module, member, args: this.codec.encodeArgs(args), blocking: true }
+    const request = new XMLHttpRequest()
+    try {
+      request.open('POST', `${BASE}/rpc`, false)
+      request.setRequestHeader('content-type', 'application/json')
+      request.send(JSON.stringify(message))
+    } catch (error) {
+      void this.#post(message).catch(() => undefined)
+      throw error
+    }
+    return this.#answer(request.responseText)
+  }
+
   sendSync(channel: string, args: unknown[]): unknown {
     const message: FromPage = { op: 'sync', doc: this.doc, seq: this.#seq++, channel, args: this.codec.encodeArgs(args) }
     const request = new XMLHttpRequest()

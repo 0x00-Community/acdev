@@ -15,6 +15,7 @@ export interface Doc {
   readonly queue: string[]
   expected: number
   readonly held: Map<number, () => void>
+  readonly done: Set<number>
 }
 
 export interface HubOwner {
@@ -28,6 +29,7 @@ export interface HubOwner {
   opened(doc: Doc, bw: number, window: number): void
   disconnected(doc: Doc): void
   protocol(scheme: string, request: Request): Promise<Response> | null
+  node(doc: Doc, module: string, member: string, args: unknown[]): Promise<unknown>
 }
 
 export class Hub {
@@ -106,9 +108,20 @@ export class Hub {
     response.end(Buffer.from(await result.arrayBuffer()))
   }
 
-  #inOrder(doc: Doc, seq: number, run: () => void): void {
+  #inOrder(doc: Doc, seq: number, run: () => void, blocking = false): void {
+    if (blocking && seq > doc.expected) {
+      doc.done.add(seq)
+      run()
+      return
+    }
     doc.held.set(seq, run)
-    for (let next = doc.held.get(doc.expected); next; next = doc.held.get(doc.expected)) {
+    for (;;) {
+      if (doc.done.delete(doc.expected)) {
+        doc.expected++
+        continue
+      }
+      const next = doc.held.get(doc.expected)
+      if (!next) break
       doc.held.delete(doc.expected)
       doc.expected++
       next()
@@ -152,9 +165,10 @@ export class Hub {
       response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok, value: this.codec.encode(value) }))
     }
     if (message.op === 'hello') {
+      if (this.docs.has(message.doc)) return answer(false, new Error(`document ${message.doc} said hello already`))
       const doc: Doc = {
         id: message.doc, window: message.window, boot: message.boot, url: message.url,
-        stream: null, closing: false, gone: false, queue: [], expected: 1, held: new Map(),
+        stream: null, closing: false, gone: false, queue: [], expected: 1, held: new Map(), done: new Set(),
       }
       this.docs.set(doc.id, doc)
       return answer(true, await this.#owner.hello(doc, message))
@@ -183,7 +197,17 @@ export class Hub {
             } catch (error) {
               reject(error)
             }
-          }),
+          }, true),
+        )
+        try {
+          return answer(true, await done)
+        } catch (error) {
+          return answer(false, error)
+        }
+      }
+      case 'node': {
+        const done = new Promise<unknown>((resolve) =>
+          this.#inOrder(doc, message.seq, () => resolve(this.#owner.node(doc, message.module, message.member, this.codec.decodeArgs(message.args))), message.blocking === true),
         )
         try {
           return answer(true, await done)

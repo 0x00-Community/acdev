@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { Codec } from '../../src/electron/runtime/codec.ts'
 import { Places } from '../../src/electron/runtime/main/config.ts'
 import { LISTENING, electronModule } from '../../src/electron/runtime/main/index.ts'
-import { appMenus, shortcutOf } from '../../src/electron/runtime/renderer/ui.ts'
+import { appMenus, shortcutOf } from '../../src/electron/runtime/menus.ts'
 import type { MenuNode, ToPage, Welcome } from '../../src/electron/runtime/protocol.ts'
 import { cleanup, tmp } from '../helpers.ts'
 
@@ -74,7 +74,7 @@ describe('menus and accelerators', () => {
       node('loose', 'Loose'),
     ], 'Probe', (id) => picked.push(id))
     expect(menus.map((m) => m.label)).toEqual(['Probe', 'File'])
-    const file = menus[1]!.items as Record<string, unknown>[]
+    const file = menus[1]!.items as unknown as Record<string, unknown>[]
     expect(file.map((i) => i['type'] ?? i['label'])).toEqual(['Open…', 'separator', 'Open Recent › a.txt', 'separator', 'Wrap'])
     expect(file[0]!['shortcut']).toBe('mod+o')
     expect([file[4]!['checked'], file[4]!['disabled']]).toEqual([true, true])
@@ -174,6 +174,22 @@ describe('the main process and its windows', async () => {
     await expect(rpc({ op: 'invoke', doc: 'page1', seq: 4, channel: 'fails', args: codec.encodeArgs([]) })).rejects.toThrow(
       "Error invoking remote method 'fails': RangeError: nope",
     )
+  })
+
+  test('a blocking sendSync does not wait for an earlier send that the blocked page has not delivered yet', async () => {
+    const seen: string[] = []
+    electron['ipcMain'].on('early', () => seen.push('early'))
+    electron['ipcMain'].on('later', () => seen.push('later'))
+    electron['ipcMain'].on('ask', (event: { returnValue: unknown }) => {
+      seen.push('ask')
+      event.returnValue = 'answer'
+    })
+    const codec = new Codec()
+    expect(await rpc({ op: 'sync', doc: 'page1', seq: 6, channel: 'ask', args: codec.encodeArgs([]) })).toBe('answer')
+    await rpc({ op: 'ipc', doc: 'page1', seq: 7, channel: 'later', args: codec.encodeArgs([]) })
+    expect(seen).toEqual(['ask'])
+    await rpc({ op: 'ipc', doc: 'page1', seq: 5, channel: 'early', args: codec.encodeArgs([]) })
+    expect(seen).toEqual(['ask', 'early', 'later'])
   })
 
   test('a second BrowserWindow is opened through a page of the app, with its size and parent', async () => {

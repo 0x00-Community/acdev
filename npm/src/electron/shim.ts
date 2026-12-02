@@ -37,8 +37,25 @@ export class ElectronShim {
 
   static async build(): Promise<ShimBundles> {
     const here = dirname(fileURLToPath(import.meta.url))
+    const npm: Record<string, string> = {
+      util: 'util/util.js', events: 'events/events.js', buffer: 'buffer/index.js', assert: 'assert/build/assert.js',
+      stream: 'stream-browserify/index.js', string_decoder: 'string_decoder/lib/string_decoder.js',
+    }
+    const browserNode: import('bun').BunPlugin = {
+      name: 'acde-electron-node-polyfills',
+      setup(build) {
+        build.onResolve({ filter: /^(node:)?(util|events|buffer|assert|stream|string_decoder)\/?$/ }, (args) => {
+          const name = args.path.replace(/^node:/, '').replace(/\/$/, '')
+          return { path: Bun.resolveSync(npm[name]!, here) }
+        })
+      },
+    }
     const one = async (entry: string, target: 'node' | 'browser', external: string[]) => {
-      const built = await Bun.build({ entrypoints: [join(here, 'runtime', entry)], target, format: 'esm', external, minify: { syntax: true } })
+      const built = await Bun.build({
+        entrypoints: [join(here, 'runtime', entry)], target, format: 'esm', external, minify: { syntax: true },
+        plugins: target === 'browser' ? [browserNode] : [],
+        define: target === 'browser' ? { process: 'globalThis.__acdeElectronProcess' } : {},
+      })
       const [output] = built.outputs
       if (!built.success || !output) throw new Error(`bundling the Electron ${entry} failed: ${built.logs.join('\n')}`)
       return output.text()

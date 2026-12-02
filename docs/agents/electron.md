@@ -25,6 +25,8 @@
 - 主进程是应用的后端 (`backend.lifetime: 'app'`: 本地会话里这个应用的窗口共用一个, 页面导航、重载不重起, 最后一个窗口关掉才停, 见 libacde
   `docs/agents/web/backend.md`「后端的寿命」). 它在后端端口上起一个 HTTP 服务 (`main/hub.ts`), 页面经同源路径 `/__acde_electron/` 连它:
   `POST /rpc` (JSON) 是页面发给主进程的, `GET /events?doc=` (SSE) 是主进程发给页面的. 每个文档一个 `doc` 号; SSE 断了算文档没了.
+- 谁连得上: 后端的 `listen` 被 acde-listen 换成每用户 0700 目录里的 unix socket (Windows 是通道或 ACL 只给本用户的目录), 运行时只把这个应用自己的页面的同源请求
+  路由过去, 所以 hub 不另设令牌; 应用自己的页面之间不设防 (同一个应用, Electron 里也是同一个信任域). 同一个 `doc` 号只能 hello 一次.
 - 页面发来的 `ipc` / `invoke` / `sync` 带序号, hub 按序号开始处理 (`#inOrder`), 保住同一页面 `send` 的先后 (几个 fetch 可能走不同连接、乱序到达);
   `invoke` 只按序开始, 不等前一个做完.
 - 值经 `Codec` (带标记的 JSON): undefined、NaN、-0、BigInt、Date、RegExp、Map、Set、各种 TypedArray / ArrayBuffer / Buffer、Error (含自有字段)、共享和循环引用都保留, 函数丢掉.
@@ -43,13 +45,22 @@
   `electron` / `events` / `timers` / `url` / `buffer` / `process` 和应用包里的文件 (`CjsLoader` 用同步 XHR 读包里的文件, 按 Node 的规则找 `.js` / `.json` /
   `index.js` / `package.json` 的 `main` 和 `exports`); `sandbox: false` 再加 `path`、`os`; `contextBridge.exposeInMainWorld` 直接挂到 `window` 上 (同一个
   全局, 没有隔离世界); `contextIsolation: false` 或 `nodeIntegration` 时页面也看得到 `process`、`Buffer`、`global`, 后者还有 `require`.
+- **窗口里的 Node.js** (`sandbox: false`, `nodeIntegration` 隐含它): `util`、`assert`、`stream`、`string_decoder`、`path` 是打进 `renderer.js` 的纯 JS 实现
+  (npm 的 `util` / `assert` / `stream-browserify` / `string_decoder`; 打包插件 `acde-electron-node-polyfills` 把这些名字指到 npm 包, 不用 Bun 自带的浏览器替身, 那个
+  `util` 引用了没定义的变量; 它们读的 `process` 由 `define` 换成 `globalThis.__acdeElectronProcess`, 不往页面全局上挂; 设这个对象的 `polyfill-process.ts` 登记在
+  `package.json` 的 `sideEffects` 里, 否则被摇掉). `fs`、`fs/promises`、`os`、`crypto` 的散列和 HMAC、`child_process` 的 `exec*` / `spawnSync` 在主进程里执行
+  (`main/node-bridge.ts`, hub 的 `node` 操作): `*Sync` 和 `os` 走同步 XHR (libacde 让页面的同步 XHR 到得了自己的后端), 回调和 promise 的走异步请求.
+  文件描述符在主进程里 (`open` / `write` / `fsync` / `close` 的回调版调主进程的 `*Sync`; `read` / `readSync` 由主进程读出再拷回页面的 buffer). `Stats` / `Dirent`
+  带着 `isFile()` 这些结果过来, 在页面里还原成方法. 沙箱窗口 (`sandbox` 默认为真) 调不到 (主进程按窗口的 `webPreferences` 拒绝). 没有: `fs.watch`、
+  `child_process.spawn` / `fork`、`http` / `net`; `createReadStream` 一次读完, `createWriteStream` 每块一次追加.
+- **同步调用不排队**: `sendSync` 和同步的 Node 调用阻塞页面线程, 它之前发的异步消息可能还没真正发出去; hub 不让它们等前面的序号 (`#inOrder` 的 `blocking`), 到了就处理,
+  序号记为已处理, 之后到的照旧按序. 否则会死锁 (Heynote 启动时就是这样卡住的).
   `window.open` 和 `target="_blank"` 的链接交给主进程 (`setWindowOpenHandler`). 菜单按 acde 的两层菜单栏摊平 (更深的子菜单折成 `父 › 子`), 加速键换成 acde 的组合键
   (`CmdOrCtrl` → `mod`); `Menu.popup` 和消息框在页面里画.
 - **未实现的接口** 不抛错, 第一次用时在 stderr 打 `[electron] <接口>: …` (`main/report.ts` `unsupported`, `inert`), 跑真实应用时收集缺口.
 
 ## 缺口 (要改运行时的)
 
-- `ipcRenderer.sendSync`: 运行时的同步 XHR 只给包里的文件, 到后端的同步请求报错; 现在照样异步发出 (主进程收到, 顺序不乱), 页面拿到 `undefined`.
 - 文件对话框: 运行时从不把用户选的路径交给 JS, 而 `dialog.showOpenDialog` 要路径; 现在回答取消.
 - 窗口尺寸、位置、隐藏: 页面没有改自己窗口尺寸、位置、显隐的接口 (宿主窗口的授权支持 `hidden`); 第一个窗口用清单的 `size`.
 - 每个 `BrowserWindow` 在桌面上是一个应用实例 (Dock 里各一个).
@@ -58,5 +69,6 @@
 
 - `test/electron/shim.test.ts`: 编解码、加速键、菜单摊平、地址换算, 以及主进程 hub 的端到端 (启动页认领、`send` 的顺序、`invoke` 的报错、第二个窗口的 `open` 调用、
   `close` 的拦截). `test/electron/framework.test.ts`: 认框架、包里有什么、没什么.
-- 真机: electron-quick-start (版本号由 preload 填进页面) 和一个覆盖 IPC、菜单、子窗口的探针应用, 在 Dopame 桌面会话 (`acdev dev <dopame 包> <应用>`) 里
+- 真机: electron-quick-start (版本号由 preload 填进页面)、Heynote (vite-plugin-electron + Vue + CodeMirror 6, `nodeIntegration` 的 preload 里跑 electron-store,
+  不改代码: 编辑器、笔记列表、数学块都在, 配置和笔记写进应用的数据目录) 和一个覆盖 IPC、菜单、子窗口的探针应用, 在 Dopame 桌面会话 (`acdev dev <dopame 包> <应用>`) 里
   两个窗口共用一个主进程. 单应用的 `acdev dev` 会话没有 `apps.open`, 开不了第二个窗口.

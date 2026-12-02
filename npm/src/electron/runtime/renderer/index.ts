@@ -1,11 +1,18 @@
+import './polyfill-process.ts'
 import { Buffer } from 'buffer'
 import * as events from 'events'
 import { Codec } from '../codec.ts'
 import { BOOT_PAGE, REQUEST_KIND, type MenuNode, type Welcome, type WindowInfo } from '../protocol.ts'
 import { CjsLoader } from './cjs.ts'
 import { IpcRenderer, contextBridge, pathModule, processObject, unsupported, webFrame, webUtils } from './electron.ts'
+import { nodeModules } from './node.ts'
 import { Transport } from './transport.ts'
-import { MenuPopup, appMenus, messageBox, shortcutOf, type MessageBox } from './ui.ts'
+import * as util from 'util'
+import * as assert from 'assert'
+import * as stream from 'stream-browserify'
+import * as stringDecoder from 'string_decoder'
+import { appMenus, shortcutOf } from '../menus.ts'
+import { MenuPopup, messageBox, type MessageBox } from './ui.ts'
 
 interface AcdeWindow {
   readonly id: number
@@ -225,12 +232,24 @@ if (boot) {
     buffer: () => ({ Buffer }),
     process: () => process,
   }
+  let node: Record<string, () => unknown> | null = null
+  const fromMain = (name: string) => () => (node ??= nodeModules(transport, welcome.platform))[name]!()
+  const path = pathModule()
   const full: Record<string, () => unknown> = prefs.sandbox
     ? sandboxed
     : {
         ...sandboxed,
-        path: () => pathModule(),
-        os: () => ({ platform: () => welcome.platform, arch: () => welcome.arch, EOL: '\n', type: () => welcome.platform, release: () => '', homedir: () => '', tmpdir: () => '/tmp', cpus: () => [], totalmem: () => 0, freemem: () => 0, hostname: () => 'acde' }),
+        path: () => path,
+        'path/posix': () => path,
+        util: () => util,
+        assert: () => assert,
+        stream: () => stream,
+        string_decoder: () => stringDecoder,
+        fs: fromMain('fs'),
+        'fs/promises': fromMain('fs/promises'),
+        os: fromMain('os'),
+        crypto: fromMain('crypto'),
+        child_process: fromMain('child_process'),
       }
   const loader = new CjsLoader(full, { process, Buffer, global: page, setImmediate, clearImmediate }, welcome.appPath)
   if (!prefs.contextIsolation || prefs.nodeIntegration) {

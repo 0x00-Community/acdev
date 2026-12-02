@@ -2,6 +2,7 @@ import type { EventEmitter as NodeEmitter } from 'node:events'
 import { Hub, type Doc, type HubOwner } from './hub.ts'
 import { Places, type ShimConfig } from './config.ts'
 import { note, unsupported } from './report.ts'
+import { NodeBridge } from './node-bridge.ts'
 import type { Hello, MenuNode, Prefs, WindowInfo, Welcome } from '../protocol.ts'
 
 const { EventEmitter } = process.getBuiltinModule('node:events')
@@ -870,6 +871,7 @@ export class Windows implements HubOwner {
   readonly #waiting: BrowserWindow[] = []
   readonly #unbound: Doc[] = []
   readonly #protocols = new Map<string, unknown>()
+  readonly #node = new NodeBridge()
   readonly #serveProtocol: (record: unknown, request: Request, root: string) => Promise<Response>
   #focused: BrowserWindow | null = null
   #next = 1
@@ -1197,6 +1199,13 @@ export class Windows implements HubOwner {
     const scheme = url.protocol.slice(0, -1)
     if (!this.#protocols.has(scheme)) return null
     return `http://acde.local/__acde_electron/protocol/${scheme}/${url.host}${url.pathname}${url.search}${url.hash}`
+  }
+
+  node(doc: Doc, module: string, member: string, args: unknown[]): Promise<unknown> {
+    const window = this.#of(doc)
+    if (!window) return Promise.reject(new Error('the window is gone'))
+    if (window.prefs.sandbox) return Promise.reject(new Error(`${module}.${member}: a sandboxed window has no Node.js (webPreferences.sandbox)`))
+    return this.#node.call(module, member, args)
   }
 
   protocol(scheme: string, request: Request): Promise<Response> | null {
