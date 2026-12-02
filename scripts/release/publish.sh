@@ -6,8 +6,8 @@ install.ps1, install.md), to the R2 bucket R2_BUCKET under agentcomputer/acdev/ 
 R2_SECRET_ACCESS_KEY; curl --aws-sigv4, the key on curl'"'"'s stdin):
   1. refuses a VERSION that is not newer than the version agentcomputer/acdev/latest names: a version latest points or
      pointed to is never overwritten; a newer one, never latest yet, is replaced as a whole;
-  2. uploads every file SHA256SUMS lists, then SHA256SUMS, and reads each back against SHA256SUMS;
-  3. deletes what else agentcomputer/acdev/VERSION/ held (an earlier, partial upload of that version);
+  2. uploads every file SHA256SUMS lists, then SHA256SUMS, and deletes what else the version directory held;
+  3. reads every release file back against SHA256SUMS;
   4. only then the root files, each read back: install.sh, install.ps1, install.md, latest.json, and latest last.'
 case ${1:-} in -h | --help) echo "$usage" && exit 0 ;; esac
 [ $# -eq 1 ] || { echo "$usage" >&2 && exit 2; }
@@ -76,6 +76,14 @@ for file in $files SHA256SUMS; do
 	put "$prefix/$version/$file" "$dir/$file" "$(type_of "$file")" 'public, max-age=3600'
 	echo "publish: put $prefix/$version/$file"
 done
+printf '%s\n' "$files" SHA256SUMS >"$scratch/keep"
+existing=$(keys "$prefix/$version/")
+for key in $existing; do
+	if grep -Fxq -- "${key#"$prefix/$version/"}" "$scratch/keep"; then continue; fi
+	r2 -fsS -X DELETE -o /dev/null "$endpoint/$key"
+	echo "publish: deleted $key, which this release does not have"
+done
+
 for file in $files; do
 	get "$prefix/$version/$file" "$scratch/back" || fail "$prefix/$version/$file is not there after the upload"
 	wanted=$(awk -v f="$file" '{ n = $2; sub(/^\*/, "", n) } n == f { print $1 }' "$dir/SHA256SUMS")
@@ -84,12 +92,6 @@ done
 get "$prefix/$version/SHA256SUMS" "$scratch/back" || fail "$prefix/$version/SHA256SUMS is not there after the upload"
 cmp -s "$scratch/back" "$dir/SHA256SUMS" || fail "$prefix/$version/SHA256SUMS does not read back as uploaded"
 echo "publish: every file of $prefix/$version/ reads back as SHA256SUMS lists"
-
-for key in $(keys "$prefix/$version/"); do
-	case " $files SHA256SUMS " in *" ${key#"$prefix/$version/"} "*) continue ;; esac
-	r2 -fsS -X DELETE -o /dev/null "$endpoint/$key"
-	echo "publish: deleted $key, which this release does not have"
-done
 
 for file in install.sh install.ps1 install.md latest.json latest; do
 	[ -f "$release/$file" ] || fail "no $release/$file"

@@ -28,8 +28,8 @@
   权限 755、时间 2000-01-01, 同样的程序得到同样的字节. 本地构建的输出目录 (`<triple>/`、`vm/`) 也直接能用.
 - **`scripts/release/publish.sh RELEASE`** (R2 的 S3 接口, curl `--aws-sigv4 'aws:amz:auto:s3'`, 密钥经 stdin 给 `curl -K -`, 不上命令行; 同旧 acdev 的发布工作流):
   1. 读桶里的 `agentcomputer/acdev/latest`: 要发的版本不比它新就拒绝. `latest` 指过的版本 (现在的和更早的) 一律不覆盖; 比它新、还没当过 latest 的版本可以整体替换.
-  2. 按 `SHA256SUMS` 逐个 PUT 版本目录的文件, 最后 PUT `SHA256SUMS`, 再逐个读回, 按 `SHA256SUMS` 核对 SHA-256.
-  3. 删掉 `agentcomputer/acdev/<版本>/` 下这次没有的对象 (以前不完整的上传), 用 ListObjectsV2 列出.
+  2. 按 `SHA256SUMS` 上传版本目录的文件，最后上传 `SHA256SUMS`。用 ListObjectsV2 列出并删除版本目录中本次发布未包含的对象。
+  3. 清理后从桶里逐个读回归档和 `SHA256SUMS`，核对内容和 SHA-256。
   4. 然后才是根上的文件: `install.sh`、`install.ps1`、`install.md`、`latest.json`, 最后 `latest`, 每个读回核对.
   单个 PUT 传整个文件: R2 的 S3 单次上传上限是 5 GiB 少 5 MiB (Cloudflare R2 文档「Limits」), 运行时最大的约 180 MB; wrangler 的 300 MiB 上限与此无关.
   版本目录的文件 `Cache-Control: public, max-age=3600` (还没当过 latest 时可能被替换), 根上的文件 `public, max-age=0, must-revalidate`.
