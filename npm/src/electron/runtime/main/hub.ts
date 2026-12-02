@@ -163,7 +163,12 @@ export class Hub {
   }
 
   async #appFile(url: URL, request: IncomingMessage, response: ServerResponse): Promise<void> {
-    const found = Hub.sender(request) === null ? null : await this.#owner.appFile(url.pathname.slice(APP_FILES.length - 1))
+    const doc = this.docs.get(url.searchParams.get('doc') ?? '')
+    if (!doc || doc.gone || doc.window !== Hub.sender(request)) {
+      response.writeHead(403, { 'content-type': 'text/plain' }).end('the app\'s files are for its windows\' own documents')
+      return
+    }
+    const found = await this.#owner.appFile(url.pathname.slice(APP_FILES.length - 1))
     if (!found) {
       response.writeHead(404, { 'content-type': 'text/plain' }).end('no such file in the app')
       return

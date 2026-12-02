@@ -1,4 +1,4 @@
-import { APP_ORIGIN as ORIGIN, appFileUrl } from '../protocol.ts'
+import { APP_ORIGIN as ORIGIN } from '../protocol.ts'
 
 export interface CjsModule {
   exports: unknown
@@ -21,7 +21,10 @@ export class CjsLoader {
   readonly #sources = new Map<string, string | null>()
   readonly #root: string
 
-  constructor(builtins: Builtins, globals: Record<string, unknown>, root: string) {
+  readonly #where: (url: string) => string
+
+  constructor(builtins: Builtins, globals: Record<string, unknown>, root: string, where: (url: string) => string = (url) => url) {
+    this.#where = where
     this.#builtins = builtins
     this.#globals = globals
     this.#root = root.replace(/\/+$/, '')
@@ -105,7 +108,7 @@ export class CjsLoader {
     let text: string | null = null
     try {
       const request = new XMLHttpRequest()
-      request.open('GET', appFileUrl(url, location.origin), false)
+      request.open('GET', this.#where(url), false)
       request.send()
       text = request.status >= 200 && request.status < 300 ? request.responseText : null
     } catch {

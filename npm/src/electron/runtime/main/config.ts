@@ -13,6 +13,7 @@ export interface ShimConfig {
 }
 
 const path = process.getBuiltinModule('node:path')
+const fs = process.getBuiltinModule('node:fs')
 const { fileURLToPath, pathToFileURL } = process.getBuiltinModule('node:url')
 
 export const ORIGIN = 'http://acde.local'
@@ -56,6 +57,32 @@ export class Places {
     }
     if (url.origin === ORIGIN) return url.href
     return null
+  }
+
+  /** A file of the app's package at `pathname` (`/…`, percent-encoded) under `root`: null outside it (`..`, a link that leads out),
+   * for a dot segment (`.env`, `.git`; the runtime serves none either) and for anything not a file. */
+  static async packageFile(root: string, pathname: string): Promise<Uint8Array | null> {
+    let inside: string
+    try {
+      inside = decodeURIComponent(pathname)
+    } catch {
+      return null
+    }
+    const segments = inside.split('/').filter((s) => s !== '')
+    if (!segments.length || segments.some((s) => s.startsWith('.') || s.includes('\\') || s.includes('\0'))) return null
+    const file = path.resolve(root, ...segments)
+    const within = (base: string, target: string) => {
+      const relative = path.relative(base, target)
+      return !!relative && !relative.startsWith('..') && !path.isAbsolute(relative)
+    }
+    if (!within(path.resolve(root), file)) return null
+    try {
+      const [realRoot, real] = await Promise.all([fs.promises.realpath(root), fs.promises.realpath(file)])
+      if (!within(realRoot, real) || !(await fs.promises.stat(real)).isFile()) return null
+      return new Uint8Array(await fs.promises.readFile(real))
+    } catch {
+      return null
+    }
   }
 
   static originOf(url: string): string {

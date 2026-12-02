@@ -1,6 +1,6 @@
 import { Buffer } from 'buffer'
 import * as events from 'events'
-import { APP_ORIGIN, BOOT_PAGE, REQUEST_KIND, START, type MenuNode, type Welcome, type WindowInfo } from '../protocol.ts'
+import { APP_ORIGIN, appFileUrl, BOOT_PAGE, REQUEST_KIND, START, type MenuNode, type Welcome, type WindowInfo } from '../protocol.ts'
 import { CjsLoader } from './cjs.ts'
 import { ElectronBindings } from '../bindings.ts'
 import { IpcRenderer, contextBridge, pathModule, processObject, unsupported, webFrame, webUtils } from './electron.ts'
@@ -349,7 +349,7 @@ export async function start(world: IsolatedWorld | null, transport: Transport): 
           crypto: fromMain('crypto'),
           child_process: fromMain('child_process'),
         }
-    const loader = new CjsLoader(full, { process, Buffer, global: page, setImmediate, clearImmediate }, welcome.appPath)
+    const loader = new CjsLoader(full, { process, Buffer, global: page, setImmediate, clearImmediate }, welcome.appPath, (url) => appFileUrl(url, location.origin, transport.doc))
     if (!world && (!prefs.contextIsolation || prefs.nodeIntegration)) {
       page['process'] ??= process
       page['Buffer'] ??= Buffer

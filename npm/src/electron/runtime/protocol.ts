@@ -16,11 +16,12 @@ export const BOOT_PAGE = `${BASE}/boot.html`
 /** the app's package files, which the hub serves to its windows on every origin of the app: `<path in the app>` follows */
 export const APP_FILES = `${BASE}/app/`
 
-/** Where a page of origin `origin` reads `url`, a file of the app: itself on the app's origin; on a page of the app's own scheme, which
- * may not read `http://acde.local` (another origin), the hub's package files, same-origin there. */
-export function appFileUrl(url: string, origin: string): string {
+/** Where the preload of document `doc` on a page of origin `origin` reads `url`, a file of the app: itself on the app's origin; on a page
+ * of the app's own scheme, which may not read `http://acde.local` (another origin), the hub's package files for that document. */
+export function appFileUrl(url: string, origin: string, doc: string): string {
   if (origin === APP_ORIGIN || !url.startsWith(`${APP_ORIGIN}/`)) return url
-  return `${APP_FILES}${url.slice(APP_ORIGIN.length + 1)}`
+  const file = new URL(url)
+  return `${APP_FILES}${file.pathname.slice(1)}?doc=${encodeURIComponent(doc)}`
 }
 export const PRELOAD_MODULE = `${BASE}/renderer.js`
 export const REQUEST_KIND = 'electron-window'

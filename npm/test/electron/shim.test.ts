@@ -784,6 +784,10 @@ describe('the main process and its windows', async () => {
     await expect(page('/refused', 'probe-res')).rejects.toThrow()
     expect((await page('/page.html', null)).status).toBe(404)
     expect((await fetch(`${base}/protocol/probe-res/~app/page.html`, { headers: { 'acde-window': '7' } })).status).toBe(404)
+    expect((await fetch(`${base}/app/package.json`, { headers: { 'acde-window': '7' } })).status).toBe(403)
+    expect((await fetch(`${base}/app/package.json?doc=page-1`, { headers: { 'acde-window': '9' } })).status).toBe(403)
+    expect((await fetch(`${base}/app/package.json?doc=page-1`)).status).toBe(403)
+    expect((await fetch(`${base}/app/package.json?doc=page-1`, { headers: { 'acde-window': '7' } })).status).toBe(404)
     electron['protocol'].unhandle('probe-res')
   })
 
@@ -886,10 +890,31 @@ describe('the main process and its windows', async () => {
 })
 
 describe('a page of the app\'s own scheme reads the app\'s files through the main process', () => {
-  test('require reads the hub\'s package files from another origin, and the app\'s files themselves on the app\'s origin', async () => {
+  test('require reads the hub\'s package files for its document from another origin, and the app\'s files themselves on the app\'s origin', async () => {
     const { appFileUrl } = await import('../../src/electron/runtime/protocol.ts')
-    expect(appFileUrl('http://acde.local/node_modules/x/index.js', 'app://obsidian.md')).toBe('/__acde_electron/app/node_modules/x/index.js')
-    expect(appFileUrl('http://acde.local/preload.js', 'http://acde.local')).toBe('http://acde.local/preload.js')
-    expect(appFileUrl('app://obsidian.md/x.js', 'app://obsidian.md')).toBe('app://obsidian.md/x.js')
+    expect(appFileUrl('http://acde.local/node_modules/x/index.js?v=1#h', 'app://obsidian.md', 'd1-x')).toBe('/__acde_electron/app/node_modules/x/index.js?doc=d1-x')
+    expect(appFileUrl('http://acde.local/preload.js', 'http://acde.local', 'd1-x')).toBe('http://acde.local/preload.js')
+    expect(appFileUrl('app://obsidian.md/x.js', 'app://obsidian.md', 'd1-x')).toBe('app://obsidian.md/x.js')
+  })
+
+  test('the package files are files inside the app only: no way out, no dot files, no folders', async () => {
+    const { symlinkSync } = await import('node:fs')
+    const root = tmp()
+    const outside = tmp()
+    mkdirSync(join(root, 'lib'))
+    writeFileSync(join(root, 'lib', 'a.js'), 'inside')
+    writeFileSync(join(root, '.env'), 'SECRET=1')
+    writeFileSync(join(outside, 'secret.txt'), 'outside')
+    symlinkSync(join(outside, 'secret.txt'), join(root, 'lib', 'out.txt'))
+    symlinkSync(join(root, 'lib', 'a.js'), join(root, 'lib', 'alias.js'))
+    const read = async (pathname: string) => {
+      const bytes = await Places.packageFile(root, pathname)
+      return bytes ? new TextDecoder().decode(bytes) : null
+    }
+    expect(await read('/lib/a.js')).toBe('inside')
+    expect(await read('/lib/alias.js')).toBe('inside')
+    for (const refused of ['/../' + outside.split('/').pop() + '/secret.txt', '/lib/%2e%2e/%2e%2e/etc/passwd', '/lib/out.txt', '/.env', '/lib/../.env', '/lib', '/', '/lib/%ZZ', '/lib/a.js%00']) {
+      expect(await read(refused)).toBeNull()
+    }
   })
 })

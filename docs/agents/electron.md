@@ -206,7 +206,8 @@
   `getURL`、`senderFrame.url` / `origin` 就是这个地址 (VS Code 按 `senderFrame.url` 的 host 是不是 `vscode-app` 认 IPC). 别的远程地址不进窗口 (`did-fail-load`).
   `nodeIntegration` 的页面的 `require` 在 scheme 的页面上从应用目录找 (`http://acde.local/`, 同 Electron 对非 `file:` 页面从应用路径找). 包里的文件对 scheme 的
   页面是别的源的 (libacde 不许跨源读), 所以 `CjsLoader` (preload 和 `require`) 在别的源上改从 hub 的 `/__acde_electron/app/<应用里的路径>` 读 (`appFileUrl`;
-  hub 的 `#appFile` 要有 `acde-window`, 由主进程 `Windows.appFile` 读应用目录里的文件, 解开链接后仍要在应用目录里, 同 Electron 由浏览器进程从盘上读 preload). 文档的地址由隔离世界里的
+  hub 的 `#appFile` 要 `?doc=` 是发请求的窗口 (`acde-window`) 还在的文档, 只有那个文档的 preload 知道它的号, 不然 403; `Places.packageFile` 读应用目录里的文件:
+  不许 `..` 出去、点开头的段 (`.env`、`.git`, 运行时的资源也不给) 和目录, 解开链接后仍要在应用目录里; 同 Electron 由浏览器进程从盘上读 preload). 文档的地址由隔离世界里的
   preload 在页面脚本之前的 hello 报上来; 之后 `loaded` 报的新地址 (pushState 等) 只在换算后同源时采用, 跟 Chromium 里文档的源不变一致.
   文档 id 由页面生成 (`<时间>-<随机>`), hub 只收 `[0-9a-z]+-[0-9a-z]+`: 页面的 MessagePort id 是 `<文档 id>.<n>`, 主进程是 `m<n>`, utility 进程是 `u<n>.…`, 三者不会互相占名.
 - **IPC 的接收方**: 页面的 `ipc` / `sync` 先给 `webContents.ipc` (每个 `WebContents` 一个 `IpcMain`) 再给 `ipcMain`; `invoke` 在 `webContents.ipc` 有处理函数时用它,

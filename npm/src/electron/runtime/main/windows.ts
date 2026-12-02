@@ -15,7 +15,6 @@ import { BOOT_PAGE, REQUEST_KIND, START, type Hello, type MenuNode, type Prefs, 
 const { EventEmitter } = process.getBuiltinModule('node:events')
 const os = process.getBuiltinModule('node:os')
 const path = process.getBuiltinModule('node:path')
-const fs = process.getBuiltinModule('node:fs')
 
 type Listener = (...args: unknown[]) => unknown
 type OpenHandler = (details: { url: string; frameName: string; features: string; disposition: string }) => { action: string }
@@ -1713,25 +1712,8 @@ body{display:flex;align-items:center;justify-content:center}p{opacity:.5}</style
 
   /** A file of the app's package, for a window's preload and `require` on a page of the app's own scheme, which may not read
    * `http://acde.local` itself (another origin); null outside the package. */
-  async appFile(pathname: string): Promise<Uint8Array | null> {
-    let inside: string
-    try {
-      inside = decodeURIComponent(pathname)
-    } catch {
-      return null
-    }
-    const root = this.places.root
-    const file = path.resolve(root, `.${path.posix.normalize(`/${inside}`)}`)
-    const relative = path.relative(root, file)
-    if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) return null
-    try {
-      const [realRoot, real] = await Promise.all([fs.promises.realpath(root), fs.promises.realpath(file)])
-      const within = path.relative(realRoot, real)
-      if (!within || within.startsWith('..') || path.isAbsolute(within)) return null
-      return new Uint8Array(await fs.promises.readFile(real))
-    } catch {
-      return null
-    }
+  appFile(pathname: string): Promise<Uint8Array | null> {
+    return Places.packageFile(this.places.root, pathname)
   }
 
   node(doc: Doc, module: string, member: string, args: unknown[]): Promise<unknown> {
