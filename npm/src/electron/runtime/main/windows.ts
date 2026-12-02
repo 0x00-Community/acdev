@@ -80,6 +80,10 @@ export class WebContents extends (EventEmitter as unknown as new () => NodeEmitt
     return this.#url ? this.#windows.places.fileUrl(this.#url) : ''
   }
 
+  get pageUrl(): string | null {
+    return this.#url || null
+  }
+
   getTitle(): string {
     return this.#title
   }
@@ -413,6 +417,10 @@ export class BrowserWindow extends (EventEmitter as unknown as new () => NodeEmi
 
   pendingUrl(): string | null {
     return this.#pending
+  }
+
+  shownUrl(): string | null {
+    return this.#pending ?? this.webContents.pageUrl
   }
 
   loadFile(file: string, options: { query?: Record<string, string>; search?: string; hash?: string } = {}): Promise<void> {
@@ -870,7 +878,7 @@ export class Windows implements HubOwner {
   readonly #byWindow = new Map<number, BrowserWindow>()
   readonly #waiting: BrowserWindow[] = []
   readonly #opening = new Set<BrowserWindow>()
-  readonly #unbound: Doc[] = []
+  readonly #unbound: { doc: Doc; since: number }[] = []
   readonly #protocols = new Map<string, unknown>()
   readonly #node = new NodeBridge()
   readonly #serveProtocol: (record: unknown, request: Request, root: string) => Promise<Response>
@@ -931,8 +939,9 @@ export class Windows implements HubOwner {
     queueMicrotask(() => {
       if (window.isDestroyed()) return
       const launch = this.#unbound.shift()
-      if (launch) this.#adopt(window, launch)
+      if (launch) this.#adopt(window, launch.doc)
       else this.#open(window)
+      this.#sweepLater()
     })
   }
 
@@ -974,18 +983,25 @@ export class Windows implements HubOwner {
   }
 
   #secondInstance(doc: Doc): void {
+    if (doc.url.endsWith('/__acde_electron/boot.html') === false) return
     queueMicrotask(() => {
       this.#app.emitApp('second-instance', new PreventableEvent(), [process.execPath], this.config.appPath, {})
       this.#app.emitApp('activate', new PreventableEvent(), true)
     })
-    setTimeout(() => {
-      const at = this.#unbound.indexOf(doc)
-      if (at < 0) return
-      this.#unbound.splice(at, 1)
-      doc.closing = true
-      void this.hub.call(doc, 'destroy').catch(() => undefined)
-    }, 2000)
   }
+
+  #sweepLater(): void {
+    setTimeout(() => {
+      if (this.#windows.size === 0) return
+      for (const left of this.#unbound.filter((entry) => Date.now() - entry.since >= Windows.SPARE_MS)) {
+        this.#unbound.splice(this.#unbound.indexOf(left), 1)
+        left.doc.closing = true
+        void this.hub.call(left.doc, 'destroy').catch(() => undefined)
+      }
+    }, Windows.SPARE_MS + 100)
+  }
+
+  static readonly SPARE_MS = 2000
 
   async hello(doc: Doc, hello: Hello): Promise<Welcome> {
     this.#info = hello.info
@@ -998,17 +1014,22 @@ export class Windows implements HubOwner {
         this.#byWindow.set(doc.window, window)
       }
     }
-    if (!window && doc.boot && hello.bw === null) {
+    if (!window && hello.bw === null) {
+      doc.boot = true
       const waiting = this.#waiting.shift()
       if (waiting) {
         window = waiting
         window.bind(doc.window)
         this.#byWindow.set(doc.window, window)
       } else {
-        this.#unbound.push(doc)
-        if (this.#windows.size > 0) this.#secondInstance(doc)
+        this.#unbound.push({ doc, since: Date.now() })
+        if (this.#windows.size > 0) {
+          this.#secondInstance(doc)
+          this.#sweepLater()
+        }
       }
     }
+    if (window) this.#sweepLater()
     if (window) {
       const previous = window.doc
       if (previous && previous !== doc) previous.closing = false
@@ -1018,7 +1039,7 @@ export class Windows implements HubOwner {
     return {
       bw: window?.id ?? null,
       webContents: window?.webContents.id ?? null,
-      navigate: window && doc.boot ? window.pendingUrl() : null,
+      navigate: window && doc.boot ? window.shownUrl() : null,
       prefs: window ? { ...window.prefs, preload: window.prefs.preload ? this.places.urlOfFile(window.prefs.preload) : null } : null,
       appId: this.config.appId,
       platform: process.platform,
@@ -1129,7 +1150,7 @@ export class Windows implements HubOwner {
   }
 
   disconnected(doc: Doc): void {
-    const unbound = this.#unbound.indexOf(doc)
+    const unbound = this.#unbound.findIndex((entry) => entry.doc === doc)
     if (unbound >= 0) this.#unbound.splice(unbound, 1)
     const window = this.#of(doc)
     if (!window || window.doc !== doc) return

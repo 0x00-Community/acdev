@@ -98,7 +98,7 @@ function edit(command: string): unknown {
 }
 
 const calls: Record<string, (...args: never[]) => unknown> = {
-  navigate: (url: string) => navigate(url, boot),
+  navigate: (url: string) => navigate(url, boot || welcome.bw === null),
   bound: (_bw: number, title: string, url: string | null) => {
     if (title) acde.setTitle(title)
     if (url) navigate(url, true)
@@ -199,9 +199,8 @@ acde.on('beforeclose', async () => {
 addEventListener('resize', () => transport.event('resize', { width: innerWidth, height: innerHeight }))
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (event) => transport.event('dark', { on: event.matches }))
 
-if (boot) {
-  if (welcome.navigate) navigate(welcome.navigate, true)
-} else if (welcome.bw !== null && welcome.prefs) {
+if (welcome.navigate) navigate(welcome.navigate, true)
+else if (!boot && welcome.bw !== null && welcome.prefs) {
   const prefs = welcome.prefs
   const process = processObject(welcome, prefs.sandbox, prefs.contextIsolation, prefs.additionalArguments)
   const electron = {

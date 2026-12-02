@@ -7,7 +7,7 @@ const http = process.getBuiltinModule('node:http')
 export interface Doc {
   readonly id: string
   readonly window: number
-  readonly boot: boolean
+  boot: boolean
   url: string
   stream: ServerResponse | null
   closing: boolean

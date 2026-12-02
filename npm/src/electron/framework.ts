@@ -1,7 +1,8 @@
-import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import { PackageManager } from '../pm.ts'
 import { ElectronShim } from './shim.ts'
+import { MainFiles } from './main-files.ts'
 import { BOOT_PAGE, ELECTRON_VERSION, PORT, PRELOAD_MODULE, REQUEST_KIND } from './runtime/protocol.ts'
 
 export interface ElectronBuild {
@@ -43,6 +44,13 @@ export class ElectronApp {
   static async build(b: ElectronBuild, tools: ElectronTools): Promise<ElectronOutput> {
     const deps = ElectronApp.#deps(b.pkg)
     const build = (b.pkg['scripts'] as Record<string, unknown> | undefined)?.['build']
+    const bytecode = ElectronApp.#bytecode(b.dir)
+    if (bytecode) {
+      throw new Error(
+        `Electron: ${bytecode} compiles the main process to V8 bytecode (bytecodePlugin), which only Electron's own V8 runs; ` +
+          'acde runs the JavaScript, so build without bytecodePlugin',
+      )
+    }
     if (deps.has('electron-vite')) await tools.tool('electron-vite', ['build'])
     else if (typeof build === 'string') {
       const steps = ElectronApp.beforePackaging(build)
@@ -67,12 +75,22 @@ export class ElectronApp {
       version: String(b.pkg['version'] ?? '0.0.0'),
       electron: ElectronApp.#electronVersion(b.dir, b.pkg),
     })
+    writeFileSync(join(backend, 'main-files.json'), `${JSON.stringify(MainFiles.digest(web, main), null, 2)}\n`)
     return {
       web,
       page: BOOT_PAGE.slice(1),
       server: { dir: backend, entry: 'server.js' },
       app: { preload: PRELOAD_MODULE.slice(1), requests: [REQUEST_KIND], port: PORT, lifetime: 'app', multiple: true, opensItself: true, label: productName },
     }
+  }
+
+  static #bytecode(dir: string): string | null {
+    for (const name of readdirSync(dir)) {
+      if (!/^electron\.vite\.config\.[cm]?[jt]s$/.test(name)) continue
+      const text = readFileSync(join(dir, name), 'utf8').replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')
+      if (/\bbytecodePlugin\s*\(/.test(text)) return name
+    }
+    return null
   }
 
   static beforePackaging(script: string): string[] {

@@ -77,6 +77,13 @@
 
 - `test/electron/shim.test.ts`: 编解码、加速键、菜单摊平、地址换算, 以及主进程 hub 的端到端 (启动页认领、`send` 的顺序、`invoke` 的报错、第二个窗口的 `open` 调用、
   `close` 的拦截). `test/electron/framework.test.ts`: 认框架、包里有什么、没什么.
-- 真机: electron-quick-start (版本号由 preload 填进页面)、Heynote (vite-plugin-electron + Vue + CodeMirror 6, `nodeIntegration` 的 preload 里跑 electron-store,
+- 发版: `scripts/dist.ts` 把两份 bundle 嵌进 CLI (`ACDEV_ELECTRON_JSON`); 打包去掉空白 (否则 Bun 在每个模块前留 `// <路径>` 注释, 带出构建机路径), 发出去的 CLI 构建出的应用里查过没有路径.
+- `acdev dev`: 主进程自己的模块 (`main-files.ts` 从 `main` 顺着相对的 `require` / `import` 找, 不进 `node_modules`) 的摘要写进 `backend/main-files.json`, 它们变了
+  后端目录就变, acdev dev 重起主进程 (共享后端只起一次); 只改页面的文件时主进程不动, 各窗口重载回自己的页面 (启动页回来时主进程让它回到窗口当前的地址).
+  主进程重起后, 原来窗口的页面对新主进程是没认领的 (`#unbound`), 第一个 `BrowserWindow` 收养一个, 2 秒后还没人要的关掉, 同 Electron 开发时整个应用重起.
+- 不支持: electron-vite 的 `bytecodePlugin` (把主进程编成只有 Electron 自己的 V8 能跑的字节码), 构建前就报错说明.
+- 真机: electron-quick-start (版本号由 preload 填进页面)、electron-vite 的 Vue 模板 (去掉 `bytecodePlugin`; 页面、preload 的版本号、`Send IPC` 到主进程)、Heynote (vite-plugin-electron + Vue + CodeMirror 6, `nodeIntegration` 的 preload 里跑 electron-store,
   不改代码: 编辑器、笔记列表、数学块都在, 配置和笔记写进应用的数据目录) 和一个覆盖 IPC、菜单、子窗口的探针应用, 在 Dopame 桌面会话 (`acdev dev <dopame 包> <应用>`) 里
-  两个窗口共用一个主进程. 单应用的 `acdev dev` 会话没有 `apps.open`, 开不了第二个窗口.
+  两个窗口共用一个主进程. 在探针里实测过: 菜单点击 (桌面 `windows.invokeMenu`) 跑主进程的 `click` 并 `webContents.send` 回页面、勾选项切换;
+  `dialog.showMessageBox` 的按钮; 桌面关窗口时主进程的 `close` 拦下 (`preventDefault`), 放行后关掉; `sendSync`; 子窗口的尺寸和父窗口.
+  没在运行时上跑过的: `Menu.popup`、`Notification`、`shell.openExternal` (会打开真浏览器)、`protocol.handle`、`globalShortcut`. 单应用的 `acdev dev` 会话没有 `apps.open`, 开不了第二个窗口.

@@ -80,4 +80,13 @@ describe('an Electron project as an acde app', () => {
     await expect(ElectronApp.build({ dir, pkg: packaged, scratch: tmp(), appId: 'notes' }, tools)).rejects.toThrow(/the build left no main script at out\/main.js/)
     expect(ran).toEqual(['tsc'])
   })
+
+  test('an electron-vite config that compiles to V8 bytecode is refused before building', async () => {
+    const { dir, pkg } = project()
+    write(join(dir, 'electron.vite.config.ts'), "import { bytecodePlugin } from 'electron-vite'\nexport default { main: { plugins: [bytecodePlugin()] } }\n")
+    const tools = { tool: async () => {}, script: async () => {}, shell: async () => {} }
+    await expect(ElectronApp.build({ dir, pkg, scratch: tmp(), appId: 'notes' }, tools)).rejects.toThrow(/V8 bytecode/)
+    write(join(dir, 'electron.vite.config.ts'), "// bytecodePlugin() is off\nexport default {}\n")
+    await expect(ElectronApp.build({ dir, pkg, scratch: tmp(), appId: 'notes' }, tools)).resolves.toBeDefined()
+  })
 })
