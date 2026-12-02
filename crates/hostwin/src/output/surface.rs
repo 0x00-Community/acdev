@@ -85,6 +85,90 @@ pub(crate) fn set_mode(id: u32, mode: Mode) {
     }
 }
 
+pub(crate) fn set_bounds(id: u32, [x, y, w, h]: [f64; 4]) {
+    let Some(server) = server() else { return };
+    let rect = {
+        let state = server.state();
+        let Some(entry) = state.entries.get(&id) else { return };
+        if entry.host {
+            drop(state);
+            if w.is_finite() || h.is_finite() {
+                let [_, _, now_w, now_h] = server.state().screen_rect();
+                server.send(Cmd::HostSize([if w.is_finite() { w } else { now_w }, if h.is_finite() { h } else { now_h }]));
+            }
+            if x.is_finite() || y.is_finite() {
+                server.send(Cmd::HostPosition([if x.is_finite() { x } else { 0.0 }, if y.is_finite() { y } else { 0.0 }]));
+            }
+            return;
+        }
+        if entry.desktop || entry.panel || entry.state != WindowState::Normal {
+            return log::debug!("window {id}: setBounds applies to a normal window");
+        }
+        let [rx, ry, rw, rh] = entry.rect;
+        let pick = |given: f64, now: f64| if given.is_finite() { given } else { now };
+        [pick(x, rx), pick(y, ry), pick(w, rw), if h.is_finite() { h + entry.frame } else { rh }]
+    };
+    server.set_rect(id, rect);
+}
+
+pub(crate) fn set_limits(id: u32, limits: [f64; 4]) {
+    let Some(server) = server() else { return };
+    let (host, rect) = {
+        let mut state = server.state();
+        let Some(entry) = state.entries.get_mut(&id) else { return };
+        entry.limits = limits;
+        (entry.host, entry.rect)
+    };
+    if host {
+        return server.send(Cmd::HostLimits(limits));
+    }
+    server.set_rect(id, rect);
+}
+
+pub(crate) fn center(id: u32) {
+    let Some(server) = server() else { return };
+    let rect = {
+        let state = server.state();
+        let Some(entry) = state.entries.get(&id) else { return };
+        if entry.host {
+            drop(state);
+            return server.send(Cmd::HostCenter);
+        }
+        if entry.desktop || entry.panel || entry.state != WindowState::Normal {
+            return;
+        }
+        let [wx, wy, ww, wh] = state.work_area();
+        let [_, _, w, h] = entry.rect;
+        [wx + ((ww - w) / 2.0).max(0.0).round(), wy + ((wh - h) / 2.0).max(0.0).round(), w, h]
+    };
+    server.set_rect(id, rect);
+}
+
+pub(crate) fn set_visible(id: u32, visible: bool) {
+    let Some(server) = server() else { return };
+    let focused = {
+        let mut state = server.state();
+        let focused = state.focus == Some(id);
+        let Some(entry) = state.entries.get_mut(&id) else { return };
+        if entry.host {
+            drop(state);
+            return server.send(Cmd::HostVisible(visible));
+        }
+        if entry.desktop || entry.panel || entry.hidden == !visible {
+            return;
+        }
+        entry.hidden = !visible;
+        focused
+    };
+    if visible {
+        server.activate(id);
+    } else if focused {
+        server.focus_top();
+    }
+    server.refill();
+    server.relayout();
+}
+
 pub(crate) fn request_state(id: u32, to: Option<WindowState>) {
     let Some(server) = server() else { return };
     if server.state().entries.get(&id).is_some_and(|e| e.host) {
@@ -137,6 +221,9 @@ impl Surface {
             entry.link = Some(link.clone());
             entry.app = app;
             entry.opened = true;
+            if entry.window() && !entry.panel {
+                inbox.push(entry.bounds_event());
+            }
             let focus = !entry.hidden && !entry.background && (!entry.desktop || unfocused);
             let bar = entry.bar(theme, focused);
             (id, state.content(&state.entries[&id]), scale, refresh, focus, bar)
@@ -237,6 +324,10 @@ impl Surface {
             C::WindowLook(look) => self.set_window_look(look),
             C::TextInput(_) => {}
             C::Material(material) => self.set_material(material),
+            C::Bounds(bounds) => set_bounds(self.window, bounds),
+            C::SizeLimits(limits) => set_limits(self.window, limits),
+            C::Center => center(self.window),
+            C::Visible(visible) => set_visible(self.window, visible),
         }
     }
 

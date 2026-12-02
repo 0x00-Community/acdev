@@ -88,9 +88,24 @@ pub(crate) struct Entry {
     pub menu_open: Option<menu::Open>,
     pub menu_labels: Vec<[f64; 4]>,
     pub menu_place: Option<acde::render::MenuPlace>,
+    pub limits: [f64; 4],
 }
 
 impl Entry {
+    pub fn bounds_event(&self) -> Event {
+        let [x, y, w, h] = self.rect;
+        Event { kind: "bounds".into(), x: Some(x), y: Some(y), width: Some(w), height: Some((h - self.frame).max(1.0)), ..Default::default() }
+    }
+
+    pub fn within_limits(&self, [x, y, w, h]: [f64; 4]) -> [f64; 4] {
+        let [min_w, min_h, max_w, max_h] = self.limits;
+        let clamp = |value: f64, min: f64, max: f64| {
+            let value = if min > 0.0 { value.max(min) } else { value };
+            if max > 0.0 { value.min(max) } else { value }
+        };
+        [x, y, clamp(w, min_w, max_w), clamp(h - self.frame, min_h, max_h) + self.frame]
+    }
+
     pub fn grab_hints(&self, theme: &acde::render::FrameTheme) -> Vec<([f64; 4], u32)> {
         let top = self.frame;
         let mut hints: Vec<([f64; 4], u32)> = self.hints.iter().map(|&([x, y, w, h], edges)| ([x, y + top, w, h], edges)).collect();
@@ -883,6 +898,23 @@ pub(crate) mod tests {
         s.raise(other);
         s.raise(child);
         assert_eq!(order(&s), vec![parent, other, child, inner]);
+    }
+
+    #[test]
+    fn size_limits_hold_the_content_and_leave_the_frame_alone() {
+        let entry = Entry { frame: 30.0, limits: [200.0, 100.0, 600.0, 0.0], ..Entry::default() };
+        assert_eq!(entry.within_limits([5.0, 6.0, 120.0, 90.0]), [5.0, 6.0, 200.0, 130.0], "below the minimum");
+        assert_eq!(entry.within_limits([5.0, 6.0, 900.0, 2000.0]), [5.0, 6.0, 600.0, 2000.0], "above the width maximum, no height maximum");
+        let free = Entry { frame: 30.0, ..Entry::default() };
+        assert_eq!(free.within_limits([0.0, 0.0, 10.0, 31.0]), [0.0, 0.0, 10.0, 31.0], "no limits");
+    }
+
+    #[test]
+    fn a_bounds_event_tells_the_window_its_place_and_content_size() {
+        let entry = Entry { frame: 30.0, rect: [40.0, 50.0, 420.0, 330.0], ..Entry::default() };
+        let event = entry.bounds_event();
+        assert_eq!(event.kind, "bounds");
+        assert_eq!((event.x, event.y, event.width, event.height), (Some(40.0), Some(50.0), Some(420.0), Some(300.0)));
     }
 
     #[test]

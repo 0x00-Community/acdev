@@ -275,6 +275,12 @@
   独立应用开的别的窗口 (`State.standalone` 之后 grant 的, `Entry.minimize` 为假) 保留运行时窗框, 照常挪、改尺寸、关, 但不能最小化 (没有 Dock 找回来):
   窗框的最小化按钮画成灰的、按了没反应, 运行时拒绝变成 `minimized`, `acde.window.minimize()` 和 `acde.windows.requestState(id, 'minimized')`
   以 `AcdeWindowError` (`code: 'unavailable'`, `status: 409`) 拒绝. `acde.window.minimizable` (加 `on('minimizable')`) 是每个窗口自己的值.
+  **窗口自己的几何和显隐** (`SurfaceCommand::Bounds` / `SizeLimits` / `Center` / `Visible`, `output/surface.rs` 的 `set_bounds` / `set_limits` / `center` / `set_visible`):
+  桌面里的窗口改 `Entry.rect` (宽高是内容区, 高再加 `frame`; 只有 `normal` 的窗口改, 不管模式, 程序改尺寸不受 `fixed` 拦), `center` 放到工作区正中,
+  显隐同 `Shell::hide` (藏起时焦点给下一个, 显示时激活). 尺寸限制 `Entry.limits` (内容区, 0 不限) 在 `Server::set_rect` 里统一夹住, 用户拖边也受它管.
+  `set_rect` 改了 rect 就给窗口发 `bounds {x, y, width, height}` (内容区尺寸), 窗口刚接上 surface 时先发一次. 宿主窗口 (`Entry.host`, 独立应用的主窗口)
+  转给宿主: `Cmd::HostSize` / `HostPosition` / `HostVisible` / `HostLimits` / `HostCenter` → `Host::set_size` / `set_position` / `set_visible` / `set_limits` / `center`;
+  winit 都做, Win32 只有 `set_size` (别的是空实现, `acde:capabilities` 里 Windows 独立应用的 `position` / `visibility` 是 `unsupported`). `Grant.hidden` 让窗口藏着开.
   **能不能最小化只有一个说法** (`Entry::minimizable`: 宿主替它做 (`host`), 或者 `minimize` 为真、不是桌面和面板、模式允许最小化): 窗框按钮的灰显、
   `Surface::minimizable`、`windows()` 行的 `minimize` 都用它. 所以宿主没有自己控件的平台 (headless) 上, 独立应用的主窗口 (内部是
   `fullscreen` 模式, 没人替它最小化) 也是不能最小化的: `minimizable` 为假, 窗框的最小化按钮是灰的, `minimize()` 以同一个 409 拒绝, `acde:inspect` 的

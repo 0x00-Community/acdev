@@ -199,6 +199,30 @@ impl super::Host for Host {
         }
         self.window.request_inner_size(LogicalSize::new(w, h)).map(|size| (size.width.max(1), size.height.max(1)))
     }
+
+    fn set_position(&self, [x, y]: [f64; 2]) {
+        self.window.set_outer_position(winit::dpi::LogicalPosition::new(x, y));
+    }
+
+    fn set_visible(&self, visible: bool) {
+        self.window.set_visible(visible);
+    }
+
+    fn set_limits(&self, [min_w, min_h, max_w, max_h]: [f64; 4]) {
+        let size = |w: f64, h: f64| (w > 0.0 || h > 0.0).then(|| LogicalSize::new(if w > 0.0 { w } else { 1.0 }, if h > 0.0 { h } else { 1.0 }));
+        let max = |w: f64, h: f64| (w > 0.0 || h > 0.0).then(|| LogicalSize::new(if w > 0.0 { w } else { f64::MAX / 4.0 }, if h > 0.0 { h } else { f64::MAX / 4.0 }));
+        self.window.set_min_inner_size(size(min_w, min_h));
+        self.window.set_max_inner_size(max(max_w, max_h));
+    }
+
+    fn center(&self) {
+        let Some(monitor) = self.window.current_monitor() else { return };
+        let (area, outer) = (monitor.size(), self.window.outer_size());
+        let origin = monitor.position();
+        let x = origin.x + (i64::from(area.width) - i64::from(outer.width)).max(0) as i32 / 2;
+        let y = origin.y + (i64::from(area.height) - i64::from(outer.height)).max(0) as i32 / 2;
+        self.window.set_outer_position(winit::dpi::PhysicalPosition::new(x, y));
+    }
 }
 
 #[cfg(target_os = "macos")]

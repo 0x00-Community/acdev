@@ -95,6 +95,10 @@ pub(crate) enum Cmd {
     },
     HostState(Option<acde::model::WindowState>),
     HostSize([f64; 2]),
+    HostPosition([f64; 2]),
+    HostVisible(bool),
+    HostLimits([f64; 4]),
+    HostCenter,
     Resize {
         size: [f64; 2],
         reply: ResizeReply,
@@ -200,6 +204,14 @@ pub(crate) trait Host {
     fn set_size(&self, _: [f64; 2]) -> Option<(u32, u32)> {
         None
     }
+
+    fn set_position(&self, _: [f64; 2]) {}
+
+    fn set_visible(&self, _: bool) {}
+
+    fn set_limits(&self, _: [f64; 4]) {}
+
+    fn center(&self) {}
 
     fn approve(&self, _: &str, _: &str, reply: ApproveReply) {
         let _ = reply.send(Ok(None));

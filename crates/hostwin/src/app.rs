@@ -166,9 +166,15 @@ impl Server {
         let resized = {
             let mut state = self.state();
             let Some(entry) = state.entries.get_mut(&id) else { return };
+            let rect = if entry.panel || entry.host || entry.state != WindowState::Normal { rect } else { entry.within_limits(rect) };
             let before = entry.rect;
             entry.rect = rect;
             let changed = (before[2], before[3]) != (rect[2], rect[3]);
+            if before != rect && !entry.panel {
+                if let Some(inbox) = &entry.inbox {
+                    inbox.push(entry.bounds_event());
+                }
+            }
             let link = entry.link.clone().filter(|_| changed && !entry.panel);
             let size = state.entries.get(&id).map(|e| state.content(e));
             link.zip(size).map(|(link, size)| (link, size, state.screen[2]))
@@ -426,6 +432,10 @@ impl App {
             }
             HostEvent::Refresh(hz) => server.set_refresh(hz),
             HostEvent::Cmd(Cmd::HostState(to)) => host.set_state(to),
+            HostEvent::Cmd(Cmd::HostPosition(at)) => host.set_position(at),
+            HostEvent::Cmd(Cmd::HostVisible(on)) => host.set_visible(on),
+            HostEvent::Cmd(Cmd::HostLimits(limits)) => host.set_limits(limits),
+            HostEvent::Cmd(Cmd::HostCenter) => host.center(),
             HostEvent::Cmd(Cmd::HostSize(size)) => {
                 if let Some(now) = host.set_size(size) {
                     let scale = server.state().screen[2];
