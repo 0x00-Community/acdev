@@ -37,7 +37,7 @@ export class Transport {
 
   constructor(codec: Codec) {
     this.codec = codec
-    this.doc = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+    this.doc = `${Date.now().toString(36)}-${globalThis.crypto.randomUUID().replaceAll('-', '')}`
   }
 
   async hello(hello: Omit<Hello, 'op' | 'doc'>): Promise<Welcome> {

@@ -122,6 +122,11 @@ export class Hub {
 
   static readonly LEAVE_MS = 3000
   static readonly CONNECT_MS = 10_000
+  /**
+   * a page's document id: no dots, so `${id}.` names that document's MessagePorts and no other's,
+   * and a dash, so it is never a utility process's `u<n>` port prefix
+   */
+  static readonly DOC_ID = /^[0-9a-z]+-[0-9a-z]+$/
 
   #inOrder(doc: Doc, seq: number, run: () => void, blocking = false): void {
     if (blocking && seq > doc.expected) {
@@ -196,6 +201,8 @@ export class Hub {
       return answer(true, this.#owner.prefs(sender))
     }
     if (message.op === 'hello') {
+      if (typeof message.doc !== 'string' || !Hub.DOC_ID.test(message.doc))
+        return answer(false, new Error(`a document id is two dash-joined runs of [0-9a-z], not ${JSON.stringify(message.doc)}`))
       if (this.docs.has(message.doc)) return answer(false, new Error(`document ${message.doc} said hello already`))
       if (message.window !== sender) return answer(false, new Error(`the page says window ${message.window}, the runtime says ${sender}`))
       if (this.#greeting.has(sender)) return answer(false, new Error(`window ${sender} is already saying hello`))

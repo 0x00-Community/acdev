@@ -18,9 +18,12 @@ export const ORIGIN = 'http://acde.local'
 
 export class Places {
   readonly #root: string
+  readonly #handles: (scheme: string) => boolean
 
-  constructor(root: string) {
+  /** `handles` says whether the app serves a scheme with protocol.handle; only those name a page by that scheme's URL */
+  constructor(root: string, handles: (scheme: string) => boolean = () => false) {
     this.#root = path.resolve(root)
+    this.#handles = handles
   }
 
   get root(): string {
@@ -76,7 +79,7 @@ export class Places {
     }
     if (url.origin !== ORIGIN) return page
     const served = /^\/__acde_electron\/protocol\/([a-z][a-z0-9+.-]*)\/([^/]*)(\/.*)?$/i.exec(url.pathname)
-    if (served) return `${served[1]}://${served[2]}${served[3] ?? '/'}${url.search}${url.hash}`
+    if (served) return this.#handles(served[1]!) ? `${served[1]}://${served[2]}${served[3] ?? '/'}${url.search}${url.hash}` : page
     const file = pathToFileURL(path.join(this.#root, decodeURIComponent(url.pathname)))
     file.search = url.search
     file.hash = url.hash

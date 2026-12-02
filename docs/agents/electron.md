@@ -57,6 +57,9 @@
 - **地址**: 应用目录挂在 `http://acde.local/`; `loadFile`、`file:` URL 换成这个地址, `webContents.getURL()` 和 IPC 事件的 `senderFrame.url` 再换回 `file:` URL.
   `protocol.handle` 等注册的 scheme 换成 `/__acde_electron/protocol/<scheme>/…` 由 hub 调处理函数, 往回报时 (`getURL`、`senderFrame.url` / `origin`,
   `Places.fileUrl` / `originOf`) 再换回 `<scheme>://<host>/…` (VS Code 按 `senderFrame.url` 的 host 是不是 `vscode-app` 认 IPC). 别的远程地址不进窗口 (`did-fail-load`).
+  只换回应用注册了的 scheme, 没注册的仍报 `http://acde.local/…`, 页面没法借这条路径冒充别的源. 文档的地址由隔离世界里的 preload 在页面脚本之前的 hello 报上来;
+  之后 `loaded` 报的新地址 (pushState 等) 只在换算后同源时采用, 跟 Chromium 里文档的源不变一致.
+  文档 id 由页面生成 (`<时间>-<随机>`), hub 只收 `[0-9a-z]+-[0-9a-z]+`: 页面的 MessagePort id 是 `<文档 id>.<n>`, 主进程是 `m<n>`, utility 进程是 `u<n>.…`, 三者不会互相占名.
 - **IPC 的接收方**: 页面的 `ipc` / `sync` 先给 `webContents.ipc` (每个 `WebContents` 一个 `IpcMain`) 再给 `ipcMain`; `invoke` 在 `webContents.ipc` 有处理函数时用它,
   否则用 `ipcMain` 的, 同 Electron. 事件的 `senderFrame` 有 `url`、`origin`、`processId`、`routingId`、`frameToken`、`top`、`send` / `postMessage`, `ports` 见下.
 - **MessagePort** (`main/ports.ts` `PortRouter`): 主进程里每个端口端点有一个号 (`m1`…), 记着对端和它现在在哪: 主进程 (`MessagePortMain`)、某个页面文档、某个

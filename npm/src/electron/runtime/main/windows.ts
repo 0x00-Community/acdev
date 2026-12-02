@@ -970,7 +970,7 @@ export class Windows implements HubOwner {
   }) {
     this.#serveProtocol = options.serveProtocol
     this.config = options.config
-    this.places = new Places(options.config.appPath)
+    this.places = new Places(options.config.appPath, (scheme) => this.#protocols.has(scheme))
     this.#ipc = options.ipc
     this.menus = options.menus
     this.#app = options.app
@@ -1240,10 +1240,14 @@ export class Windows implements HubOwner {
     if (!window) return
     const value = (data ?? {}) as Record<string, unknown>
     switch (name) {
-      case 'loaded':
-        doc.url = String(value['url'] ?? doc.url)
+      case 'loaded': {
+        const url = String(value['url'] ?? doc.url)
+        if (url !== doc.url && Places.originOf(this.places.fileUrl(url)) !== Places.originOf(this.places.fileUrl(doc.url)))
+          note(`a document of window ${window.id} reported ${url}, outside its origin ${Places.originOf(this.places.fileUrl(doc.url))}; it keeps ${doc.url}`)
+        else doc.url = url
         window.arrived(doc.url, String(value['title'] ?? ''))
         return
+      }
       case 'title':
         window.titled(String(value['title'] ?? ''))
         return
