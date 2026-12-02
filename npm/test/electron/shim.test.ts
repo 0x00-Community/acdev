@@ -132,6 +132,22 @@ describe('Electron\'s builtin modules', () => {
     expect(packagedArgv(['/usr/bin/node', '/pkg/backend/server.js'])).toEqual(['/usr/bin/node'])
   })
 
+  test('on Node.js, a node:original-fs URL another hook hands on (as VS Code\'s does for fs) loads as fs', () => {
+    const node = Bun.which('node')
+    if (!node) return
+    const shared = new URL('../../src/electron/runtime/original-fs.ts', import.meta.url).href
+    const script = [
+      "import { registerHooks, createRequire } from 'node:module'",
+      `import { originalFs } from ${JSON.stringify(shared)}`,
+      'originalFs()',
+      "registerHooks({ resolve: (s, c, n) => (s === 'fs' ? { url: 'node:original-fs', format: 'builtin', shortCircuit: true } : n(s, c)) })",
+      "const esm = await import('fs'); const cjs = createRequire(import.meta.url)('fs'); const named = await import('original-fs')",
+      "console.log([typeof esm.readFileSync, typeof cjs.readFileSync, typeof named.readFileSync].join(' '))",
+    ].join('\n')
+    const run = Bun.spawnSync([node, '--input-type=module', '-e', script])
+    expect(run.stdout.toString().trim()).toBe('function function function')
+  })
+
   test('original-fs is Node\'s fs, on the runtime the tests run on', async () => {
     originalFs()
     const fs = await import('node:fs')

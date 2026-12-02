@@ -13,6 +13,9 @@ import { channelClass } from './ports.ts'
 import { utilityProcessModule } from './utility.ts'
 import { BrowserWindow, PreventableEvent, WebContents, Windows, type BrowserWindow as Window } from './windows.ts'
 import { GLOBAL, PORT } from '../protocol.ts'
+import { originalFs } from '../original-fs.ts'
+
+export { originalFs }
 
 export const LISTENING = Symbol('listening')
 
@@ -201,27 +204,6 @@ export function electronModule(config: ShimConfig): Record<string, unknown> {
   app.start()
   Object.defineProperty(electron, LISTENING, { value: listening })
   return electron
-}
-
-export function originalFs(): void {
-  const hooks = process.getBuiltinModule('node:module') as unknown as {
-    registerHooks?: (hooks: { resolve(specifier: string, context: unknown, next: (specifier: string, context: unknown) => unknown): unknown }) => void
-  }
-  const named = (specifier: string) => specifier === 'original-fs' || specifier === 'node:original-fs'
-  if (hooks.registerHooks) {
-    hooks.registerHooks({
-      resolve: (specifier, context, next) => (named(specifier) ? { url: 'node:fs', format: 'builtin', shortCircuit: true } : next(specifier, context)),
-    })
-    return
-  }
-  const bun = (globalThis as unknown as { Bun?: { plugin(plugin: object): void } }).Bun
-  const fs = process.getBuiltinModule('node:fs')
-  bun?.plugin({
-    name: 'electron-original-fs',
-    setup(build: { module(name: string, load: () => object): void }) {
-      for (const name of ['original-fs', 'node:original-fs']) build.module(name, () => ({ exports: fs, loader: 'object' }))
-    },
-  })
 }
 
 /** A packaged Electron app's main process sees `[app executable, ...its arguments]`: no script path, which apps would

@@ -1,5 +1,6 @@
 import type { EventEmitter as NodeEmitter } from 'node:events'
 import { Codec } from '../codec.ts'
+import { originalFs } from '../original-fs.ts'
 import { PortRouter, type PortLink } from '../main/ports.ts'
 import { GLOBAL, UTILITY_ENV, type FromChild, type ToChild, type UtilitySetup } from '../protocol.ts'
 
@@ -102,6 +103,7 @@ process.on('message', (raw: unknown) => {
 })
 process.on('disconnect', () => process.exit(0))
 send({ t: 'ready' })
+originalFs()
 setProcess(setup, parentPort)
 ;(globalThis as Record<symbol, unknown>)[Symbol.for(GLOBAL)] = {
   parentPort,
