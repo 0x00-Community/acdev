@@ -122,7 +122,7 @@ export class ElectronApp {
 
   static async #package(b: ElectronBuild, web: string, electron: string): Promise<ElectronOutput> {
     const backend = join(b.scratch, 'electron-backend')
-    NativeAddons.report(web)
+    NativeAddons.report(web, process.env['ACDEV_ELECTRON_LOAD_ADDONS'] === '1')
     const main = ElectronApp.#main(b.pkg)
     const productName = typeof b.pkg['productName'] === 'string' ? b.pkg['productName'] : String(b.pkg['name'] ?? b.appId)
     ElectronShim.place(web, backend, await ElectronShim.bundles(), {
