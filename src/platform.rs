@@ -1,4 +1,4 @@
-use acde::model::{Event, OpenRequest, SaveRequest, Waker};
+use acde::model::{Event, MessageBoxAnswer, MessageBoxRequest, OpenRequest, SaveRequest, Waker};
 use acde::render::{RenderHandle, SurfaceCommand, WindowFrame};
 use acde::{Platform, Window};
 
@@ -88,6 +88,10 @@ impl Platform for Host {
 
     fn save_file(&self, request: SaveRequest) -> Result<Option<String>, String> {
         crate::chooser::save(request)
+    }
+
+    fn message_box(&self, request: MessageBoxRequest) -> Result<Option<MessageBoxAnswer>, String> {
+        crate::chooser::message_box(request)
     }
 
     fn display(&self) -> Option<std::sync::Arc<dyn acde::Display>> {

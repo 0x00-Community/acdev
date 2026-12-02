@@ -9,11 +9,13 @@ mod platform;
 mod shell;
 mod system;
 
-pub use acde::model::{DoubleClick, Event, FileFilter, Inbox, InjectEvent, Injected, Mode, OpenRequest, SaveRequest, Waker, WindowState};
+pub use acde::model::{
+    DoubleClick, Event, FileFilter, Inbox, InjectEvent, Injected, MessageBoxAnswer, MessageBoxRequest, Mode, OpenRequest, SaveRequest, Waker, WindowState,
+};
 pub use dev::event as dev_event;
-pub use display::{HostDisplay, OUTPUT as HOST_OUTPUT};
 pub use dev::respond as dev_respond;
 pub use dev::update as dev_update;
+pub use display::{HostDisplay, OUTPUT as HOST_OUTPUT};
 pub use output::surface::{Shot, Surface};
 pub use shell::{Animate, Grant, Shell, WindowInfo};
 #[cfg(windows)]
@@ -80,6 +82,7 @@ impl<T> Answers<T> {
 static FOLDERS: Answers<std::path::PathBuf> = Answers::new();
 static OPENED: Answers<Vec<std::path::PathBuf>> = Answers::new();
 static SAVED: Answers<std::path::PathBuf> = Answers::new();
+static BUTTONS: Answers<MessageBoxAnswer> = Answers::new();
 
 pub fn clipboard_text() -> String {
     platform::clipboard_read(acde::render::ClipboardEntry::TEXT).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()).unwrap_or_default()
@@ -99,6 +102,14 @@ pub fn answer_open(answer: Option<Vec<std::path::PathBuf>>) {
 
 pub fn answer_save(answer: Option<std::path::PathBuf>) {
     SAVED.push(answer);
+}
+
+pub fn answer_message(answer: Option<MessageBoxAnswer>) {
+    BUTTONS.push(answer);
+}
+
+pub fn preset_message() -> Option<Option<MessageBoxAnswer>> {
+    BUTTONS.take()
 }
 
 pub fn preset_folder() -> Option<Option<std::path::PathBuf>> {
@@ -130,6 +141,13 @@ pub fn open_files(request: OpenRequest) -> Result<Option<Vec<std::path::PathBuf>
 
 pub fn save_file(request: SaveRequest) -> Result<Option<std::path::PathBuf>, String> {
     ask(|reply| platform::Cmd::SaveFile { request, reply }, "save chooser")
+}
+
+pub fn message_box(request: MessageBoxRequest) -> Result<Option<MessageBoxAnswer>, String> {
+    if platform::headless() {
+        return Ok(None);
+    }
+    ask(|reply| platform::Cmd::MessageBox { request, reply }, "message box")
 }
 
 pub fn approve(title: &str, message: &str) -> Result<Option<bool>, String> {

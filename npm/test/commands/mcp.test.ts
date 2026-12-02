@@ -37,7 +37,7 @@ describe('acdev mcp', () => {
     try {
       const tools = (await client.listTools()).tools
       expect(tools.map((t) => t.name).sort()).toEqual([
-        'act', 'action', 'answer', 'appearance', 'approvals', 'call', 'choose_files', 'choose_folder', 'choose_save_file', 'clipboard', 'clock',
+        'act', 'action', 'answer', 'appearance', 'approvals', 'call', 'choose_button', 'choose_files', 'choose_folder', 'choose_save_file', 'clipboard', 'clock',
         'console', 'dialog',
         'doctor', 'doctor_fix', 'emulate', 'eval', 'evidence', 'explain', 'hit', 'input', 'logs', 'network', 'open', 'permissions',
         'pointer', 'query', 'render', 'resize', 'revoke', 'route', 'run', 'screenshot', 'sessions', 'snapshot', 'start', 'stop', 'timeline',
@@ -135,6 +135,9 @@ describe('acdev mcp', () => {
       expect((await call('choose_save_file', { path: 'out.txt' })).text).toBe(`the next save chooser will answer ${join(s.project, 'out.txt')}`)
       expect((await call('choose_save_file', { cancel: true })).text).toBe('the next save chooser will be cancelled')
       expect((await call('choose_save_file', {})).error).toBe(true)
+      expect((await call('choose_button', { button: 1, checked: true })).text).toBe('the next message box will answer button 1')
+      expect((await call('choose_button', { cancel: true })).text).toBe('the next message box will be cancelled')
+      expect((await call('choose_button', {})).error).toBe(true)
       expect((await call('route', { url: '/api/tasks', status: 503, times: 2 })).text).toBe('route 1: any method /api/tasks → 503, 2 times')
       expect((await call('route', { url: 'tasks$', regex: true, method: 'POST', abort: 'offline' })).text).toBe('route 2: POST /tasks$/ → fails (offline)')
       expect((await call('route', { url: '/x', json: { a: 1 } })).text).toBe('route 3: any method /x → 200')

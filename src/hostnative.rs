@@ -321,6 +321,19 @@ acde::natives! { BROKER:
         };
         with(|_| acde_hostwin::answer_open(paths)).map(undefined)
     }
+    "answerMessage" => fn answer_message(args) {
+        let answer = match args.given(0) {
+            false => None,
+            true => {
+                let button = args.f64(0);
+                if !button.is_finite() || button < 0.0 || button.fract() != 0.0 {
+                    return Err(type_error("answerMessage: the answer is a button's index, or null to cancel"));
+                }
+                Some(acde_hostwin::MessageBoxAnswer { response: button as usize, checkbox_checked: args.bool(1) })
+            }
+        };
+        with(|_| acde_hostwin::answer_message(answer)).map(undefined)
+    }
     "answerSave" => fn answer_save(args) {
         let path = path_or_none(args, 0);
         with(|_| acde_hostwin::answer_save(path)).map(undefined)

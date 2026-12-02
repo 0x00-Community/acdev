@@ -518,10 +518,14 @@ function answer(m: Record<string, unknown>, send: (message: object) => void): vo
       writeFileSync(String(m['path']), Buffer.from(PNG, 'base64'))
       return void ok({ width: 1, height: 1, path: m['path'] })
     case 'choose': {
-      const kinds = ['folder', 'open', 'save'].filter((kind) => m[kind] !== undefined)
-      if (kinds.length !== 1) return void fail('choose: give exactly one of folder, open or save')
+      const kinds = ['folder', 'open', 'save', 'button'].filter((kind) => m[kind] !== undefined)
+      if (kinds.length !== 1) return void fail('choose: give exactly one of folder, open, save or button')
       const kind = kinds[0]!
       const answer = m[kind]
+      if (kind === 'button') {
+        if (answer === null || (Number.isInteger(answer) && (answer as number) >= 0)) return void ok({ button: answer, checked: m['checked'] === true })
+        return void fail("choose: button is a button's index (0 is the first), or null to cancel")
+      }
       const path = (value: unknown) => typeof value === 'string' && isAbsolute(value)
       const paths = (value: unknown) => Array.isArray(value) && value.length > 0 && value.every(path)
       const valid = answer === null || (kind === 'open' ? paths(answer) : path(answer))

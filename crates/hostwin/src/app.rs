@@ -488,6 +488,7 @@ impl App {
             HostEvent::Cmd(Cmd::OpenFiles { request, reply }) => host.open_files(request, reply),
             HostEvent::Cmd(Cmd::SaveFile { request, reply }) => host.save_file(request, reply),
             HostEvent::Cmd(Cmd::Approve { title, message, reply }) => host.approve(&title, &message, reply),
+            HostEvent::Cmd(Cmd::MessageBox { request, reply }) => host.message_box(request, reply),
             HostEvent::Cmd(Cmd::Resize { size, reply }) => {
                 let scale = server.state().screen[2];
                 let answer = host.resize(size, scale).map(|now| {

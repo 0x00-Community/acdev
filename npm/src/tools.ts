@@ -29,6 +29,10 @@ type Since = number | PageCursor
 
 export type Region = { readonly ref: string } | { readonly rect: Box }
 
+export type Choice =
+  | { readonly kind: 'folder' | 'open' | 'save'; readonly paths: string[] | null }
+  | { readonly kind: 'button'; readonly button: number | null; readonly checked: boolean }
+
 export class Tools {
   static readonly COMMANDS = new Set([
     'webs', 'eval', 'shot', 'inspect', 'query', 'act', 'input', 'console', 'network', 'screen', 'pointer', 'choose', 'drop', 'permissions',
@@ -83,10 +87,19 @@ export class Tools {
     return parsed as InputEvent[]
   }
 
-  static choice(args: readonly string[], cancel: boolean): { kind: 'folder' | 'open' | 'save'; paths: string[] | null } {
+  static choice(args: readonly string[], cancel: boolean, checked = false): Choice {
     const [kind, ...paths] = args
+    if (kind === 'button') {
+      if (cancel) {
+        if (paths.length || checked) throw new Error('choose button: --cancel takes no index and no --checked (acdev choose --help)')
+        return { kind, button: null, checked: false }
+      }
+      if (paths.length !== 1 || !/^\d+$/.test(paths[0]!)) throw new Error("choose button: give the button's index (0 is the first), or --cancel (acdev choose --help)")
+      return { kind, button: Number(paths[0]), checked }
+    }
+    if (checked) throw new Error('choose: --checked goes with button (acdev choose --help)')
     if (kind !== 'folder' && kind !== 'open' && kind !== 'save') {
-      throw new Error(`choose: ${kind} is not a picker; give folder, open or save (acdev choose --help)`)
+      throw new Error(`choose: ${kind} is not a picker; give folder, open, save or button (acdev choose --help)`)
     }
     if (cancel) {
       if (paths.length) throw new Error('choose: --cancel takes no paths (acdev choose --help)')
@@ -262,7 +275,7 @@ export class Tools {
       throw Output.option(command, 'since', start, 'reload, the number of an entry, or the next a merged answer printed (key=seq,...)')
     const limit = command === 'query' ? Tools.#limit(flags.get('limit')) : undefined
     const wanted = command === 'allow' || command === 'deny' ? Tools.wanted(command, args, flags) : {}
-    const choice = command === 'choose' ? Tools.choice(args, flags.has('cancel')) : null
+    const choice = command === 'choose' ? Tools.choice(args, flags.has('cancel'), flags.has('checked')) : null
     const at = command === 'drop' ? Tools.at(flags.get('at')) : undefined
     const region = command === 'shot' || command === 'screen' ? Tools.region(command, flags) : null
     const opening = command === 'open' ? Tools.opening(args) : null
@@ -394,6 +407,12 @@ export class Tools {
           return 0
         }
         case 'choose': {
+          if (choice!.kind === 'button') {
+            const { button, checked } = choice!
+            await acde.chooseButton(button, checked)
+            console.log(`the next message box ${button === null ? 'is cancelled' : `answers button ${button}${checked ? ' with its checkbox checked' : ''}`}`)
+            return 0
+          }
           const { kind, paths } = choice!
           if (kind === 'folder') await acde.chooseFolder(paths?.[0] ?? null)
           else if (kind === 'open') await acde.chooseFiles(paths)

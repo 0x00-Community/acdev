@@ -329,12 +329,17 @@ export class Help {
         'acdev appearance', 'acdev appearance --dark', 'acdev appearance --session vm --light --glass-level 2',
         'acdev appearance --reduced-transparency on',
       ]),
-      inspecting('choose', '<folder|open|save> [path...]', 'Answer the next file picker', [
-        'Answers the next picker of that kind the page opens: folder (one folder), open (one or more files) or save '
+      inspecting('choose', '<kind> [answer...]', 'Answer the next file picker or message box', [
+        'Answers the next picker of that kind (folder, open or save) the page opens: folder (one folder), open (one or more files) or save '
           + '(the file to write). A headless session shows no picker, so answer it before the action that opens it; in '
-          + 'a window the answer also takes the place of the dialog. Relative paths are from the current directory.',
-      ], [{ flag: '--cancel', about: 'Answer the picker as cancelled' }],
-      ['acdev choose folder ~/Notes', 'acdev choose open a.md b.md', 'acdev choose save out/report.md', 'acdev choose open --cancel']),
+          + 'a window the answer also takes the place of the dialog. Relative paths are from the current directory. '
+          + 'button answers the next message box the runtime shows for an app\'s backend (an Electron app\'s dialog.showMessageBox) '
+          + 'with the button at that index, 0 being the first.',
+      ], [
+        { flag: '--cancel', about: 'Answer the picker or message box as cancelled' },
+        { flag: '--checked', about: 'With button: the message box\'s checkbox is checked' },
+      ],
+      ['acdev choose folder ~/Notes', 'acdev choose open a.md b.md', 'acdev choose save out/report.md', 'acdev choose open --cancel', 'acdev choose button 1 --checked']),
       inspecting('drop', '<web> <file...>', 'Drop files onto a page', [
         'Drops files onto a web (a web name, an app id or desktop) as a drag from the system would: the page gets '
           + 'dragenter, dragover and drop with the files. Relative paths are from the current directory.',

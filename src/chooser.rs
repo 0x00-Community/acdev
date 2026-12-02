@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use acde_hostwin::{OpenRequest, SaveRequest};
+use acde_hostwin::{MessageBoxAnswer, MessageBoxRequest, OpenRequest, SaveRequest};
 
 fn text(path: PathBuf) -> String {
     path.to_string_lossy().into_owned()
@@ -59,6 +59,18 @@ pub fn save(request: SaveRequest) -> Result<Option<String>, String> {
     acde_hostwin::save_file(request).map(|picked| picked.map(text))
 }
 
+pub fn message_box(request: MessageBoxRequest) -> Result<Option<MessageBoxAnswer>, String> {
+    if let Some(answer) = acde_hostwin::preset_message() {
+        let answer = answer.unwrap_or(MessageBoxAnswer { response: request.cancel_id, checkbox_checked: request.checkbox_checked });
+        log::info!("message box {:?}: using the preset answer {answer:?}", request.message);
+        if answer.response >= request.buttons.len() {
+            return Err(format!("the preset answer is button {} but this message box has {}", answer.response, request.buttons.len()));
+        }
+        return Ok(Some(answer));
+    }
+    acde_hostwin::message_box(request)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -74,5 +86,22 @@ mod tests {
         assert_eq!(open(folder("an open answer still works")), Ok(Some(vec!["/tmp/b".into()])));
         acde_hostwin::answer_folder(None);
         assert_eq!(open(folder("cancelled")), Ok(None));
+    }
+
+    #[test]
+    fn a_message_box_answer_given_beforehand_picks_a_button_or_cancels() {
+        let ask = || MessageBoxRequest {
+            message: "Delete?".into(),
+            buttons: vec!["Delete".into(), "Keep".into()],
+            cancel_id: 1,
+            checkbox_label: "Always".into(),
+            ..MessageBoxRequest::default()
+        };
+        acde_hostwin::answer_message(Some(MessageBoxAnswer { response: 0, checkbox_checked: true }));
+        acde_hostwin::answer_message(None);
+        acde_hostwin::answer_message(Some(MessageBoxAnswer { response: 5, checkbox_checked: false }));
+        assert_eq!(message_box(ask()), Ok(Some(MessageBoxAnswer { response: 0, checkbox_checked: true })));
+        assert_eq!(message_box(ask()), Ok(Some(MessageBoxAnswer { response: 1, checkbox_checked: false })));
+        assert!(message_box(ask()).is_err());
     }
 }

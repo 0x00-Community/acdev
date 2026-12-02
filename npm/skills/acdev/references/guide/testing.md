@@ -195,6 +195,7 @@ await request
 await acde.chooseFiles(['/tmp/a.txt'])
 await acde.chooseFolder('/tmp/project')
 await acde.chooseSaveFile('/tmp/out.md')
+await acde.chooseButton(1)
 await app.getByRole('button', { name: 'Open folder' }).click()
 
 // Dark mode
@@ -204,7 +205,7 @@ await acde.emulate({ colorScheme: 'dark' })
 await acde.setClipboard('hello')
 ```
 
-Tests run headless unless `acdev test --headed`, and a headless session shows no picker dialog: a picker the page opens without an answer fails and the page sees it as cancelled. So call `chooseFolder`, `chooseFiles` or `chooseSaveFile` before the action that opens the picker; each answer serves the next picker of its kind.
+Tests run headless unless `acdev test --headed`, and a headless session shows no picker dialog: a picker the page opens without an answer fails and the page sees it as cancelled. So call `chooseFolder`, `chooseFiles` or `chooseSaveFile` before the action that opens the picker; each answer serves the next picker of its kind. `chooseButton(index, checked?)` (or `null` to cancel) answers the next message box the runtime shows for the app's backend (an Electron app's `dialog.showMessageBox`).
 
 To check a style or a box, evaluate in the page: `await app.locator('h1').evaluate((element) => getComputedStyle(element).color)`, or `getBoundingClientRect()` as in [Actions](#actions).
 

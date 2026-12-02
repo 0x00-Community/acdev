@@ -59,7 +59,7 @@ class Cli {
     explain: { args: [1, 1], flags: ['session'], switches: ['json'] },
     push: { args: [0, 1], flags: ['session'], switches: ['reset'] },
     timeline: { args: [0, 0], flags: ['session', 'since', 'until', 'source', 'kind', 'window'], switches: ['json'] },
-    choose: { args: [1, Infinity], flags: ['session'], switches: ['cancel'] },
+    choose: { args: [1, Infinity], flags: ['session'], switches: ['cancel', 'checked'] },
     drop: { args: [2, Infinity], flags: ['session', 'at'] },
     permissions: { args: [0, 0], flags: ['session'] },
     allow: { args: [0, 2], flags: ['session'], switches: ['all'] },

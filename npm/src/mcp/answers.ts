@@ -139,4 +139,26 @@ export function registerAnswers(server: McpServer, host: PageToolsHost): void {
       }),
   )
 
+  server.registerTool(
+    'choose_button',
+    {
+      description: 'Answer the next message box the runtime shows for an app\'s backend (an Electron app\'s '
+        + 'dialog.showMessageBox / showMessageBoxSync) without showing it: the button by its index, or cancel.',
+      inputSchema: z.object({
+        button: z.number().int().min(0).optional().describe('the index of the button, 0 being the first'),
+        checked: z.boolean().optional().describe('whether its checkbox ends up checked'),
+        cancel: z.boolean().optional().describe('answer as if the user cancelled'),
+      }),
+      annotations: DRIVE,
+    },
+    (args) =>
+      host.safe(async () => {
+        if ((args.button === undefined) === (args.cancel !== true))
+          throw new Error('choose_button: give a button, or cancel: true')
+        const button = args.cancel ? null : args.button!
+        await (await host.acde()).chooseButton(button, args.checked === true)
+        return host.text(button === null ? 'the next message box will be cancelled' : `the next message box will answer button ${button}`)
+      }),
+  )
+
 }

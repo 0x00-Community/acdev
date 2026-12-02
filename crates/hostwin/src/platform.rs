@@ -1,10 +1,11 @@
 use std::path::PathBuf;
 
-use crate::{OpenRequest, SaveRequest};
+use crate::{MessageBoxAnswer, MessageBoxRequest, OpenRequest, SaveRequest};
 
 pub(crate) type FolderReply = std::sync::mpsc::SyncSender<Result<Option<PathBuf>, String>>;
 pub(crate) type FilesReply = std::sync::mpsc::SyncSender<Result<Option<Vec<PathBuf>>, String>>;
 pub(crate) type ApproveReply = std::sync::mpsc::SyncSender<Result<Option<bool>, String>>;
+pub(crate) type MessageReply = std::sync::mpsc::SyncSender<Result<Option<MessageBoxAnswer>, String>>;
 pub(crate) type ResizeReply = std::sync::mpsc::SyncSender<Result<(), String>>;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -98,6 +99,10 @@ pub(crate) enum Cmd {
         title: String,
         message: String,
         reply: ApproveReply,
+    },
+    MessageBox {
+        request: MessageBoxRequest,
+        reply: MessageReply,
     },
     HostState(Option<acde::model::WindowState>),
     HostSize([f64; 2]),
@@ -231,6 +236,10 @@ pub(crate) trait Host {
     }
 
     fn approve(&self, _: &str, _: &str, reply: ApproveReply) {
+        let _ = reply.send(Ok(None));
+    }
+
+    fn message_box(&self, _: MessageBoxRequest, reply: MessageReply) {
         let _ = reply.send(Ok(None));
     }
 

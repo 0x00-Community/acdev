@@ -363,6 +363,10 @@ export class Acde {
     await this.trace.step(`chooseSaveFile(${JSON.stringify(answer)})`, () => this.#request('choose', { save: answer }))
   }
 
+  async chooseButton(button: number | null, checked = false): Promise<void> {
+    await this.trace.step(`chooseButton(${JSON.stringify(button)}, ${checked})`, () => this.#request('choose', { button, checked }))
+  }
+
   async route(url: UrlMatch, response: RouteResponse, options: RouteOptions = {}): Promise<number> {
     const args = {
       ...Acde.#routeUrl(url),
