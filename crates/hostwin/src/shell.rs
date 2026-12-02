@@ -688,6 +688,14 @@ impl Shell {
         server().expect("hostwin").send(Cmd::Inject(event));
     }
 
+    pub fn inject_typed_key(&self, code: u32, pressed: bool, text: String) {
+        server().expect("hostwin").send(Cmd::TypedKey { code, pressed, text });
+    }
+
+    pub fn inject_commit(&self, text: String) {
+        server().expect("hostwin").send(Cmd::Commit(text));
+    }
+
     pub fn drop_files(&self, window: u32, at: Option<[f64; 2]>, paths: Vec<std::path::PathBuf>) -> Result<(), String> {
         if !self.state().entries.get(&window).is_some_and(|e| e.shown()) {
             return Err(format!("no window {window} on screen"));

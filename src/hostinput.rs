@@ -8,12 +8,12 @@ const BTN_RIGHT: u32 = 0x111;
 const BTN_MIDDLE: u32 = 0x112;
 const WAIT_MAX_MS: f64 = 10_000.0;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Step {
     Move(f64, f64, Option<Pen>),
     Button { at: (f64, f64), button: u32, pressed: bool, pen: Option<Pen> },
     Wheel { at: (f64, f64), dx: f64, dy: f64 },
-    Key { code: u32, pressed: bool },
+    Key { code: u32, pressed: bool, typed: Option<String> },
 }
 
 pub fn sequence(value: &serde_json::Value) -> Result<Vec<Event<Step>>, String> {
@@ -38,13 +38,19 @@ fn event(value: &serde_json::Value) -> Result<Event<Step>, String> {
             if pressed { Event::Down(step) } else { Event::Up(step) }
         }
         "wheel" => Event::Other(Step::Wheel { at: point()?, dx: number("dx").unwrap_or(0.0), dy: number("dy").unwrap_or(0.0) }),
-        "keydown" | "keyup" => Event::Other(Step::Key { code: number("code")? as u32, pressed: kind == "keydown" }),
+        "keydown" | "keyup" => Event::Other(Step::Key { code: number("code")? as u32, pressed: kind == "keydown", typed: typed(&text("key")) }),
         "wait" => {
             let ms = number("ms").ok().filter(|ms| (0.0..=WAIT_MAX_MS).contains(ms)).ok_or("wait takes ms from 0 to 10000")?;
             Event::Wait(Duration::from_millis(ms as u64))
         }
         other => return Err(format!("no input event {other:?} (move, down, up, wheel, keydown, keyup or wait)")),
     })
+}
+
+fn typed(key: &str) -> Option<String> {
+    let mut chars = key.chars();
+    let char = chars.next()?;
+    (chars.next().is_none() && !char.is_control()).then(|| key.to_owned())
 }
 
 fn to_number(value: &serde_json::Value) -> f64 {
@@ -91,6 +97,10 @@ pub fn play(events: Vec<Event<Step>>) -> Result<(), String> {
         match event {
             Event::Wait(gap) => std::thread::sleep(gap),
             Event::Move(step) | Event::Down(step) | Event::Up(step) | Event::Other(step) => {
+                if let Step::Key { code, pressed, typed: Some(text) } = step {
+                    shell.inject_typed_key(code, pressed, text);
+                    continue;
+                }
                 for injected in injections(step, &mut pointer) {
                     shell.inject(injected);
                 }
@@ -129,7 +139,7 @@ fn injections(step: Step, pointer: &mut Pointer) -> Vec<Injected> {
             pointer.held(pen).into_iter().chain(pointer.to(at)).chain([Injected::Button { button, pressed }]).collect()
         }
         Step::Wheel { at, dx, dy } => pointer.to(at).into_iter().chain([Injected::Wheel { dx, dy, source: WheelSource::Wheel }]).collect(),
-        Step::Key { code, pressed } => vec![Injected::Key { code, pressed }],
+        Step::Key { code, pressed, .. } => vec![Injected::Key { code, pressed }],
     }
 }
 
@@ -159,6 +169,20 @@ mod tests {
         assert_eq!(injections(press, &mut pointer), [Injected::Button { button: BTN_LEFT, pressed: true }]);
         assert_eq!(injections(Step::Move(2.0, 1.0, Some(firm)), &mut pointer), [Injected::Pen(Some(firm)), Injected::Move(2.0, 1.0)]);
         assert_eq!(injections(Step::Move(3.0, 1.0, None), &mut pointer), [Injected::Pen(None), Injected::Move(3.0, 1.0)]);
+    }
+
+    #[test]
+    fn a_key_given_as_one_character_types_that_character() {
+        let step = |key: &str| match event(&serde_json::json!({ "type": "keydown", "key": key, "code": 30 })) {
+            Ok(Event::Other(Step::Key { typed, .. })) => typed,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(step("A"), Some("A".into()));
+        assert_eq!(step(" "), Some(" ".into()));
+        assert_eq!(step("é"), Some("é".into()));
+        assert_eq!(step("Enter"), None);
+        assert_eq!(step("\u{1b}"), None);
+        assert_eq!(step(""), None);
     }
 
     #[test]

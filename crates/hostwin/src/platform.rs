@@ -60,6 +60,12 @@ pub(crate) enum Cmd {
     Icon(crate::system::icon::AppIcon),
     ImeArea([f64; 4]),
     Inject(acde::model::Injected),
+    TypedKey {
+        code: u32,
+        pressed: bool,
+        text: String,
+    },
+    Commit(String),
     StartDrag {
         window: u32,
         data: std::collections::HashMap<String, String>,

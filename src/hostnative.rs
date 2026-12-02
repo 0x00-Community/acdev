@@ -261,6 +261,10 @@ acde::natives! { BROKER:
             crate::hostinput::play(events).map(Value::from).map_err(|e| Error::failure(format!("injectSequence: {e}"), None, "injectSequence"))
         })
     }
+    "commitText" => fn commit_text(args) {
+        let text = args.string(0);
+        with(|shell| shell.inject_commit(text)).map(undefined)
+    }
     "drop" => fn drop_files(args) {
         let window = window(args, 0);
         let paths = args.strings(1).filter(|paths| !paths.is_empty()).ok_or_else(|| type_error("drop: the files are a non-empty list of paths"))?;

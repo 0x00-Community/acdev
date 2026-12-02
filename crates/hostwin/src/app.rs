@@ -452,6 +452,8 @@ impl App {
                 self.unlock(server, host, true);
             }
             HostEvent::Cmd(Cmd::Inject(event)) => self.inject(server, event),
+            HostEvent::Cmd(Cmd::TypedKey { code, pressed, text }) => self.injected_key(server, code, pressed, Some(text)),
+            HostEvent::Cmd(Cmd::Commit(text)) => self.focused(server, Event { kind: "imecommit".into(), key: Some(text), ..Default::default() }),
             HostEvent::Cmd(Cmd::PointerLock { window, on: true }) => self.lock(server, host, window),
             HostEvent::Cmd(Cmd::PointerLock { window, on: false }) => {
                 if self.lock.as_ref().is_some_and(|lock| lock.window == window) {
@@ -606,18 +608,20 @@ impl App {
             Injected::Button { button, pressed } => self.button(server, button, pressed),
             Injected::Wheel { dx, dy, .. } => self.wheel(server, dx, dy),
             Injected::Pen(pen) => self.pen = pen,
-            Injected::Key { code, pressed } => {
-                let bit = keys::combo_bit(code);
-                if pressed {
-                    self.injected_mods |= bit;
-                } else {
-                    self.injected_mods &= !bit;
-                }
-                let shift = (self.modifiers | self.injected_mods) & Combo::SHIFT != 0;
-                let text = pressed.then(|| keys::us_text(code, shift)).flatten();
-                self.key(server, code, pressed, text);
-            }
+            Injected::Key { code, pressed } => self.injected_key(server, code, pressed, None),
         }
+    }
+
+    fn injected_key(&mut self, server: &Server, code: u32, pressed: bool, typed: Option<String>) {
+        let bit = keys::combo_bit(code);
+        if pressed {
+            self.injected_mods |= bit;
+        } else {
+            self.injected_mods &= !bit;
+        }
+        let shift = (self.modifiers | self.injected_mods) & Combo::SHIFT != 0;
+        let text = pressed.then(|| typed.or_else(|| keys::us_text(code, shift))).flatten();
+        self.key(server, code, pressed, text);
     }
 
     fn wheel(&self, server: &Server, dx: f64, dy: f64) {
