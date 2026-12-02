@@ -197,12 +197,7 @@ pub(super) fn start_devd(machine: &Machine) -> io::Result<()> {
             fi"#;
         execute(machine, rule, timeout)?.check("allow the development host to reach acdevd")?;
     }
-    let guest = machine.clone();
-    let (sender, receiver) = std::sync::mpsc::sync_channel(1);
-    thread::spawn(move || {
-        let _ = sender.send(super::devd::Devd::connect(&guest).and_then(super::devd::Devd::version));
-    });
-    let version = receiver.recv_timeout(timeout).map_err(io::Error::other)??;
+    let version = super::devd::probe(machine, timeout)?;
     eprintln!("acdev vm: the guest is ready; acdevd {version} answers");
     Ok(())
 }

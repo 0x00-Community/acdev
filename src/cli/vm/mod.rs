@@ -154,6 +154,14 @@ impl Machine {
         println!("guest: running (pid {pid}), {}", if ready { "ready" } else { "not ready yet" });
         let graphics = read_trim(&self.state("gl")).unwrap_or_default();
         println!("{}", graphics.lines().nth(1).unwrap_or("3D: unknown (the guest was started by an older acdev)"));
+        let link = fs::read(self.state("link.json")).ok().and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+        let description = match link.as_ref().and_then(|value| value["kind"].as_str()) {
+            Some("unix") => format!("a forwarded socket ({})", link.as_ref().and_then(|value| value["path"].as_str()).unwrap_or("unknown")),
+            Some("tcp") => format!("a forwarded port (127.0.0.1:{})", link.as_ref().and_then(|value| value["port"].as_u64()).unwrap_or_default()),
+            _ => format!("vsock (cid {})", self.cid()),
+        };
+        let agent = devd::probe(self, Duration::from_secs(3)).unwrap_or_else(|error| format!("not answering ({error})"));
+        println!("acdevd (over {description}): {agent}");
         println!("serial log: {}", self.dir.join("logs/serial.log").display());
         0
     }

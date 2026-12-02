@@ -235,6 +235,15 @@ impl Devd {
     }
 }
 
+pub(super) fn probe(machine: &Machine, timeout: Duration) -> io::Result<String> {
+    let guest = machine.clone();
+    let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+    std::thread::spawn(move || {
+        let _ = sender.send(Devd::connect(&guest).and_then(Devd::version));
+    });
+    receiver.recv_timeout(timeout).map_err(|error| io::Error::other(format!("acdevd version probe: {error}")))?
+}
+
 pub(super) fn integer(body: &[u8]) -> io::Result<[u8; 4]> {
     body.try_into().map_err(|_| io::Error::other("acdevd sent an invalid integer frame"))
 }
