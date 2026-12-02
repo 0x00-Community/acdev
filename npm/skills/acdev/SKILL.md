@@ -58,9 +58,9 @@ After a change, wait for the rebuild line in the `acdev dev` output, then check 
 
 Write end-to-end tests in `*.e2e.ts` with the Playwright-like API from `acdev/test`, and run them with `acdev test`: each test gets its own isolated headless session. See [Testing](references/guide/testing.md).
 
-For a project with an `acde.lock`, run `acdev pm install` to install the pinned npm packages.
+Run `acdev pm install` in a project with a package.json to resolve and install its npm dependencies. Commit the generated `acde.lock`. Use `acdev pm lock` to update it and `acdev pm install --frozen-lockfile` in CI.
 Use `acdev pm fetch` to prefill the shared cache, `acdev pm cache` to find it, and `acdev pm install --offline` to install from that cache.
-The packages are under `.acde/packages`.
+Run scripts with `acdev run`. The runtime follows each importing package’s dependency map, including when two packages require different versions of the same dependency.
 
 Before handing over: `acdev check` (config and entry), `acdev build` (the package in `.acde/`), and `acdev test` if the project has tests.
 

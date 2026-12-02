@@ -20,8 +20,7 @@ function run(program, ...args) {
   return stdout.trim()
 }
 
-function packages(lock, wanted) {
-  const parsed = JSON.parse(lock)
+function packages(parsed, wanted) {
   if (parsed.version !== 1 || parsed.registry !== 'https://registry.npmjs.org' || (wanted && !Object.hasOwn(parsed.packages, wanted))) {
     throw new Error('unsupported acde.lock format, registry or esbuild target')
   }
@@ -37,6 +36,201 @@ function packages(lock, wanted) {
   return pins
 }
 
+function graphLibc(os) {
+  if (os !== 'linux') return ''
+  if (env.ACDE_TARGET_LIBC) {
+    if (!['glibc', 'musl'].includes(env.ACDE_TARGET_LIBC)) throw new Error('invalid ACDE_TARGET_LIBC')
+    return env.ACDE_TARGET_LIBC
+  }
+  if (sys.platform !== 'linux') return 'glibc'
+  const result = sys.run(['ldd', '--version'], 5000)
+  const output = `${result.stdout} ${result.stderr}`
+  if (/musl/i.test(output)) return 'musl'
+  if (/glibc|gnu libc|gnu c library/i.test(output)) return 'glibc'
+  throw new Error('unable to identify Linux libc; set ACDE_TARGET_LIBC')
+}
+
+async function graphHash(bytes) {
+  const digest = new Uint8Array(await host.digest('SHA-256', bytes))
+  return Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
+async function localSnapshot(directory, pin) {
+  const root = `${directory}/${pin.local}`
+  const info = path => {
+    const entry = sys.stat(`${root}/${path}`)
+    if (!entry || entry.isSymbolicLink) throw new Error(`invalid local package entry: ${path}`)
+    return entry
+  }
+  const manifestStat = info('package.json')
+  if (!manifestStat.isFile) throw new Error('invalid local package.json')
+  const manifestBytes = sys.readFile(`${root}/package.json`)
+  const manifest = JSON.parse(host.decode(manifestBytes, 'utf-8', true, false))
+  if (manifest.name !== pin.name || manifest.version !== pin.version
+    || ['dependencies', 'optionalDependencies', 'peerDependencies', 'bundledDependencies', 'bundleDependencies']
+      .some(key => manifest[key] && (typeof manifest[key] !== 'object' || Object.keys(manifest[key]).length))) {
+    throw new Error(`local package identity or dependencies differ: ${pin.name}`)
+  }
+  if (manifest.files !== undefined && !Array.isArray(manifest.files)) throw new Error('invalid local files whitelist')
+  const names = new Set(['package.json', ...sys.readDir(root).filter(name => /^(?:readme|licen[cs]e|copying)(?:\.|$)/i.test(name))])
+  const bins = typeof manifest.bin === 'string' ? [manifest.bin] : Object.values(manifest.bin ?? {})
+  const paths = [...(manifest.files ?? []), ...bins]
+  if (manifest.main) paths.push(manifest.main)
+  for (const item of paths) {
+    const path = typeof item === 'string' && item.replace(/^\.\//, '').replace(/\/$/, '')
+    if (!path || path.split('/').some(part => !/^[a-z0-9_.@-]+$/i.test(part) || part === '.' || part === '..')) {
+      throw new Error(`unsupported local files pattern: ${item}`)
+    }
+    names.add(path)
+  }
+  const whitelist = [...names]
+  const files = new Map([['package.json', { bytes: manifestBytes, mode: manifestStat.mode & 0o555 }]])
+  function visit(parent) {
+    const entries = sys.readDir(parent ? `${root}/${parent}` : root).sort()
+    if ((parent || !manifest.files) && (entries.includes('.npmignore') || entries.includes('.gitignore'))) {
+      throw new Error('local package ignore patterns are unsupported')
+    }
+    for (const name of entries) {
+      if (['node_modules', '.git', '.npmrc', '.acde', 'package-lock.json', '.npmignore', '.gitignore', '.DS_Store', 'bun.lockb', 'yarn.lock', 'pnpm-lock.yaml'].includes(name)) continue
+      const path = parent ? `${parent}/${name}` : name
+      if (path === 'package.json') continue
+      const included = !manifest.files || whitelist.some(item => path === item || path.startsWith(`${item}/`))
+      if (!included && !whitelist.some(item => item.startsWith(`${path}/`))) continue
+      if (/[\\:\x00-\x1f]/.test(name)) throw new Error(`invalid local filename: ${path}`)
+      const entry = info(path)
+      if (entry.isDirectory) visit(path)
+      else if (entry.isFile && included) {
+        const bytes = sys.readFile(`${root}/${path}`)
+        files.set(path, { bytes, mode: entry.mode & 0o555 })
+      } else throw new Error(`unsupported local package entry: ${path}`)
+    }
+  }
+  visit('')
+  const index = []
+  for (const [path, { bytes, mode }] of files) index.push([path, mode, await graphHash(bytes)])
+  return { files, hash: await graphHash(host.encodeUtf8(JSON.stringify(index))) }
+}
+
+function writeLocalSnapshot(files, dest) {
+  sys.mkdir(dest)
+  for (const [path, { bytes, mode }] of files) {
+    const slash = path.lastIndexOf('/')
+    if (slash >= 0) sys.mkdir(`${dest}/${path.slice(0, slash)}`)
+    sys.writeFile(`${dest}/${path}`, bytes)
+    if (sys.platform !== 'win32') sys.chmod(`${dest}/${path}`, mode)
+  }
+}
+
+function graphPins(directory, lock) {
+  const record = (v) => v && typeof v === 'object' && !Array.isArray(v)
+  const namePattern = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/i
+  if (lock.registry !== 'https://registry.npmjs.org' || !record(lock.packages)) throw new Error('invalid registry or packages')
+  const checkEdges = (edges) => {
+    if (!record(edges)) throw new Error('invalid dependency map')
+    for (const [name, id] of Object.entries(edges)) {
+      if (!namePattern.test(name) || typeof id !== 'string' || !Object.hasOwn(lock.packages, id)) throw new Error(`invalid dependency edge: ${name}`)
+    }
+  }
+  const checkOptional = (optional, edges) => {
+    if (optional !== undefined && (!Array.isArray(optional) || optional.some(name => typeof name !== 'string' || !Object.hasOwn(edges, name)))) {
+      throw new Error('invalid optional dependency aliases')
+    }
+  }
+  checkEdges(lock.dependencies)
+  checkOptional(lock.optional, lock.dependencies)
+  let rootManifest
+  for (const [id, pkg] of Object.entries(lock.packages)) {
+    if (!/^p[0-9]+$/.test(id) || !record(pkg) || typeof pkg.name !== 'string' || !namePattern.test(pkg.name)
+      || typeof pkg.version !== 'string' || !/^\d+\.\d+\.\d+(?:-[a-z0-9.-]+)?(?:\+[a-z0-9.-]+)?$/i.test(pkg.version)) throw new Error(`invalid package locator: ${id}`)
+    checkEdges(pkg.dependencies)
+    checkOptional(pkg.optional, pkg.dependencies)
+    if (Object.hasOwn(pkg, 'local')) {
+      rootManifest ??= JSON.parse(sys.readText(`${directory}/package.json`))
+      const spec = rootManifest.optionalDependencies?.[pkg.name] ?? rootManifest.dependencies?.[pkg.name] ?? rootManifest.devDependencies?.[pkg.name]
+      if (typeof pkg.local !== 'string' || !pkg.local || pkg.local.startsWith('/') || /[\\:\x00-\x1f]/.test(pkg.local)
+        || lock.dependencies[pkg.name] !== id || Object.entries(lock.dependencies).some(([alias, dep]) => dep === id && alias !== pkg.name)
+        || spec !== `file:${pkg.local}`
+        || Object.hasOwn(pkg, 'integrity') || Object.keys(pkg.dependencies).length) throw new Error(`invalid local leaf: ${id}`)
+    } else if (typeof pkg.integrity !== 'string' || !/^sha512-[a-z0-9+/]{86}==$/i.test(pkg.integrity)) throw new Error(`invalid integrity: ${id}`)
+    for (const key of ['os', 'cpu', 'libc']) {
+      if (pkg[key] !== undefined && (!Array.isArray(pkg[key]) || pkg[key].some(value => typeof value !== 'string'))) throw new Error(`invalid ${key}: ${id}`)
+    }
+  }
+  const cpu = sys.platform === 'win32' ? env.PROCESSOR_ARCHITEW6432 || env.PROCESSOR_ARCHITECTURE : run('uname', '-m')
+  const arch = ({ aarch64: 'arm64', arm64: 'arm64', amd64: 'x64', x86_64: 'x64' })[cpu?.toLowerCase()] || cpu
+  const [os, machine] = target ? target.split('-') : [sys.platform, arch]
+  const matches = (list = [], value) => !list.includes(`!${value}`) && (!list.some(item => !item.startsWith('!')) || list.includes(value) || list.includes('any'))
+  let libc
+  const supported = pkg => matches(pkg.os, os) && matches(pkg.cpu, machine)
+    && (!pkg.libc?.length || matches(pkg.libc, libc ??= graphLibc(os)))
+  const project = (edges, optional) => Object.fromEntries(Object.entries(edges).filter(([alias, id]) => {
+    const pkg = lock.packages[id]
+    if (supported(pkg)) return true
+    if (optional?.includes(alias)) return false
+    throw new Error(`${pkg.name} does not support ${os}-${machine}`)
+  }))
+  const dependencies = project(lock.dependencies, lock.optional)
+  const selected = new Map()
+  const pending = Object.values(dependencies)
+  while (pending.length) {
+    const id = pending.pop()
+    if (selected.has(id)) continue
+    const pkg = lock.packages[id]
+    const edges = project(pkg.dependencies, pkg.optional)
+    selected.set(id, { ...pkg, dependencies: edges })
+    pending.push(...Object.values(edges))
+  }
+  return { dependencies, packages: Object.fromEntries(selected) }
+}
+
+async function installGraph(directory, lock, cache) {
+  const graph = graphPins(directory, lock)
+  const pins = Object.entries(graph.packages)
+  const local = new Map()
+  for (const [id, pin] of pins) {
+    if (!pin.local) continue
+    const { files, hash } = await localSnapshot(directory, pin)
+    pin.snapshot = hash
+    local.set(id, files)
+  }
+  const source = JSON.stringify(graph)
+  const key = await graphHash(host.encodeUtf8(source))
+  const base = `${directory}/.acde`
+  const graphs = `${base}/graphs`
+  const dest = `${graphs}/${key}`
+  const manifest = `${dest}/graph.json`
+  let fetched = 0
+  if (mode === 'fetch' || !sys.exists(manifest)) {
+    const ready = []
+    for (const [id, pin] of pins) {
+      if (local.has(id)) continue
+      const entry = await download(cache, pin)
+      if (entry.fetched) fetched++
+      ready.push([id, entry.path])
+    }
+    if (mode === 'install') {
+      sys.mkdir(graphs)
+      const stage = `${graphs}/.stage-${host.randomUUID()}`
+      privateDir(stage)
+      try {
+        for (const [id, path] of ready) importPackage(path, `${stage}/${id}`)
+        for (const [id, files] of local) writeLocalSnapshot(files, `${stage}/${id}`)
+        sys.writeFile(`${stage}/graph.json`, source)
+        try { sys.rename(stage, dest) }
+        catch (error) { if (!sys.exists(manifest)) throw error }
+      } finally { if (sys.exists(stage)) sys.remove(stage, true) }
+    }
+  }
+  if (mode === 'install') {
+    const pointer = `${base}/.current-${host.randomUUID()}`
+    try {
+      sys.writeFile(pointer, key)
+      sys.rename(pointer, `${base}/current`)
+    } finally { if (sys.exists(pointer)) sys.remove(pointer) }
+  }
+  sys.stderr(`acdev pm: ${pins.length} package locators, ${fetched} downloaded.\n`)
+}
+
 function installed(path, integrity) {
   const marker = `${path}/.acdev-integrity`
   return sys.exists(marker) && sys.readText(marker).trim() === integrity
@@ -48,12 +242,18 @@ function extract(archive, dest) {
   if (entries.length !== types.length || types.some((entry) => !entry.startsWith('-') && !entry.startsWith('d'))) {
     throw new Error('package archive may contain only regular files and directories')
   }
-  for (const name of entries) {
+  const root = entries[0].split('/')[0]
+  if (!/^[a-z0-9][a-z0-9._-]*$/i.test(root)) throw new Error(`unsupported package archive root: ${root}`)
+  for (const [index, name] of entries.entries()) {
     const path = name.replace(/\/$/, '')
     const parts = path.split('/')
-    if (parts[0] !== 'package' || path.includes('\\') || parts.some((part) => part === '..' || part === '.' || !part)) {
+    if (parts[0] !== root || (parts.length === 1 && !types[index].startsWith('d'))
+      || /[\\:\x00-\x1f]/.test(path) || parts.some((part) => part === '..' || part === '.' || !part)) {
       throw new Error(`unsupported package archive path: ${name}`)
     }
+  }
+  if (!entries.some((name, index) => name === `${root}/package.json` && types[index].startsWith('-'))) {
+    throw new Error('package archive has no root manifest')
   }
   sys.mkdir(dest)
   run('tar', '-xzf', archive, '--no-same-owner', '--no-same-permissions', '--strip-components=1', '-C', dest)
@@ -156,9 +356,15 @@ try {
     const directory = sys.realpath(dir)
     const root = `${directory}/.acde/packages`
     const tool = target ? `@esbuild/${target}` : null
-    const pins = packages(sys.readText(`${directory}/acde.lock`), tool)
+    const source = sys.readText(`${directory}/acde.lock`)
+    const lock = JSON.parse(source)
     const cache = cachePath()
     sys.mkdir(cache)
+    if (lock.version === 2) {
+      await installGraph(directory, lock, cache)
+      sys.exit(0)
+    }
+    const pins = packages(lock, tool)
     const counts = { fetched: 0, imported: 0, existing: 0 }
     const ready = []
     for (const pin of pins) {

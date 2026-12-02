@@ -31,6 +31,10 @@ acde-hostwin = { path = "crates/hostwin" }
 log = "0"
 serde_json = "1"
 tempfile = "3"
+async-trait = "0.1"
+deno_npm = "0.25"
+deno_semver = "=0.6.1"
+futures = "0.3"
 # hostnative.rs: the dev IPC's shot carries the PNG as base64
 base64 = "0"
 
