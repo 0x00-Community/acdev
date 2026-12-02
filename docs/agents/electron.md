@@ -26,7 +26,11 @@
   `docs/agents/web/backend.md`「后端的寿命」). 它在后端端口上起一个 HTTP 服务 (`main/hub.ts`), 页面经同源路径 `/__acde_electron/` 连它:
   `POST /rpc` (JSON) 是页面发给主进程的, `GET /events?doc=` (SSE) 是主进程发给页面的. 每个文档一个 `doc` 号; SSE 断了算文档没了.
 - 谁连得上: 后端的 `listen` 被 acde-listen 换成每用户 0700 目录里的 unix socket (Windows 是通道或 ACL 只给本用户的目录), 运行时只把这个应用自己的页面的同源请求
-  路由过去, 所以 hub 不另设令牌; 应用自己的页面之间不设防 (同一个应用, Electron 里也是同一个信任域). 同一个 `doc` 号只能 hello 一次.
+  路由过去, 本机别的程序和网络连不上.
+- 谁是谁: 同一个应用的窗口权限不同 (沙箱窗口 / 有 Node.js 的窗口), 所以 hub 不信页面自报的身份. 运行时给到后端的每个请求写上 `acde-window` (发请求的窗口号,
+  页面改不了, 见 libacde `docs/agents/web/backend.md`), hub 只认它 (`Hub.sender`): 没有这个头的请求拒绝; hello 里自报的窗口号和它不同拒绝; 别的操作和 SSE 的
+  文档必须属于这个窗口. 新窗口只能由主进程正在开的那个 `BrowserWindow` (`#opening`) 的启动页认领, 开窗口的页面回报的窗口号不用; 一个已经属于某个
+  `BrowserWindow` 的窗口再说自己是启动页也认领不了别的. Node.js 调用按窗口的 `webPreferences` 放行. 同一个 `doc` 号只能 hello 一次.
 - 页面发来的 `ipc` / `invoke` / `sync` 带序号, hub 按序号开始处理 (`#inOrder`), 保住同一页面 `send` 的先后 (几个 fetch 可能走不同连接、乱序到达);
   `invoke` 只按序开始, 不等前一个做完.
 - 值经 `Codec` (带标记的 JSON): undefined、NaN、-0、BigInt、Date、RegExp、Map、Set、各种 TypedArray / ArrayBuffer / Buffer、Error (含自有字段)、共享和循环引用都保留, 函数丢掉.

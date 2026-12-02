@@ -6,6 +6,7 @@ export const PRELOAD_MODULE = `${BASE}/renderer.js`
 export const REQUEST_KIND = 'electron-window'
 export const PORT = 39_517
 export const GLOBAL = 'acde.electron'
+export const WINDOW_HEADER = 'acde-window'
 
 export interface WindowInfo {
   readonly width: number
@@ -60,7 +61,6 @@ export type FromPage =
   | { readonly op: 'event'; readonly doc: string; readonly name: string; readonly data: string }
   | { readonly op: 'close'; readonly doc: string }
   | { readonly op: 'menu'; readonly doc: string; readonly item: string }
-  | { readonly op: 'opened'; readonly doc: string; readonly bw: number; readonly window: number }
   | { readonly op: 'node'; readonly doc: string; readonly seq: number; readonly module: string; readonly member: string; readonly args: string; readonly blocking?: true }
 
 export type ToPage =

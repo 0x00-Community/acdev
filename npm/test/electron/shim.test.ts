@@ -112,15 +112,16 @@ describe('the main process and its windows', async () => {
     width: 800, height: 600, screen: { width: 1440, height: 900, availWidth: 1440, availHeight: 860 },
     scale: 2, dark: false, state: 'normal', focused: true, title: '',
   }
-  const rpc = async (message: Record<string, unknown>) => {
-    const response = await fetch(`${base}/rpc`, { method: 'POST', body: JSON.stringify(message) })
+  const windows: Record<string, number> = { boot1: 7, page1: 7, boot2: 9, page9: 9, intruder: 7 }
+  const rpc = async (message: Record<string, unknown>, sender = windows[String(message['doc'])] ?? 0) => {
+    const response = await fetch(`${base}/rpc`, { method: 'POST', body: JSON.stringify(message), headers: { 'acde-window': String(sender) } })
     const { ok, value } = (await response.json()) as { ok: boolean; value: string }
     const decoded = new Codec().decode(value)
     if (!ok) throw decoded
     return decoded
   }
   const events = async (doc: string) => {
-    const response = await fetch(`${base}/events?doc=${doc}`)
+    const response = await fetch(`${base}/events?doc=${doc}`, { headers: { 'acde-window': String(windows[doc] ?? 0) } })
     const reader = response.body!.getReader()
     let text = ''
     return {
@@ -203,6 +204,24 @@ describe('the main process and its windows', async () => {
     const opened = (await rpc({ op: 'hello', doc: 'boot2', window: 9, url: 'http://acde.local/__acde_electron/boot.html', boot: true, bw: child.id, info })) as Welcome
     expect(opened.bw).toBe(child.id)
     expect(electron['BrowserWindow'].getAllWindows().length).toBe(2)
+  })
+
+  test('who a page is comes from the runtime: another window\'s documents, a different window number and a stolen window are refused', async () => {
+    const codec = new Codec()
+    await expect(rpc({ op: 'ipc', doc: 'page1', seq: 99, channel: 'x', args: codec.encodeArgs([]) }, 9)).rejects.toThrow('unknown document page1')
+    await expect(rpc({ op: 'hello', doc: 'liar', window: 7, url: 'http://acde.local/', boot: false, bw: null, info }, 9)).rejects.toThrow(
+      'the page says window 7, the runtime says 9',
+    )
+    const pending = new electron['BrowserWindow']({ width: 300, height: 200 })
+    const stolen = (await rpc({ op: 'hello', doc: 'intruder', window: 7, url: 'http://acde.local/__acde_electron/boot.html', boot: true, bw: pending.id, info })) as Welcome
+    expect(stolen.bw).toBe(1)
+    pending.destroy()
+  })
+
+  test('only a window that is not sandboxed reaches Node.js in the main process', async () => {
+    const codec = new Codec()
+    await rpc({ op: 'hello', doc: 'page9', window: 9, url: 'http://acde.local/child.html', boot: false, bw: null, info })
+    await expect(rpc({ op: 'node', doc: 'page9', seq: 1, module: 'os', member: 'platform', args: codec.encodeArgs([]) })).rejects.toThrow(/a sandboxed window has no Node.js/)
   })
 
   test('a close the main process prevents keeps the window; app paths sit in the app\'s data', async () => {

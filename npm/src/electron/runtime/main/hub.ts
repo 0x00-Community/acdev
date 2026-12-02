@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { Codec } from '../codec.ts'
-import { BASE, type FromPage, type Hello, type ToPage, type Welcome } from '../protocol.ts'
+import { BASE, WINDOW_HEADER, type FromPage, type Hello, type ToPage, type Welcome } from '../protocol.ts'
 
 const http = process.getBuiltinModule('node:http')
 
@@ -26,7 +26,6 @@ export interface HubOwner {
   event(doc: Doc, name: string, data: unknown): void
   close(doc: Doc): Promise<boolean>
   menu(doc: Doc, item: string): void
-  opened(doc: Doc, bw: number, window: number): void
   disconnected(doc: Doc): void
   protocol(scheme: string, request: Request): Promise<Response> | null
   node(doc: Doc, module: string, member: string, args: unknown[]): Promise<unknown>
@@ -77,7 +76,7 @@ export class Hub {
   async #serve(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const url = new URL(request.url ?? '/', 'http://acde.local')
     try {
-      if (url.pathname === `${BASE}/events`) return this.#events(url, response)
+      if (url.pathname === `${BASE}/events`) return this.#events(url, request, response)
       if (url.pathname === `${BASE}/rpc` && request.method === 'POST') return await this.#rpc(request, response)
       if (url.pathname.startsWith(`${BASE}/protocol/`)) return await this.#protocol(url, request, response)
       response.writeHead(404, { 'content-type': 'text/plain' }).end(`${url.pathname}: not an Electron endpoint`)
@@ -128,9 +127,15 @@ export class Hub {
     }
   }
 
-  #events(url: URL, response: ServerResponse): void {
+  static sender(request: IncomingMessage): number | null {
+    const given = request.headers[WINDOW_HEADER]
+    const window = typeof given === 'string' && /^\d+$/.test(given) ? Number(given) : NaN
+    return Number.isSafeInteger(window) ? window : null
+  }
+
+  #events(url: URL, request: IncomingMessage, response: ServerResponse): void {
     const doc = this.docs.get(url.searchParams.get('doc') ?? '')
-    if (!doc) {
+    if (!doc || doc.window !== Hub.sender(request)) {
       response.writeHead(404).end()
       return
     }
@@ -164,17 +169,20 @@ export class Hub {
     const answer = (ok: boolean, value: unknown): void => {
       response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok, value: this.codec.encode(value) }))
     }
+    const sender = Hub.sender(request)
+    if (sender === null) return answer(false, new Error('the request names no window (the runtime sets acde-window)'))
     if (message.op === 'hello') {
       if (this.docs.has(message.doc)) return answer(false, new Error(`document ${message.doc} said hello already`))
+      if (message.window !== sender) return answer(false, new Error(`the page says window ${message.window}, the runtime says ${sender}`))
       const doc: Doc = {
-        id: message.doc, window: message.window, boot: message.boot, url: message.url,
+        id: message.doc, window: sender, boot: message.boot, url: message.url,
         stream: null, closing: false, gone: false, queue: [], expected: 1, held: new Map(), done: new Set(),
       }
       this.docs.set(doc.id, doc)
       return answer(true, await this.#owner.hello(doc, message))
     }
     const doc = this.docs.get(message.doc)
-    if (!doc) return answer(false, new Error(`unknown document ${message.doc}`))
+    if (!doc || doc.window !== sender) return answer(false, new Error(`unknown document ${message.doc}`))
     switch (message.op) {
       case 'ipc':
         answer(true, null)
@@ -231,9 +239,6 @@ export class Hub {
       case 'menu':
         answer(true, null)
         return this.#owner.menu(doc, message.item)
-      case 'opened':
-        answer(true, null)
-        return this.#owner.opened(doc, message.bw, message.window)
     }
   }
 }

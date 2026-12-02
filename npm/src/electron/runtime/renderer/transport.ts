@@ -109,9 +109,6 @@ export class Transport {
     void this.#post({ op: 'menu', doc: this.doc, item }).catch(() => undefined)
   }
 
-  opened(bw: number, window: number): void {
-    void this.#post({ op: 'opened', doc: this.doc, bw, window }).catch(() => undefined)
-  }
 
   async #post(message: FromPage): Promise<unknown> {
     const response = await fetch(`${BASE}/rpc`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(message) })

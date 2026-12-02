@@ -34,6 +34,8 @@ import { createServer } from 'node:http'
 createServer((req, res) => res.end('hi')).listen(3000)
 ```
 
+Every request a window makes to its app's backend carries an `acde-window` header with that window's number (`acde.window.id`), written by the runtime (a page cannot set or change it), so the backend can tell windows apart. Requests from desktop pages and to the network don't have it.
+
 ## Pages from the backend
 
 To have the backend render the pages themselves (server-side HTML with Hono, JSX, templates, ... without a framework acdev recognizes), set the entry to `/`:

@@ -869,6 +869,7 @@ export class Windows implements HubOwner {
   readonly #windows = new Map<number, BrowserWindow>()
   readonly #byWindow = new Map<number, BrowserWindow>()
   readonly #waiting: BrowserWindow[] = []
+  readonly #opening = new Set<BrowserWindow>()
   readonly #unbound: Doc[] = []
   readonly #protocols = new Map<string, unknown>()
   readonly #node = new NodeBridge()
@@ -950,16 +951,11 @@ export class Windows implements HubOwner {
     }
     const parent = window.getParentWindow()
     const size = window.getSize()
+    this.#opening.add(window)
     void this.hub
       .call(opener, 'open', [window.id, size, parent?.window ?? null, window.options['modal'] === true])
-      .then((answer) => {
-        const opened = answer as { window?: number } | null
-        if (typeof opened?.window === 'number' && !this.#byWindow.has(opened.window)) {
-          window.bind(opened.window)
-          this.#byWindow.set(opened.window, window)
-        }
-      })
       .catch((error) => {
+        this.#opening.delete(window)
         note(`opening window ${window.id} failed: ${(error as Error).message}`)
         window.closed()
       })
@@ -993,20 +989,21 @@ export class Windows implements HubOwner {
 
   async hello(doc: Doc, hello: Hello): Promise<Welcome> {
     this.#info = hello.info
-    let window = this.#byWindow.get(hello.window) ?? null
-    if (!window && hello.bw !== null) {
-      window = this.#windows.get(hello.bw) ?? null
-      if (window) {
-        window.bind(hello.window)
-        this.#byWindow.set(hello.window, window)
+    let window = this.#byWindow.get(doc.window) ?? null
+    if (!window && doc.boot && hello.bw !== null) {
+      const asked = this.#windows.get(hello.bw) ?? null
+      if (asked && this.#opening.delete(asked)) {
+        window = asked
+        window.bind(doc.window)
+        this.#byWindow.set(doc.window, window)
       }
     }
     if (!window && doc.boot && hello.bw === null) {
       const waiting = this.#waiting.shift()
       if (waiting) {
         window = waiting
-        window.bind(hello.window)
-        this.#byWindow.set(hello.window, window)
+        window.bind(doc.window)
+        this.#byWindow.set(doc.window, window)
       } else {
         this.#unbound.push(doc)
         if (this.#windows.size > 0) this.#secondInstance(doc)
@@ -1131,14 +1128,6 @@ export class Windows implements HubOwner {
     if (window && !window.menuClick(item)) this.#app.emitApp('menu-item', item, window)
   }
 
-  opened(_doc: Doc, bw: number, window: number): void {
-    const found = this.#windows.get(bw)
-    if (found && !this.#byWindow.has(window)) {
-      found.bind(window)
-      this.#byWindow.set(window, found)
-    }
-  }
-
   disconnected(doc: Doc): void {
     const unbound = this.#unbound.indexOf(doc)
     if (unbound >= 0) this.#unbound.splice(unbound, 1)
@@ -1174,6 +1163,7 @@ export class Windows implements HubOwner {
     if (this.#focused === window) this.#focused = null
     const waiting = this.#waiting.indexOf(window)
     if (waiting >= 0) this.#waiting.splice(waiting, 1)
+    this.#opening.delete(window)
     if (this.#windows.size === 0 && this.#everOpened) this.#app.allClosed()
   }
 
