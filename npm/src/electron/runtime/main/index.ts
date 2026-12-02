@@ -11,7 +11,7 @@ import {
 } from './system.ts'
 import { channelClass } from './ports.ts'
 import { utilityProcessModule } from './utility.ts'
-import { BrowserWindow, WebContents, Windows, type BrowserWindow as Window } from './windows.ts'
+import { BrowserWindow, PreventableEvent, WebContents, Windows, type BrowserWindow as Window } from './windows.ts'
 import { GLOBAL, PORT } from '../protocol.ts'
 
 export const LISTENING = Symbol('listening')
@@ -180,7 +180,7 @@ export function electronModule(config: ShimConfig): Record<string, unknown> {
     systemPreferences: systemPreferencesModule(theme),
     TouchBar: touchBarClass(),
     Tray,
-    utilityProcess: utilityProcessModule(() => windows.ports, config),
+    utilityProcess: utilityProcessModule(() => windows.ports, config, (details) => app.emit('child-process-gone', new PreventableEvent(), details)),
     View: views['View'],
     webContents: {
       getAllWebContents: () => windows.all().map((window) => window.webContents),

@@ -23,6 +23,16 @@ export interface ForkOptions {
 
 type Stdio = 'pipe' | 'ignore' | 'inherit'
 
+export interface GoneDetails {
+  readonly type: 'Utility'
+  readonly reason: 'killed' | 'crashed' | 'abnormal-exit' | 'launch-failed'
+  readonly exitCode: number
+  readonly serviceName: string
+  readonly name: string
+}
+
+type Gone = (details: GoneDetails) => void
+
 const children = new Set<UtilityProcess>()
 let serial = 1
 let watching = false
@@ -42,10 +52,11 @@ export class UtilityProcess extends (EventEmitter as unknown as new () => NodeEm
   readonly #prefix: string
   #pid: number | undefined
   #exited = false
+  #killed = false
   #ready = false
   readonly #pending: ToChild[] = []
 
-  constructor(router: PortRouter, shim: string, config: ShimConfig, modulePath: string, args: readonly string[], options: ForkOptions) {
+  constructor(router: PortRouter, shim: string, config: ShimConfig, modulePath: string, args: readonly string[], options: ForkOptions, gone: Gone) {
     super()
     this.#router = router
     this.#prefix = `u${serial++}.`
@@ -76,7 +87,9 @@ export class UtilityProcess extends (EventEmitter as unknown as new () => NodeEm
     })
     child.on('message', (message: unknown) => this.#received(message as FromChild))
     child.on('error', (error: Error) => {
-      if (this.#pid === undefined && !this.#exited) this.emit('error', 'FatalError', setup.module, String(error.stack ?? error))
+      if (this.#pid !== undefined || this.#exited) return
+      this.emit('error', 'FatalError', setup.module, String(error.stack ?? error))
+      gone({ type: 'Utility', reason: 'launch-failed', exitCode: 1, serviceName, name: serviceName })
     })
     child.on('exit', (code, signal) => {
       if (this.#exited) return
@@ -85,7 +98,12 @@ export class UtilityProcess extends (EventEmitter as unknown as new () => NodeEm
       children.delete(this)
       this.#router.forget(this.#link)
       const signalCode = signal ? (constants.signals as Record<string, number>)[signal] : undefined
-      this.emit('exit', code ?? (signalCode === undefined ? 1 : 128 + signalCode))
+      const exitCode = code ?? (signalCode === undefined ? 1 : 128 + signalCode)
+      this.emit('exit', exitCode)
+      if (exitCode !== 0 && !this.#killed) {
+        const reason = signal === 'SIGKILL' ? 'killed' : signal ? 'crashed' : 'abnormal-exit'
+        gone({ type: 'Utility', reason, exitCode, serviceName, name: serviceName })
+      }
     })
   }
 
@@ -114,6 +132,7 @@ export class UtilityProcess extends (EventEmitter as unknown as new () => NodeEm
 
   kill(): boolean {
     if (this.#exited || this.#child.exitCode !== null) return false
+    this.#killed = true
     return this.#child.kill('SIGTERM')
   }
 
@@ -155,12 +174,12 @@ export class UtilityProcess extends (EventEmitter as unknown as new () => NodeEm
   }
 }
 
-export function utilityProcessModule(router: () => PortRouter, config: ShimConfig): object {
+export function utilityProcessModule(router: () => PortRouter, config: ShimConfig, gone: Gone): object {
   return {
     fork(modulePath: string, args: readonly string[] = [], options: ForkOptions = {}) {
       if (typeof modulePath !== 'string' || modulePath.length === 0) throw new TypeError('utilityProcess.fork: modulePath must be a path')
       if (!config.utility) throw new Error('utilityProcess.fork: this build has no utility process shim')
-      return new UtilityProcess(router(), config.utility, config, modulePath, Array.isArray(args) ? args : [], options ?? {})
+      return new UtilityProcess(router(), config.utility, config, modulePath, Array.isArray(args) ? args : [], options ?? {}, gone)
     },
   }
 }

@@ -74,7 +74,8 @@
   (`utility`)、`process.argv[1]` (模块路径)、`require('electron')` 的 `parentPort` / `net` 后 `import()` 模块. 子进程报 `ready` 前主进程发的消息排队 (Bun 的子进程
   不缓存监听装上之前到的 IPC 消息). 消息是 Codec 编码的 JSON 行 (`ToChild` / `FromChild`): `parent` (`postMessage` 和 `parentPort.postMessage`, 前者可带端口)、
   `port` / `portclose` (子进程里的端口; 子进程用同一个 `PortRouter`, 收到的号配一个本地端点, 转出去的端口同页面那样配新号). `stdio` 的 `pipe` 给 `stdout` /
-  `stderr`; `spawn` / `exit` (信号退出给 128+信号号) / `message` / `error` 事件、`pid`、`kill()` 同 Electron. bun 后端忽略 `execArgv` (Node 的参数) 并提示一次;
+  `stderr`; `spawn` / `exit` (信号退出给 128+信号号) / `message` / `error` 事件、`pid`、`kill()` 同 Electron; 不是 `kill()` 引起的非零退出、信号退出和起不来时
+  `app` 发 `child-process-gone` (`{type: 'Utility', reason, exitCode, serviceName, name}`, VS Code 靠它认 utility 进程崩了). bun 后端忽略 `execArgv` (Node 的参数) 并提示一次;
   主进程退出时杀掉还在的子进程, 子进程在 IPC 断开时退出. `serviceName` 只当进程标题.
 - **页面一侧** (`renderer/index.ts`, 清单 `window.preload`, 每个文档在自己的脚本前跑完): 沙箱语义同 Electron 20 起的默认: preload 的 `require` 只有
   `electron` / `events` / `timers` / `url` / `buffer` / `process` 和应用包里的文件 (`CjsLoader` 用同步 XHR 读包里的文件, 按 Node 的规则找 `.js` / `.json` /

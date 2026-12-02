@@ -393,8 +393,10 @@ describe('the main process and its windows', async () => {
     let portClosed = false
     port1.on('close', () => (portClosed = true))
     const exited = new Promise<number>((resolve) => child.once('exit', resolve))
+    const gone = new Promise<unknown>((resolve) => electron['app'].once('child-process-gone', (_event: unknown, details: unknown) => resolve(details)))
     child.postMessage('exit')
     expect(await exited).toBe(3)
+    expect(await gone).toEqual({ type: 'Utility', reason: 'abnormal-exit', exitCode: 3, serviceName: 'probe-service', name: 'probe-service' })
     const pageClosed = await until('portclose')
     expect(pageClosed.id).toBe('page1.2')
     await settle()
