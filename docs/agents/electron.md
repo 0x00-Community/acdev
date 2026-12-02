@@ -132,6 +132,11 @@
   `registerAccelerator: false` 的项照样显示加速键, 但菜单项带 `registerShortcut: false`, 按键不选中它; 这个选项同 Electron 只在 Linux / Windows
   生效 (`electron.d.ts` 标 `@platform linux,win32`), 主进程在 macOS 上 (`process.platform`) 仍登记 (`MenuItem.registers`). 标准编辑的 role 项
   (复制、粘贴、撤销、全选) 在文本框里由页面的编辑默认动作做 (结果同 role 项), 别处才走 role 项的 `edit` 调用.
+  菜单项被选中时 (桌面的 `invokeMenu`、窗框菜单、快捷键) 那扇窗口先算获得焦点 (`Windows.menu` 调 `focused(true)`, 没有焦点时发 `focus` /
+  `browser-window-focus`), 再跑 `click`: Electron 里用应用菜单时窗口一直是焦点窗口 (macOS 的菜单栏不拿走 key window, Windows / Linux 的菜单栏在窗口里),
+  而 Dopame 的菜单栏是桌面的面板, 点它时窗口收到 `deactivate`. 不这样的话 VS Code 的菜单栏认为没有焦点窗口: `runActionInRenderer` 什么也不做
+  (只在 trace 级记一行), 失焦时重建的菜单换成「没有窗口」的后备处理 (实测「新建文本文件」开了新窗口). 同一时刻只有一扇窗口算焦点: 另一扇获得焦点时
+  (`focusChanged`, 文档接上时页面报的 `focused` 也走 `focused()`), 原来那扇发 `blur`.
 - **几何和显隐** (libacde 的 `acde.window.setBounds` / `setSizeLimits` / `center` / `show` / `hide` / `bounds`): 包的清单写 `window.hidden: true`, 新窗口也带
   `hidden: true` 开, 所以每个窗口都藏着开. 第一个应用文档接上时 (`#placeFirst`, 不在启动页上做: 启动页还没接上 SSE 就跳走了, 发过去的调用会丢) 按选项发
   尺寸限制、`width` / `height` (当内容区尺寸, 窗框由 acde 另加)、`x` / `y` (没给就 `center`)、`resizable: false`; 之后 `show !== false` 的窗口在页面载完时

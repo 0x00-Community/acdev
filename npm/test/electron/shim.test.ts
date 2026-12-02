@@ -203,7 +203,7 @@ describe('the main process and its windows', async () => {
     x: 0, y: 0, visible: false, width: 800, height: 600, screen: { width: 1440, height: 900, availWidth: 1440, availHeight: 860 },
     scale: 2, dark: false, state: 'normal', focused: true, title: '',
   }
-  const windows: Record<string, number> = { 'boot-1': 7, 'page-1': 7, 'boot-2': 9, 'page-9': 9, 'intruder-1': 7, 'twin-1': 7, 'twin-2': 7, 'liar-1': 7 }
+  const windows: Record<string, number> = { 'boot-1': 7, 'page-1': 7, 'boot-2': 9, 'page-9': 9, 'intruder-1': 7, 'twin-1': 7, 'twin-2': 7, 'liar-1': 7, 'focus-9': 9 }
   const rpc = async (message: Record<string, unknown>, sender = windows[String(message['doc'])] ?? 0) => {
     const response = await fetch(`${base}/rpc`, { method: 'POST', body: JSON.stringify(message), headers: { 'acde-window': String(sender) } })
     const { ok, value } = (await response.json()) as { ok: boolean; value: string }
@@ -604,5 +604,27 @@ describe('the main process and its windows', async () => {
     expect(electron['protocol'].isProtocolHandled('probe-file')).toBe(true)
     electron['session'].defaultSession.protocol.unhandle('probe-file')
     expect(electron['protocol'].isProtocolHandled('probe-file')).toBe(false)
+  })
+
+  test('a pick in a window\'s menu runs with that window focused, though a desktop menu bar took the keyboard; one window is focused at a time', async () => {
+    const [window] = electron['BrowserWindow'].getAllWindows()
+    const seen: unknown[] = []
+    electron['Menu'].setApplicationMenu(electron['Menu'].buildFromTemplate([{ label: 'File', submenu: [{ id: 'which', label: 'Which', click: (_item: unknown, from: unknown) => {
+      seen.push([electron['BrowserWindow'].getFocusedWindow() === window, from === window])
+    } }] }]))
+    await rpc({ op: 'event', doc: 'page-1', name: 'focus', data: new Codec().encode({ on: true }) })
+    const blurred: unknown[] = []
+    window.once('blur', () => blurred.push('blur'))
+    window.once('focus', () => blurred.push('focus'))
+    await rpc({ op: 'event', doc: 'page-1', name: 'focus', data: new Codec().encode({ on: false }) })
+    expect([blurred, electron['BrowserWindow'].getFocusedWindow()]).toEqual([['blur'], null])
+    await rpc({ op: 'menu', doc: 'page-1', item: 'which', accelerator: false })
+    expect(seen).toEqual([[true, true]])
+    expect(blurred).toEqual(['blur', 'focus'])
+    const other = electron['BrowserWindow'].getAllWindows().find((w: unknown) => w !== window)
+    window.once('blur', () => blurred.push('blur again'))
+    await rpc({ op: 'hello', doc: 'focus-9', window: 9, url: 'http://acde.local/child.html', boot: false, bw: null, info })
+    expect([electron['BrowserWindow'].getFocusedWindow() === other, window.isFocused(), other.isFocused(), blurred.at(-1)]).toEqual([true, false, true, 'blur again'])
+    electron['Menu'].setApplicationMenu(null)
   })
 })

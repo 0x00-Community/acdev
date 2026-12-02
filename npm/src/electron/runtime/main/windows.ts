@@ -449,7 +449,7 @@ export class BrowserWindow extends (EventEmitter as unknown as new () => NodeEmi
   attach(doc: Doc, info: WindowInfo): void {
     this.doc = doc
     this.#state = info.state
-    this.#focused = info.focused
+    this.focused(info.focused)
     this.#bounds = { x: info.x, y: info.y, width: info.width, height: info.height }
     this.#showing = info.visible
     if (!doc.boot) this.webContents.flush()
@@ -1350,7 +1350,9 @@ export class Windows implements HubOwner {
 
   menu(doc: Doc, item: string, accelerator: boolean): void {
     const window = this.#of(doc)
-    if (window && !window.menuClick(item, accelerator)) this.#app.emitApp('menu-item', item, window)
+    if (!window) return
+    window.focused(true)
+    if (!window.menuClick(item, accelerator)) this.#app.emitApp('menu-item', item, window)
   }
 
   disconnected(doc: Doc): void {
@@ -1379,6 +1381,8 @@ export class Windows implements HubOwner {
 
   focusChanged(window: BrowserWindow, on: boolean): void {
     if (on) {
+      const previous = this.#focused
+      if (previous && previous !== window) previous.focused(false)
       this.#focused = window
       this.#app.emitApp('browser-window-focus', new PreventableEvent(), window)
     } else if (this.#focused === window) {
