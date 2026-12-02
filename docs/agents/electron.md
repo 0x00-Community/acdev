@@ -7,7 +7,8 @@
 ## 分工
 
 - **构建** (`src/electron/framework.ts` `ElectronApp`, 在 `src/build/frameworks.ts` 的框架表里排第一): 依赖里有 `electron` / `electron-nightly` 就是它. 有 `electron-vite` 跑
-  `electron-vite build`; 否则 `main` 指的文件不在时跑 `build` 脚本 (脚本里是 electron-builder / forge / packager 这类打包器时报错, 让开发者先跑打包前那一步);
+  `electron-vite build`; 否则有 `build` 脚本就跑它, 但只跑到打包器之前 (`ElectronApp.beforePackaging`: 按 `&&` 拆开, 从第一个 electron-builder / forge / packager 那步起不跑,
+  剩下的交给 shell, PATH 前面加上各级 `node_modules/.bin`; 没有打包器就照常 `run build`). 跑完 `main` 指的文件还不在就报错;
   装依赖时设 `ELECTRON_SKIP_BINARY_DOWNLOAD=1` (`Frameworks.install`), 不下 Electron 本体.
 - **包的布局**: `web/` 是工程本身 (去掉 `node_modules`、`.git`、点开头的目录、打包器输出: electron-builder 的 `directories.output` (缺省 `dist`) 里有
   `builder-effective-config.yaml` 或安装包时、`release`、`out/make`), 加生产依赖 (`dependencies` + `optionalDependencies` 的闭包, 按 Node 的查找从工程目录往上找,

@@ -48,6 +48,9 @@ describe('an Electron project as an acde app', () => {
       script: async () => {
         throw new Error('no script expected')
       },
+      shell: async () => {
+        throw new Error('no command expected')
+      },
     })
     const web = built.web
     expect(existsSync(join(web, 'src', 'main.js'))).toBe(true)
@@ -66,11 +69,15 @@ describe('an Electron project as an acde app', () => {
     expect(built.app).toMatchObject({ requests: ['electron-window'], lifetime: 'app', multiple: true, opensItself: true, label: 'Notes' })
   })
 
-  test('a missing main script built by a packager script is refused with what to do', async () => {
+  test('the build script runs up to its packager step; a main script it still does not make is an error', async () => {
+    expect(ElectronApp.beforePackaging('vue-tsc --noEmit && vite build && electron-builder -c x.json5')).toEqual(['vue-tsc --noEmit', 'vite build'])
+    expect(ElectronApp.beforePackaging('webpack --mode production')).toEqual(['webpack --mode production'])
+    expect(ElectronApp.beforePackaging('electron-forge make')).toEqual([])
     const { dir, pkg } = project()
+    const ran: string[] = []
     const packaged = { ...pkg, main: 'out/main.js', scripts: { build: 'tsc && electron-builder --mac' } }
-    await expect(
-      ElectronApp.build({ dir, pkg: packaged, scratch: tmp(), appId: 'notes' }, { tool: async () => {}, script: async () => {} }),
-    ).rejects.toThrow(/the build script packages the app/)
+    const tools = { tool: async () => {}, script: async (name: string) => void ran.push(`script ${name}`), shell: async (command: string) => void ran.push(command) }
+    await expect(ElectronApp.build({ dir, pkg: packaged, scratch: tmp(), appId: 'notes' }, tools)).rejects.toThrow(/the build left no main script at out\/main.js/)
+    expect(ran).toEqual(['tsc'])
   })
 })

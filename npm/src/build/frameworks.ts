@@ -220,7 +220,21 @@ export class Frameworks {
     return ElectronApp.build({ dir: b.dir, pkg: b.pkg, scratch: b.scratch, appId: b.id }, {
       tool: (name, args) => Frameworks.#tool(b, name, args),
       script: (name) => Frameworks.#spawn(b.dir, Runtime.bun ? [process.execPath, '--bun', 'run', name] : PackageManager.of(b.dir).run(name)),
+      shell: (command) => Frameworks.#shell(b, command),
     })
+  }
+
+  static #shell(b: Build, command: string): Promise<void> {
+    const bins: string[] = []
+    for (let at = b.dir; ; at = dirname(at)) {
+      bins.push(join(at, 'node_modules', '.bin'))
+      if (dirname(at) === at) break
+    }
+    const env = Frameworks.node(b.scratch)
+    const key = Object.keys(env)[0] ?? (Object.keys(process.env).find((name) => name.toUpperCase() === 'PATH') ?? 'PATH')
+    const path = [...bins, env[key] ?? process.env[key]].filter(Boolean).join(delimiter)
+    const argv = process.platform === 'win32' ? [process.env['ComSpec'] ?? 'cmd.exe', '/d', '/s', '/c', command] : ['/bin/sh', '-c', command]
+    return Frameworks.#spawn(b.dir, argv, { ...env, [key]: path })
   }
 
   static async #next(b: Build): Promise<Output> {

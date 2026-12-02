@@ -14,6 +14,7 @@ export interface ElectronBuild {
 export interface ElectronTools {
   tool(name: string, args: readonly string[]): Promise<void>
   script(name: string): Promise<void>
+  shell(command: string): Promise<void>
 }
 
 export interface ElectronOutput {
@@ -41,18 +42,15 @@ export class ElectronApp {
 
   static async build(b: ElectronBuild, tools: ElectronTools): Promise<ElectronOutput> {
     const deps = ElectronApp.#deps(b.pkg)
+    const build = (b.pkg['scripts'] as Record<string, unknown> | undefined)?.['build']
     if (deps.has('electron-vite')) await tools.tool('electron-vite', ['build'])
-    else if (!ElectronApp.#hasMain(b)) {
-      const build = (b.pkg['scripts'] as Record<string, unknown> | undefined)?.['build']
-      if (typeof build !== 'string') throw new Error(`Electron: the main script ${ElectronApp.#main(b.pkg)} is missing and there is no build script to make it`)
-      if (PACKAGERS.test(build)) {
-        throw new Error(
-          `Electron: the main script ${ElectronApp.#main(b.pkg)} is missing, and the build script packages the app (${build}); ` +
-            'build the sources first (the step before the packager), then run acdev again',
-        )
-      }
-      await tools.script('build')
+    else if (typeof build === 'string') {
+      const steps = ElectronApp.beforePackaging(build)
+      if (steps.length === build.split('&&').length) await tools.script('build')
+      else if (steps.length > 0) await tools.shell(steps.join(' && '))
     }
+    if (!ElectronApp.#hasMain(b) && typeof build !== 'string')
+      throw new Error(`Electron: the main script ${ElectronApp.#main(b.pkg)} is missing and there is no build script to make it`)
     if (!ElectronApp.#hasMain(b)) throw new Error(`Electron: the build left no main script at ${ElectronApp.#main(b.pkg)}`)
     const web = join(b.scratch, 'electron-web')
     const backend = join(b.scratch, 'electron-backend')
@@ -75,6 +73,12 @@ export class ElectronApp {
       server: { dir: backend, entry: 'server.js' },
       app: { preload: PRELOAD_MODULE.slice(1), requests: [REQUEST_KIND], port: PORT, lifetime: 'app', multiple: true, opensItself: true, label: productName },
     }
+  }
+
+  static beforePackaging(script: string): string[] {
+    const steps = script.split('&&').map((step) => step.trim()).filter(Boolean)
+    const packager = steps.findIndex((step) => PACKAGERS.test(step))
+    return packager < 0 ? steps : steps.slice(0, packager)
   }
 
   static #main(pkg: Readonly<Record<string, unknown>>): string {
