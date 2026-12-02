@@ -188,7 +188,7 @@ pub(super) fn run(machine: &Machine, args: &[String]) -> io::Result<i32> {
         fs::create_dir_all(parent)?;
     }
     prepare_disk(machine, &image, &vars, &img, options.fresh)?;
-    for file in [qmp.clone(), qga.clone(), machine.state("qemu.pid")] {
+    for file in [qmp.clone(), qga.clone(), machine.state("qemu.pid"), machine.state("usb.json")] {
         match fs::remove_file(file) {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}

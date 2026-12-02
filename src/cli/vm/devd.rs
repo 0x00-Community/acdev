@@ -22,12 +22,25 @@ enum Link {
     Vsock,
 }
 
-trait Stream: Read + Write {}
-impl<T: Read + Write> Stream for T {}
+trait Stream: Read + Write {
+    fn input(&mut self) -> io::Result<Box<dyn Write + Send>>;
+}
+
+impl Stream for TcpStream {
+    fn input(&mut self) -> io::Result<Box<dyn Write + Send>> {
+        Ok(Box::new(self.try_clone()?))
+    }
+}
+
+impl Stream for UnixStream {
+    fn input(&mut self) -> io::Result<Box<dyn Write + Send>> {
+        Ok(Box::new(self.try_clone()?))
+    }
+}
 
 struct Relay {
     child: Child,
-    input: ChildStdin,
+    input: Option<ChildStdin>,
     output: ChildStdout,
 }
 
@@ -39,11 +52,17 @@ impl Read for Relay {
 
 impl Write for Relay {
     fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
-        self.input.write(buffer)
+        self.input.as_mut().ok_or_else(|| io::Error::other("acdevd relay input moved"))?.write(buffer)
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        self.input.flush()
+        self.input.as_mut().ok_or_else(|| io::Error::other("acdevd relay input moved"))?.flush()
+    }
+}
+
+impl Stream for Relay {
+    fn input(&mut self) -> io::Result<Box<dyn Write + Send>> {
+        self.input.take().map(|input| Box::new(input) as Box<dyn Write + Send>).ok_or_else(|| io::Error::other("acdevd relay input moved"))
     }
 }
 
@@ -80,7 +99,7 @@ impl Devd {
                     .spawn()?;
                 let input = child.stdin.take().expect("piped acdevd stdin");
                 let output = child.stdout.take().expect("piped acdevd stdout");
-                Box::new(Relay { child, input, output })
+                Box::new(Relay { child, input: Some(input), output })
             }
         };
         let mut client = Self(stream);
@@ -91,14 +110,11 @@ impl Devd {
     }
 
     pub(super) fn send(&mut self, kind: u8, body: &[u8]) -> io::Result<()> {
-        if body.len() >= MAX_FRAME {
-            return Err(io::Error::other("acdevd request is too large"));
-        }
-        let count = (body.len() + 1) as u32;
-        self.0.write_all(&count.to_le_bytes())?;
-        self.0.write_all(&[kind])?;
-        self.0.write_all(body)?;
-        self.0.flush()
+        send_frame(&mut self.0, kind, body)
+    }
+
+    pub(super) fn input(&mut self) -> io::Result<Box<dyn Write + Send>> {
+        self.0.input()
     }
 
     pub(super) fn receive(&mut self) -> io::Result<(u8, Vec<u8>)> {
@@ -164,4 +180,14 @@ impl Devd {
 
 pub(super) fn integer(body: &[u8]) -> io::Result<[u8; 4]> {
     body.try_into().map_err(|_| io::Error::other("acdevd sent an invalid integer frame"))
+}
+
+pub(super) fn send_frame(output: &mut impl Write, kind: u8, body: &[u8]) -> io::Result<()> {
+    if body.len() >= MAX_FRAME {
+        return Err(io::Error::other("acdevd request is too large"));
+    }
+    output.write_all(&((body.len() + 1) as u32).to_le_bytes())?;
+    output.write_all(&[kind])?;
+    output.write_all(body)?;
+    output.flush()
 }

@@ -4,8 +4,10 @@ mod files;
 mod guest;
 mod logs;
 mod qemu;
+mod shell;
 mod start;
 mod stop;
+mod usb;
 
 use std::env;
 use std::fs;
@@ -18,7 +20,7 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-const HELP: &str = "Usage: acdev vm <fetch|start|status|wait|stop|view|screenshot|wake|run|kill|logs|push|pull|mount|console|login> [options]
+const HELP: &str = "Usage: acdev vm <fetch|start|status|wait|stop|view|screenshot|wake|run|shell|kill|logs|push|pull|mount|console|login|usb> [options]
   fetch [--qcow2]                Fetch a verified Dopame OS image
   start [--image FILE]           Start a QEMU guest
   status                         Show the saved guest state and readiness
@@ -28,13 +30,15 @@ const HELP: &str = "Usage: acdev vm <fetch|start|status|wait|stop|view|screensho
   screenshot FILE [--output N]   Take a PNG screenshot (output 0 by default)
   wake                           Wake a suspended guest
   run [--detach] -- COMMAND      Execute a command in the guest
+  shell [-- COMMAND]             Open a guest terminal
   kill PID [--force]             Stop a guest process group
   logs [SOURCE] [--follow]       Read the guest journal, file or process log
   push LOCAL [REMOTE]            Send a file or directory to the guest
   pull REMOTE [LOCAL]            Retrieve a file or directory from the guest
   mount                          Mount the shared directory in the guest
   console                        Enable kernel output in the serial log
-  login [USER]                   Log in to the guest (default tester)";
+  login [USER]                   Log in to the guest (default tester)
+  usb <add|remove|list>          Manage USB images plugged into the guest";
 
 #[derive(Clone)]
 struct Machine {
@@ -260,6 +264,7 @@ fn command(args: &[String]) -> io::Result<i32> {
         ("view", []) => machine.view(),
         ("screenshot", [file]) => machine.screenshot(file, 0),
         ("screenshot", [file, flag, head]) if flag == "--output" => machine.screenshot(file, head.parse().map_err(io::Error::other)?),
+        ("shell", args) => shell::run(&machine, args),
         ("run", args) => {
             let (detach, args) = match args {
                 [flag, args @ ..] if flag == "--detach" => (true, args),
@@ -279,6 +284,7 @@ fn command(args: &[String]) -> io::Result<i32> {
         }
         ("login", []) => guest::login(&machine, "tester"),
         ("login", [user]) => guest::login(&machine, user),
+        ("usb", args) => usb::run(&machine, args),
         ("mount", []) => guest::mount(&machine),
         ("console", []) => guest::console(&machine),
         ("logs", args) => logs::run(&machine, args),
