@@ -143,3 +143,14 @@ lib/acde-api/       @acde/api 的构建产物 (压缩的 js、d.ts、package.jso
   `bin/acdev` 不经它. `requireAcdert()`: `ACDEV_RUNTIME` (设了找不到直接报错), 全局装时安装器放在旁边的
   `libexec/acdev[.exe]` (旧装法是 `bin/acdert[.exe]`; `runtimeBeside` (旧名 `acdertBeside` 留一版), 同一版本目录), 最后 PATH; 检出跑的 acdev 只认 `ACDEV_RUNTIME` 和 PATH. 都没有时报错, 说出安装器该放的位置.
 - musl 的 libacde 在 Alpine 上编 (`-C target-feature=-crt-static`, 动态链接 Alpine 的库).
+
+## crates.io
+
+根工作区发布两个包。先在仓库根跑 `cargo package --workspace`，Cargo 会在本机临时索引中解析同批的
+`acde-hostwin`，并从 crates.io 解析精确版本的 libacde。它会解开两个归档重新构建。
+根包通过 `include_str!` 使用的安装脚本也要进归档。增加 CLI 模板或构建输入时同步检查 `cargo package -p acdev --list`。
+
+发布顺序是 `acde-hostwin`、`acdev`。用空安装目录运行
+`cargo install --locked --root "$prefix" --version '=2.0.0' acdev`，从仓库以外运行安装的程序，
+检查 `--version`、应用目录里的 `check` 和 `run` 执行的模块输出。v2 包图里的裸模块导入要检查结果文本：
+运行时可能在打印未处理异常之后以 0 退出。无 Node/Bun 的源码安装也要通过。标签与 R2 安装包仍按上面的流程验证。

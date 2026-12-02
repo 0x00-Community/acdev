@@ -3,6 +3,10 @@ name = "acde-hostwin"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+description = "Native host windows and platform integration for the acdev runtime"
+publish = ["crates-io"]
+include = ["/src/**"]
 
 [dependencies]
 libacde = "=1.1.2"

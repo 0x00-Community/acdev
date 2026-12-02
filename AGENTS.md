@@ -47,7 +47,7 @@ acdev 是 Dopame 的开发仓库, 方向是多平台模拟器: 内部用各平�
 
 ## 代码约定
 
-- 许可证 AGPL-3.0-only: 仓库根 `LICENSE` 和 `npm/LICENSE` 是同一份全文, Cargo.toml 写 `license = "AGPL-3.0-only"`, package.json 写 `"license": "AGPL-3.0-only"`. Rust 包 `publish = false`.
+- 许可证 AGPL-3.0-only: 仓库根 `LICENSE` 和 `npm/LICENSE` 是同一份全文, Cargo.toml 写 `license = "AGPL-3.0-only"`, package.json 写 `"license": "AGPL-3.0-only"`. crates.io 发 `acdev` 和 `acde-hostwin`，其余 Rust 包用 `publish = false`.
 - Rust 和 TypeScript 代码不写注释, 要说明的写进 `docs/agents/` 里对应的文件. 例外: 版权和许可证行、工具指令 (`/// <reference>`, `@ts-expect-error`). derive 要读的文字写成属性.
 - 命令行的日志和输出只用英文; 同一份命令行代码在 bun 和 Node 上都跑, `Bun.*`、`bun:*`、宏只能出现在 bun 专属的路径上 (见 `docs/agents/cli-overview.md`「bun 和 Node」).
 - 命令、参数、配置字段、清单、`acde:` 模块、测试 API、MCP 工具、对外可见的行为变了, 同一个提交里改 skill (`npm/skills/acdev/`, 见 `docs/agents/skills.md`); skill 只写对外的用法, 实现和取舍写在 `docs/agents/`.
