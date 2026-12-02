@@ -1,0 +1,163 @@
+use std::io::{self, Read, Write};
+use std::net::TcpStream;
+#[cfg(unix)]
+use std::os::unix::net::UnixStream;
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::time::Duration;
+#[cfg(windows)]
+use uds_windows::UnixStream;
+
+use serde::Deserialize;
+use sha2::{Digest, Sha256};
+
+use super::{Machine, read_trim};
+
+const MAX_FRAME: usize = 16 << 20;
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+enum Link {
+    Tcp { port: u16 },
+    Unix { path: std::path::PathBuf },
+    Vsock,
+}
+
+trait Stream: Read + Write {}
+impl<T: Read + Write> Stream for T {}
+
+struct Relay {
+    child: Child,
+    input: ChildStdin,
+    output: ChildStdout,
+}
+
+impl Read for Relay {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        self.output.read(buffer)
+    }
+}
+
+impl Write for Relay {
+    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+        self.input.write(buffer)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.input.flush()
+    }
+}
+
+impl Drop for Relay {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+pub(super) struct Devd(Box<dyn Stream>);
+
+impl Devd {
+    pub(super) fn connect(machine: &Machine) -> io::Result<Self> {
+        let link = match std::fs::read(machine.state("link.json")) {
+            Ok(file) => serde_json::from_slice(&file)?,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Link::Vsock,
+            Err(error) => return Err(error),
+        };
+        let stream: Box<dyn Stream> = match link {
+            Link::Tcp { port } => Box::new(TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_secs(5))?),
+            Link::Unix { path } => Box::new(UnixStream::connect(path)?),
+            Link::Vsock => {
+                let hash = Sha256::digest(machine.dir.to_string_lossy().as_bytes());
+                let cid = 3 + u32::from_le_bytes([hash[0], hash[1], hash[2], hash[3]]) % 0xffff0;
+                let binary = std::env::var_os("ACDEVD").map(std::path::PathBuf::from).or_else(|| {
+                    let path = std::env::current_exe().ok()?.with_file_name(format!("acdevd-{}", machine.arch));
+                    path.is_file().then_some(path)
+                });
+                let mut child = Command::new(binary.unwrap_or_else(|| "acdevd".into()))
+                    .args(["connect", &cid.to_string()])
+                    .stdin(Stdio::piped())
+                    .stdout(Stdio::piped())
+                    .spawn()?;
+                let input = child.stdin.take().expect("piped acdevd stdin");
+                let output = child.stdout.take().expect("piped acdevd stdout");
+                Box::new(Relay { child, input, output })
+            }
+        };
+        let mut client = Self(stream);
+        if let Some(key) = read_trim(&machine.state("key")) {
+            client.send(b'A', key.as_bytes())?;
+        }
+        Ok(client)
+    }
+
+    fn send(&mut self, kind: u8, body: &[u8]) -> io::Result<()> {
+        if body.len() >= MAX_FRAME {
+            return Err(io::Error::other("acdevd request is too large"));
+        }
+        let count = (body.len() + 1) as u32;
+        self.0.write_all(&count.to_le_bytes())?;
+        self.0.write_all(&[kind])?;
+        self.0.write_all(body)?;
+        self.0.flush()
+    }
+
+    fn receive(&mut self) -> io::Result<(u8, Vec<u8>)> {
+        let mut size = [0; 4];
+        self.0.read_exact(&mut size)?;
+        let size = u32::from_le_bytes(size) as usize;
+        if !(1..=MAX_FRAME).contains(&size) {
+            return Err(io::Error::other(format!("acdevd sent a frame of {size} bytes")));
+        }
+        let mut kind = [0];
+        self.0.read_exact(&mut kind)?;
+        let mut body = vec![0; size - 1];
+        self.0.read_exact(&mut body)?;
+        if kind[0] == b'X' {
+            return Err(io::Error::other(String::from_utf8_lossy(&body).into_owned()));
+        }
+        Ok((kind[0], body))
+    }
+
+    pub(super) fn run(mut self, command: &str, detach: bool) -> io::Result<i32> {
+        let mut request = vec![u8::from(detach)];
+        for word in ["/bin/sh", "-c", command] {
+            request.extend_from_slice(word.as_bytes());
+            request.push(0);
+        }
+        self.send(b'R', &request)?;
+        let mut pid = None;
+        loop {
+            let (kind, body) = self.receive()?;
+            match kind {
+                b'I' => pid = Some(u32::from_le_bytes(integer(&body)?)),
+                b'1' => io::stdout().write_all(&body)?,
+                b'2' => io::stderr().write_all(&body)?,
+                b'Q' if !detach => return Ok(i32::from_le_bytes(integer(&body)?)),
+                b'O' if detach => {
+                    let pid = pid.ok_or_else(|| io::Error::other("acdevd omitted the process group ID"))?;
+                    println!("{pid}");
+                    eprintln!("acdev vm: running in the background as process group {pid}; its output goes to guest:{}", String::from_utf8_lossy(&body));
+                    return Ok(0);
+                }
+                _ => return Err(io::Error::other("unexpected acdevd response to run")),
+            }
+        }
+    }
+
+    pub(super) fn kill(mut self, pid: u32, force: bool) -> io::Result<i32> {
+        let mut body = pid.to_le_bytes().to_vec();
+        if force {
+            body.push(9);
+        }
+        self.send(b'K', &body)?;
+        if self.receive()?.0 != b'O' {
+            return Err(io::Error::other("unexpected acdevd response to kill"));
+        }
+        eprintln!("acdev vm: stopped process group {pid}");
+        Ok(0)
+    }
+}
+
+fn integer(body: &[u8]) -> io::Result<[u8; 4]> {
+    body.try_into().map_err(|_| io::Error::other("acdevd sent an invalid integer frame"))
+}

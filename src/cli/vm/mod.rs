@@ -1,3 +1,4 @@
+mod devd;
 mod qemu;
 
 use std::env;
@@ -11,12 +12,14 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-const HELP: &str = "Usage: acdev vm <status|wait|view|screenshot|wake> [options]
+const HELP: &str = "Usage: acdev vm <status|wait|view|screenshot|wake|run|kill> [options]
   status                         Show the saved guest state and readiness
   wait [--wait SECONDS]          Wait for the guest agent (default 300 seconds)
   view                           Open the viewer for a running QEMU guest
   screenshot FILE [--output N]   Take a PNG screenshot (output 0 by default)
-  wake                           Wake a suspended guest";
+  wake                           Wake a suspended guest
+  run [--detach] -- COMMAND      Execute a command in the guest
+  kill PID [--force]             Stop a guest process group";
 
 struct Machine {
     dir: PathBuf,
@@ -229,6 +232,23 @@ fn command(args: &[String]) -> io::Result<i32> {
         ("view", []) => machine.view(),
         ("screenshot", [file]) => machine.screenshot(file, 0),
         ("screenshot", [file, flag, head]) if flag == "--output" => machine.screenshot(file, head.parse().map_err(io::Error::other)?),
+        ("run", args) => {
+            let (detach, args) = match args {
+                [flag, args @ ..] if flag == "--detach" => (true, args),
+                _ => (false, args),
+            };
+            let args = args.strip_prefix(&["--".to_owned()]).unwrap_or(args);
+            if args.is_empty() {
+                return Err(io::Error::other("run: a command is required"));
+            }
+            machine.running()?;
+            devd::Devd::connect(&machine)?.run(&args.join(" "), detach)
+        }
+        ("kill", [pid] | [pid, _]) if args.len() == 1 || args[1] == "--force" => {
+            let pid = pid.parse::<u32>().ok().filter(|&pid| pid > 0).ok_or_else(|| io::Error::other("kill: expected a positive process group ID"))?;
+            machine.running()?;
+            devd::Devd::connect(&machine)?.kill(pid, args.len() == 2)
+        }
         ("wake", []) => {
             machine.running()?;
             qemu::Channel::monitor(&machine.socket("qmp.sock"), "system_wakeup", json!({}))?;
