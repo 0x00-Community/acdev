@@ -125,8 +125,10 @@
   `BrowserWindow` 认领就自己显示出来 (主进程起不来时看得到应用名, 而不是什么都没有).
 - **网络** (`net-request.ts`, 主进程和 utility 进程的 `net` 都有): `net.fetch` 见 `system.ts` `electronFetch` (应用的 scheme 交处理函数, `file:` 读盘, http(s) 走 fetch);
   `net.request(options, callback)` 是 Electron 的 `ClientRequest` (Writable): 选项收 `url` 或 Node 式的 `protocol` / `host` / `hostname` / `port` / `path`, `method`、`headers`、
-  `redirect` (`follow` 交给 fetch 跟; `error` 拒; `manual` 发 `redirect (status, method, url, headers)`, 事件里同步调 `followRedirect()` 才跟, 303 和 POST 的 301 / 302 换成
-  GET 去掉正文); `setHeader` / `getHeader` / `removeHeader` (第一次 write 之后改头抛错, 同 Electron); 写进来的正文攒到 `end()` 一次发出 (fetch 没有流式上传). 回来的
+  `redirect` (跳转都由它自己一跳一跳地跟, fetch 一律 `manual`: 每跳都发 `redirect (status, method, url, headers)`; `follow` 照跟, `error` 报错, `manual` 只在事件里同步调了
+  `followRedirect()` 时跟. 只许 http(s) 跳到 http(s), 别的 (`file:`、`data:`、应用自己的 scheme, 或从应用 scheme 跳出来) 报 `net::ERR_UNSAFE_REDIRECT`; 第一跳之后的请求直接
+  上网, 不再经应用的 scheme 处理函数. 跳到别的源时去掉 `Authorization`、`Cookie`、`Proxy-Authorization` 和地址里的用户名密码; 303 (GET / HEAD 以外) 和 POST 的 301 / 302
+  换成 GET, 去掉正文和正文头 (`Content-Type` / `-Length` / `-Encoding` / `-Language` / `-Location`), 同 Fetch 规范和 Chromium; 至多 20 跳); `setHeader` / `getHeader` / `removeHeader` (第一次 write 之后改头抛错, 同 Electron); 写进来的正文攒到 `end()` 一次发出 (fetch 没有流式上传). 回来的
   `IncomingMessage` (Readable) 有 `statusCode`、`statusMessage`、`headers` (小写, `set-cookie` 是数组)、`rawHeaders`, 正文已按 `content-encoding` 解开 (同 Chromium 的网络栈,
   VS Code 因此不再 gunzip). `abort()` 发 `abort`、`close`, 不发 `error`. 没有: `login` 事件 (认证质询)、`session` / `partition` 的 cookie 罐、上传进度的中间值.
 - **缩放**: `webContents.setZoomFactor` / `setZoomLevel` 和页面里的 `webFrame.setZoomFactor` / `setZoomLevel` 都是 libacde 的页面缩放 (`acde:window` 的 `setZoom`,

@@ -3,6 +3,11 @@ const { Buffer } = process.getBuiltinModule('node:buffer') as typeof import('nod
 
 export type Fetcher = (request: Request) => Promise<Response>
 
+export interface Fetchers {
+  readonly first: Fetcher
+  readonly network: Fetcher
+}
+
 type RedirectMode = 'follow' | 'error' | 'manual'
 
 export interface ClientRequestOptions {
@@ -20,6 +25,9 @@ export interface ClientRequestOptions {
 
 const REDIRECTS = new Set([301, 302, 303, 307, 308])
 const MAX_REDIRECTS = 20
+const WEB = new Set(['http:', 'https:'])
+const CREDENTIALS = ['authorization', 'cookie', 'proxy-authorization']
+const BODY_HEADERS = ['content-type', 'content-length', 'content-encoding', 'content-language', 'content-location']
 
 export class IncomingMessage extends Readable {
   readonly statusCode: number
@@ -80,7 +88,7 @@ export class IncomingMessage extends Readable {
 }
 
 export class ClientRequest extends Writable {
-  readonly #fetch: Fetcher
+  readonly #fetch: Fetchers
   readonly #method: string
   readonly #url: URL
   readonly #redirect: RedirectMode
@@ -94,7 +102,7 @@ export class ClientRequest extends Writable {
   #response: IncomingMessage | null = null
   chunkedEncoding = false
 
-  constructor(options: string | URL | ClientRequestOptions, callback: ((response: IncomingMessage) => void) | undefined, fetcher: Fetcher) {
+  constructor(options: string | URL | ClientRequestOptions, callback: ((response: IncomingMessage) => void) | undefined, fetcher: Fetchers) {
     super({ emitClose: false })
     this.#fetch = fetcher
     const given: ClientRequestOptions = typeof options === 'string' || options instanceof URL ? { url: String(options) } : (options ?? {})
@@ -158,9 +166,9 @@ export class ClientRequest extends Writable {
     void this.#send()
   }
 
-  #headersInit(): Headers {
+  static #headersInit(given: Map<string, { name: string; value: string | string[] }>): Headers {
     const headers = new Headers()
-    for (const { name, value } of this.#headers.values()) {
+    for (const { name, value } of given.values()) {
       if (Array.isArray(value)) for (const one of value) headers.append(name, one)
       else headers.set(name, value)
     }
@@ -172,37 +180,49 @@ export class ClientRequest extends Writable {
     let url = this.#url
     let method = this.#method
     let body: Buffer | null = this.#chunks.length ? Buffer.concat(this.#chunks) : null
+    const headers = new Map(this.#headers)
     try {
       for (let hops = 0; ; hops++) {
         if (this.#aborted) return
         const request = new Request(url.href, {
           method,
-          headers: this.#headersInit(),
+          headers: ClientRequest.#headersInit(headers),
           ...(body && method !== 'GET' && method !== 'HEAD' && { body: new Uint8Array(body) }),
-          redirect: this.#redirect === 'follow' ? 'follow' : 'manual',
+          redirect: 'manual',
           signal: this.#abort.signal,
         })
-        const response = await this.#fetch(request)
+        const response = await (hops === 0 ? this.#fetch.first : this.#fetch.network)(request)
         if (this.#aborted) return void response.body?.cancel().catch(() => undefined)
         const location = response.headers.get('location')
-        if (this.#redirect !== 'follow' && REDIRECTS.has(response.status) && location) {
-          void response.body?.cancel().catch(() => undefined)
-          if (this.#redirect === 'error' || hops >= MAX_REDIRECTS) throw new Error(this.#redirect === 'error' ? 'Redirect was cancelled' : 'net::ERR_TOO_MANY_REDIRECTS')
-          const next = new URL(location, url)
-          const changes = response.status === 303 || ((response.status === 301 || response.status === 302) && method === 'POST')
-          const nextMethod = changes && method !== 'HEAD' ? 'GET' : method
-          this.#follow = false
-          this.emit('redirect', response.status, nextMethod, next.href, new IncomingMessage(response).headers)
-          if (!this.#follow) throw new Error('Redirect was cancelled')
-          url = next
-          method = nextMethod
-          if (changes) body = null
-          continue
+        if (!REDIRECTS.has(response.status) || location === null) {
+          this.#response = new IncomingMessage(response)
+          this.#response.once('end', () => this.emit('close'))
+          this.emit('response', this.#response)
+          return
         }
-        this.#response = new IncomingMessage(response)
-        this.#response.once('end', () => this.emit('close'))
-        this.emit('response', this.#response)
-        return
+        void response.body?.cancel().catch(() => undefined)
+        if (this.#redirect === 'error') throw new Error("Attempted to redirect, but redirect policy was 'error'")
+        if (hops >= MAX_REDIRECTS) throw new Error('net::ERR_TOO_MANY_REDIRECTS')
+        const next = new URL(location, url)
+        if (!WEB.has(url.protocol) || !WEB.has(next.protocol)) throw new Error(`net::ERR_UNSAFE_REDIRECT (${url.protocol} to ${next.protocol})`)
+        if (next.origin !== url.origin) {
+          next.username = ''
+          next.password = ''
+          for (const name of CREDENTIALS) headers.delete(name)
+        }
+        const toGet = response.status === 303 ? method !== 'GET' && method !== 'HEAD' : (response.status === 301 || response.status === 302) && method === 'POST'
+        const nextMethod = toGet ? 'GET' : method
+        let follow = this.#redirect === 'follow'
+        this.#follow = false
+        this.emit('redirect', response.status, nextMethod, next.href, new IncomingMessage(response).headers)
+        follow ||= this.#follow
+        if (!follow) throw new Error('Redirect was cancelled')
+        if (toGet) {
+          body = null
+          for (const name of BODY_HEADERS) headers.delete(name)
+        }
+        url = next
+        method = nextMethod
       }
     } catch (error) {
       if (this.#aborted) return
@@ -212,6 +232,6 @@ export class ClientRequest extends Writable {
   }
 }
 
-export function netRequest(fetcher: Fetcher): (options: string | URL | ClientRequestOptions, callback?: (response: IncomingMessage) => void) => ClientRequest {
-  return (options, callback) => new ClientRequest(options, callback, fetcher)
+export function netRequest(fetchers: Fetchers): (options: string | URL | ClientRequestOptions, callback?: (response: IncomingMessage) => void) => ClientRequest {
+  return (options, callback) => new ClientRequest(options, callback, fetchers)
 }

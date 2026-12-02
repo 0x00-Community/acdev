@@ -619,7 +619,7 @@ export function netModule(windows: () => Windows | null): object {
   const fetcher = electronFetch(windows)
   return {
     fetch: fetcher,
-    request: netRequest((request) => fetcher(request)),
+    request: netRequest({ first: (request) => fetcher(request), network: (request) => fetch(request) }),
     isOnline: () => true,
     online: true,
     resolveHost: async () => ({ endpoints: [] }),

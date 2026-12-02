@@ -110,7 +110,7 @@ setProcess(setup, parentPort)
   parentPort,
   net: {
     fetch: (input: Parameters<typeof fetch>[0], init?: RequestInit) => fetch(input, init),
-    request: netRequest((request) => fetch(request)),
+    request: netRequest({ first: (request) => fetch(request), network: (request) => fetch(request) }),
     isOnline: () => true,
     online: true,
   },
