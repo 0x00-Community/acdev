@@ -48,6 +48,8 @@ acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (�
 | `devtools` | `dev.webs()` 的 `ports` |
 | `call {target, method, params}` | `dev.call({service: target, method, args: params})` |
 | `action {app, action, args?, call}` / `action {cancel: call}` | `dev.call` 管家的 `apps.operate` / `apps.cancel`, 见下「应用操作」 |
+| `permissions {app?}` | `dev.call` 管家的 `permissions.list([app?])` (只读, 一直放行), 结果 `[{app, label, capability, decision}]` 放进 `{pending: [], decisions}`: 客户机里等待的询问在客户机屏幕上, 不经这里 (`src/ops/permissions.rs`) |
+| `revoke {app, capability}` | `dev.call` 管家的 `permissions.revoke([app, capability])` (只在开发者模式), `true` / `false` 换成 `{app, capability, revoked}`; `forbidden`、`bad_request` 原样回错 |
 | `open {name, path?, url?}` | `dev.act({action: "open", app: name, path, url})` |
 | `appearance {...}` | `dev.act({action: "appearance", ...})` |
 | `console` / `network` 带 `pages: true` | 按 `dev.webs()` 逐页 `dev.relay` (并行, 每页 1.5 s), 合成 `{pages: [{key, app, ...}]}`; `key` 是页面名, `since` 按它分给各页 |

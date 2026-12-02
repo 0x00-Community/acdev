@@ -1,6 +1,7 @@
 pub mod action;
 mod aim;
 mod pages;
+mod permissions;
 mod probe;
 
 use serde_json::{Map, Value, json};
@@ -18,6 +19,8 @@ pub fn answer(agent: &Agent, writer: &Writer, request: &Value) -> Value {
         "devtools" => devtools(agent),
         "call" => agent.hook("call", json!({ "service": request["target"], "method": request["method"], "args": request["params"] })),
         "action" => action::action(agent, writer, request),
+        "permissions" => permissions::list(agent, request),
+        "revoke" => permissions::revoke(agent, request),
         "open" => agent.hook("act", opening(request)),
         "appearance" => agent.hook("act", appearance(request)),
         "console" | "network" if request["pages"] == true => pages::gather(agent, request),

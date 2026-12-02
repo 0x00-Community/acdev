@@ -412,6 +412,8 @@ Without arguments, `acdev allow` and `acdev deny` answer the only waiting prompt
 
 Decisions persist per app (in `$XDG_CONFIG_HOME/acde/permissions.json`), so the user is not asked again. Answering is the user's decision: when you run these commands for someone, allow only what they asked for or agreed to, and tell them what you allowed. `acdev revoke <app> <capability>` removes a decision, so the app is asked again the next time it asks. A denied or revoked capability makes `getUserMedia` reject with `NotAllowedError`, as in a browser.
 
+In a session in the guest (`--session vm`) the session manager keeps the decisions. `acdev permissions --session vm` lists them (camera and microphone; `pending` is always empty there, since the guest's own screen asks the user, and `allow` / `deny` do not answer for them). `acdev revoke <app> <capability> --session vm` removes a decision only in developer mode (otherwise the session manager refuses with `forbidden`); the app is asked again the next time it asks.
+
 ## Errors
 
 When a command fails, it prints `acdev: <reason>` and exits with code 1. If the session has already exited, it says `acdev dev <pid> is gone`. `inspect --find` and `query` that find nothing are not failures; they exit with code 2.
