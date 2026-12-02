@@ -2,17 +2,17 @@
 set -eu
 usage='usage: scripts/release/publish.sh RELEASE
 Uploads RELEASE, the --out directory of dist.ts that release-guard.ts passed (VERSION/, latest, latest.json, install.sh,
-install.ps1, install.md), to the R2 bucket R2_BUCKET under acdev/ through the S3 API (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID,
+install.ps1, install.md), to the R2 bucket R2_BUCKET under agentcomputer/acdev/ through the S3 API (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID,
 R2_SECRET_ACCESS_KEY; curl --aws-sigv4, the key on curl'"'"'s stdin):
-  1. refuses a VERSION that is not newer than the version acdev/latest names: a version latest points or pointed to is
-     never overwritten; a newer one, never latest yet, is replaced as a whole;
+  1. refuses a VERSION that is not newer than the version agentcomputer/acdev/latest names: a version latest points or
+     pointed to is never overwritten; a newer one, never latest yet, is replaced as a whole;
   2. uploads every file SHA256SUMS lists, then SHA256SUMS, and reads each back against SHA256SUMS;
-  3. deletes what else acdev/VERSION/ held (an earlier, partial upload of that version);
+  3. deletes what else agentcomputer/acdev/VERSION/ held (an earlier, partial upload of that version);
   4. only then the root files, each read back: install.sh, install.ps1, install.md, latest.json, and latest last.'
 case ${1:-} in -h | --help) echo "$usage" && exit 0 ;; esac
 [ $# -eq 1 ] || { echo "$usage" >&2 && exit 2; }
 release=$1
-prefix=acdev
+prefix=agentcomputer/acdev
 fail() { echo "publish: $*" >&2 && exit 1; }
 for name in R2_BUCKET R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY; do
 	eval "[ -n \"\${$name:-}\" ]" || fail "no $name"

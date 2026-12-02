@@ -23,9 +23,9 @@ The runtime itself (V8, the DOM and renderer, the `acde:` modules) is the librar
 
 ```sh
 # install (Linux, macOS)
-curl -fsSL https://dl.0x00.community/acdev/install.sh | sh
+curl -fsSL https://dl.0x00.community/agentcomputer/acdev/install.sh | sh
 # install (Windows, PowerShell)
-irm https://dl.0x00.community/acdev/install.ps1 | iex
+irm https://dl.0x00.community/agentcomputer/acdev/install.ps1 | iex
 
 acdev new my-app --template react   # or: bun create acde / npm create acde
 cd my-app

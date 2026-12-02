@@ -20,9 +20,9 @@ acdev 用自己的运行时在原生窗口里跑它: V8 跑 JavaScript, Blitz �
 
 ```sh
 # 安装 (Linux、macOS)
-curl -fsSL https://dl.0x00.community/acdev/install.sh | sh
+curl -fsSL https://dl.0x00.community/agentcomputer/acdev/install.sh | sh
 # 安装 (Windows, PowerShell)
-irm https://dl.0x00.community/acdev/install.ps1 | iex
+irm https://dl.0x00.community/agentcomputer/acdev/install.ps1 | iex
 
 acdev new my-app --template react   # 或: bun create acde / npm create acde
 cd my-app

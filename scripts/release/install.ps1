@@ -17,7 +17,7 @@ function Install-Acde {
     $progress = $ProgressPreference
     $ProgressPreference = 'SilentlyContinue'
 
-    $dist = if ($env:ACDEV_DIST) { $env:ACDEV_DIST.TrimEnd('/') } else { 'https://dl.0x00.community/acdev' }
+    $dist = if ($env:ACDEV_DIST) { $env:ACDEV_DIST.TrimEnd('/') } else { 'https://dl.0x00.community/agentcomputer/acdev' }
     $install = if ($env:ACDEV_INSTALL) { $env:ACDEV_INSTALL } else { Join-Path -Path $HOME -ChildPath '.acdev' }
 
     $shell = $PSVersionTable.PSVersion

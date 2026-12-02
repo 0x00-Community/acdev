@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-ACDEV_DIST=${ACDEV_DIST:-https://dl.0x00.community/acdev}
+ACDEV_DIST=${ACDEV_DIST:-https://dl.0x00.community/agentcomputer/acdev}
 ACDEV_DIST=${ACDEV_DIST%/}
 
 say() {

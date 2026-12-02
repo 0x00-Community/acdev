@@ -75,6 +75,6 @@
   先找 acdev (PATH, 再 `$ACDEV_INSTALL/bin`, 默认 `~/.acdev/bin`; Windows 认 `acdev.cmd` / `.exe` / `.bat`), 找到就原样跑 `acdev new <参数…>`,
   退出码照传, 信号转给子进程. 不依赖 npm 上的 `@dopame/acdev`: 工程的 `@acde/api` 写成 acdev 自己那份 SDK 的 `file:` 路径, 从 bunx / npx 的缓存跑
   会指进缓存目录. 找不到时: 在终端里 (stdin、stdout 都是 TTY, 没给 `--yes` / `-y`) 问 `Install acdev now? (Y/n)`, 同意就跑官方安装器
-  (`curl -fsSL $ACDEV_DIST/install.sh | sh`, Windows `irm …/install.ps1 | iex`, `ACDEV_DIST` 默认 `https://dl.0x00.community/acdev`), 装好再找一次;
+  (`curl -fsSL $ACDEV_DIST/install.sh | sh`, Windows `irm …/install.ps1 | iex`, `ACDEV_DIST` 默认 `https://dl.0x00.community/agentcomputer/acdev`), 装好再找一次;
   不在终端里打出安装命令、退出码 1. 包管理器: create 命令设了 `npm_config_user_agent`, 子进程继承, `acdev new` 照它选 (见上「运行时和包管理器」).
   版本独立于 acdev (只在这个文件变了时发), 手动 `npm publish --access public` (在 `create-acde/`).

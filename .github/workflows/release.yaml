@@ -213,4 +213,4 @@ jobs:
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
         run: |
           sh ci/scripts/release/publish.sh release
-          printf 'acdev %s published: https://dl.0x00.community/acdev/%s/\n' "$V" "$V" >> "$GITHUB_STEP_SUMMARY"
+          printf 'acdev %s published: https://dl.0x00.community/agentcomputer/acdev/%s/\n' "$V" "$V" >> "$GITHUB_STEP_SUMMARY"
