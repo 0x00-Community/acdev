@@ -86,7 +86,8 @@ export async function start(world: IsolatedWorld | null): Promise<void> {
   const bw = boot ? await requestedWindow() : null
   const welcome = await transport.hello({ window: acde.id, url: location.href, boot, bw, info: info() })
   // the page's own vscode-file:// (or other app scheme) URLs load from the main process's handler, as Electron loads them
-  for (const scheme of welcome.schemes ?? []) {
+  // file:, http: and https: handlers intercept the web's own schemes, which the page already loads (its file: URLs map to the origin)
+  for (const scheme of (welcome.schemes ?? []).filter((scheme) => !['file', 'http', 'https'].includes(scheme))) {
     try {
       acde.alias?.(`${scheme}://`, `${PROTOCOL_PREFIX}${scheme}/~`)
     } catch (error) {
