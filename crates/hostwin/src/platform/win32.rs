@@ -61,6 +61,7 @@ const WM_MOVE: u32 = 0x0003;
 const WM_SETTINGCHANGE: u32 = 0x001a;
 const WM_DISPLAYCHANGE: u32 = 0x007e;
 const WM_NCHITTEST: u32 = 0x0084;
+const WM_NCCALCSIZE: u32 = 0x0083;
 const WHEEL_DELTA: f64 = 120.0;
 
 fn wide(text: &str) -> Vec<u16> {
@@ -107,6 +108,15 @@ impl super::Host for Host {
     fn set_size(&self, size: [f64; 2]) -> Option<(u32, u32)> {
         self.frame.resize(self.hwnd, size);
         None
+    }
+
+    fn set_frame(&self, frame: acde::render::WindowFrame, _: &acde::render::WindowControls) -> super::HostChrome {
+        let own = !matches!(frame, acde::render::WindowFrame::Bar { .. });
+        self.frame.set_captionless(self.hwnd, own);
+        match own {
+            true => super::HostChrome::Own { drawn: true, edges: true },
+            false => super::HostChrome::System,
+        }
     }
 
     fn set_title(&self, title: &str) {
@@ -486,6 +496,7 @@ impl Win {
                 self.refresh.forget();
                 self.placed(hwnd);
             }
+            WM_NCCALCSIZE => return self.host.frame.client_area(hwnd, msg, wparam, lparam),
             WM_NCHITTEST => {
                 let hit = unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) };
                 if hit != HTCLIENT as LRESULT {

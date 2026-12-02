@@ -30,6 +30,8 @@ pub(crate) struct Host {
     state: Cell<WindowState>,
     cursor: Cell<&'static str>,
     locked: Cell<bool>,
+    #[cfg(target_os = "macos")]
+    titlebars: crate::system::titlebar::Titlebars,
 }
 
 impl Host {
@@ -210,9 +212,31 @@ impl super::Host for Host {
 
     fn set_limits(&self, [min_w, min_h, max_w, max_h]: [f64; 4]) {
         let size = |w: f64, h: f64| (w > 0.0 || h > 0.0).then(|| LogicalSize::new(if w > 0.0 { w } else { 1.0 }, if h > 0.0 { h } else { 1.0 }));
-        let max = |w: f64, h: f64| (w > 0.0 || h > 0.0).then(|| LogicalSize::new(if w > 0.0 { w } else { f64::MAX / 4.0 }, if h > 0.0 { h } else { f64::MAX / 4.0 }));
+        let max =
+            |w: f64, h: f64| (w > 0.0 || h > 0.0).then(|| LogicalSize::new(if w > 0.0 { w } else { f64::MAX / 4.0 }, if h > 0.0 { h } else { f64::MAX / 4.0 }));
         self.window.set_min_inner_size(size(min_w, min_h));
         self.window.set_max_inner_size(max(max_w, max_h));
+    }
+
+    fn set_frame(&self, frame: acde::render::WindowFrame, controls: &acde::render::WindowControls) -> super::HostChrome {
+        let own = !matches!(frame, acde::render::WindowFrame::Bar { .. });
+        cfg_select! {
+            target_os = "macos" => {
+                self.titlebars.apply(&self.window, crate::system::titlebar::Titlebar::of(frame, controls));
+                match own {
+                    true => super::HostChrome::Own { drawn: false, edges: false },
+                    false => super::HostChrome::System,
+                }
+            }
+            _ => {
+                let _ = controls;
+                self.window.set_decorations(!own);
+                match own {
+                    true => super::HostChrome::Own { drawn: true, edges: true },
+                    false => super::HostChrome::System,
+                }
+            }
+        }
     }
 
     fn center(&self) {
@@ -382,6 +406,8 @@ impl ApplicationHandler<Cmd> for Loop {
             state: Cell::new(WindowState::Normal),
             cursor: Cell::new("default"),
             locked: Cell::new(false),
+            #[cfg(target_os = "macos")]
+            titlebars: crate::system::titlebar::Titlebars::default(),
         };
         self.handler.started(&host, super::Proxy::Native(Proxy(self.proxy.clone())), monitor, (size.width.max(1), size.height.max(1)), scale);
         if let Some(code) = host.exit.take() {
@@ -456,6 +482,10 @@ impl ApplicationHandler<Cmd> for Loop {
             _ => return,
         };
         let placed = matches!(event, HostEvent::Resized { .. } | HostEvent::Focused(_) | HostEvent::Redraw);
+        #[cfg(target_os = "macos")]
+        if matches!(event, HostEvent::Resized { .. }) {
+            host.titlebars.relayout(&host.window);
+        }
         if matches!(event, HostEvent::PointerMove(..) | HostEvent::Button(..)) {
             self.pen(el);
         }

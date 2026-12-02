@@ -2,13 +2,14 @@ use std::cell::Cell;
 use std::ptr::null_mut;
 
 use acde::model::WindowState;
-use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT};
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow, ScreenToClient};
-use windows_sys::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow};
+use windows_sys::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow, GetSystemMetricsForDpi};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GWL_STYLE, GetWindowLongPtrW, GetWindowPlacement, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT, HTCAPTION, HTCLIENT, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT,
-    HTTOPRIGHT, HWND_TOP, IsIconic, IsZoomed, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER,
-    SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPlacement, SetWindowPos, ShowWindow, WINDOWPLACEMENT, WS_OVERLAPPEDWINDOW,
+    DefWindowProcW, GWL_STYLE, GetWindowLongPtrW, GetWindowPlacement, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT, HTCAPTION, HTCLIENT, HTLEFT, HTRIGHT, HTTOP,
+    HTTOPLEFT, HTTOPRIGHT, HWND_TOP, IsIconic, IsZoomed, NCCALCSIZE_PARAMS, SM_CXPADDEDBORDER, SM_CYFRAME, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE,
+    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPlacement, SetWindowPos, ShowWindow,
+    WINDOWPLACEMENT, WS_OVERLAPPEDWINDOW,
 };
 
 use crate::platform::HostEvent;
@@ -18,9 +19,32 @@ pub(super) struct HostFrame {
     saved: Cell<Option<(isize, WINDOWPLACEMENT)>>,
     state: Cell<Option<WindowState>>,
     output: Cell<Option<((u32, u32), [i64; 5])>>,
+    captionless: Cell<bool>,
 }
 
 impl HostFrame {
+    pub fn set_captionless(&self, hwnd: HWND, on: bool) {
+        if self.captionless.replace(on) == on {
+            return;
+        }
+        let flags = SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
+        unsafe { SetWindowPos(hwnd, null_mut(), 0, 0, 0, 0, flags) };
+    }
+
+    pub fn client_area(&self, hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<LRESULT> {
+        if !self.captionless.get() || wparam == 0 || self.saved.get().is_some() {
+            return None;
+        }
+        let params = lparam as *mut NCCALCSIZE_PARAMS;
+        unsafe {
+            let top = (*params).rgrc[0].top;
+            DefWindowProcW(hwnd, msg, wparam, lparam);
+            let dpi = GetDpiForWindow(hwnd).max(1);
+            let border = GetSystemMetricsForDpi(SM_CYFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+            (*params).rgrc[0].top = top + if IsZoomed(hwnd) != 0 { border } else { 0 };
+        }
+        Some(0)
+    }
     pub fn state(&self, hwnd: HWND) -> WindowState {
         unsafe {
             if IsIconic(hwnd) != 0 {
@@ -104,6 +128,9 @@ impl HostFrame {
             let scale = f64::from(dpi) / 96.0;
             let mut outer = RECT { left: 0, top: 0, right: (w * scale).round() as i32, bottom: (h * scale).round() as i32 };
             AdjustWindowRectExForDpi(&mut outer, WS_OVERLAPPEDWINDOW, 0, 0, dpi);
+            if self.captionless.get() {
+                outer.top = 0;
+            }
             let (room_w, room_h) = (work.right - work.left, work.bottom - work.top);
             let (ow, oh) = ((outer.right - outer.left).min(room_w), (outer.bottom - outer.top).min(room_h));
             let (x, y) = (work.left + (room_w - ow) / 2, work.top + (room_h - oh) / 2);
@@ -138,7 +165,11 @@ pub(super) fn hit(hwnd: HWND, lparam: LPARAM, scale: f64) -> Option<LRESULT> {
     let (x, y) = (f64::from(point.x) / scale, f64::from(point.y) / scale);
     let state = crate::app::server()?.state();
     let host = state.entries.values().find(|e| e.host && e.shown())?;
-    let edges = crate::shell::pointer::edges_at(&host.grab_hints(&state.theme), x, y)?;
+    let edges = crate::shell::pointer::edges_at(&host.grab_hints(&state.theme), x, y);
+    if edges.is_none_or(|edges| edges == 0) && host.on_controls(&state.theme, x, y) {
+        return Some(HTCLIENT as LRESULT);
+    }
+    let edges = edges?;
     let (top, bottom, left, right) = (edges & 1 != 0, edges & 2 != 0, edges & 4 != 0, edges & 8 != 0);
     let code = match (top, bottom, left, right) {
         (true, _, true, _) => HTTOPLEFT,

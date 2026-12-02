@@ -72,6 +72,10 @@ impl Server {
     }
 
     pub fn relayout(&self) {
+        let told = self.state().titlebar_areas();
+        for (inbox, event) in told {
+            inbox.push(event);
+        }
         if let Some(compositor) = self.compositor() {
             compositor.dirty();
         }
@@ -131,7 +135,7 @@ impl Server {
     }
 
     fn look(state: &State, id: u32, active: bool) {
-        if let Some(link) = state.entries.get(&id).filter(|e| e.frame > 0.0).and_then(|e| e.link.as_ref()) {
+        if let Some(link) = state.entries.get(&id).filter(|e| e.decorated()).and_then(|e| e.link.as_ref()) {
             link.send(Msg::Active(active));
         }
     }
@@ -140,7 +144,7 @@ impl Server {
         let links: Vec<_> = {
             let mut state = self.state();
             state.theme = theme;
-            state.entries.values().filter(|e| e.frame > 0.0).filter_map(|e| e.link.clone()).collect()
+            state.entries.values().filter(|e| e.decorated()).filter_map(|e| e.link.clone()).collect()
         };
         for link in links {
             link.send(Msg::Theme(theme));
@@ -230,6 +234,7 @@ struct App {
     swallowed: HashSet<u32>,
     devtools: crate::dev::DevtoolsKey,
     frame_press: Option<(u32, FrameButton)>,
+    over_controls: Option<u32>,
     menu_press: Option<(u32, usize)>,
     edges: u8,
     focused: bool,
@@ -436,6 +441,10 @@ impl App {
             HostEvent::Cmd(Cmd::HostVisible(on)) => host.set_visible(on),
             HostEvent::Cmd(Cmd::HostLimits(limits)) => host.set_limits(limits),
             HostEvent::Cmd(Cmd::HostCenter) => host.center(),
+            HostEvent::Cmd(Cmd::HostFrame(frame, controls)) => {
+                let chrome = host.set_frame(frame, &controls);
+                crate::output::surface::host_framed(frame, controls, chrome);
+            }
             HostEvent::Cmd(Cmd::HostSize(size)) => {
                 if let Some(now) = host.set_size(size) {
                     let scale = server.state().screen[2];
@@ -661,6 +670,7 @@ impl App {
 
     fn moved(&mut self, server: &Server, x: f64, y: f64) {
         self.pointer = (x, y);
+        self.hover_controls(server);
         let [_, _, w, h] = server.state().screen_rect();
         self.edges(server, ScreenEdge::touched(x, y, Rect::new(0.0, 0.0, w, h), |_, _| false));
         if let Some(drag) = &self.drag {
@@ -694,6 +704,27 @@ impl App {
         Self::hover(server, target, Some((x - ox, y - oy)));
         server.event(target, Event { kind: "pointermove".into(), x: Some(x - ox), y: Some(y - oy), pen: self.pen, ..Default::default() });
         self.data_drag_over(server);
+    }
+
+    fn hover_controls(&mut self, server: &Server) {
+        let over = {
+            let state = server.state();
+            let hovering = |e: &crate::shell::Entry| e.overlay.is_some_and(|o| o.controls.shown == acde::render::ControlsShown::Hover);
+            state
+                .hit(self.pointer.0, self.pointer.1)
+                .filter(|hit| hit.bar && !hit.blocked && state.entries.get(&hit.entry).is_some_and(hovering))
+                .map(|hit| hit.entry)
+        };
+        if over == self.over_controls {
+            return;
+        }
+        let left = std::mem::replace(&mut self.over_controls, over);
+        let state = server.state();
+        for (id, on) in [(left, false), (over, true)] {
+            if let Some(link) = id.and_then(|id| state.entries.get(&id)).and_then(|e| e.link.as_ref()) {
+                link.send(Msg::Hovered(on));
+            }
+        }
     }
 
     fn hover(server: &Server, window: u32, at: Option<(f64, f64)>) {
@@ -872,7 +903,7 @@ impl App {
     fn frame_button(&self, server: &Server, id: u32) -> Option<FrameButton> {
         let state = server.state();
         let e = state.entries.get(&id)?;
-        (e.frame > 0.0).then(|| e.bar(state.theme, state.focus == Some(id)).button_at(self.pointer.0 - e.rect[0], self.pointer.1 - e.rect[1])).flatten()
+        e.button_at(state.theme, state.focus == Some(id), self.pointer.0 - e.rect[0], self.pointer.1 - e.rect[1])
     }
 
     fn host_hint(&mut self, server: &Server, host: &dyn Host) -> bool {

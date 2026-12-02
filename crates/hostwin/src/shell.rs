@@ -90,6 +90,33 @@ pub(crate) struct Entry {
     pub menu_labels: Vec<[f64; 4]>,
     pub menu_place: Option<acde::render::MenuPlace>,
     pub limits: [f64; 4],
+    pub overlay: Option<Overlay>,
+    pub told_area: Option<Option<[f64; 4]>>,
+    pub bare: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Overlay {
+    pub height: f64,
+    pub controls: acde::render::WindowControls,
+    pub drawn: bool,
+}
+
+impl Overlay {
+    pub fn of(frame: acde::render::WindowFrame, controls: acde::render::WindowControls) -> (f64, Option<Overlay>) {
+        match frame {
+            acde::render::WindowFrame::None => (0.0, None),
+            acde::render::WindowFrame::Bar { height } => (f64::from(height), None),
+            acde::render::WindowFrame::Overlay { height } => (0.0, Some(Overlay { height: f64::from(height), controls, drawn: true })),
+        }
+    }
+
+    fn theme(&self, theme: &acde::render::FrameTheme) -> acde::render::FrameTheme {
+        match self.drawn {
+            true => *theme,
+            false => acde::render::FrameTheme { style: Some(acde::render::FrameStyle::Mac), side: Some(acde::render::ButtonSide::Left), ..*theme },
+        }
+    }
 }
 
 impl Entry {
@@ -118,8 +145,46 @@ impl Entry {
                 *w = (*x + *w - start).max(0.0);
                 *x = start;
             }
+        } else if self.resized_at_edges() {
+            hints.extend(theme.grab_hints(self.rect[2], self.rect[3], 0.0).into_iter().filter(|(_, edges)| *edges != 0));
         }
         hints
+    }
+
+    fn resized_at_edges(&self) -> bool {
+        self.window() && (!self.host || self.bare) && self.owner.is_none() && self.opened
+    }
+
+    pub fn decorated(&self) -> bool {
+        self.frame > 0.0 || self.overlay.is_some()
+    }
+
+    fn fullscreen(&self) -> bool {
+        self.state == WindowState::Fullscreen || (self.mode == Mode::Fullscreen && !self.host)
+    }
+
+    pub fn controls_rect(&self, theme: &acde::render::FrameTheme) -> Option<[f64; 4]> {
+        let o = self.overlay.filter(|o| o.drawn && !self.fullscreen())?;
+        o.controls.rect(theme, &acde::render::FrameMetrics::current(), self.rect[2], o.height)
+    }
+
+    pub fn on_controls(&self, theme: &acde::render::FrameTheme, x: f64, y: f64) -> bool {
+        self.controls_rect(theme).is_some_and(|[cx, cy, cw, ch]| x >= cx && y >= cy && x < cx + cw && y < cy + ch)
+    }
+
+    pub fn titlebar_area(&self, theme: &acde::render::FrameTheme) -> Option<[f64; 4]> {
+        let o = self.overlay.filter(|_| !self.fullscreen())?;
+        o.controls.titlebar_area(&o.theme(theme), &acde::render::FrameMetrics::current(), self.rect[2], o.height)
+    }
+
+    pub fn button_at(&self, theme: acde::render::FrameTheme, active: bool, x: f64, y: f64) -> Option<acde::render::FrameButton> {
+        let bar = self.bar(theme, active);
+        match self.overlay {
+            Some(o) if self.fullscreen() || !o.drawn => None,
+            Some(o) => o.controls.button_at(&bar, &acde::render::FrameMetrics::current(), x, y),
+            None if self.frame > 0.0 => bar.button_at(x, y),
+            None => None,
+        }
     }
 
     pub fn menu_msg(&self) -> crate::output::surface::Msg {
@@ -142,10 +207,10 @@ impl Entry {
         acde::render::Bar {
             title: self.title.clone(),
             width: self.rect[2],
-            height: self.frame,
+            height: self.overlay.map_or(self.frame, |o| o.height),
             scale: 1.0,
             style: acde::render::FrameStyle::current(),
-            fullscreen: self.mode == Mode::Fullscreen || self.state == WindowState::Fullscreen,
+            fullscreen: self.fullscreen(),
             theme,
             active,
             dark_page: self.dark_page,
@@ -462,6 +527,20 @@ impl State {
         let [a, b, c, d] = limits;
         let one = |v: f64, max: f64| if v.is_finite() && v > 0.0 { v.min(max).round() } else { 0.0 };
         [one(a, largest[0]), one(b, largest[1]), one(c, largest[0]), one(d, largest[1])]
+    }
+
+    pub fn titlebar_areas(&mut self) -> Vec<(Arc<Inbox>, Event)> {
+        let theme = self.theme;
+        let mut told = Vec::new();
+        for e in self.entries.values_mut().filter(|e| e.overlay.is_some() || e.told_area.is_some()) {
+            let Some(inbox) = e.inbox.clone() else { continue };
+            let area = e.titlebar_area(&theme);
+            if e.told_area != Some(area) {
+                e.told_area = Some(area);
+                told.push((inbox, Event::titlebar_area(area)));
+            }
+        }
+        told
     }
 
     pub fn content(&self, e: &Entry) -> (u32, u32) {
@@ -824,6 +903,49 @@ pub(crate) mod tests {
 
     fn order(state: &State) -> Vec<u32> {
         state.layers().iter().map(|l| l.id).collect()
+    }
+
+    #[test]
+    fn an_overlay_window_hears_its_titlebar_area_when_it_changes_and_none_in_full_screen() {
+        let mut s = screen();
+        s.theme = acde::render::FrameTheme { style: Some(acde::render::FrameStyle::Windows), ..Default::default() };
+        let w = open(&mut s, Grant { rect: Some([100.0, 100.0, 600.0, 400.0]), ..Grant::default() });
+        let inbox = Arc::new(Inbox::default());
+        let e = s.entries.get_mut(&w).expect("window");
+        e.inbox = Some(inbox.clone());
+        let areas = |s: &mut State| s.titlebar_areas().into_iter().map(|(_, e)| (e.x, e.width)).collect::<Vec<_>>();
+        assert!(areas(&mut s).is_empty(), "a title bar window has no titlebar area");
+        s.entries.get_mut(&w).expect("window").overlay =
+            crate::shell::Overlay::of(acde::render::WindowFrame::Overlay { height: 30 }, acde::render::WindowControls::default()).1;
+        let caption = acde::render::FrameMetrics::current().caption;
+        assert_eq!(areas(&mut s), [(Some(0.0), Some(600.0 - 3.0 * caption))]);
+        assert!(areas(&mut s).is_empty(), "told once");
+        s.entries.get_mut(&w).expect("window").rect[2] = 800.0;
+        assert_eq!(areas(&mut s), [(Some(0.0), Some(800.0 - 3.0 * caption))]);
+        apply(&mut s, w, Some(WindowState::Fullscreen));
+        assert_eq!(areas(&mut s), [(None, None)], "the buttons fold away in full screen");
+        apply(&mut s, w, Some(WindowState::Normal));
+        assert_eq!(areas(&mut s).len(), 1);
+        s.entries.get_mut(&w).expect("window").overlay = None;
+        assert_eq!(areas(&mut s), [(None, None)], "back to a title bar: no area");
+        assert!(areas(&mut s).is_empty());
+        assert_eq!(inbox.drain().len(), 0, "the caller pushes the events");
+    }
+
+    #[test]
+    fn a_host_window_that_fills_the_host_is_not_full_screen_for_its_buttons() {
+        let mut s = screen();
+        s.controls = true;
+        let w = open(&mut s, Grant { host: true, mode: Some(Mode::Fullscreen), ..Grant::default() });
+        let e = s.entries.get_mut(&w).expect("host window");
+        assert!(e.host);
+        let controls = acde::render::WindowControls::default();
+        e.overlay = crate::shell::Overlay::of(acde::render::WindowFrame::Overlay { height: 40 }, controls).1.map(|o| Overlay { drawn: false, ..o });
+        let buttons = acde::render::FrameMetrics::current().buttons();
+        assert_eq!(e.titlebar_area(&s.theme), Some([buttons, 0.0, 1000.0 - buttons, 40.0]), "the system's traffic lights, on the left");
+        assert!(!e.on_controls(&s.theme, 20.0, 20.0), "the system's buttons take their own presses");
+        e.state = WindowState::Fullscreen;
+        assert_eq!(e.titlebar_area(&s.theme), None);
     }
 
     #[test]

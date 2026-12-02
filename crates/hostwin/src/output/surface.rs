@@ -24,6 +24,8 @@ pub(crate) enum Msg {
     Active(bool),
     PageDark(bool),
     Menu(Vec<String>, Option<(usize, acde::render::MenuList)>),
+    Chrome(f64, Option<crate::shell::Overlay>),
+    Hovered(bool),
     Refresh(Option<f64>),
     Capture(mpsc::SyncSender<Result<Shot, String>>),
     Device(Arc<crate::output::gpu::Gpu>),
@@ -177,6 +179,66 @@ pub(crate) fn set_visible(id: u32, visible: bool) {
     server.relayout();
 }
 
+pub(crate) fn set_frame(id: u32, frame: WindowFrame, controls: acde::render::WindowControls) {
+    let Some(server) = server() else { return };
+    let changed = {
+        let mut state = server.state();
+        let Some(entry) = state.entries.get_mut(&id) else { return };
+        if !entry.window() {
+            return log::debug!("window {id}: only an app window has a frame to change");
+        }
+        if entry.host {
+            drop(state);
+            return server.send(Cmd::HostFrame(frame, controls));
+        }
+        let (top, overlay) = crate::shell::Overlay::of(frame, controls);
+        if (top, overlay) == (entry.frame, entry.overlay) {
+            return;
+        }
+        let mut rect = entry.rect;
+        let normal = entry.state == WindowState::Normal;
+        if normal {
+            rect[3] = (rect[3] - entry.frame + top).max(1.0);
+        }
+        let page_resized = !normal && top != entry.frame;
+        (entry.frame, entry.overlay) = (top, overlay);
+        entry.link.clone().map(|link| (link, rect, top, overlay, page_resized))
+    };
+    let Some((link, rect, top, overlay, page_resized)) = changed else { return };
+    link.send(Msg::Chrome(top, overlay));
+    server.set_rect(id, rect);
+    let size = {
+        let state = server.state();
+        state.entries.get(&id).filter(|_| page_resized).map(|e| (state.content(e), state.screen[2]))
+    };
+    if let Some(((w, h), scale)) = size {
+        link.resized(w, h, scale);
+    }
+}
+
+pub(crate) fn host_framed(frame: WindowFrame, controls: acde::render::WindowControls, chrome: platform::HostChrome) {
+    let Some(server) = server() else { return };
+    let link = {
+        let mut state = server.state();
+        let Some(id) = state.host_entry() else { return };
+        let Some(entry) = state.entries.get_mut(&id) else { return };
+        let (overlay, bare) = match chrome {
+            platform::HostChrome::System => (None, false),
+            platform::HostChrome::Own { drawn, edges } => {
+                let overlay = crate::shell::Overlay::of(frame, controls).1.map(|o| crate::shell::Overlay { drawn, ..o });
+                (overlay, edges)
+            }
+        };
+        entry.overlay = overlay;
+        entry.bare = bare;
+        entry.link.clone().map(|link| (link, overlay.filter(|o| o.drawn)))
+    };
+    if let Some((link, drawn)) = link {
+        link.send(Msg::Chrome(0.0, drawn));
+    }
+    server.relayout();
+}
+
 pub(crate) fn request_state(id: u32, to: Option<WindowState>) {
     let Some(server) = server() else { return };
     if server.state().entries.get(&id).is_some_and(|e| e.host) {
@@ -186,7 +248,7 @@ pub(crate) fn request_state(id: u32, to: Option<WindowState>) {
         let mut state = server.state();
         let focused = state.focus == Some(id);
         let Some(change) = state.change_state(id, to) else { return };
-        let link = state.entries.get(&id).and_then(|e| e.link.clone().filter(|_| e.frame > 0.0));
+        let link = state.entries.get(&id).and_then(|e| e.link.clone().filter(|_| e.decorated()));
         (change, link, focused)
     };
     if let Some(rect) = change.rect {
@@ -219,12 +281,14 @@ impl Surface {
         let inbox = Arc::new(Inbox::default());
         let (tx, rx) = mpsc::channel();
         let link = Link(tx);
-        let (window, size, scale, refresh, focus, bar) = {
+        let (window, size, scale, refresh, focus, bar, host) = {
             let mut state = server.state();
             let id = state.tokens.remove(&token).ok_or("claimSurface: wrong or already used token")?;
             let (scale, refresh, unfocused, theme, focused) = (state.screen[2], state.refresh, state.focus.is_none(), state.theme, state.focus == Some(id));
             let entry = state.entries.get_mut(&id).ok_or("claimSurface: window is gone")?;
-            entry.frame = if !entry.window() || entry.host { 0.0 } else { f64::from(frame.height()) };
+            (entry.frame, entry.overlay) =
+                if !entry.window() || entry.host { (0.0, None) } else { crate::shell::Overlay::of(frame, acde::render::WindowControls::default()) };
+            entry.told_area = None;
             entry.inbox = Some(inbox.clone());
             entry.link = Some(link.clone());
             entry.app = app;
@@ -233,9 +297,12 @@ impl Surface {
                 inbox.push(entry.bounds_event());
             }
             let focus = !entry.hidden && !entry.background && (!entry.desktop || unfocused);
-            let bar = entry.bar(theme, focused);
-            (id, state.content(&state.entries[&id]), scale, refresh, focus, bar)
+            let (bar, overlay, host) = (entry.bar(theme, focused), entry.overlay, entry.host);
+            (id, state.content(&state.entries[&id]), scale, refresh, focus, (bar, overlay), host)
         };
+        if host {
+            server.send(Cmd::HostFrame(frame, acde::render::WindowControls::default()));
+        }
         let wake = link.clone();
         render.set_waker(Box::new(move || wake.send(Msg::Wake)));
         render.on_cursor(Box::new(move |cursor| server.send(Cmd::Cursor { window, cursor })));
@@ -246,7 +313,7 @@ impl Surface {
         let thread = std::thread::Builder::new()
             .name(format!("acde-host-{window}"))
             .spawn(move || {
-                guarded(|| match Presenter::new(window, gpu, size, scale, refresh, vsync, bar, render, events.clone()) {
+                guarded(|| match Presenter::new(window, gpu, size, scale, refresh, vsync, bar.0, bar.1, render, events.clone()) {
                     Ok(mut presenter) => presenter.run(&rx),
                     Err(e) => log::error!("window {window}: {e}"),
                 });
@@ -336,6 +403,7 @@ impl Surface {
             C::SizeLimits(limits) => set_limits(self.window, limits),
             C::Center => center(self.window),
             C::Visible(visible) => set_visible(self.window, visible),
+            C::Frame(frame, controls) => set_frame(self.window, frame, controls),
         }
     }
 
@@ -495,7 +563,7 @@ impl Surface {
         let framed = match server.state().entries.get_mut(&self.window) {
             Some(e) if e.dark_page != dark => {
                 e.dark_page = dark;
-                e.frame > 0.0
+                e.decorated()
             }
             _ => false,
         };

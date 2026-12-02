@@ -30,7 +30,7 @@ type AcdeConfig = AppConfig | DesktopConfig
 | `optional` | string[] | `[]` | Names that are also in `capabilities`: the app runs without them and reaches them with a dynamic `import('acde:<name>')` |
 | `services` | string[] | `[]` | Desktop services the app uses, imported as `acde:<name>`; not the name of a system module |
 | `size` | `[number, number]` | `[800, 600]` | Content area in logical pixels, positive integers. When `acdev dev` runs the app alone, the size the host window opens at (the app fills it); not applied with `--headless` |
-| `frame` | boolean | `true` | System title bar |
+| `frame` | `boolean \| "overlay"` | `true` | System title bar; `false`: none; `"overlay"`: the window buttons float over the page (Window Controls Overlay) |
 | `window` | `{material?}` | | `material`: the window background material at start, a name or `{name, role?, group?, spacing?, overrides?, region?}`; see [Window material](../guide/window.md#window-material) |
 | `multiple` | boolean | `false` | Allow multiple windows |
 | `lifecycle` | `{suspendable?, endsAnytime?}` | both `false` | `suspendable`: when the system suspends the app it may freeze it (no code runs until it resumes), otherwise it only slows its timers and stops its animation frames; the page gets `acde:window` `suspend` and `resume` either way. `endsAnytime`: the system may end the app without asking |

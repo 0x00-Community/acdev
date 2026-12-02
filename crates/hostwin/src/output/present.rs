@@ -61,6 +61,8 @@ pub(crate) struct Presenter {
     dirty: bool,
     bar: Bar,
     decoration: Option<Decoration>,
+    overlay: Option<crate::shell::Overlay>,
+    hovered: bool,
     menu: Option<acde::render::MenuList>,
     menu_closed: bool,
     trim_at: Option<Instant>,
@@ -79,6 +81,7 @@ impl Presenter {
         refresh: Option<f64>,
         vsync: Option<Follower>,
         bar: Bar,
+        overlay: Option<crate::shell::Overlay>,
         render: RenderHandle,
         inbox: Arc<Inbox>,
     ) -> Result<Self, String> {
@@ -106,6 +109,8 @@ impl Presenter {
             dirty: true,
             decoration: (bar.height > 0.0).then(Decoration::new),
             bar,
+            overlay,
+            hovered: false,
             menu: None,
             menu_closed: false,
             trim_at: None,
@@ -258,6 +263,25 @@ impl Presenter {
                 self.invalidate();
                 self.dirty = true;
             }
+            Msg::Chrome(top, overlay) => {
+                self.bar.height = overlay.map_or(top, |o| o.height);
+                self.overlay = overlay;
+                if self.bar.height > 0.0 && self.decoration.is_none() {
+                    self.decoration = Some(Decoration::new());
+                }
+                if overlay.is_none() {
+                    self.hovered = false;
+                }
+                self.forget_drawn();
+                self.invalidate();
+                self.dirty = true;
+            }
+            Msg::Hovered(on) => {
+                self.hovered = on;
+                self.forget_drawn();
+                self.invalidate();
+                self.dirty = true;
+            }
             Msg::Refresh(hz) => {
                 let pace = pace(hz);
                 log::debug!(target: "perf::raster", "window {} pace ms={:.3}", self.id, pace.as_secs_f64() * 1000.0);
@@ -274,6 +298,12 @@ impl Presenter {
     fn invalidate(&mut self) {
         self.render.invalidate();
         self.forget_held();
+    }
+
+    fn forget_drawn(&mut self) {
+        if let Some(scratch) = self.scratch.get_mut(&self.id) {
+            scratch.drawn = false;
+        }
     }
 
     fn forget_held(&mut self) {
@@ -294,7 +324,7 @@ impl Presenter {
         self.pacer.animating = frame.animating;
         let started = Instant::now();
         self.velloed = false;
-        let (decoration, size) = self.framed(Vec::new());
+        let (decoration, size, over) = self.framed(Vec::new());
         let top = size.1 - self.size.1;
         if (self.menu.is_some() || std::mem::take(&mut self.menu_closed))
             && let Some(scratch) = self.scratch.get_mut(&self.id)
@@ -303,12 +333,12 @@ impl Presenter {
         }
         let plane = Self::in_layers(frame.plane, frame.size);
         let base = if self.id == 0 { Color::TRANSPARENT } else { Color::WHITE };
-        let mut result = self.layered(self.id, size, &plane, top, decoration, base);
+        let mut result = self.layered(self.id, size, &plane, top, (decoration, over), base);
         for panel in frame.panels {
             let Some(&window) = self.panels.get(&panel.id) else { continue };
             let size = (panel.size.0.max(1), panel.size.1.max(1));
             let plane = Self::in_layers(panel.plane, panel.size);
-            result = result.and_then(|drawn| Ok(self.layered(window, size, &plane, 0, Vec::new(), Color::TRANSPARENT)? || drawn));
+            result = result.and_then(|drawn| Ok(self.layered(window, size, &plane, 0, (Vec::new(), None), Color::TRANSPARENT)? || drawn));
             Self::backdrop(window, &plane);
             Self::drawn(window, size);
         }
@@ -369,9 +399,21 @@ impl Presenter {
         }
     }
 
-    fn framed(&mut self, page: Vec<(Scene, Affine)>) -> (Vec<(Scene, Affine)>, (u32, u32)) {
-        let Some(decoration) = self.decoration.as_mut() else { return (page, self.size) };
+    fn framed(&mut self, page: Vec<(Scene, Affine)>) -> (Vec<(Scene, Affine)>, (u32, u32), Option<Px>) {
+        let Some(decoration) = self.decoration.as_mut().filter(|_| self.bar.height > 0.0) else { return (page, self.size, None) };
         let bar = Bar { width: f64::from(self.size.0) / self.scale, scale: self.scale, ..self.bar.clone() };
+        if let Some(overlay) = self.overlay {
+            let mut scenes = page;
+            let over = decoration.controls_rect(&bar, &overlay.controls).filter(|_| !bar.fullscreen).map(|[x, y, w, h]| {
+                let s = self.scale;
+                let (x0, y0) = ((x * s).floor(), (y * s).floor());
+                Px { x: x0 as i32, y: y0 as i32, w: ((x + w) * s).ceil() as i32 - x0 as i32, h: ((y + h) * s).ceil() as i32 - y0 as i32 }
+            });
+            if over.is_some() {
+                scenes.push((decoration.controls(&bar, &overlay.controls, self.hovered), Affine::IDENTITY));
+            }
+            return (scenes, self.size, over);
+        }
         let (_, top) = bar.pixels();
         let down = Affine::translate((0.0, f64::from(top)));
         let mut scenes: Vec<(Scene, Affine)> = page.into_iter().map(|(scene, place)| (scene, down * place)).collect();
@@ -391,7 +433,7 @@ impl Presenter {
             e.menu_labels = labels;
             e.menu_place = place;
         }
-        (scenes, (self.size.0, self.size.1 + top))
+        (scenes, (self.size.0, self.size.1 + top), Some(Px { x: 0, y: 0, w: self.size.0 as i32, h: top as i32 }))
     }
 
     fn wait(&self) -> Option<Duration> {
@@ -467,7 +509,15 @@ impl Presenter {
         }
     }
 
-    fn layered(&mut self, window: u32, size: (u32, u32), plane: &Plane, top: u32, over: Vec<(Scene, Affine)>, base: Color) -> Result<bool, String> {
+    fn layered(
+        &mut self,
+        window: u32,
+        size: (u32, u32),
+        plane: &Plane,
+        top: u32,
+        (over, over_area): (Vec<(Scene, Affine)>, Option<Px>),
+        base: Color,
+    ) -> Result<bool, String> {
         self.target(window, size);
         let page = self.targets[&window].clone();
         let shared = self.gpu.shared.clone();
@@ -508,7 +558,11 @@ impl Presenter {
                 Some(layer.drawing.scene_for(Rect::new(x, y - dy, x + f64::from(w), y + f64::from(h) - dy))).filter(|scene| !scene.commands.is_empty())
             })
             .collect();
-        if let Some(hole) = Self::hole(fresh, &parts, &scenes, &shared, top, full.intersection(target)) {
+        let clear_of_over = |hole: &Hole| {
+            let [x, y, w, h] = hole.rect;
+            over_area.is_none_or(|area| !area.overlaps(Px { x: x as i32, y: (y + top) as i32, w: w as i32, h: h as i32 }))
+        };
+        if let Some(hole) = Self::hole(fresh, &parts, &scenes, &shared, top, full.intersection(target)).filter(clear_of_over) {
             if let Some(scene) = &scenes[0]
                 && self.canvas_only(window, &page, &view, scene, &hole, top, &over, wide.is_some())?
             {
@@ -580,7 +634,7 @@ impl Presenter {
             }
         }
         self.composer.draw(&mut encoder, &view, &ops);
-        if !over.is_empty() && target.y < top as i32 {
+        if !over.is_empty() && over_area.is_some_and(|area| area.overlaps(target)) {
             self.flush(&mut encoder);
             let canvas = self.composer.layer_view(size);
             let mut over = over;

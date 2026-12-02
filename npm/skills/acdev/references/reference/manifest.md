@@ -63,7 +63,7 @@ A package the runtime refuses is not in the app list or the desktop list. Rebuil
 | `heapMb` | Defaults to 256, minimum 32 |
 | `size` | `[width, height]`, defaults to 800 × 600 |
 | `multiple` | Defaults to `false` |
-| `frame` | Defaults to `true` |
+| `frame` | `true` (the system title bar, the default), `false` (none) or `"overlay"` (the window buttons over the page); `acde:window` `setFrame` changes it at run time |
 | `window` | `{material?, preload?}`. `material`: the material a window opens with, a name (`glass`, `blur`, `none`) or `{name, role?, group?, spacing?, overrides?, region?}`; same as `setMaterial` (see [Window material](../guide/window.md#window-material)). `preload`: a `.js` / `.mjs` URL under assets, a module each document of the app's windows imports and finishes (top-level `await` included) before its own scripts run; desktop pages and iframes don't run it. A badly shaped value is an error |
 | `lifecycle` | `{suspendable?, endsAnytime?}`, both false by default: whether the system may freeze the app when it suspends it, and whether it may end it without asking |
 | `actions` | The app's declared operations, `{name, description, inputSchema, outputSchema?, annotations?, longRunning?, target?}` each; see `actions` in [Configuration](config.md) |

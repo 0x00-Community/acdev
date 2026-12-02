@@ -105,6 +105,7 @@ pub(crate) enum Cmd {
     HostVisible(bool),
     HostLimits([f64; 4]),
     HostCenter,
+    HostFrame(acde::render::WindowFrame, acde::render::WindowControls),
     Resize {
         size: [f64; 2],
         reply: ResizeReply,
@@ -120,6 +121,12 @@ pub(crate) enum Cmd {
     },
     FocusMoved,
     Exit(i32),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum HostChrome {
+    System,
+    Own { drawn: bool, edges: bool },
 }
 
 pub(crate) struct Monitor {
@@ -218,6 +225,10 @@ pub(crate) trait Host {
     fn set_limits(&self, _: [f64; 4]) {}
 
     fn center(&self) {}
+
+    fn set_frame(&self, _: acde::render::WindowFrame, _: &acde::render::WindowControls) -> HostChrome {
+        HostChrome::System
+    }
 
     fn approve(&self, _: &str, _: &str, reply: ApproveReply) {
         let _ = reply.send(Ok(None));

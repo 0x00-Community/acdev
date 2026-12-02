@@ -32,7 +32,13 @@ impl State {
             }
             let hit = match e.owner {
                 Some(owner) => Hit { entry: layer.id, target: owner, origin: [0.0, 0.0], bar: false, blocked: false },
-                None => Hit { entry: layer.id, target: layer.id, origin: [rx, ry + e.frame], bar: y < ry + e.frame, blocked: false },
+                None => Hit {
+                    entry: layer.id,
+                    target: layer.id,
+                    origin: [rx, ry + e.frame],
+                    bar: y < ry + e.frame || e.on_controls(&self.theme, x - rx, y - ry),
+                    blocked: false,
+                },
             };
             Some(match self.modal_child(hit.target) {
                 Some(modal) => Hit { entry: modal, target: modal, origin: [0.0, 0.0], bar: false, blocked: true },
@@ -48,6 +54,10 @@ impl State {
         };
         let (x, y) = (at[0] - e.rect[0], at[1] - e.rect[1]);
         let edges = edges_at(&e.grab_hints(&self.theme), x, y);
+        if edges.is_none_or(|edges| edges == 0) && e.on_controls(&self.theme, x, y) {
+            self.clicks.reset();
+            return Press::Plain;
+        }
         let title = edges == Some(0) && matches!(e.mode, Mode::Free | Mode::Fixed);
         let allowed = e.state.moves() && (e.mode == Mode::Free || (e.mode == Mode::Fixed && edges == Some(0)));
         let (mode, state, rect) = (e.mode, e.state, e.rect);
@@ -163,6 +173,51 @@ mod tests {
         e.menu_labels = vec![[78.0, 0.0, 40.0, 32.0], [118.0, 0.0, 44.0, 32.0]];
         assert!(matches!(s.press(w, [100.0 + 130.0, 115.0], 0.0, settings), Press::Plain), "on the second menu title");
         assert!(matches!(s.press(w, [100.0 + 170.0, 115.0], 1000.0, settings), Press::Drag(0, _)), "past the menus");
+    }
+
+    fn overlaid(s: &mut State, controls: acde::render::WindowControls) -> u32 {
+        let w = open(s, Grant { rect: Some([100.0, 100.0, 400.0, 300.0]), ..Grant::default() });
+        let e = s.entries.get_mut(&w).expect("overlay");
+        (e.frame, e.overlay) = crate::shell::Overlay::of(acde::render::WindowFrame::Overlay { height: 40 }, controls);
+        e.hints = vec![([0.0, 0.0, 400.0, 40.0], 0)];
+        w
+    }
+
+    #[test]
+    fn overlay_buttons_win_over_the_page_drag_area_under_them() {
+        let mut s = screen();
+        s.theme = acde::render::FrameTheme { style: Some(acde::render::FrameStyle::Mac), ..Default::default() };
+        let settings = ClickSettings::default();
+        let w = overlaid(&mut s, acde::render::WindowControls::default());
+        let dot = [100.0 + 18.0, 100.0 + 20.0];
+        assert!(matches!(s.press(w, dot, 0.0, settings), Press::Plain), "a press on a button is the button's, not a move");
+        assert!(s.hit(dot[0], dot[1]).is_some_and(|h| h.bar), "and the page does not get it");
+        assert_eq!(s.entries[&w].button_at(s.theme, true, 18.0, 20.0), Some(acde::render::FrameButton::Close));
+        let title = [100.0 + 200.0, 100.0 + 20.0];
+        assert!(s.hit(title[0], title[1]).is_some_and(|h| !h.bar), "beside the buttons the page is under the pointer");
+        assert!(matches!(s.press(w, title, 1000.0, settings), Press::Drag(0, _)), "and its drag area moves the window");
+        assert!(matches!(s.press(w, title, 1100.0, settings), Press::Double(Some(WindowState::Filled))), "a double click there fills");
+        assert!(matches!(s.press(w, [100.0 + 2.0, 100.0 + 2.0], 3000.0, settings), Press::Drag(5, _)), "the corner still resizes");
+    }
+
+    #[test]
+    fn a_window_without_a_title_bar_keeps_its_resize_edges() {
+        let mut s = screen();
+        let settings = ClickSettings::default();
+        let w = open(&mut s, Grant { rect: Some([100.0, 100.0, 400.0, 300.0]), ..Grant::default() });
+        assert!(matches!(s.press(w, [100.0 + 399.0, 250.0], 0.0, settings), Press::Drag(acde::model::edge::RIGHT, _)));
+        assert!(matches!(s.press(w, [300.0, 100.0 + 299.0], 1000.0, settings), Press::Drag(acde::model::edge::BOTTOM, _)));
+        assert!(matches!(s.press(w, [300.0, 250.0], 2000.0, settings), Press::Plain), "inside, the page has it");
+    }
+
+    #[test]
+    fn hidden_overlay_buttons_leave_the_page_alone() {
+        let mut s = screen();
+        let settings = ClickSettings::default();
+        let hidden = acde::render::WindowControls { shown: acde::render::ControlsShown::Never, ..Default::default() };
+        let w = overlaid(&mut s, hidden);
+        assert!(matches!(s.press(w, [118.0, 120.0], 0.0, settings), Press::Drag(0, _)));
+        assert_eq!(s.entries[&w].button_at(s.theme, true, 18.0, 20.0), None);
     }
 
     #[test]

@@ -217,6 +217,26 @@
   (src/model `Clicks`: 同一个窗口、平台双击时间内、平台双击矩形内; Windows 是 `GetDoubleClickTime` / `SM_CXDOUBLECLK`, headless 和 winit 是
   500 ms、4 × 4); 第二下按照桌面声明的动作 (`State.double_click`, model `DoubleClick`: `fill` 铺满 / 还原, `minimize`, `none`; 默认 `fill`)
   请求状态, 这一下不开始拖动, 计数归零. 只有 `free` 窗口照做, `fixed` 吃掉这一下不动, `pinned`、桌面、面板不算. 按住拖动照常移动.
+- **浮层窗框与换窗框** (libacde `WindowFrame::Overlay`, `SurfaceCommand::Frame`, 页面的 `acde.window.setFrame`): `Entry.frame` 只是页面下移的高 (内容偏移),
+  画不画窗框另看 `Entry.overlay` (`shell::Overlay {height, controls, drawn}`; `Entry::decorated` 是两者之一). 浮层窗口的 `frame` 为 0, 页面从窗口顶部开始;
+  出帧线程 (`present.rs` `framed`) 把页面画在原位, 再用 `Decoration::controls(bar, controls, hovered)` 把按钮画在页面上面, 同一张纹理 (`shot` 带着按钮).
+  按钮区 (`WindowControls::rect`, 物理像素的 `Px`) 当作「上层区域」交给 `layered`: 这一帧要重画的区域碰到它才重画上层, canvas-only 那条路 (只拷 WebGPU canvas)
+  在洞和按钮区相交时不走, 免得拷 canvas 时盖掉按钮. 按钮的命中 (`Entry::on_controls` / `button_at`) 用同一份几何: 按在按钮区上 `Hit.bar` 为真 (页面收不到),
+  `State::press` 不开始拖动 (页面的 `app-region: drag` 正好在按钮下面时也一样), 只有改大小的边角压过按钮区. 按钮照旧发 `framebutton` / 最小化 / 全屏.
+  `visible: 'hover'` 的按钮: `App::hover_controls` 在指针进出按钮区时给出帧线程发 `Msg::Hovered`. 全屏时浮层按钮收起. **`titlebararea`**: `Server::relayout`
+  每次先调 `State::titlebar_areas`, 浮层窗口 (和刚从浮层换走的窗口) 的区域 (`WindowControls::titlebar_area`, 全屏或 `titlebarArea: false` 时为空) 和
+  `Entry.told_area` 不同才发; 认领 surface 时清掉 `told_area`, 新文档总会收到一次. **换窗框** (`output/surface.rs` `set_frame`): 普通状态的窗口保持内容区尺寸,
+  外框高加减标题栏 (`set_rect`, 发 `bounds`); 铺满、全屏的外框不变, 页面另收 `resize`; 出帧线程收 `Msg::Chrome(内容偏移, 浮层)` 换画法.
+  **没有标题栏的窗口也能改尺寸**: 应用窗口 (不是宿主窗口本身, 或宿主窗口去掉了系统边框 `Entry.bare`) 的 `frame` 为 0 时, `grab_hints` 照样加上四边 4 px、四角 10 px 的改大小区
+  (同一份 `FrameTheme::grab_hints`, 不要标题栏那一格), 压过页面的拖动区.
+- **独立应用主窗口的窗框** (`Entry.host`, 宿主窗口自己的标题栏): 认领 surface 和页面 `setFrame` 都把窗框交给宿主 (`Cmd::HostFrame` → `Host::set_frame`, 回
+  `HostChrome`, 再由 `surface::host_framed` 记进窗口表). macOS (`system/titlebar.rs`): 浮层和没有窗框时窗口加 `FullSizeContentView`、标题栏透明、标题藏起
+  (`HostChrome::Own {drawn: false}`: 红绿灯是系统的, 运行时不画); 浮层留着红绿灯 (`visible: false` 藏起, `'hover'` 这里按总在), 没有窗框时藏起; 给了
+  `position` 时照 Electron 的 `WindowButtonsProxy` 挪按钮: 标题栏容器高为按钮高加两倍上边距, 按钮从左边距起、原间距排开, 竖直居中, 宿主窗口每次 `Resized` 重排
+  (AppKit 改尺寸时会排回去), 去掉 `position` 时还原记下的原位. `titlebararea` 按 Mac 样式的按钮区算. Win32 (`platform/win32/frame.rs`): `WM_NCCALCSIZE` 把客户区
+  顶边提到窗口顶边 (铺满时留出边框厚), 系统的左、右、下边框和阴影都在, 标题栏和系统按钮没了; 按钮由运行时画 (`drawn: true`), `WM_NCHITTEST` 在按钮区回
+  `HTCLIENT`, 顶边的改大小由运行时的改大小区 (`edges: true`) 回 `HTTOP` 等; `resize` 按没有标题栏算外框. Linux (winit): `set_decorations(false)`, 按钮和四边
+  都由运行时给 (拖动、改大小走 `drag_window` / `drag_resize_window`). headless 没有宿主控件, 主窗口本来就是运行时的窗框, 照桌面里的窗口换.
 - **光标** (页面一侧见 libacde `docs/agents/web/web-apps.md`「光标」): `Surface::claim` 给页面的 render 装 `RenderHandle::on_cursor`, 光标变了时
   (render 线程) 发 `Cmd::Cursor {window, cursor}` 到主线程, `App.cursors` 按窗口记下. 每个宿主事件处理完后 `App::show_cursor` 取指针下的窗口
   (`App.hover`) 的光标; 不在页面上 (窗框、标题栏、窗口外)、在拖窗口或开着窗框菜单时是 `default`; 变了才调 `Host::set_cursor`. winit

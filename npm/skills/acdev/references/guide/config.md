@@ -28,7 +28,7 @@ A project's config lives in `acde.config.jsonc` at its root (`acde.config.json` 
 | `optional` | Names from `capabilities` that the app can run without; the app starts where this platform lacks them, and reaches them with a dynamic `import('acde:<name>')`. See [Optional capabilities](capabilities.md#optional-capabilities) |
 | `services` | Names of the [desktop services](services.md) the app uses, e.g. `["clock"]`. The app starts only where they run |
 | `size` | Default size of the window's content area, `[width, height]` in logical pixels; defaults to `[800, 600]`. The title bar is not included. A desktop opens the window at this size; a single app run by `acdev dev` fills the host window, which opens at this size (see [Windows](window.md#size-and-title-bar)) |
-| `frame` | Whether the window has a system title bar; defaults to `true` |
+| `frame` | Whether the window has a system title bar (`true`, the default), none (`false`), or only the window buttons over the page (`"overlay"`) |
 | `multiple` | Whether multiple windows can be open at once |
 | `mimeTypes` | File types the app can open, e.g. `["text/markdown", "image/*"]`; see [Opening apps](open.md#files-and-links) |
 | `schemes` | URL schemes of the links the app can open, lowercase and without the colon, e.g. `["mailto"]` |

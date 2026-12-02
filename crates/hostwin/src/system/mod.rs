@@ -21,3 +21,5 @@ pub(crate) mod quarantine;
 pub(crate) mod spill;
 #[cfg(target_os = "macos")]
 pub(crate) mod tablet;
+#[cfg(target_os = "macos")]
+pub(crate) mod titlebar;
