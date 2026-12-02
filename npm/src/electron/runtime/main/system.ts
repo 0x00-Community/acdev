@@ -406,7 +406,6 @@ export function sessionModule(windows: () => Windows | null, protocol: () => obj
       partition,
       webRequest: listeners(),
       cookies,
-      get protocol() { return protocol() },
       netLog: { startLogging: async () => {}, stopLogging: async () => '', currentlyLogging: false },
       serviceWorkers: Object.assign(new Emitter(), { getAllRunning: () => ({}), getInfoFromVersionID: () => null }),
       extensions: { loadExtension: async () => unsupported('session.loadExtension'), getAllExtensions: () => [] },
@@ -449,6 +448,8 @@ export function sessionModule(windows: () => Windows | null, protocol: () => obj
       clearCodeCaches: async () => {},
       preconnect() {},
     })
+    // After Object.assign, which would read a getter once (before the protocol module exists) and keep that value.
+    Object.defineProperty(session, 'protocol', { get: protocol, enumerable: true })
     return session
   }
   const defaultSession = make('')
