@@ -5,6 +5,7 @@ mod doctor;
 mod hostinput;
 mod hostnative;
 mod platform;
+mod pm;
 
 #[cfg(target_os = "linux")]
 #[global_allocator]
@@ -26,6 +27,7 @@ usage: acdev app <id> | desktop <id|dir> [options]
        acdev applications <dir> [--package <dir>] [--exec <program>]
        acdev open [--app <id>] <path|uri>...
        acdev run <file> [args...]
+       acdev pm <install|fetch|cache> [options]
        acdev doctor [--json]
        acdev --version | --help
 
@@ -67,6 +69,7 @@ fn main() {
             print!("{USAGE}");
             0
         }
+        Some("pm") => pm::run(&args[2..], platform),
         Some("doctor") => doctor::run(&args[2..]),
         _ => acde::common(&args, &platform).unwrap_or_else(|| hosted(&args[1..], platform)),
     };

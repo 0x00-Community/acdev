@@ -30,6 +30,7 @@ acde-hostwin = { path = "crates/hostwin" }
 # doctor.rs: draws a test frame on the GPU
 log = "0"
 serde_json = "1"
+tempfile = "3"
 # hostnative.rs: the dev IPC's shot carries the PNG as base64
 base64 = "0"
 

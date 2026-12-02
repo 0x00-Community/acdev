@@ -8,6 +8,14 @@ while [ -h "$self" ]; do
   esac
 done
 bin=$(cd -P "$(dirname "$self")" && pwd -P) || exit 1
+if [ "${1:-}" = pm ]; then
+  runtime=${ACDEV_RUNTIME:-$(dirname "$bin")/libexec/acdev}
+  if [ ! -x "$runtime" ]; then
+    printf 'acdev pm: no runtime binary at %s\n' "$runtime" >&2
+    exit 1
+  fi
+  exec "$runtime" "$@"
+fi
 cli=$(dirname "$bin")/lib/acdev/dist/cli.js
 at_least() {
   major=${1%%.*}

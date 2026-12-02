@@ -26,7 +26,23 @@ main 上的运行时只有 V8; j8 的运行时在 for-j8 分支 (见 README「�
 - `release` / `dist`: 正式发布 (体积优先、链接时优化), 只在量性能、发版前用.
 - 链接器: Rust 1.90 起 x86_64 Linux 默认用自带的 rust-lld, 本机 rustc 1.97.1 编出的二进制 `.comment` 里是 `Linker: LLD`, 不用另装.
 
-构建运行时库要有 bun: libacde 的 `build.rs` 把它的 `js/` 的页面包打进二进制 (`ACDEV_BUN` 指定 bun 的路径). 直接起是 `target/debug/acdev app <目录>` 或 `desktop <目录>` (没有管家时桌面是本地会话, 见 libacde 的 `docs/agents/runtime/layout.md`「本地会话」). 用 `acdev` (`npm/`): `ACDEV_RUNTIME=<本仓库>/target/debug/acdev acdev dev`.
+当前固定的 libacde 提交用 Bun 把 `js/` 的页面包打进二进制，`ACDEV_BUN` 可以指定路径。直接起是 `target/debug/acdev app <目录>` 或 `desktop <目录>` (没有管家时桌面是本地会话, 见 libacde 的 `docs/agents/runtime/layout.md`「本地会话」). 用 `acdev` (`npm/`): `ACDEV_RUNTIME=<本仓库>/target/debug/acdev acdev dev`.
+
+## acde.lock 引导
+
+使用已存在的 1.2.3 或 1.2.4 运行时二进制和提供 `js/acde.lock` 的 libacde 版本，可以通过仓库里的脚本引导原生打包。
+Linux ARM64 的命令如下。
+
+```sh
+export ACDEV_ESBUILD="$("$ACDEV_BOOTSTRAP_RUNTIME" run scripts/pm/install.mjs install vendor/libacde-next/js linux-arm64)"
+cargo build -p acdev
+```
+
+已有内置包管理的二进制可直接用 `acdev pm install vendor/libacde-next/js --target linux-arm64` 得到同一个路径。
+已下载的包可由 `acdev pm fetch` 预热，给 `install` 加 `--offline` 即可禁止联网。锁文件逐包校验 SHA-512。
+共享缓存由 `acdev pm cache` 打印。可用 `ACDE_PACKAGE_CACHE` 指定。项目的只读依赖在 `.acde/packages`。
+当前锁格式每个包名记录一个精确版本。该命令消费已有锁，后续解析版本范围和多版本依赖图会使用独立的解析层。
+Linux 尝试 reflink、硬链接、复制，macOS 尝试 clonefile 后复制，Windows 走系统文件复制。
 
 ## Windows 的 N-API 导出
 

@@ -134,9 +134,11 @@ function checkRuntime() {
   }
 }
 
-export function run(args, exe = cliRuntime()) {
-  checkRuntime()
-  const child = spawn(exe, [cliFile(), ...args], { stdio: 'inherit', env: cliEnv(exe) })
+export function run(args, exe) {
+  const pm = args[0] === 'pm'
+  if (!pm) checkRuntime()
+  exe ??= pm ? requireRuntime() : cliRuntime()
+  const child = spawn(exe, pm ? args : [cliFile(), ...args], { stdio: 'inherit', env: cliEnv(exe) })
   if (WINDOWS) process.on('SIGINT', () => {})
   else for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => child.kill(signal))
   return new Promise((done) => {

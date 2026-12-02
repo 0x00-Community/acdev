@@ -1,5 +1,6 @@
 @echo off
 setlocal
+if /I "%~1"=="pm" goto pm
 set "ACDEV_CLI=%~dp0..\lib\acdev\dist\cli.js"
 set "ACDEV_CACHE=%~dp0..\lib\runtime-cache"
 set "ACDEV_BUN="
@@ -40,3 +41,7 @@ exit /b 1
 :oldnode
 for /f "delims=" %%v in ('call "%ACDEV_NODE%" --version') do echo acdev: needs Node.js 22.3 or newer, and the node on PATH is %%v: update it (https://nodejs.org) 1>&2
 exit /b 1
+:pm
+if not defined ACDEV_RUNTIME set "ACDEV_RUNTIME=%~dp0..\libexec\acdev.exe"
+"%ACDEV_RUNTIME%" %*
+exit /b %ERRORLEVEL%
