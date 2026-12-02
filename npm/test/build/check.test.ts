@@ -1,5 +1,8 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  accessSync, chmodSync, constants, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { join, relative } from 'node:path'
 import { which } from '../../launcher.mjs'
 import { napiAddons, shipAddons, unloadableAddons } from '../../src/build/natives.ts'
@@ -129,6 +132,38 @@ describe('acdev check on a project', () => {
     const said = `package.json names @acde/api ${Sdk.paired()}, but 0.0.1 is installed: run bun install`
     expect((await cli(['check'], dir)).stderr).toContain(`warning: ${said}`)
     expect((await cli(['sdk'], dir)).stdout.trim().split('\n').at(-1)).toBe(said)
+  })
+
+  test.skipIf(WINDOWS)('a read-only SDK (a Nix store) gives a copy that the next copy and rm -r can replace', () => {
+    const readOnly = (path: string): void => {
+      if (statSync(path).isDirectory()) for (const name of readdirSync(path)) readOnly(join(path, name))
+      chmodSync(path, statSync(path).mode & ~0o222)
+    }
+    const store = join(tmp(), 'acde-api')
+    cpSync(Sdk.dir(), store, { recursive: true })
+    readOnly(store)
+    const dir = tmp()
+    const local = Sdk.local(dir)
+    // what an acdev without the fix left: a copy as read-only as the store
+    cpSync(store, local, { recursive: true })
+    const given = process.env['ACDEV_SDK']
+    process.env['ACDEV_SDK'] = store
+    try {
+      Sdk.vendor(dir)
+      Sdk.vendor(dir)
+    } finally {
+      if (given === undefined) delete process.env['ACDEV_SDK']
+      else process.env['ACDEV_SDK'] = given
+      Sdk.writable(store)
+    }
+    const walk = (path: string): void => {
+      accessSync(path, constants.W_OK)
+      if (statSync(path).isDirectory()) for (const name of readdirSync(path)) walk(join(path, name))
+    }
+    walk(local)
+    expect(readdirSync(dir).sort()).toEqual([Sdk.LOCAL])
+    rmSync(local, { recursive: true })
+    expect(existsSync(local)).toBe(false)
   })
 
   test('a failing acdev sdk update puts package.json, the lockfile and .npmrc back and says so', async () => {

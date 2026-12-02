@@ -1,4 +1,6 @@
-import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync,
+} from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { installDir, installed } from 'acdev/launcher'
 import { up } from './paths.ts'
@@ -49,7 +51,7 @@ export class Sdk {
     const pkg = JSON.parse(readFileSync(join(from, 'package.json'), 'utf8')) as { files?: unknown }
     const files = Array.isArray(pkg.files) ? pkg.files.filter((f): f is string => typeof f === 'string') : []
     const fresh = `${to}.new-${process.pid}`
-    rmSync(fresh, { recursive: true, force: true })
+    Sdk.remove(fresh)
     mkdirSync(fresh, { recursive: true })
     try {
       cpSync(join(from, 'package.json'), join(fresh, 'package.json'))
@@ -59,12 +61,32 @@ export class Sdk {
       }
       const license = Sdk.license(from)
       if (license) cpSync(license, join(fresh, Sdk.LICENSE))
-      rmSync(to, { recursive: true, force: true })
+      Sdk.writable(fresh)
+      Sdk.remove(to)
       renameSync(fresh, to)
     } catch (error) {
-      rmSync(fresh, { recursive: true, force: true })
+      Sdk.remove(fresh)
       throw error
     }
+  }
+
+  // cpSync keeps modes, and the SDK may be read-only (a Nix store, a read-only install): its copy is made owner-writable,
+  // or the next copy, acdev sdk's backup or the user's rm -r could not remove it (EACCES in its read-only directories)
+  static writable(path: string): void {
+    const stat = lstatSync(path, { throwIfNoEntry: false })
+    if (!stat || stat.isSymbolicLink()) return
+    if ((stat.mode & 0o200) === 0) chmodSync(path, stat.mode | 0o200)
+    if (stat.isDirectory()) for (const name of readdirSync(path)) Sdk.writable(join(path, name))
+  }
+
+  // removes a copy, also one an older acdev left read-only
+  static remove(path: string): void {
+    try {
+      Sdk.writable(path)
+    } catch {
+      // rmSync says what is wrong
+    }
+    rmSync(path, { recursive: true, force: true })
   }
 
   static dir(): string {
@@ -193,7 +215,7 @@ export class Sdk {
     let backedUp = false
     try {
       if (existsSync(copy)) {
-        rmSync(backup, { recursive: true, force: true })
+        Sdk.remove(backup)
         renameSync(copy, backup)
         backedUp = true
       }
@@ -212,12 +234,12 @@ export class Sdk {
       for (const [name, stop] of stops) process.off(name, stop)
     }
     if (signal === null && failure === null) {
-      if (backedUp) rmSync(backup, { recursive: true, force: true })
+      if (backedUp) Sdk.remove(backup)
       return `acdev: ${Sdk.NAME} is ${state.paired} (${spec}, a copy of ${Sdk.dir()}), installed with ${pm.name}`
     }
     const failed = Sdk.#restore(kept)
     try {
-      rmSync(copy, { recursive: true, force: true })
+      Sdk.remove(copy)
       if (backedUp) renameSync(backup, copy)
     } catch (error) {
       failed.set(copy, Output.message(error))
