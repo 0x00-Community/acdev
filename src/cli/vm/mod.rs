@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-const HELP: &str = "Usage: acdev vm <fetch|start|status|wait|stop|view|screenshot|wake|run|kill|logs|push|pull|mount|console> [options]
+const HELP: &str = "Usage: acdev vm <fetch|start|status|wait|stop|view|screenshot|wake|run|kill|logs|push|pull|mount|console|login> [options]
   fetch [--qcow2]                Fetch a verified Dopame OS image
   start [--image FILE]           Start a QEMU guest
   status                         Show the saved guest state and readiness
@@ -33,7 +33,8 @@ const HELP: &str = "Usage: acdev vm <fetch|start|status|wait|stop|view|screensho
   push LOCAL [REMOTE]            Send a file or directory to the guest
   pull REMOTE [LOCAL]            Retrieve a file or directory from the guest
   mount                          Mount the shared directory in the guest
-  console                        Enable kernel output in the serial log";
+  console                        Enable kernel output in the serial log
+  login [USER]                   Log in to the guest (default tester)";
 
 #[derive(Clone)]
 struct Machine {
@@ -276,6 +277,8 @@ fn command(args: &[String]) -> io::Result<i32> {
             machine.running()?;
             devd::Devd::connect(&machine)?.kill(pid, args.len() == 2)
         }
+        ("login", []) => guest::login(&machine, "tester"),
+        ("login", [user]) => guest::login(&machine, user),
         ("mount", []) => guest::mount(&machine),
         ("console", []) => guest::console(&machine),
         ("logs", args) => logs::run(&machine, args),

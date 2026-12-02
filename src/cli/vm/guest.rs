@@ -71,3 +71,59 @@ pub(super) fn console(machine: &Machine) -> io::Result<i32> {
     eprintln!("acdev vm: from the next boot the guest kernel logs to the serial port too");
     Ok(code)
 }
+
+pub(super) fn login(machine: &Machine, user: &str) -> io::Result<i32> {
+    machine.running()?;
+    let mut random = [0; 12];
+    getrandom::fill(&mut random).map_err(io::Error::other)?;
+    let suffix: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
+    let remote = format!("/run/acdev-login-{suffix}");
+    let mut client = super::devd::Devd::connect(machine)?;
+    let mut header = 0o600_u32.to_le_bytes().to_vec();
+    header.extend_from_slice(remote.as_bytes());
+    let password = std::env::var("ACDEV_VM_PASSWORD").ok().filter(|value| !value.is_empty()).unwrap_or_else(|| "dopame-dev".into());
+    client.send(b'P', &header)?;
+    client.send(b'D', format!("{password}\n").as_bytes())?;
+    client.send(b'E', &[])?;
+    client.send(b'Z', &[])?;
+    if client.receive()?.0 != b'O' {
+        return Err(io::Error::other("login: guest refused the password file"));
+    }
+    drop(client);
+    let filename = super::shell_quote(&remote);
+    let user_arg = super::shell_quote(user);
+    let script = format!(
+        "faillock --user {user_arg} --reset 2>/dev/null || true\n\
+         code=0\n\
+         acdes greeter login {user_arg} < {filename} || code=$?\n\
+         rm -f -- {filename}\n\
+         [ \"$code\" = 0 ] || faillock --user {user_arg} --reset 2>/dev/null || true\n\
+         exit \"$code\""
+    );
+    let result = super::devd::Devd::connect(machine).and_then(|client| {
+        let mut output = Vec::new();
+        let status = client.run_with(&script, false, &mut output)?;
+        Ok((status, output))
+    });
+    match result {
+        Ok((0, output)) if output.is_empty() => println!("logged in: {user}"),
+        Ok((0, output)) => io::stdout().write_all(&output)?,
+        Ok((code, _)) => {
+            let reason = match code {
+                1 => "the login page turned the password down, or no session came up within 30 s",
+                2 => "acdes refused: this is not a development guest or acdes does not support greeter login",
+                3 => "no login page is waiting",
+                127 => "this acdes has no greeter login command",
+                _ => return Err(io::Error::other(format!("login: acdes returned {code}"))),
+            };
+            return Err(io::Error::other(format!("login: {reason}")));
+        }
+        Err(error) => {
+            if let Ok(client) = super::devd::Devd::connect(machine) {
+                let _ = client.run(&format!("rm -f -- {filename}"), false);
+            }
+            return Err(error);
+        }
+    }
+    Ok(0)
+}
