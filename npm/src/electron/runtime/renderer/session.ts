@@ -30,6 +30,8 @@ interface AcdeWindow {
   setTitle(title: string): void
   setMenus(menus: readonly unknown[]): void
   alias?(from: string, to: string): void
+  load(url: string, options?: { history?: 'push' | 'replace' }): void
+  reload(): void
   close(): Promise<boolean>
   minimize(): Promise<void>
   requestAttention(): Promise<void>
@@ -135,8 +137,7 @@ export async function start(world: IsolatedWorld | null, transport: Transport): 
 
   function navigate(url: string, replace: boolean): void {
     transport.event('navigating', { url })
-    if (replace) location.replace(url)
-    else location.href = url
+    acde.load(url, { history: replace ? 'replace' : 'push' })
   }
 
   function setMenus(nodes: readonly MenuNode[]): void {
@@ -165,7 +166,7 @@ export async function start(world: IsolatedWorld | null, transport: Transport): 
       if (title) acde.setTitle(title)
       if (url) navigate(url, true)
     },
-    reload: () => location.reload(),
+    reload: () => acde.reload(),
     title: (title: string) => acde.setTitle(title),
     close: () => acde.close(),
     destroy: async () => {

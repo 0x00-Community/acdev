@@ -160,7 +160,9 @@
     `BrowserWindow` (`#waiting`) 就给它, 应用还一个都没建 (启动时运行时开的第一个窗口) 就等下一个建的 (`#launching`, 10 秒).
   - 认领不了 (没有 `BrowserWindow` 要它、另一个实例、一个要显示的 `BrowserWindow` 1 秒还没地址 (Electron 马上显示空白窗口), 藏着的 10 秒) 时 302 到启动页
     (`/__acde_electron/boot.html`, hub 供); 不带 `acde-document` 的运行时 (更早的) 在 `/` 上直接得到启动页. 启动页照旧: hello 时没有 `bw` 的交给第一个 `BrowserWindow`
-    (`#unbound`), 拿到地址后 `location.replace`; 换了文档套接字会断, 15 秒内同一窗口号的新文档 hello 上来就接上, 否则算渲染进程没了.
+    (`#unbound`), 拿到地址后经 `acde:window` 的 `load(url, {history: 'replace'})` 导航 (`webContents.reload()` 是 `reload()`):
+    这是用户代理发起的导航, 同 Chromium 里浏览器进程发起的, 页面收不到 `navigate` 事件、拦不住 (Obsidian 会 `preventDefault` 它没想到的同源导航),
+    `beforeunload` 照问; 已有窗口里主进程再 `loadURL` 是 `push`. 换了文档套接字会断, 15 秒内同一窗口号的新文档 hello 上来就接上, 否则算渲染进程没了.
   - 之后的 `BrowserWindow` 由主进程请一个开着的页面调 `acde.open(<自己>, {kind: 'electron-window', bw}, {newWindow, size, parent, modal, path: '/?bw=<号>'})`
     (libacde 的 `apps.open` 选项 `path`); 新窗口的入口请求带着 `bw`, 直接到它的页面. 运行时不认 `path` (400) 时不带它再开一次, 新窗口的启动页从请求里拿到 `bw`.
   - 一个窗口只在它没有活着的文档时才被认领 (`#quiet`, 同 hello 的 `#leaving`: 等 3 秒, 还有就给启动页), 所以入口请求不能替一个正显示着页面的窗口认领 `BrowserWindow`.
@@ -303,9 +305,7 @@
 ## 缺口 (要改运行时的)
 
 - 每个 `BrowserWindow` 在桌面上是一个应用实例 (Dock 里各一个).
-- Obsidian 1.15.1 (12-02, 桌面会话) 还差的, 都在运行时: (1) 没有 Navigation API, 启动页和库窗口一开就 `window.navigation.addEventListener` 抛错
-  (libacde `js/dom` 要有 `navigation`、`NavigateEvent`, 且主进程的 `loadURL` / `reload` 走浏览器发起的导航, 页面拦不住; 现在 shim 经 `location.replace` 导航).
-  临时在页面里放一个空 `navigation` 试过: 选库页出来, 用应用自己的 `vault-open` 建库后库窗口、新建笔记、CodeMirror 编辑、存盘都正常.
+- Obsidian 1.15.1 (12-02, 桌面会话) 还差的, 都在运行时: (1) Navigation API 已有 (libacde `dom/navigation.ts`), 不改代码选库页就出来.
   (2) (已有主进程的同步对话框, 见「文件对话框和消息框」). (3) `protocol.registerFileProtocol` 的页面在 `/__acde_electron/protocol/<scheme>/~<host>/` 下,
   `location.pathname` 不是应用以为的 `/index.html`, 以 `/` 开头的地址 (非英语界面的 `/i18n/…`) 落到 `acde.local` 根上 404; 要运行时给自定义 scheme 的文档
   它自己的源. (4) (已有窗口里的 `fs.watch`, 见上). (5) 标签栏的圆角遮罩画成白圆 (渲染). Quick start 的库在 `app.getPath('documents')` 下, 即会话的位置目录 (见「应用的路径」).
