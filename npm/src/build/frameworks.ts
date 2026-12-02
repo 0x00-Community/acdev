@@ -15,6 +15,9 @@ export interface Output {
   readonly web: string | null
   readonly page: string | null
   readonly server: { readonly dir: string; readonly entry: string } | null
+  /** Top-level dot folders of `web` that are the framework's build output, each served under its own prefix
+   * (`/app/<id>/.webpack/`): the runtime serves no dot segment under the app's prefix. */
+  readonly dotDirs?: readonly string[]
   readonly app?: {
     readonly preload?: string
     readonly world?: 'main' | 'isolated'

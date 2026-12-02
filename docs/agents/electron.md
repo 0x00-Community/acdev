@@ -19,7 +19,7 @@
   `capabilities.fs.paths: true` (文件对话框要宿主路径).
 - **打包好的应用** (`ElectronApp.packaged`): 没有 `electron` 依赖、但 `main` 是字符串, 且目录里有 `*.asar` / `*.asar.unpacked`, 或上一级 (`Resources/`) 有 `electron.asar` /
   `default_app.asar`, 或 `../Frameworks/Electron Framework.framework` 在 (macOS `.app` 的 `Contents/Resources/app`) 时, `Frameworks.detect` 也认成 electron
-  (检测带上了工程目录 `Detecting.dir`). 这时 (`ElectronApp.prebuilt`, 框架表里的 `built`) 不装依赖、不跑构建: 整个目录 (`node_modules` 留着, 去掉 `SKIPPED` 里的 `.git`、`.acde` 等和 `.DS_Store`) 抄进 `web/` (点开头的目录也在: 运行时不提供前缀之后带点段的路径, 所以 `Project` 给框架产物里每个顶层点目录单独一个资源前缀 `/app/<id>/.webpack/` → `web/.webpack`, Zettlr 这类 Forge 应用的页面在那里), 每个顶层 `*.asar` 由 `asar.ts` `Asar.extract` 解成同名的真目录
+  (检测带上了工程目录 `Detecting.dir`). 这时 (`ElectronApp.prebuilt`, 框架表里的 `built`) 不装依赖、不跑构建: 整个目录 (`node_modules` 留着, 去掉 `SKIPPED` 里的 `.git`、`.acde` 等和 `.DS_Store`) 抄进 `web/` (点开头的目录也在: 运行时不提供前缀之后带点段的路径, 所以框架在产物里报出自己构建的点目录 (`Output.dotDirs`; Electron 报 `main` 所在的那个, Forge 的 `.webpack` / `.vite`), `Project` 只给它们各一个资源前缀 `/app/<id>/.webpack/` → `web/.webpack`, 别的点目录照旧不提供; Zettlr 这类 Forge 应用的页面在那里), 每个顶层 `*.asar` 由 `asar.ts` `Asar.extract` 解成同名的真目录
   (头是 pickle: `4`、头长, 再 JSON; 文件数据从 `8 + 头长` 起; `executable` 加执行位). 归档当不可信输入: 名字只能是一个普通路径分量 (不能空、`.`、`..`, 不含 `/`、`\\`、NUL);
   目标目录不能已存在, 文件用 `wx` 建 (不经已有路径写), 每次写前查 `realpath(dirname)` 还在目标里; 大小写不敏感的文件系统上 (现探) 同目录里 NFC + 小写后相同的名字报错;
   `unpacked` 的只从 `<名>.asar.unpacked` 里抄普通文件 (lstat, 不跟链接, 所在目录的 realpath 要在 unpacked 目录里); `link` 最后才建, 绝对的或出归档的报错, 建完 realpath 再查一遍;

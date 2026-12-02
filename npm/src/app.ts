@@ -339,10 +339,11 @@ export class Project {
     if (built.web) Project.#take(built.web, web, scratch, outputs)
     mkdirSync(web, { recursive: true })
     assets[base] = ['web']
-    // the runtime serves no path with a dot segment under a prefix (no .env or .git by accident); a framework's own dot
-    // folders in its output (Electron Forge's .webpack and .vite) are what it built, so each gets a prefix of its own
-    for (const entry of readdirSync(web, { withFileTypes: true }))
-      if (entry.isDirectory() && entry.name.startsWith('.')) assets[`${base}${entry.name}/`] = [`web/${entry.name}`]
+    // the runtime serves no path with a dot segment under a prefix (no .env or .git by accident); the dot folders the
+    // framework says it built (Electron Forge's .webpack or .vite) each get a prefix of their own
+    for (const name of built.dotDirs ?? [])
+      if (/^\.[^/\\]+$/.test(name) && name !== '..' && statSync(join(web, name), { throwIfNoEntry: false })?.isDirectory())
+        assets[`${base}${name}/`] = [`web/${name}`]
     if (!built.server)
       return { entry: base + built.page!, backend: await this.#ownBackend(config, out, '', base, assets) }
     const backend = join(out, 'backend')

@@ -123,7 +123,7 @@ describe('a packaged app', () => {
     expect(app.check().filter((line) => line.includes('native addon'))).toEqual([])
   })
 
-  test('built by Electron Forge: its .webpack folder is served under a prefix of its own, the runtime serves no dot segment otherwise', async () => {
+  test('built by Electron Forge: the .webpack folder its main script is in is served under a prefix of its own, no other dot folder', async () => {
     const { Project } = await import('../../src/app.ts')
     const resources = join(tmp(), 'Notes.app', 'Contents', 'Resources')
     const dir = join(resources, 'app')
@@ -132,10 +132,13 @@ describe('a packaged app', () => {
     write(join(dir, '.webpack', 'main', 'index.js'), "require('electron')\n")
     write(join(dir, '.webpack', 'renderer', 'main_window', 'index.html'), '<!doctype html><script src="index.js"></script>')
     write(join(dir, '.webpack', 'renderer', 'main_window', 'index.js'), '')
+    write(join(dir, '.secrets', 'token'), 'not an asset')
     const out = tmp()
     const built = await new Project(dir).build(out)
     const base = `/app/${built.acde.apps[0]!.id}/`
     expect(built.acde.assets[`${base}.webpack/`]).toEqual(['web/.webpack'])
+    // only the folder the framework built gets a prefix; any other dot folder stays unserved
+    expect(Object.keys(built.acde.assets).filter((prefix) => prefix.includes('/.'))).toEqual([`${base}.webpack/`])
     expect(existsSync(join(out, 'web', '.webpack', 'renderer', 'main_window', 'index.js'))).toBe(true)
   }, 60_000)
 })

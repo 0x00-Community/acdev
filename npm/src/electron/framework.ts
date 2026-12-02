@@ -24,6 +24,7 @@ export interface ElectronOutput {
   readonly web: string
   readonly page: string
   readonly server: { readonly dir: string; readonly entry: string }
+  readonly dotDirs: readonly string[]
   readonly app: {
     readonly preload: string
     readonly world: 'isolated'
@@ -135,10 +136,13 @@ export class ElectronApp {
       electron,
     })
     writeFileSync(join(backend, 'main-files.json'), `${JSON.stringify(MainFiles.digest(web, main), null, 2)}\n`)
+    const mainTop = main.split('/')[0]!
     return {
       web,
       page: BOOT_PAGE.slice(1),
       server: { dir: backend, entry: 'server.js' },
+      // Electron Forge builds the main script and the pages into .webpack or .vite
+      dotDirs: mainTop.startsWith('.') && main.includes('/') ? [mainTop] : [],
       app: {
         preload: PRELOAD_MODULE.slice(1), world: 'isolated', requests: [REQUEST_KIND], port: PORT, lifetime: 'app', multiple: true,
         opensItself: true, hostPaths: true, hidden: true, runtime: 'node', label: productName,
