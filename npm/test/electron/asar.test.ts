@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readFileSync, readlinkSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readlinkSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { Asar } from '../../src/electron/asar.ts'
 import { ElectronApp } from '../../src/electron/framework.ts'
@@ -75,6 +75,54 @@ describe('asar archives', () => {
     expect(readlinkSync(join(into, 'alias'))).toBe('left')
     expect(readFileSync(join(into, 'alias', 'package.json'), 'utf8')).toBe('{"name":"left"}')
     if (!WINDOWS) expect(statSync(join(into, 'left', 'bin')).mode & 0o111).not.toBe(0)
+  })
+
+  test('refuse names that are not one plain path component', () => {
+    const dir = tmp()
+    for (const [i, name] of ['.', '..', 'a/b', 'a\\b', 'a\0b'].entries()) {
+      archive(join(dir, `${i}.asar`), { [name]: 'x' })
+      expect(() => Asar.extract(join(dir, `${i}.asar`), join(dir, `${i}`))).toThrow(/bad entry name/)
+      expect(existsSync(join(dir, `${i}`))).toBe(false)
+    }
+  })
+
+  test('never write through an existing path, and leave nothing behind when they fail', () => {
+    const dir = tmp()
+    archive(join(dir, 'a.asar'), { 'x.js': 'x' })
+    write(join(dir, 'there', 'keep'), 'mine')
+    expect(() => Asar.extract(join(dir, 'a.asar'), join(dir, 'there'))).toThrow(/EEXIST/)
+    expect(readFileSync(join(dir, 'there', 'keep'), 'utf8')).toBe('mine')
+    archive(join(dir, 'b.asar'), { ok: { 'a.js': 'a' }, bad: link('/etc') })
+    expect(() => Asar.extract(join(dir, 'b.asar'), join(dir, 'b'))).toThrow(/leaves the archive/)
+    expect(existsSync(join(dir, 'b'))).toBe(false)
+  })
+
+  test('refuse sibling names this file system cannot tell apart', () => {
+    const dir = tmp()
+    archive(join(dir, 'a.asar'), { 'Index.js': 'A', 'index.js': 'a' })
+    archive(join(dir, 'b.asar'), { 'caf\u00e9.js': 'composed', 'cafe\u0301.js': 'decomposed' })
+    if (Asar.caseInsensitive(dir)) {
+      expect(() => Asar.extract(join(dir, 'a.asar'), join(dir, 'a'))).toThrow(/are the same name here/)
+      expect(() => Asar.extract(join(dir, 'b.asar'), join(dir, 'b'))).toThrow(/are the same name here/)
+    } else {
+      expect(Asar.extract(join(dir, 'a.asar'), join(dir, 'a')).files).toBe(2)
+      expect(readFileSync(join(dir, 'a', 'Index.js'), 'utf8')).toBe('A')
+    }
+  })
+
+  test('copy only regular files from inside the unpacked folder', () => {
+    if (WINDOWS) return
+    const dir = tmp()
+    write(join(dir, 'secret'), 'outside')
+    archive(join(dir, 'a.asar'), { 'x.node': unpacked('outside') })
+    mkdirSync(join(dir, 'a.asar.unpacked'))
+    symlinkSync(join(dir, 'secret'), join(dir, 'a.asar.unpacked', 'x.node'))
+    expect(() => Asar.extract(join(dir, 'a.asar'), join(dir, 'a'))).toThrow(/not a regular file inside/)
+    archive(join(dir, 'b.asar'), { lib: { 'x.node': unpacked('outside') } })
+    mkdirSync(join(dir, 'b.asar.unpacked'))
+    write(join(dir, 'elsewhere', 'x.node'), 'outside')
+    symlinkSync(join(dir, 'elsewhere'), join(dir, 'b.asar.unpacked', 'lib'))
+    expect(() => Asar.extract(join(dir, 'b.asar'), join(dir, 'b'))).toThrow(/not a regular file inside/)
   })
 
   test('refuse entries that leave the archive or a missing unpacked file', () => {
