@@ -167,7 +167,7 @@ export function nodeModules(transport: Transport, platform: string): Record<stri
       const [low, high] = max === undefined ? [0, min] : [min, max]
       return low + Math.floor((globalThis.crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32) * (high - low))
     },
-    getRandomValues: (array: Uint8Array) => globalThis.crypto.getRandomValues(array),
+    getRandomValues: <T extends ArrayBufferView<ArrayBuffer>>(array: T) => globalThis.crypto.getRandomValues(array),
     createHash: (algorithm: string) => digest('hash', algorithm),
     createHmac: (algorithm: string, key: unknown) => digest('hmac', algorithm, key),
     getHashes: () => sync('crypto', 'getHashes', []),
