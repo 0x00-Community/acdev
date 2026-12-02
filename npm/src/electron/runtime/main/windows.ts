@@ -1172,6 +1172,7 @@ export class Windows implements HubOwner {
       arch: process.arch,
       versions: { ...process.versions, electron: this.config.electron, chrome: this.config.chrome } as Record<string, string>,
       appPath: this.config.appPath,
+      resourcesPath: this.config.resourcesPath,
       title: window?.title ?? null,
       menu: window && !doc.boot ? window.menuNodes() : null,
       schemes: [...this.#protocols.keys()],

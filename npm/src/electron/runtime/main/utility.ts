@@ -63,6 +63,7 @@ export class UtilityProcess extends (EventEmitter as unknown as new () => NodeEm
     const serviceName = String(options.serviceName ?? 'Node Utility Process')
     const setup: UtilitySetup = {
       module: path.resolve(modulePath), prefix: this.#prefix, serviceName, electron: config.electron, chrome: config.chrome, appPath: config.appPath,
+      resourcesPath: config.resourcesPath,
     }
     const env = { ...(options.env ?? process.env), [UTILITY_ENV]: JSON.stringify(setup) }
     const [out, err] = stdioOf(options.stdio)

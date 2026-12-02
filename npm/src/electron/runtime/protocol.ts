@@ -53,6 +53,7 @@ export interface Welcome {
   readonly arch: string
   readonly versions: Record<string, string>
   readonly appPath: string
+  readonly resourcesPath: string
   readonly title: string | null
   readonly menu: unknown
   /** the schemes the main process serves (`protocol.handle` and the older register*Protocol): the page loads their URLs from the hub */
@@ -103,6 +104,7 @@ export interface UtilitySetup {
   readonly electron: string
   readonly chrome: string
   readonly appPath: string
+  readonly resourcesPath: string
 }
 
 export type ToChild =

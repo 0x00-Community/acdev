@@ -27,7 +27,7 @@ function setProcess(setup: UtilitySetup, parentPort: NodeEmitter): void {
   const extra = process as unknown as Record<string, unknown>
   extra['type'] = 'utility'
   extra['parentPort'] = parentPort
-  extra['resourcesPath'] = setup.appPath
+  extra['resourcesPath'] = setup.resourcesPath
   extra['sandboxed'] = false
   extra['contextIsolated'] = false
   extra['getCreationTime'] = () => Date.now()

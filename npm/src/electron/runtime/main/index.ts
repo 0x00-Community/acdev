@@ -91,7 +91,7 @@ function setProcess(config: ShimConfig): void {
   }
   const extra = process as unknown as Record<string, unknown>
   extra['type'] = 'browser'
-  extra['resourcesPath'] = config.appPath
+  extra['resourcesPath'] = config.resourcesPath
   extra['contextIsolated'] = false
   extra['sandboxed'] = false
   extra['mas'] = false

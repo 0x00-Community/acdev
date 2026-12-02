@@ -1,5 +1,5 @@
-import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, join, relative, sep } from 'node:path'
+import { constants, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join, relative, sep } from 'node:path'
 import { PackageManager } from '../pm.ts'
 import { Asar } from './asar.ts'
 import { NativeAddons } from './addons.ts'
@@ -25,6 +25,7 @@ export interface ElectronOutput {
   readonly page: string
   readonly server: { readonly dir: string; readonly entry: string }
   readonly dotDirs: readonly string[]
+  readonly resources?: string
   readonly app: {
     readonly preload: string
     readonly world: 'isolated'
@@ -41,6 +42,7 @@ export interface ElectronOutput {
 }
 
 const SKIPPED = new Set(['node_modules', '.git', '.hg', '.svn', '.acde', '.cache', '.turbo', '.idea', '.vscode', '.github', 'coverage'])
+const ELECTRON_OWN = new Set(['default_app.asar', 'electron.asar'])
 const PACKAGERS = /\b(electron-builder|electron-forge|electron-packager|@electron\/packager|forge (make|package|publish))\b/
 
 export class ElectronApp {
@@ -108,7 +110,35 @@ export class ElectronApp {
       const { files } = Asar.extract(archive, join(web, name), unpacked)
       console.log(`acdev: Electron: ${name} extracted (${files} files)`)
     }
-    return ElectronApp.#package(b, web, ElectronApp.#packagedElectron(b.dir) ?? ElectronApp.#electronVersion(b.dir, b.pkg))
+    const resources = join(b.scratch, 'electron-resources')
+    ElectronApp.#copyResources(b.dir, resources)
+    const archived = ElectronApp.archived(b.dir)
+    const electron = ElectronApp.#packagedElectron(b.dir) ?? ElectronApp.#electronVersion(b.dir, b.pkg)
+    return { ...(await ElectronApp.#package(b, web, electron, archived ? 'archive' : 'folder')), resources }
+  }
+
+  static archived(dir: string): boolean {
+    return basename(dir) === 'app' && statSync(join(dirname(dir), 'app.asar'), { throwIfNoEntry: false })?.isFile() === true
+  }
+
+  static inBundle(dir: string): boolean {
+    const resources = dirname(dir)
+    if (basename(resources).toLowerCase() !== 'resources') return false
+    if ([...ELECTRON_OWN].some((name) => existsSync(join(resources, name)))) return true
+    if (existsSync(join(resources, '..', 'Frameworks', 'Electron Framework.framework'))) return true
+    return existsSync(join(resources, '..', 'version')) && ['resources.pak', 'icudtl.dat'].some((name) => existsSync(join(resources, '..', name)))
+  }
+
+  static #copyResources(dir: string, into: string): void {
+    const resources = dirname(dir)
+    mkdirSync(into, { recursive: true })
+    const bundle = ElectronApp.inBundle(dir)
+    const archive = ElectronApp.archived(dir)
+    for (const name of readdirSync(resources)) {
+      if (name === basename(dir) || ELECTRON_OWN.has(name) || name === '.DS_Store') continue
+      if (!bundle && !(archive && (name === 'app.asar' || name === 'app.asar.unpacked'))) continue
+      cpSync(join(resources, name), join(into, name), { recursive: true, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE })
+    }
   }
 
   static #packagedElectron(dir: string): string | null {
@@ -121,7 +151,7 @@ export class ElectronApp {
     return existsSync(version) ? readFileSync(version, 'utf8').trim().replace(/^v/, '') : null
   }
 
-  static async #package(b: ElectronBuild, web: string, electron: string): Promise<ElectronOutput> {
+  static async #package(b: ElectronBuild, web: string, electron: string, layout: 'source' | 'folder' | 'archive' = 'source'): Promise<ElectronOutput> {
     const backend = join(b.scratch, 'electron-backend')
     NativeAddons.report(web, process.env['ACDEV_ELECTRON_LOAD_ADDONS'] === '1')
     const main = ElectronApp.#main(b.pkg)
@@ -134,6 +164,7 @@ export class ElectronApp {
       productName,
       version: String(b.pkg['version'] ?? '0.0.0'),
       electron,
+      layout,
     })
     writeFileSync(join(backend, 'main-files.json'), `${JSON.stringify(MainFiles.digest(web, main), null, 2)}\n`)
     const mainTop = main.split('/')[0]!

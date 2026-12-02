@@ -24,7 +24,18 @@
   目标目录不能已存在, 文件用 `wx` 建 (不经已有路径写), 每次写前查 `realpath(dirname)` 还在目标里; 大小写不敏感的文件系统上 (现探) 同目录里 NFC + 小写后相同的名字报错;
   `unpacked` 的只从 `<名>.asar.unpacked` 里抄普通文件 (lstat, 不跟链接, 所在目录的 realpath 要在 unpacked 目录里); `link` 最后才建, 绝对的或出归档的报错, 建完 realpath 再查一遍;
   失败时删掉解了一半的目录. 解出的目录和归档同名, VS Code 按 `node_modules.asar/...` 拼的路径照样能用. Electron 版本取 `Frameworks/Electron Framework.framework/Resources/Info.plist` 的 `CFBundleVersion`
-  (Linux/Windows 取 `../version`). 单独一个 `app.asar` 的应用要先解成 `app/` 再来 (skill 里说了).
+  (Linux/Windows 取 `../version`).
+  - `app/` 所在的目录确是 Electron 包的 `Resources` 时 (`ElectronApp.inBundle`: 目录名是 `resources`, 旁边有 `electron.asar` / `default_app.asar`, 或上一级有
+    `Frameworks/Electron Framework.framework`, 或上一级有 `version` 和 `resources.pak` / `icudtl.dat`), `Resources` 里 `app` 以外的东西 (别的归档、`extraResources`、语言文件; 去掉 Electron 自己的 `default_app.asar` / `electron.asar` 和 `.DS_Store`) 抄进包的
+    `resources/` (`Output.resources`, 包根下、不进资源前缀, 页面拿不到; 不放进 `backend/`, 那里的 `package.json` 是 `type: module`), 主进程、utility 进程和
+    窗口的 `process.resourcesPath` 是它 (MarkText 从 `resourcesPath/static/locales` 读翻译); 不在这样的包里 (比如解在下载目录里) 只带旁边的
+    `app.asar` / `app.asar.unpacked`. 里面的归档不解开, 由主进程的归档文件系统读 (下面「asar 文件系统」).
+    归档原样抄, 能克隆就克隆 (`COPYFILE_FICLONE`); MarkText 的 `app.asar` 有 171 MB, 包里 `web/` 和 `resources/app.asar` 是两份.
+  - 单独一个 `app.asar` 的应用: 先在旁边解成 `app/` 再把 `app/` 交给 acdev (skill 里说了). Electron 发的包不会同时有 `app/` 和 `app.asar`
+    (同时有时 Electron 先用 `app/`), 所以 `app/` 旁边有 `app.asar` 就当它是解出来的 (`ElectronApp.archived`): `web/` 是 `app/` (页面从这里供), 主进程却从
+    `resources/app.asar` 本身跑, `app.getAppPath()` 是 `<resourcesPath>/app.asar`, `__dirname` 也在归档里, 同 Electron. Obsidian 的加载器靠这个: 它把
+    `getAppPath()` 里 `app.asar` 之前的部分当成 `Resources`, 从那里载 `obsidian.asar`. `Places` 的根是 `appPath`, `<resourcesPath>/app.asar/x` 照样是
+    `http://acde.local/x`. 从源码建的工程 (不是打包好的) 没有 `Resources`, `resourcesPath` 同 `appPath`.
 - **原生模块** (`addons.ts`): 打包时不载入任何 `.node` (载入会跑它的初始化代码). `NativeBinary.read` 用小解析器读 Mach-O (含 universal)、ELF、PE 的头和符号表:
   导出 `napi_register_module_v1` 或引用 `napi_module_register` 是 N-API (哪个 Node/Bun 都能载), 导出 `node_register_module_v<N>` 是按 `NODE_MODULE_VERSION` N 编的,
   只引用 `node_module_register` 是老式自注册 (ABI 不明), 都没有就是这个平台上不注册模块. `NativeAddons.judge` 再比格式/架构和后端运行时的

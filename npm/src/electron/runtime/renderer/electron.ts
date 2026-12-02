@@ -152,7 +152,7 @@ export function processObject(welcome: Welcome, sandboxed: boolean, contextIsola
     sandboxed,
     contextIsolated,
     contextId: 'main',
-    resourcesPath: welcome.appPath,
+    resourcesPath: welcome.resourcesPath,
     execPath: '',
     browser: false,
     noDeprecation: false,

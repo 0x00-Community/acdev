@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readFileSync, readlinkSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { Asar } from '../../src/electron/asar.ts'
 import { AppPackage } from '../../src/package.ts'
@@ -146,6 +146,58 @@ describe('a packaged Electron app (resources/app) as an acde app', () => {
     expect(statSync(join(dir, 'node_modules.asar')).isFile()).toBe(true)
   })
 
+  test('ships the rest of Resources as process.resourcesPath, without the app folder or Electron\'s own archives', async () => {
+    const { dir, pkg } = packaged()
+    const resources = dirname(dir)
+    write(join(resources, 'static', 'locales', 'en.json'), '{}')
+    write(join(resources, 'default_app.asar'), 'electron')
+    archive(join(resources, 'extra.asar'), { 'main.js': 'x' })
+    const none = async () => {
+      throw new Error('a packaged app runs no build step')
+    }
+    const built = await ElectronApp.build({ dir, pkg, scratch: tmp(), appId: 'code' }, { tool: none, script: none, shell: none })
+    expect(readdirSync(built.resources!).sort()).toEqual(['extra.asar', 'static'])
+    expect(statSync(join(built.resources!, 'extra.asar')).isFile()).toBe(true)
+    const server = readFileSync(join(built.server.dir, 'server.js'), 'utf8')
+    expect(server).toContain("appPath: fileURLToPath(new URL('../web/', import.meta.url))")
+    expect(server).toContain("resourcesPath: fileURLToPath(new URL('../resources', import.meta.url))")
+  })
 
+  test('an app folder beside app.asar is the archive extracted: the main process runs from resources/app.asar', async () => {
+    const dir = join(tmp(), 'Obs.app', 'Contents', 'Resources', 'app')
+    const pkg = { name: 'obs', version: '1.0.0', main: 'main.js' }
+    const files = { 'package.json': JSON.stringify(pkg), 'main.js': "require('electron')\n" }
+    for (const [name, text] of Object.entries(files)) write(join(dir, name), text)
+    archive(join(dirname(dir), 'app.asar'), files)
+    archive(join(dirname(dir), 'obs.asar'), { 'index.html': '<!doctype html>' })
+    write(join(dirname(dir), '..', 'Frameworks', 'Electron Framework.framework', 'Resources', 'Info.plist'),
+      '<plist><dict><key>CFBundleVersion</key>\n\t<string>39.2.0</string></dict></plist>')
+    expect(ElectronApp.archived(dir)).toBe(true)
+    const none = async () => {
+      throw new Error('a packaged app runs no build step')
+    }
+    const built = await ElectronApp.build({ dir, pkg, scratch: tmp(), appId: 'obs' }, { tool: none, script: none, shell: none })
+    expect(readdirSync(built.resources!).sort()).toEqual(['app.asar', 'obs.asar'])
+    expect(readFileSync(join(built.web, 'main.js'), 'utf8')).toBe("require('electron')\n")
+    expect(readFileSync(join(built.server.dir, 'server.js'), 'utf8')).toContain("appPath: fileURLToPath(new URL('../resources/app.asar', import.meta.url))")
+  })
+
+  test('outside an Electron bundle, nothing beside the app folder is taken but its own app.asar', async () => {
+    const downloads = tmp()
+    const dir = join(downloads, 'app')
+    const pkg = { name: 'loose', version: '1.0.0', main: 'main.js' }
+    const files = { 'package.json': JSON.stringify(pkg), 'main.js': '1\n' }
+    for (const [name, text] of Object.entries(files)) write(join(dir, name), text)
+    archive(join(downloads, 'app.asar'), files)
+    archive(join(dir, 'node_modules.asar'), { left: { 'index.js': '1' } })
+    write(join(downloads, 'unrelated.txt'), 'not the app\'s')
+    archive(join(downloads, 'other.asar'), { 'x.js': 'x' })
+    expect(ElectronApp.inBundle(dir)).toBe(false)
+    const none = async () => {
+      throw new Error('a packaged app runs no build step')
+    }
+    const built = await ElectronApp.build({ dir, pkg, scratch: tmp(), appId: 'loose' }, { tool: none, script: none, shell: none })
+    expect(readdirSync(built.resources!)).toEqual(['app.asar'])
+  })
 })
 

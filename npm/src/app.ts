@@ -335,8 +335,9 @@ export class Project {
     built: Output, config: WindowAppConfig, out: string, base: string, assets: Record<string, string[]>, scratch: string,
   ): Promise<{ entry: string; backend: string | null }> {
     const web = join(out, 'web')
-    const outputs = [built.web, built.server?.dir].filter((dir): dir is string => typeof dir === 'string')
+    const outputs = [built.web, built.server?.dir, built.resources].filter((dir): dir is string => typeof dir === 'string')
     if (built.web) Project.#take(built.web, web, scratch, outputs)
+    if (built.resources) Project.#take(built.resources, join(out, 'resources'), scratch, outputs)
     mkdirSync(web, { recursive: true })
     assets[base] = ['web']
     // the runtime serves no path with a dot segment under a prefix (no .env or .git by accident); the dot folders the

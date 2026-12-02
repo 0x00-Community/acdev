@@ -3,6 +3,7 @@ import { PROTOCOL_PREFIX } from '../protocol.ts'
 export interface ShimConfig {
   readonly appId: string
   readonly appPath: string
+  readonly resourcesPath: string
   readonly main: string
   readonly module: boolean
   readonly name: string

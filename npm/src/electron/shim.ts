@@ -17,6 +17,7 @@ export interface ShimPlacement {
   readonly productName: string
   readonly version: string
   readonly electron: string
+  readonly layout?: 'source' | 'folder' | 'archive'
 }
 
 const EXPORTS = [
@@ -102,10 +103,14 @@ export class ElectronShim {
       electron: placement.electron,
       chrome: CHROME_VERSION,
     }
+    const layout = placement.layout ?? 'source'
+    const webDir = "fileURLToPath(new URL('../web/', import.meta.url))"
+    const resources = "fileURLToPath(new URL('../resources', import.meta.url))"
+    const appPath = layout === 'archive' ? "fileURLToPath(new URL('../resources/app.asar', import.meta.url))" : webDir
     write(join(backend, 'server.js'), [
       "import { fileURLToPath } from 'node:url'",
       "import { start } from './electron-main.js'",
-      `await start({ ...${JSON.stringify(config)}, appPath: fileURLToPath(new URL('../web/', import.meta.url)), utility: fileURLToPath(new URL('./electron-utility.js', import.meta.url)) })`,
+      `await start({ ...${JSON.stringify(config)}, appPath: ${appPath}, resourcesPath: ${layout === 'source' ? webDir : resources}, utility: fileURLToPath(new URL('./electron-utility.js', import.meta.url)) })`,
       '',
     ].join('\n'))
   }

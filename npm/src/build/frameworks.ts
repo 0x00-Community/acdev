@@ -18,6 +18,7 @@ export interface Output {
   /** Top-level dot folders of `web` that are the framework's build output, each served under its own prefix
    * (`/app/<id>/.webpack/`): the runtime serves no dot segment under the app's prefix. */
   readonly dotDirs?: readonly string[]
+  readonly resources?: string
   readonly app?: {
     readonly preload?: string
     readonly world?: 'main' | 'isolated'

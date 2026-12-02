@@ -195,7 +195,7 @@ describe('the main process and its windows', async () => {
   const placement = { appId: 'probe', main: 'main.js', module: false, name: 'probe', productName: 'Probe', version: '1.2.3', electron: '39.2.0' }
   ElectronShim.place(join(placed, 'web'), join(placed, 'backend'), await ElectronShim.build(), placement)
   const electron = electronModule({
-    ...placement, appPath: '/pkg/web', chrome: '142.0.0.0', utility: join(placed, 'backend', 'electron-utility.js'),
+    ...placement, appPath: '/pkg/web', resourcesPath: '/pkg/resources', chrome: '142.0.0.0', utility: join(placed, 'backend', 'electron-utility.js'),
   }) as Record<string, any>
   const port = await (electron as unknown as Record<symbol, Promise<number>>)[LISTENING]
   const base = `http://127.0.0.1:${port}/__acde_electron`
@@ -240,6 +240,7 @@ describe('the main process and its windows', async () => {
     electron['protocol'].handle('probe-app', () => new Response('x'))
     const welcome = (await rpc({ op: 'hello', doc: 'boot-1', window: 7, url: 'http://acde.local/__acde_electron/boot.html', boot: true, bw: null, info })) as Welcome
     expect(welcome.bw).toBeNull()
+    expect([welcome.appPath, welcome.resourcesPath]).toEqual(['/pkg/web', '/pkg/resources'])
     expect(welcome.schemes).toContain('probe-app')
     expect(welcome.userAgent).toBeNull()
     electron['protocol'].unhandle('probe-app')
