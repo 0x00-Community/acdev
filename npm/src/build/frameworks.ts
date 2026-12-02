@@ -50,6 +50,8 @@ interface Framework {
   readonly label: string
   readonly generic?: true
   detect(deps: ReadonlySet<string>, pkg: Readonly<Record<string, unknown>>, dir?: string): boolean
+  /** The folder is that framework's build output (a packaged app): nothing to install, no tools to run. */
+  built?(dir: string, pkg: Readonly<Record<string, unknown>>): boolean
   build(build: Build): Promise<Output>
 }
 
@@ -58,7 +60,10 @@ export class Frameworks {
   static readonly ENV = { NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', NUXT_TELEMETRY_DISABLED: '1', ASTRO_TELEMETRY_DISABLED: '1', CI: '1' }
 
   static readonly LIST: readonly Framework[] = [
-    { name: 'electron', label: 'Electron', detect: (deps, pkg, dir) => ElectronApp.detect(deps, pkg, dir), build: (b) => Frameworks.#electron(b) },
+    {
+      name: 'electron', label: 'Electron',
+      detect: (deps, pkg, dir) => ElectronApp.detect(deps, pkg, dir), built: (dir, pkg) => ElectronApp.prebuilt(dir, pkg), build: (b) => Frameworks.#electron(b),
+    },
     { name: 'next', label: 'Next.js', detect: (deps) => deps.has('next'), build: (b) => Frameworks.#next(b) },
     { name: 'nuxt', label: 'Nuxt', detect: (deps) => deps.has('nuxt') || deps.has('nuxt3'), build: (b) => Frameworks.#nuxt(b) },
     { name: 'sveltekit', label: 'SvelteKit', detect: (deps) => deps.has('@sveltejs/kit'), build: (b) => Frameworks.#sveltekit(b) },

@@ -55,8 +55,14 @@ export class ElectronApp {
     return existsSync(join(resources, '..', 'Frameworks', 'Electron Framework.framework'))
   }
 
+  /** A packaged app's `resources/app`: not a project that depends on Electron, but what a packager made of one. */
+  static prebuilt(dir: string, pkg: Readonly<Record<string, unknown>>): boolean {
+    const deps = ElectronApp.#deps(pkg)
+    return !deps.has('electron') && !deps.has('electron-nightly') && ElectronApp.packaged(dir)
+  }
+
   static async build(b: ElectronBuild, tools: ElectronTools): Promise<ElectronOutput> {
-    if (!ElectronApp.#deps(b.pkg).has('electron') && ElectronApp.packaged(b.dir)) return ElectronApp.#packagedBuild(b)
+    if (ElectronApp.prebuilt(b.dir, b.pkg)) return ElectronApp.#packagedBuild(b)
     const deps = ElectronApp.#deps(b.pkg)
     const build = (b.pkg['scripts'] as Record<string, unknown> | undefined)?.['build']
     const bytecode = ElectronApp.#bytecode(b.dir)
@@ -88,7 +94,10 @@ export class ElectronApp {
     cpSync(b.dir, web, {
       recursive: true,
       verbatimSymlinks: true,
-      filter: (from) => !['.git', '.DS_Store'].includes(relative(b.dir, from).split(sep)[0]!),
+      filter: (from) => {
+        const top = relative(b.dir, from).split(sep)[0]!
+        return top === 'node_modules' || (!SKIPPED.has(top) && top !== '.DS_Store')
+      },
     })
     for (const name of readdirSync(web)) {
       if (!name.endsWith('.asar') || !statSync(join(web, name)).isFile()) continue

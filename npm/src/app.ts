@@ -267,8 +267,11 @@ export class Project {
     const framework =
       own && this.config.type === 'app' ? Frameworks.detect(this.#detecting, this.config.framework) : null
     if (framework) {
-      console.log(`acdev: ${framework.label}: building with its own tools`)
-      await Frameworks.install(this.dir)
+      if (framework.built?.(this.dir, this.pkg)) console.log(`acdev: ${framework.label}: a built app, packaged as it is`)
+      else {
+        console.log(`acdev: ${framework.label}: building with its own tools`)
+        await Frameworks.install(this.dir)
+      }
       const scratch = mkdtempSync(join(tmpdir(), 'acde-'))
       try {
         const built = await framework.build({ id, dir: this.dir, pkg: this.pkg, scratch, bundler: this.#bundler, dev: this.#dev })
