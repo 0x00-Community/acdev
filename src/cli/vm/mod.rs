@@ -22,7 +22,7 @@ const HELP: &str = "Usage: acdev vm <fetch|start|status|wait|stop|view|screensho
   fetch [--qcow2]                Fetch a verified Dopame OS image
   start [--image FILE]           Start a QEMU guest
   status                         Show the saved guest state and readiness
-  wait [--wait SECONDS]          Wait for the guest agent (default 300 seconds)
+  wait [SECONDS]          Wait for the guest agent (default 300 seconds)
   stop                           Stop the QEMU guest
   view                           Open the viewer for a running QEMU guest
   screenshot FILE [--output N]   Take a PNG screenshot (output 0 by default)
@@ -254,6 +254,7 @@ fn command(args: &[String]) -> io::Result<i32> {
         ("status", []) => Ok(machine.status()),
         ("stop", []) => stop::run(&machine),
         ("wait", []) => machine.wait(300),
+        ("wait", [seconds]) => machine.wait(seconds.parse().map_err(io::Error::other)?),
         ("wait", [flag, seconds]) if flag == "--wait" => machine.wait(seconds.parse().map_err(io::Error::other)?),
         ("view", []) => machine.view(),
         ("screenshot", [file]) => machine.screenshot(file, 0),
