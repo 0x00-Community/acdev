@@ -1,7 +1,8 @@
 import {
-  chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeSync,
+  chmodSync, closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeSync,
 } from 'node:fs'
 import { dirname, isAbsolute, join, normalize, relative, sep } from 'node:path'
+import { readHeader, validName } from './runtime/asar/archive.ts'
 
 interface Entry {
   readonly files?: Record<string, Entry>
@@ -29,26 +30,17 @@ export class Asar {
   static header(archive: string): { readonly root: Entry; readonly base: number } {
     const fd = openSync(archive, 'r')
     try {
-      const sizes = Buffer.alloc(8)
-      if (readSync(fd, sizes, 0, 8, 0) !== 8) throw new Error(`${archive}: not an asar archive (too short)`)
-      if (sizes.readUInt32LE(0) !== 4) throw new Error(`${archive}: not an asar archive (header pickle size is not 4)`)
-      const headerSize = sizes.readUInt32LE(4)
-      if (headerSize < 8) throw new Error(`${archive}: not an asar archive (header too short)`)
-      const header = Buffer.alloc(headerSize)
-      if (readSync(fd, header, 0, headerSize, 8) !== headerSize) throw new Error(`${archive}: the header is cut short`)
-      const length = header.readUInt32LE(4)
-      if (8 + length > headerSize) throw new Error(`${archive}: the header's JSON runs past the header`)
-      const root = JSON.parse(header.subarray(8, 8 + length).toString('utf8')) as Entry
+      const { json, base } = readHeader({ readSync, fstatSync }, fd, archive)
+      const root = json as Entry
       if (!root || typeof root !== 'object' || !root.files) throw new Error(`${archive}: the header has no root folder`)
-      return { root, base: 8 + headerSize }
+      return { root, base }
     } finally {
       closeSync(fd)
     }
   }
 
-  /** One path component an archive may name: not empty, `.` or `..`, and no separator or NUL. */
   static validName(name: string): boolean {
-    return name !== '' && name !== '.' && name !== '..' && !/[/\\\0]/.test(name)
+    return validName(name)
   }
 
   /** Whether `dir`'s file system treats names that differ only in case as the same (macOS and Windows by default). */

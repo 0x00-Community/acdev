@@ -48,7 +48,25 @@
   `MonacoPerformanceMarks.getMarks()` (渲染进程) 和 `vscode.context.configuration().perfMarks` (主进程), 标记都是墙上时间; 原生的用 `--remote-debugging-port`
   从 CDP 读同样两份, `--user-data-dir` / `--extensions-dir` 指到别处.
 - **后端运行时**: 清单 `backend.runtime: 'node'` (libacde `docs/agents/web/backend.md`), 两个都有时用 Node.js 起主进程: Electron 主进程就是 Node, VS Code 要
-  `module.registerHooks` (Bun 没有). 主进程起来先挂 `original-fs` / `node:original-fs` → `node:fs` (Node 用 `registerHooks` 的 resolve, Bun 用 `Bun.plugin` 的虚拟模块).
+  `module.registerHooks` (Bun 没有). 主进程和 utility 进程起来先装 asar 支持 (下一条), `original-fs` / `node:original-fs` 是装之前抄下的 fs (Node 用 `registerHooks`
+  的 resolve + load: `require` 时给 CommonJS 源码, `import` 时给带具名导出的 ESM 源码, 都读同一个全局; Bun 用 `Bun.plugin` 的虚拟模块).
+- **asar 文件系统** (`runtime/asar/`, 照 Electron 的 `lib/node/asar-fs-wrapper.ts`): Electron 的主进程里 `fs` 看得进 `.asar` 归档, 应用靠这个从归档里
+  `require` 代码、读页面 (Obsidian 的 `app.asar` 只是个加载器, 真正的代码在 `Resources/obsidian.asar`, 还会把更新下成 `userData/obsidian-<版本>.asar` 再载;
+  它的 `app://` 页面由主进程按归档里的路径读). 所以不在打包时解开这些归档, 而是在主进程里做一个只读的归档文件系统, 运行时才出现的归档也照样能用.
+  - 认路径 (`AsarFs.split`): 路径里有以 `.asar` 结尾 (不分大小写) 的一段时, 从最深的这样一段往上找第一个是普通文件的 (目录叫 `x.asar` 的照旧是目录,
+    VS Code 解开的 `node_modules.asar`; 不存在的照旧给 `ENOENT`), 它就是归档, 后面的段是归档里的路径. 归档文件本身读起来是归档的根目录 (`stat` 是目录,
+    `readFile` 是 `EISDIR`), 同 Electron; 要读归档文件本身用 `original-fs`. `process.noAsar` 或 `ELECTRON_NO_ASAR` 时一律不认.
+  - 包了的: `stat` / `lstat` (按归档文件自己的 stat 改 mode、size、ino; `bigint` 也行)、`exists`、`access` (`W_OK` 给 `EACCES`)、`realpath` (含 `.native`)、
+    `readFile`、`readdir` (`withFileTypes`、`recursive`)、`open` (只读; 打包在里面的文件抄到本进程的 0700 临时目录再开, `unpacked` 的开 `.unpacked` 里的)、`copyFile`,
+    各有同步、回调、`fs.promises` 三种. 就地改 `node:fs` 这个模块对象 (同 Electron), 所以 shim 自己 (`protocol.registerFileProtocol` 读文件、窗口经
+    主进程的 `fs` 调用) 也看得见归档; `createReadStream` 经被包过的 `open` 也能读. 没包的 (写、`mkdir`、`watch`、`opendir`) 由系统报错 (归档是个文件, 下面的路径都是 `ENOTDIR`), 归档只读.
+  - 归档当不可信输入 (`asar/archive.ts`, 打包时解归档的 `asar.ts` 用同一个 `readHeader`): 头长不能超出文件; 头一次读完转成 Map (查名字碰不到
+    原型上的 `constructor`、`__proto__`); 每个名字是一个普通路径分量; 文件的 `offset + size` 不能超出数据区; 链接的目标相对归档根, 规范化后出了归档或是绝对路径
+    就整个归档无效 (`Invalid package`); 链接最多跟 40 跳 (`ELOOP`); `unpacked` 的文件要是 `.unpacked` 目录里的普通文件 (lstat 不跟链接, 所在目录 realpath 在里面).
+  - 模块: `module.registerHooks` 的 resolve 对父模块在归档里、或说明符落进归档的, 按 Node 的规则在被包过的 fs 上找 (`AsarResolver`: 文件和扩展名、目录的
+    `package.json` `main` 和 `index`、往上逐级的 `node_modules`、`exports` / `imports` 的条件和 `*` 模式), 归档里的 `electron` 解析到 shim (同 Electron
+    的内建模块); load 读源码, 格式按扩展名和最近的 `package.json` 的 `type`. 归档里的原生模块: `process.dlopen` 换成 `.unpacked` 里的真文件, 打包在里面的抄出来再载.
+    没有 `registerHooks` 的运行时 (Bun、Node 22.15 之前) 只有 fs 这层; 主进程或 utility 进程的入口在归档里时起动就报错说明.
 - **文件对话框**: `dialog.showOpenDialog` / `showSaveDialog` 请一个窗口调 `acde:fs.choose` (libacde `docs/agents/web/fs.md`「选路径」: 宿主的选择面板, 交回绝对路径, 只给有后端、
   声明了 `fs.paths` 的应用): `properties` 的 `openDirectory` (没有 `openFile`) 选文件夹、`multiSelections` 多选, `filters` 的扩展名换成 `*.ext`, 保存时 `defaultPath` 的文件名当建议名.
   `*Sync` 版回 `undefined` 并提示: 主进程等不了窗口.
@@ -180,6 +198,9 @@
 - `test/electron/shim.test.ts`: 编解码、加速键、菜单摊平、地址换算, 以及主进程 hub 的端到端 (启动页认领、`send` 的顺序、`invoke` 的报错、第二个窗口的 `open` 调用、
   `close` 的拦截、`webContents.postMessage` 的端口在页面一侧收发和关闭、`event.ports`、`webContents.ipc` 优先、utility 进程的 `parentPort` / argv / 页面交来的端口).
   `test/electron/ports.test.ts`: `PortRouter` 本身 (排队到 `start`、端口随端口转移、关闭、跨链路的端点). `test/electron/framework.test.ts`: 认框架、包里有什么、没什么.
+  `test/electron/asar-fs.test.ts`: 归档文件系统 (在 fs 的副本上包, 不碰测试进程的 fs): 读、目录、链接、只读、`open` 的副本、`original-fs` / `noAsar`、
+  有敌意的归档 (原型上的名字、出归档的链接、坏名字、数据出界、头长超出文件、链接成环、`.unpacked` 里指出去的链接); 起 Node 子进程验 `require` / `import`
+  从归档里载 (`node_modules`、`exports`、json、`electron`、`original-fs`) 和归档里的原生模块. 写归档的辅助在 `test/electron/asar-archive.ts`.
   `test/electron/asar.test.ts`: 按 @electron/asar 的格式现写归档, 解包 (unpacked、链接、执行位) 和拒收 (坏名字、已存在的目标、出归档的链接、同名 (大小写/NFC)、unpacked 里的链接、缺 unpacked 文件、不是归档), 打包好的应用的认法和构建.
   `test/electron/addons.test.ts`: `test/fixtures/addons/` 里 zig 交叉编的小库 (`make.sh` 重做; ELF x64/arm64、PE、Mach-O 和 universal; N-API、ABI 137、老式、不注册) 的格式/架构/ABI 和判定.
 - 发版: `scripts/dist.ts` 把两份 bundle 嵌进 CLI (`ACDEV_ELECTRON_JSON`); 打包去掉空白 (否则 Bun 在每个模块前留 `// <路径>` 注释, 带出构建机路径), 发出去的 CLI 构建出的应用里查过没有路径.

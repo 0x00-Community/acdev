@@ -6,53 +6,9 @@ import { AppPackage } from '../../src/package.ts'
 import { ElectronApp } from '../../src/electron/framework.ts'
 import { Frameworks } from '../../src/build/frameworks.ts'
 import { cleanup, tmp, WINDOWS } from '../helpers.ts'
+import { archive, executable, link, unpacked } from './asar-archive.ts'
 
 afterAll(cleanup)
-
-class Special {
-  readonly kind: 'link' | 'unpacked' | 'executable'
-  readonly text: string
-  constructor(kind: Special['kind'], text: string) {
-    this.kind = kind
-    this.text = text
-  }
-}
-type Tree = { [name: string]: string | Special | Tree }
-const link = (target: string) => new Special('link', target)
-const unpacked = (text: string) => new Special('unpacked', text)
-const executable = (text: string) => new Special('executable', text)
-
-/** Writes an archive the way @electron/asar does: a pickled size, a pickled JSON header, then the file data. */
-function archive(file: string, tree: Tree): void {
-  const blobs: Buffer[] = []
-  let offset = 0
-  const header = (node: Tree): object => {
-    const files: Record<string, object> = {}
-    for (const [name, value] of Object.entries(node)) {
-      const leaf = value instanceof Special ? value : null
-      if (typeof value === 'string' || leaf?.kind === 'executable') {
-        const data = Buffer.from(typeof value === 'string' ? value : leaf!.text)
-        files[name] = { size: data.length, offset: String(offset), ...(leaf && { executable: true }) }
-        blobs.push(data)
-        offset += data.length
-      } else if (leaf?.kind === 'link') files[name] = { link: leaf.text }
-      else if (leaf?.kind === 'unpacked') files[name] = { size: Buffer.byteLength(leaf.text), unpacked: true }
-      else files[name] = header(value as Tree)
-    }
-    return { files }
-  }
-  const json = Buffer.from(JSON.stringify(header(tree)))
-  const padded = (json.length + 3) & ~3
-  const pickle = Buffer.alloc(8 + padded)
-  pickle.writeUInt32LE(4 + padded, 0)
-  pickle.writeUInt32LE(json.length, 4)
-  json.copy(pickle, 8)
-  const sizes = Buffer.alloc(8)
-  sizes.writeUInt32LE(4, 0)
-  sizes.writeUInt32LE(pickle.length, 4)
-  mkdirSync(dirname(file), { recursive: true })
-  writeFileSync(file, Buffer.concat([sizes, pickle, ...blobs]))
-}
 
 function write(file: string, text: string): void {
   mkdirSync(dirname(file), { recursive: true })
@@ -189,4 +145,7 @@ describe('a packaged Electron app (resources/app) as an acde app', () => {
     expect(existsSync(join(dir, 'node_modules.asar'))).toBe(true)
     expect(statSync(join(dir, 'node_modules.asar')).isFile()).toBe(true)
   })
+
+
 })
+

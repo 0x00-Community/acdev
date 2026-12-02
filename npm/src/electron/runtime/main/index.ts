@@ -14,6 +14,7 @@ import { utilityProcessModule } from './utility.ts'
 import { BrowserWindow, PreventableEvent, WebContents, Windows, type BrowserWindow as Window } from './windows.ts'
 import { GLOBAL, PORT } from '../protocol.ts'
 import { originalFs } from '../original-fs.ts'
+import { asarSupport } from '../asar/modules.ts'
 
 export { originalFs }
 
@@ -213,13 +214,15 @@ export function packagedArgv(argv: readonly string[]): string[] {
 }
 
 export async function start(config: ShimConfig): Promise<void> {
-  originalFs()
+  const support = asarSupport()
   process.argv = packagedArgv(process.argv)
   const electron = electronModule(config)
   ;(globalThis as Record<symbol, unknown>)[Symbol.for(GLOBAL)] = electron
   process.on('uncaughtException', (error) => note(`uncaught exception in the main process: ${error.stack ?? error}`))
   process.on('unhandledRejection', (reason) => note(`unhandled rejection in the main process: ${(reason as Error)?.stack ?? reason}`))
   const main = path.resolve(config.appPath, config.main)
+  if (!support.modules && support.asar.split(main))
+    throw new Error(`[electron] the app is in ${config.appPath}, an asar archive; loading modules from an archive needs Node.js 22.15 or later (module.registerHooks)`)
   if (config.module) await import(pathToFileURL(main).href)
   else createRequire(main)(main)
 }

@@ -1,6 +1,6 @@
 import type { EventEmitter as NodeEmitter } from 'node:events'
 import { Codec } from '../codec.ts'
-import { originalFs } from '../original-fs.ts'
+import { asarSupport } from '../asar/modules.ts'
 import { netRequest } from '../net-request.ts'
 import { PortRouter, type PortLink } from '../main/ports.ts'
 import { GLOBAL, UTILITY_ENV, type FromChild, type ToChild, type UtilitySetup } from '../protocol.ts'
@@ -104,7 +104,7 @@ process.on('message', (raw: unknown) => {
 })
 process.on('disconnect', () => process.exit(0))
 send({ t: 'ready' })
-originalFs()
+const support = asarSupport()
 setProcess(setup, parentPort)
 ;(globalThis as Record<symbol, unknown>)[Symbol.for(GLOBAL)] = {
   parentPort,
@@ -120,4 +120,6 @@ setProcess(setup, parentPort)
     isTrustedAccessibilityClient: () => false,
   },
 }
+if (!support.modules && support.asar.split(setup.module))
+  throw new Error(`[electron] utilityProcess ${setup.module} is in an asar archive; loading modules from an archive needs Node.js 22.15 or later (module.registerHooks)`)
 await import(pathToFileURL(setup.module).href)
