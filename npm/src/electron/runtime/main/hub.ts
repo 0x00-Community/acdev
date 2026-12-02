@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { Codec, type Packed } from '../codec.ts'
-import { BASE, SOCKET, WINDOW_HEADER, type Blocking, type Down, type Hello, type Up, type Welcome } from '../protocol.ts'
+import { BASE, BOOT_PAGE, SOCKET, START, WINDOW_HEADER, type Blocking, type Down, type Hello, type Up, type Welcome } from '../protocol.ts'
 import { Reassembly, Wire, type Item } from '../wire.ts'
 import { Places } from './config.ts'
 
@@ -37,6 +37,9 @@ export interface HubOwner {
   protocol(scheme: string, request: Request): Promise<Response> | null
   node(doc: Doc, module: string, member: string, args: unknown[]): Promise<unknown>
   prefs(window: number): { readonly contextIsolation: boolean } | null
+  /** the page a window that asks for the entry opens at, once it has one; null: the boot page */
+  start(window: number, bw: number | null, left: AbortSignal): Promise<string | null>
+  bootPage(): string
 }
 
 interface Socket {
@@ -112,12 +115,42 @@ export class Hub {
     const url = new URL(request.url ?? '/', 'http://acde.local')
     try {
       if (url.pathname === `${BASE}/rpc` && request.method === 'POST') return await this.#rpc(request, response)
+      const reading = request.method === 'GET' || request.method === 'HEAD'
+      if (url.pathname === START && reading) return await this.#start(url, request, response)
+      if (url.pathname === BOOT_PAGE && reading) return this.#boot(response)
       if (url.pathname.startsWith(`${BASE}/protocol/`)) return await this.#protocol(url, request, response)
       response.writeHead(404, { 'content-type': 'text/plain' }).end(`${url.pathname}: not an Electron endpoint`)
     } catch (error) {
       if (!response.headersSent) response.writeHead(500, { 'content-type': 'application/json' })
       response.end(JSON.stringify({ ok: false, value: this.codec.encode(error) }))
     }
+  }
+
+  /**
+   * The entry of every window. A runtime that takes the address a redirect lands on (`acde-document: 1`) is sent to
+   * the page its BrowserWindow loads, as soon as there is one: the window opens straight at it, or to the boot page
+   * when no BrowserWindow takes it. An older runtime gets the boot page here. The boot page says hello and navigates later.
+   */
+  async #start(url: URL, request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const sender = Hub.sender(request)
+    if (sender === null) {
+      response.writeHead(403, { 'content-type': 'text/plain' }).end('the request names no window (the runtime sets acde-window)')
+      return
+    }
+    const given = url.searchParams.get('bw')
+    const bw = given !== null && /^\d{1,15}$/.test(given) ? Number(given) : null
+    const left = new AbortController()
+    response.on('close', () => left.abort())
+    if (request.headers['acde-document'] !== '1') return this.#boot(response)
+    const target = await this.#owner.start(sender, bw, left.signal)
+    if (left.signal.aborted) return
+    // the entry itself is not a page a window can show (a BrowserWindow that loads the app's folder): no redirect to it
+    const page = target && new URL(target).pathname !== START ? target : `http://acde.local${BOOT_PAGE}`
+    response.writeHead(302, { location: page, 'cache-control': 'no-store' }).end()
+  }
+
+  #boot(response: ServerResponse): void {
+    response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(this.#owner.bootPage())
   }
 
   async #protocol(url: URL, request: IncomingMessage, response: ServerResponse): Promise<void> {

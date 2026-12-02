@@ -1,6 +1,6 @@
 import { Buffer } from 'buffer'
 import * as events from 'events'
-import { BOOT_PAGE, PROTOCOL_PREFIX, REQUEST_KIND, type MenuNode, type Welcome, type WindowInfo } from '../protocol.ts'
+import { BOOT_PAGE, PROTOCOL_PREFIX, REQUEST_KIND, START, type MenuNode, type Welcome, type WindowInfo } from '../protocol.ts'
 import { CjsLoader } from './cjs.ts'
 import { ElectronBindings } from '../bindings.ts'
 import { IpcRenderer, contextBridge, pathModule, processObject, unsupported, webFrame, webUtils } from './electron.ts'
@@ -53,7 +53,8 @@ export interface IsolatedWorld {
 export async function start(world: IsolatedWorld | null, transport: Transport): Promise<void> {
   const page = window as unknown as Window & Record<string, unknown>
   const acde = ((await import('acde:window')) as { window: AcdeWindow }).window
-  const boot = location.pathname === BOOT_PAGE
+  // the boot page; an older runtime shows it at the entry
+  const boot = location.pathname === BOOT_PAGE || location.pathname === START
 
   async function openModule(): Promise<OpenFn> {
     return ((await import('acde:open')) as { open: OpenFn }).open
@@ -219,8 +220,16 @@ export async function start(world: IsolatedWorld | null, transport: Transport): 
       await open(url.startsWith('file:') ? { kind: 'open-file', url } : { kind: 'open-link', url })
     },
     open: async (id: number, size: [number, number], parent: number | null, modal: boolean) => {
-      const opened = openModule().then((open) =>
-        open(welcome.appId, { kind: REQUEST_KIND, bw: id }, { newWindow: true, size, hidden: true, ...(parent !== null && { parent, modal }) }))
+      const open = await openModule()
+      const request = { kind: REQUEST_KIND, bw: id }
+      const options = { newWindow: true, size, hidden: true, ...(parent !== null && { parent, modal }) }
+      // the window opens at the entry, which names its BrowserWindow, and goes straight on to its page
+      const opened = open(welcome.appId, request, { ...options, path: `${START}?bw=${id}` }).catch((error: { status?: number }) => {
+        // a runtime that knows no options.path: the window opens at the entry as it is, and its boot page claims it (the request names it)
+        if (error?.status === 400) return open(welcome.appId, request, options)
+        throw error
+      })
+      // a destroy that arrives meanwhile closes this page only once the open settled (Zettlr destroys its splash as it opens the main window)
       opening.add(opened)
       try {
         return { window: (await opened).window ?? null }

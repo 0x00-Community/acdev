@@ -61,7 +61,7 @@ describe('an Electron project as an acde app', () => {
     expect(existsSync(join(web, 'dist'))).toBe(false)
     expect(readFileSync(join(web, 'node_modules', 'electron', 'index.js'), 'utf8')).toContain("Symbol.for(\"acde.electron\")")
     expect(JSON.parse(readFileSync(join(web, 'node_modules', 'electron', 'package.json'), 'utf8')).version).toBe('39.2.4')
-    expect(existsSync(join(web, built.page))).toBe(true)
+    expect(built.page).toBeNull() // server-rendered: the main process sends a window on to its page
     expect(existsSync(join(web, built.app.preload))).toBe(true)
     const server = readFileSync(join(built.server.dir, built.server.entry), 'utf8')
     expect(server).toContain('"main":"src/main.js"')

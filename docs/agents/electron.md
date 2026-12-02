@@ -13,8 +13,9 @@
 - **包的布局**: `web/` 是工程本身 (去掉 `node_modules`、`.git`、点开头的目录 (`main` 所在的那个除外: Electron Forge 构建进 `.webpack` / `.vite`)、打包器输出: electron-builder 的 `directories.output` (缺省 `dist`) 里有
   `builder-effective-config.yaml` 或安装包时、`release`、`out/make`), 加生产依赖 (`dependencies` + `optionalDependencies` 的闭包, 按 Node 的查找从工程目录往上找,
   符号链接解开, 同名不同版本的放进依赖它的包的 `node_modules`), 加 `web/node_modules/electron` (换成 acdev 的: `index.js` / `index.mjs` 都取
-  `globalThis[Symbol.for('acde.electron')]`, `index.mjs` 逐个导出 `ElectronShim.EXPORTS`), 加 `web/__acde_electron/` (`boot.html` 启动页、`renderer.js` 预加载模块).
-  `backend/` 是 `server.js` (把工程信息交给 `start`)、`electron-main.js` (主进程一侧)、`electron-utility.js` (utility 进程一侧) 和 acde-listen.js. 清单: `entry` 是启动页, `window.preload` 是
+  `globalThis[Symbol.for('acde.electron')]`, `index.mjs` 逐个导出 `ElectronShim.EXPORTS`), 加 `web/__acde_electron/renderer.js` (预加载模块).
+  `backend/` 是 `server.js` (把工程信息交给 `start`)、`electron-main.js` (主进程一侧)、`electron-utility.js` (utility 进程一侧) 和 acde-listen.js. 清单: `entry` 是后端渲染的 `/` (框架输出 `page: null`,
+  窗口的第一个请求由 hub 回答, 见下面「窗口身份」), `window.preload` 是
   `renderer.js`, `backend` 端口 39517、`lifetime: 'app'`, `multiple: true`, `requests: ['electron-window']`, `capabilities.open` 加上自己 (开自己的新窗口要它),
   `capabilities.fs.paths: true` (文件对话框要宿主路径).
 - **打包好的应用** (`ElectronApp.packaged`): 没有 `electron` 依赖、但 `main` 是字符串, 且目录里有 `*.asar` / `*.asar.unpacked`, 或上一级 (`Resources/`) 有 `electron.asar` /
@@ -89,8 +90,8 @@
 
 - 主进程是应用的后端 (`backend.lifetime: 'app'`: 本地会话里这个应用的窗口共用一个, 页面导航、重载不重起, 最后一个窗口关掉才停, 见 libacde
   `docs/agents/web/backend.md`「后端的寿命」). 它在后端端口上起一个 HTTP 服务 (`main/hub.ts`), 页面经同源路径 `/__acde_electron/` 连它:
-  每个文档一条 WebSocket (`/__acde_electron/socket`, `wire.ts`), 两个方向都走它; 另有 `POST /rpc` (只给阻塞页面线程的调用, 见「同步调用不排队」)
-  和 `protocol/` (应用的 scheme). 套接字关了算文档没了.
+  每个文档一条 WebSocket (`/__acde_electron/socket`, `wire.ts`), 两个方向都走它; 另有 `GET /` (窗口的入口, 见「窗口身份」)、`GET /__acde_electron/boot.html`
+  (启动页)、`POST /rpc` (只给阻塞页面线程的调用, 见「同步调用不排队」) 和 `protocol/` (应用的 scheme). 套接字关了算文档没了.
 - **通道的格式** (`wire.ts` `Wire`): 一条消息是一批 (一个任务里攒下的都在一批里, 按序): `u32` 条数, 每条是头 (JSON, 操作和序号等)、值 (codec 的 JSON, 可无) 和
   若干块字节 (值里的 Buffer / TypedArray / ArrayBuffer 按序号指到这里, `Codec.pack`, 不再 base64). 一批大于 1 MiB 时拆成几条套接字消息, 每条第一个字节 1 表示后面还有、
   0 是最后一条 (运行时的 WebSocket 收不下几 MiB 的单条消息; `Reassembly` 拼回, 一批至多 1 GiB). hub 的 `ws` (`noServer`) 单条消息上限 1 MiB 多一点, 超了断开 (1009);
@@ -99,11 +100,11 @@
 - 谁连得上: 后端的 `listen` 被 acde-listen 换成每用户 0700 目录里的 unix socket (Windows 是通道或 ACL 只给本用户的目录), 运行时只把这个应用自己的页面的同源请求
   路由过去, 本机别的程序和网络连不上.
 - 谁是谁: 同一个应用的窗口权限不同 (沙箱窗口 / 有 Node.js 的窗口), 所以 hub 不信页面自报的身份. 运行时给到后端的每个请求写上 `acde-window` (发请求的窗口号,
-  页面改不了, 见 libacde `docs/agents/web/backend.md`, WebSocket 的升级请求也有), hub 只认它 (`Hub.sender`): 没有这个头的升级 403、`/rpc` 拒绝.
+  页面改不了, 见 libacde `docs/agents/web/backend.md`, WebSocket 的升级请求也有), hub 只认它 (`Hub.sender`): 没有这个头的升级 403、入口 403、`/rpc` 拒绝.
   一条套接字只属于升级时的那个窗口, 上面第一条必须是 hello (之前别的都断开), 只能一次 (第二次断开); hello 里自报的窗口号和套接字的不同拒绝; 之后的条目都是这个文档的,
   不带 `doc` 号, 别的文档的端口号不认 (`ports.owns`). 一个窗口同时只认一个活着的文档 (`#greeting` / `#leaving` 跨套接字算: 另一条套接字上的 hello 等旧文档走, 3 秒还在就拒).
-  `/rpc` 的阻塞调用照旧带 `doc`, 文档须属于这个窗口. 新窗口只能由主进程正在开的那个 `BrowserWindow` (`#opening`) 的启动页认领, 开窗口的页面回报的窗口号不用;
-  一个已经属于某个 `BrowserWindow` 的窗口再说自己是启动页也认领不了别的. Node.js 调用按窗口的 `webPreferences` 放行. 同一个 `doc` 号只能 hello 一次.
+  `/rpc` 的阻塞调用照旧带 `doc`, 文档须属于这个窗口. 新窗口只能由主进程正在开的那个 `BrowserWindow` (`#opening`) 认领: 新窗口自己的入口请求 (`/?bw=`, 见下)
+  或它的启动页的 hello 说出 `bw`, 开窗口的页面回报的窗口号不用; 一个已经属于某个 `BrowserWindow` 的窗口再要入口只回到自己的页面, 再说自己是启动页也认领不了别的. Node.js 调用按窗口的 `webPreferences` 放行. 同一个 `doc` 号只能 hello 一次.
 - **preload 在隔离世界里** (清单 `window.world: 'isolated'`, 见 libacde `docs/agents/runtime/realms.md`「隔离世界」): `renderer.js` 和应用的 preload、我们的
   `ipcRenderer` / 通道 / Node 桥都在这个窗口的隔离世界里, 有自己的全局和内建; 页面改 `fetch`、`JSON`、`Array.prototype` 也看不到通道上的东西, 拿不到 `doc` 号.
   `contextBridge.exposeInMainWorld` 用 `acde:world` 的 `exposeInMainWorld` (抄数据, 函数变成页面的函数, promise 和错误两边都过; 类实例抄成普通对象, 同 Electron),
@@ -117,13 +118,24 @@
   套接字和 utility 进程上用 `pack` / `unpack` (字节放在旁边, 打包时拷一份, 之后发送方改了也不影响); 只能走文本的地方 (`/rpc`) 用 `encode` / `decode` (字节 base64).
   解出的类型只认 TypedArray / DataView / ArrayBuffer / Buffer, 对方写别的名字当 Uint8Array, 不去构造全局里的别的东西.
 - **窗口身份**: 一个 `BrowserWindow` 是应用的一个 acde 窗口 (实例). 页面的 `acde.window.id` 是窗口号, hello 时报给主进程.
-  - 应用一启动, 运行时开的第一个窗口是启动页; 它没有 `electron-window` 请求, 主进程把它交给第一个 `BrowserWindow` (还没建就排队等, `#unbound` / `#waiting`).
-  - 之后的 `BrowserWindow` 由主进程请一个开着的页面调 `acde.open(<自己>, {kind: 'electron-window', bw}, {newWindow, size, parent, modal})`; 新窗口的启动页从
-    请求里拿到 `bw`, 开窗口的页面也回报窗口号, 两条路哪条先到都行.
-  - 启动页拿到要载入的地址 (`loadFile` / `loadURL`) 后 `location.replace`; 换了文档套接字会断, 15 秒内同一窗口号的新文档 hello 上来就接上, 否则算渲染进程没了.
+  - 入口是后端渲染的 `/`: 窗口一开, 运行时就向后端要文档 (带 `acde-window` 和 `acde-document: 1`, 后者说运行时会照重定向落到的地址建文档, libacde
+    `docs/agents/web/web-apps.md`). hub (`Hub.#start` → `Windows.start`) 扣着这个请求, 等认领这个窗口的 `BrowserWindow` 有了地址 (`whenUrl`: `loadFile` / `loadURL`),
+    回 302 到那一页: 窗口直接开在应用的第一页上, 预加载在那一页上 hello, 不再先载启动页、hello、再跳 (少一次页面线程的停和起).
+  - 谁认领: 已经属于某个 `BrowserWindow` 的窗口 (重载了入口, 如 `acdev dev` 的重载) 回到它的页面; `?bw=<号>` 是主进程正在开的那个 (`#opening`); 都不是时, 有在等窗口的
+    `BrowserWindow` (`#waiting`) 就给它, 应用还一个都没建 (启动时运行时开的第一个窗口) 就等下一个建的 (`#launching`, 10 秒).
+  - 认领不了 (没有 `BrowserWindow` 要它、另一个实例、一个要显示的 `BrowserWindow` 1 秒还没地址 (Electron 马上显示空白窗口), 藏着的 10 秒) 时 302 到启动页
+    (`/__acde_electron/boot.html`, hub 供); 不带 `acde-document` 的运行时 (更早的) 在 `/` 上直接得到启动页. 启动页照旧: hello 时没有 `bw` 的交给第一个 `BrowserWindow`
+    (`#unbound`), 拿到地址后 `location.replace`; 换了文档套接字会断, 15 秒内同一窗口号的新文档 hello 上来就接上, 否则算渲染进程没了.
+  - 之后的 `BrowserWindow` 由主进程请一个开着的页面调 `acde.open(<自己>, {kind: 'electron-window', bw}, {newWindow, size, parent, modal, path: '/?bw=<号>'})`
+    (libacde 的 `apps.open` 选项 `path`); 新窗口的入口请求带着 `bw`, 直接到它的页面. 运行时不认 `path` (400) 时不带它再开一次, 新窗口的启动页从请求里拿到 `bw`.
+  - 一个窗口只在它没有活着的文档时才被认领 (`#quiet`, 同 hello 的 `#leaving`: 等 3 秒, 还有就给启动页), 所以入口请求不能替一个正显示着页面的窗口认领 `BrowserWindow`.
+  - 第一个 `BrowserWindow` 认领了一个启动窗口后 2 秒 (`SPARE_MS`) 还在等的启动窗口 (主进程重起后它的窗口比原来少) 拿到启动页, hello 时直接关掉 (`#spare`),
+    不发 `second-instance`, 同没人认领的启动页.
+  - 入口把窗口送走之后、它的页面 hello 之前主进程又 `loadURL` 了: 欢迎消息的 `navigate` 是那个新地址 (`#elsewhere`, 不比片段), 页面接着过去.
+  - 入口请求的连接断了 (窗口关了) 而 `BrowserWindow` 还没有文档: 15 秒内没有它的文档 hello 就算关了. `BrowserWindow` 载应用目录本身 (`/`) 时去启动页, 不重定向到入口自己.
   - 开新窗口要借一个页面, 所以借哪个要挑: 正在离开的文档 (`Doc.leaving`: 主进程让它 `navigate` / `reload`、启动页被交了地址、页面报了 `navigating`;
     同文档的导航报回 `loaded` 时清掉) 不借, 调用会随它丢掉; 已经销毁的窗口不借; 优先不在关的, 都在关时借在关的 (见下). 借的文档在答复前没了, 换一个再开
-    (`#open` 重试), 不当作开失败. 都没有就排队, 下一个文档接上时开. 带 `bw` 的启动页认领正在开或还在排队、还没绑窗口的那个; 认领不了的
+    (`#open` 重试), 不当作开失败. 都没有就排队, 下一个文档接上时开. 带 `bw` 的入口请求 (或启动页) 认领正在开或还在排队、还没绑窗口的那个; 认领不了的
     (重试时多开出来的) 当没人要的启动页, 2 秒后关.
   - `destroy()` 不当场发给页面, 而是 `setImmediate` 之后: Zettlr 先 `closeSplashScreen()` (销毁唯一的窗口) 再同步建主窗口, 这样开主窗口的调用先到启动屏的页面,
     页面的 `destroy` 等手上的 `open` 落定才 `acde.close()` (`opening`), 新窗口的启动页带着 `bw` 来认领. 窗口的文档正在离开时销毁它, 不发 `destroy`
@@ -244,8 +256,8 @@
   模块、fetch、样式表、字体、图片、Worker 都从 hub 取 (libacde `docs/agents/web/web-apps.md`「地址别名」). 主进程之后才注册的 scheme (`Windows.registerProtocol`
   第一次见到它时) 由 hub 对每个还在的文档发 `alias` 调用, 页面照样设上别名; file / http / https 不发.
 - `test/electron/wire.test.ts`: 打包的值 (字节旁放、打包时拷贝、坏序号、不构造别的类型)、通道格式 (先后、分块拼回、各种坏批).
-- `test/electron/shim.test.ts`: 编解码、加速键、菜单摊平、地址换算, 以及主进程 hub 的端到端 (页面一侧是带 `acde-window` 的 WebSocket: 启动页认领、一个任务的消息一批到、
-  `send` 的顺序、`invoke` 的报错、阻塞调用、第二个窗口的 `open` 调用、拒收 (没有窗口头、别的窗口号、hello 两次、hello 之前的条目、坏批、超长消息)、
+- `test/electron/shim.test.ts`: 编解码、加速键、菜单摊平、地址换算, 以及主进程 hub 的端到端 (页面一侧是带 `acde-window` 的 WebSocket: 入口的扣住与重定向、启动页的认领、
+  一个任务的消息一批到、`send` 的顺序、`invoke` 的报错、阻塞调用、第二个窗口经 `?bw=` 直接到页面、拒收 (没有窗口头、别的窗口号、hello 两次、hello 之前的条目、坏批、超长消息)、
   `close` 的拦截、`webContents.postMessage` 的端口在页面一侧收发和关闭、`event.ports`、`webContents.ipc` 优先、utility 进程的 `parentPort` / argv / 页面交来的端口).
   `test/electron/ports.test.ts`: `PortRouter` 本身 (排队到 `start`、端口随端口转移、关闭、跨链路的端点). `test/electron/framework.test.ts`: 认框架、包里有什么、没什么.
   `test/electron/asar-fs.test.ts`: 归档文件系统 (在 fs 的副本上包, 不碰测试进程的 fs): 读、目录、链接、只读、`open` 的副本、`original-fs` / `noAsar`、
@@ -255,7 +267,7 @@
   `test/electron/addons.test.ts`: `test/fixtures/addons/` 里 zig 交叉编的小库 (`make.sh` 重做; ELF x64/arm64、PE、Mach-O 和 universal; N-API、ABI 137、老式、不注册) 的格式/架构/ABI 和判定.
 - 发版: `scripts/dist.ts` 把两份 bundle 嵌进 CLI (`ACDEV_ELECTRON_JSON`); 打包去掉空白 (否则 Bun 在每个模块前留 `// <路径>` 注释, 带出构建机路径), 发出去的 CLI 构建出的应用里查过没有路径.
 - `acdev dev`: 主进程自己的模块 (`main-files.ts` 从 `main` 顺着相对的 `require` / `import` 找, 不进 `node_modules`) 的摘要写进 `backend/main-files.json`, 它们变了
-  后端目录就变, acdev dev 重起主进程 (共享后端只起一次); 只改页面的文件时主进程不动, 各窗口重载回自己的页面 (启动页回来时主进程让它回到窗口当前的地址).
+  后端目录就变, acdev dev 重起主进程 (共享后端只起一次); 只改页面的文件时主进程不动, 各窗口重载回自己的页面 (重载回到入口, hub 把它重定向到窗口当前的地址).
   主进程重起后, 原来窗口的页面对新主进程是没认领的 (`#unbound`), 第一个 `BrowserWindow` 收养一个, 2 秒后还没人要的关掉, 同 Electron 开发时整个应用重起.
 - 不支持: electron-vite 的 `bytecodePlugin` (把主进程编成只有 Electron 自己的 V8 能跑的字节码), 构建前就报错说明.
 - 隔离世界实测 (探针 + Heynote, 桌面会话): 页面里改掉 `Array.prototype.map`、`JSON.stringify`、`window.fetch` 后 `invoke` 和 `sendSync` 照常, 页面一个都没看到;

@@ -3,6 +3,13 @@ import type { Packed } from './codec.ts'
 export const ELECTRON_VERSION = '39.2.0'
 export const CHROME_VERSION = '142.0.7444.59'
 export const BASE = '/__acde_electron'
+/**
+ * the entry of every window (the package's entry is server-rendered): the hub answers it with a redirect to the
+ * page of the window's BrowserWindow, or the boot page when none takes the window (or the runtime does not take a
+ * redirect's address); `?bw=<id>` names the BrowserWindow a new window is for
+ */
+export const START = '/'
+/** the page a window shows until a BrowserWindow takes it, which says hello and navigates later (the hub serves it) */
 export const BOOT_PAGE = `${BASE}/boot.html`
 /** a page of a scheme the main process serves: `<scheme>/~<host><path>` follows */
 export const PROTOCOL_PREFIX = `${BASE}/protocol/`

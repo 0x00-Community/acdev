@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { BASE, BOOT_PAGE, CHROME_VERSION, GLOBAL, PRELOAD_MODULE } from './runtime/protocol.ts'
+import { CHROME_VERSION, GLOBAL, PRELOAD_MODULE } from './runtime/protocol.ts'
 
 export interface ShimBundles {
   readonly main: string
@@ -74,7 +74,6 @@ export class ElectronShim {
       mkdirSync(dirname(file), { recursive: true })
       writeFileSync(file, text)
     }
-    write(join(web, BOOT_PAGE), ElectronShim.#boot(placement.productName))
     write(join(web, PRELOAD_MODULE), bundles.renderer)
     const pkg = join(web, 'node_modules', 'electron')
     const exportsMap = { types: './index.d.ts', import: './index.mjs', require: './index.js', default: './index.js' }
@@ -113,15 +112,5 @@ export class ElectronShim {
       `await start({ ...${JSON.stringify(config)}, appPath: ${appPath}, resourcesPath: ${layout === 'source' ? webDir : resources}, utility: fileURLToPath(new URL('./electron-utility.js', import.meta.url)) })`,
       '',
     ].join('\n'))
-  }
-
-  static #boot(title: string): string {
-    const escaped = title.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
-    return `<!doctype html>
-<html><head><meta charset="utf-8"><title>${escaped}</title>
-<style>html,body{margin:0;height:100%;background:Canvas;color:CanvasText;font:13px system-ui,sans-serif}
-body{display:flex;align-items:center;justify-content:center}p{opacity:.5}</style>
-</head><body data-acde-electron-boot="${BASE}"><p>${escaped}</p></body></html>
-`
   }
 }

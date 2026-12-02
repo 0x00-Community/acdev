@@ -5,7 +5,7 @@ import { Asar } from './asar.ts'
 import { NativeAddons } from './addons.ts'
 import { ElectronShim } from './shim.ts'
 import { MainFiles } from './main-files.ts'
-import { BOOT_PAGE, ELECTRON_VERSION, PORT, PRELOAD_MODULE, REQUEST_KIND } from './runtime/protocol.ts'
+import { ELECTRON_VERSION, PORT, PRELOAD_MODULE, REQUEST_KIND } from './runtime/protocol.ts'
 
 export interface ElectronBuild {
   readonly dir: string
@@ -22,7 +22,7 @@ export interface ElectronTools {
 
 export interface ElectronOutput {
   readonly web: string
-  readonly page: string
+  readonly page: null
   readonly server: { readonly dir: string; readonly entry: string }
   readonly dotDirs: readonly string[]
   readonly resources?: string
@@ -170,7 +170,8 @@ export class ElectronApp {
     const mainTop = main.split('/')[0]!
     return {
       web,
-      page: BOOT_PAGE.slice(1),
+      // server-rendered: the main process answers a window's first request (its hub's `START`) with the window's page
+      page: null,
       server: { dir: backend, entry: 'server.js' },
       // Electron Forge builds the main script and the pages into .webpack or .vite
       dotDirs: mainTop.startsWith('.') && main.includes('/') ? [mainTop] : [],

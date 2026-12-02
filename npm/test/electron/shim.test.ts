@@ -229,6 +229,12 @@ describe('the main process and its windows', async () => {
     if (!ok) throw decoded
     return decoded
   }
+  /** a window asks for the entry, as the runtime does for its document */
+  const start = (window: number | null, query = '', follows = true) =>
+    fetch(`http://127.0.0.1:${port}/${query}`, {
+      redirect: 'manual',
+      headers: { ...(window !== null && { 'acde-window': String(window) }), ...(follows && { 'acde-document': '1' }) },
+    })
   const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
   /** new windows open through the focused window's page: make that page-1 */
   const focusPage = async () => {
@@ -264,34 +270,44 @@ describe('the main process and its windows', async () => {
     expect(electron['app'].getAppPath()).toBe('/pkg/web')
   })
 
-  test('the launch window is adopted by the first BrowserWindow and sent to the page it loads', async () => {
+  test('the launch window asks for the entry before any BrowserWindow: the first one takes it, and it goes straight to its page', async () => {
+    const asked = start(7)
+    await settle()
     electron['protocol'].handle('probe-app', () => new Response('x'))
-    const boot = await TestPage.open(7)
-    expect(boot.prefs).toBeNull()
-    const booted = await boot.hello('boot-1', 7, 'http://acde.local/__acde_electron/boot.html', { boot: true })
-    expect([booted.bw, booted.userAgent]).toEqual([null, null])
-    expect([booted.appPath, booted.resourcesPath]).toEqual(['/pkg/web', '/pkg/resources'])
-    expect(booted.schemes).toContain('probe-app')
-    electron['protocol'].unhandle('probe-app')
     const window = new electron['BrowserWindow']({ width: 640, height: 480, webPreferences: { preload: '/pkg/web/preload.js' } })
     void window.loadFile('index.html').catch(() => undefined)
-    const { head, args } = await boot.until('call')
-    expect([head.op, ...args]).toEqual(['bound', window.id, 'Probe', 'http://acde.local/index.html'])
-    boot.close()
+    const answer = await asked
+    expect([answer.status, answer.headers.get('location')]).toEqual([302, 'http://acde.local/index.html'])
+    const again = await start(7)
+    expect([again.status, again.headers.get('location')]).toEqual([302, 'http://acde.local/index.html'])
     page = await TestPage.open(7)
     expect(page.prefs).toBe(true)
     const welcome = await page.hello('page-1', 7, 'http://acde.local/index.html')
     expect([welcome.bw, welcome.navigate, welcome.prefs?.preload, welcome.prefs?.sandbox, welcome.prefs?.contextIsolation]).toEqual([
       window.id, null, 'http://acde.local/preload.js', true, true,
     ])
+    expect([welcome.appPath, welcome.resourcesPath]).toEqual(['/pkg/web', '/pkg/resources'])
+    expect(welcome.schemes).toContain('probe-app')
     expect(welcome.versions['electron']).toBe('39.2.0')
     expect(welcome.userAgent).toMatch(/ probe\/1\.2\.3 Chrome\/142\.0\.0\.0 Electron\/39\.2\.0 /)
+    electron['protocol'].unhandle('probe-app')
     expect(window.webContents.isOffscreen()).toBe(false)
     expect(window.webContents.getOwnerBrowserWindow()).toBe(window)
     expect(window.webContents.getLastWebPreferences()?.contextIsolation).toBe(true)
     expect([window.webContents.zoomLevel, window.webContents.zoomFactor]).toEqual([0, 1])
     window.webContents.setUserAgent('Custom/1')
     expect(window.webContents.getUserAgent()).toBe('Custom/1')
+  })
+
+  test('a runtime that does not take redirects, or a window nothing takes, gets the boot page; the entry needs the runtime\'s window', async () => {
+    const old = await start(7, '', false)
+    expect([old.status, old.headers.get('content-type')]).toEqual([200, 'text/html; charset=utf-8'])
+    expect(await old.text()).toContain('<title>Probe</title>')
+    const stranger = await start(13, '?bw=999')
+    expect([stranger.status, stranger.headers.get('location')]).toEqual([302, 'http://acde.local/__acde_electron/boot.html'])
+    const boot = await fetch(`${base}/boot.html`)
+    expect([boot.status, (await boot.text()).includes('data-acde-electron-boot')]).toEqual([200, true])
+    expect((await start(null)).status).toBe(403)
   })
 
   test('BrowserWindow frame, geometry and visibility become calls on the window, and the page tells where it is', async () => {
@@ -385,24 +401,73 @@ describe('the main process and its windows', async () => {
     await expect(blocking({ op: 'sync', doc: 'page-1', seq: 9, channel: 'ask', args: codec.encodeArgs([]) }, 9)).rejects.toThrow('unknown document page-1')
   })
 
-  test('a second BrowserWindow is opened through a page of the app, with its size and parent, and its boot page claims it', async () => {
+  test('a second BrowserWindow opens through a page of the app, at the entry naming it, and goes straight to its page', async () => {
     const parent = electron['BrowserWindow'].fromId(1)
     await focusPage()
     const window = new electron['BrowserWindow']({ width: 420, height: 300, parent })
     const { head, args } = await page.until('call')
     expect([head.op, ...args]).toEqual(['open', window.id, [420, 300], 7, false])
     page.send([{ op: 'reply', id: head.id, ok: true }, { window: 9 }])
-    const boot = await TestPage.open(9)
-    const opened = await boot.hello('boot-9', 9, 'http://acde.local/__acde_electron/boot.html', { boot: true, bw: window.id })
-    expect(opened.bw).toBe(window.id)
+    const asked = start(9, `?bw=${window.id}`)
+    await settle()
     void window.loadFile('child.html').catch(() => undefined)
-    const calls = await boot.calls(3)
-    expect(calls).toEqual([['visible', true], ['activate'], ['navigate', 'http://acde.local/child.html']])
-    boot.close()
+    const answer = await asked
+    expect([answer.status, answer.headers.get('location')]).toEqual([302, 'http://acde.local/child.html'])
     child = await TestPage.open(9)
     const welcome = await child.hello('page-9', 9, 'http://acde.local/child.html')
     expect(welcome.bw).toBe(window.id)
     expect(electron['BrowserWindow'].getAllWindows().length).toBe(2)
+  })
+
+  test('a page the BrowserWindow loads after the entry sent the window on, before its hello, is where the document goes next', async () => {
+    await focusPage()
+    const window = new electron['BrowserWindow']({ width: 300, height: 200, show: false })
+    const { head } = await page.until('call')
+    page.send([{ op: 'reply', id: head.id, ok: true }, { window: 15 }])
+    const asked = start(15, `?bw=${window.id}`)
+    await settle()
+    void window.loadFile('first.html').catch(() => undefined)
+    expect((await asked).headers.get('location')).toBe('http://acde.local/first.html')
+    void window.loadFile('second.html').catch(() => undefined)
+    const late = await TestPage.open(15)
+    const welcome = await late.hello('late-15', 15, 'http://acde.local/first.html')
+    expect([welcome.bw, welcome.navigate]).toEqual([window.id, 'http://acde.local/second.html'])
+    late.close()
+    window.destroy()
+  })
+
+  test('a window that still shows a document is not taken for a BrowserWindow; another window is', async () => {
+    await focusPage()
+    const window = new electron['BrowserWindow']({ width: 300, height: 200, show: false })
+    const { head } = await page.until('call')
+    page.send([{ op: 'reply', id: head.id, ok: true }, { window: 44 }])
+    const shown = await TestPage.open(43)
+    await shown.hello('shown-43', 43, 'http://acde.local/__acde_electron/boot.html', { boot: true })
+    const refused = await start(43, `?bw=${window.id}`)
+    expect(refused.headers.get('location')).toBe('http://acde.local/__acde_electron/boot.html')
+    const asked = start(44, `?bw=${window.id}`)
+    await settle()
+    void window.loadFile('taken.html').catch(() => undefined)
+    expect((await asked).headers.get('location')).toBe('http://acde.local/taken.html')
+    shown.close()
+    window.destroy()
+  }, 15_000)
+
+  test('the boot page still claims a window for a runtime that cannot open it at the entry naming it', async () => {
+    await focusPage()
+    const window = new electron['BrowserWindow']({ width: 300, height: 200, show: false })
+    const { head } = await page.until('call')
+    expect(head.op).toBe('open')
+    page.send([{ op: 'reply', id: head.id, ok: true }, { window: 11 }])
+    const boot = await TestPage.open(11)
+    expect(boot.prefs).toBeNull()
+    const welcome = await boot.hello('boot-11', 11, 'http://acde.local/__acde_electron/boot.html', { boot: true, bw: window.id })
+    expect(welcome.bw).toBe(window.id)
+    void window.loadFile('third.html').catch(() => undefined)
+    const { head: call, args } = await boot.until('call')
+    expect([call.op, ...args]).toEqual(['navigate', 'http://acde.local/third.html'])
+    boot.close()
+    window.destroy()
   })
 
   test('who a page is comes from the runtime: a socket without the window, a different window number and a stolen window are refused', async () => {
@@ -414,6 +479,8 @@ describe('the main process and its windows', async () => {
     await focusPage()
     const pending = new electron['BrowserWindow']({ width: 300, height: 200 })
     await page.until('call')
+    const stolen = await start(7, `?bw=${pending.id}`)
+    expect(stolen.headers.get('location')).toBe('http://acde.local/index.html')
     const intruder = await TestPage.open(7)
     await expect(intruder.hello('intruder-1', 7, 'http://acde.local/__acde_electron/boot.html', { boot: true, bw: pending.id })).rejects.toThrow(
       'window 7 already has a document',
@@ -721,4 +788,25 @@ describe('the main process and its windows', async () => {
     expect([head.op, ...args]).toEqual(['bound', window.id, 'Probe', 'http://acde.local/again.html'])
     boot.close()
   })
+
+  test('launch windows the app makes no BrowserWindow for (a reloaded main process had more) close, telling the app nothing', async () => {
+    for (const window of electron['BrowserWindow'].getAllWindows()) window.closed()
+    const told: string[] = []
+    const second = () => told.push('second-instance')
+    electron['app'].on('second-instance', second)
+    const first = start(51)
+    const other = start(52)
+    await settle()
+    const window = new electron['BrowserWindow']({ width: 640, height: 480 })
+    void window.loadFile('one.html').catch(() => undefined)
+    expect((await first).headers.get('location')).toBe('http://acde.local/one.html')
+    expect((await other).headers.get('location')).toBe('http://acde.local/__acde_electron/boot.html')
+    const spare = await TestPage.open(52)
+    await spare.hello('spare-52', 52, 'http://acde.local/__acde_electron/boot.html', { boot: true })
+    const { head } = await spare.until('call')
+    expect(head.op).toBe('destroy')
+    electron['app'].off('second-instance', second)
+    expect(told).toEqual([])
+    spare.close()
+  }, 15_000)
 })

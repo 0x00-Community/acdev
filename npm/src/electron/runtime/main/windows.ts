@@ -7,7 +7,7 @@ import { IpcMain, DELIVER, INVOKE, HANDLES } from './ipc-main.ts'
 import { MessagePortMain, PortRouter, type PortLink } from './ports.ts'
 import { WindowChrome } from './chrome.ts'
 import type { Packed } from '../codec.ts'
-import type { Hello, MenuNode, Prefs, WindowInfo, Welcome } from '../protocol.ts'
+import { BOOT_PAGE, START, type Hello, type MenuNode, type Prefs, type WindowInfo, type Welcome } from '../protocol.ts'
 
 const { EventEmitter } = process.getBuiltinModule('node:events')
 const os = process.getBuiltinModule('node:os')
@@ -396,6 +396,7 @@ export class BrowserWindow extends (EventEmitter as unknown as new () => NodeEmi
   #windows: Windows
   #pending: string | null = null
   #loads: { resolve(): void; reject(error: Error): void }[] = []
+  #awaiting: ((url: string | null) => void)[] = []
   #destroyed = false
   #destroying = false
   #title: string
@@ -526,6 +527,13 @@ export class BrowserWindow extends (EventEmitter as unknown as new () => NodeEmi
     return this.#pending ?? this.webContents.pageUrl
   }
 
+  /** the page the window shows or is going to, as soon as it has one; null if it closes first */
+  whenUrl(): Promise<string | null> {
+    const now = this.shownUrl()
+    if (now !== null || this.#destroyed) return Promise.resolve(now)
+    return new Promise((resolve) => this.#awaiting.push(resolve))
+  }
+
   loadFile(file: string, options: { query?: Record<string, string>; search?: string; hash?: string } = {}): Promise<void> {
     const url = this.#windows.places.urlOfFile(file, options)
     if (!url) return this.#fail(file, `${file} is outside the app (${this.#windows.places.root})`)
@@ -549,6 +557,7 @@ export class BrowserWindow extends (EventEmitter as unknown as new () => NodeEmi
   #navigate(url: string): Promise<void> {
     this.#pending = url
     this.webContents.loading(url)
+    for (const awaiting of this.#awaiting.splice(0)) awaiting(url)
     const loaded = new Promise<void>((resolve, reject) => this.#loads.push({ resolve, reject }))
     if (this.doc) {
       this.doc.leaving = true
@@ -621,6 +630,7 @@ export class BrowserWindow extends (EventEmitter as unknown as new () => NodeEmi
   closed(): void {
     if (this.#destroyed) return
     this.#destroyed = true
+    for (const awaiting of this.#awaiting.splice(0)) awaiting(null)
     this.left()
     this.emit('closed')
     this.webContents.emit('render-view-deleted', new PreventableEvent(), this.id)
@@ -1041,6 +1051,10 @@ export class Windows implements HubOwner {
   readonly #waiting: BrowserWindow[] = []
   readonly #opening = new Set<BrowserWindow>()
   readonly #unbound: { doc: Doc; since: number }[] = []
+  /** the app's launch window, asking for its entry before the app made any BrowserWindow: the first one takes it */
+  readonly #launching: { window: number; take(window: BrowserWindow | null): void }[] = []
+  /** launch windows no BrowserWindow took (the app made fewer windows than it had, a reload of the main process): they close */
+  readonly #spare = new Set<number>()
   readonly #protocols = new Map<string, unknown>()
   static readonly WEB_SCHEMES: ReadonlySet<string> = new Set(['file', 'http', 'https'])
   readonly #node = new NodeBridge()
@@ -1104,6 +1118,11 @@ export class Windows implements HubOwner {
     queueMicrotask(() => this.#app.emitApp('web-contents-created', new PreventableEvent(), window.webContents))
     queueMicrotask(() => {
       if (window.isDestroyed()) return
+      const starting = this.#launching.shift()
+      if (starting) {
+        starting.take(this.#bindStart(window, starting.window))
+        return this.#spareLater()
+      }
       const launch = this.#unbound.shift()
       if (launch) this.#adopt(window, launch.doc)
       else this.#open(window)
@@ -1155,7 +1174,7 @@ export class Windows implements HubOwner {
   }
 
   #secondInstance(doc: Doc): void {
-    if (doc.url.endsWith('/__acde_electron/boot.html') === false) return
+    if (!Windows.isBoot(doc.url)) return
     queueMicrotask(() => {
       this.#app.emitApp('second-instance', new PreventableEvent(), [process.execPath], this.config.appPath, {})
       this.#app.emitApp('activate', new PreventableEvent(), true)
@@ -1175,19 +1194,160 @@ export class Windows implements HubOwner {
 
   static readonly SPARE_MS = 2000
 
+  /** what still waits as a launch window SPARE_MS after a BrowserWindow took one is a spare (as `#sweepLater` does for boot pages) */
+  #spareLater(): void {
+    setTimeout(() => {
+      for (const entry of this.#launching.splice(0)) {
+        this.#spare.add(entry.window)
+        entry.take(null)
+      }
+    }, Windows.SPARE_MS).unref?.()
+  }
+  /** how long a window that asked for the entry waits for the app's first BrowserWindow, or a hidden one for its first page */
+  static readonly START_MS = 10_000
+  /** …and a BrowserWindow that is to be shown, before the boot page shows it empty (Electron shows a blank window at once) */
+  static readonly START_SHOWN_MS = 1_000
+  /** how long a BrowserWindow whose window left before its page arrived waits for it to come back (a reload) */
+  static readonly RETURN_MS = 15_000
+
+  /** the boot page, or the entry where an older runtime shows it */
+  static isBoot(url: string): boolean {
+    try {
+      const { pathname } = new URL(url)
+      return pathname === BOOT_PAGE || pathname === START
+    } catch {
+      return false
+    }
+  }
+
+  /**
+   * A window asks for the entry (`START`, its first request): which page it opens at. A window a BrowserWindow
+   * already has goes back to its page (a reload of the entry); a new window the main process is opening names it
+   * (`?bw=`: the window's own request, as the boot page's hello did); the app's launch window is taken by the
+   * first BrowserWindow (one waiting for a window, or the next one made). Then the answer is that BrowserWindow's
+   * page, once it has one. null: the boot page (no BrowserWindow takes the window, another instance, a window
+   * opened by a runtime that cannot say `bw`, or no page in time).
+   */
+  async start(window: number, bw: number | null, left: AbortSignal): Promise<string | null> {
+    let target = this.#unbind(window)
+    // a window is only taken while it shows no document (as a boot page's hello is only taken once the window's last document went)
+    if (!target && !(await this.#quiet(window, left))) return null
+    target ??= this.#unbind(window)
+    if (!target && bw !== null) {
+      const asked = this.#claimable(bw)
+      if (!asked) return null
+      target = this.#bindStart(asked, window)
+    }
+    if (!target) {
+      const waiting = this.#waiting.shift()
+      if (waiting) target = this.#bindStart(waiting, window)
+      else if (this.#windows.size === 0) target = await this.#firstWindow(window, left)
+      if (!target) return null
+    }
+    const url = await Windows.#within(target.whenUrl(), target.options['show'] === false ? Windows.START_MS : Windows.START_SHOWN_MS, left)
+    if (left.aborted && !target.doc) this.#returnLater(target, window)
+    return url
+  }
+
+  /** the BrowserWindow of acde window `window`, unless it was destroyed while its page was on the way: then it closes, and the window is free */
+  #unbind(window: number): BrowserWindow | null {
+    const bound = this.#byWindow.get(window) ?? null
+    if (!bound?.destroying) return bound
+    this.#byWindow.delete(window)
+    bound.closed()
+    return null
+  }
+
+  /** the BrowserWindow `bw` names, if it is being opened or waits for a page to open it through, and has no window yet (taken off those lists) */
+  #claimable(bw: number): BrowserWindow | null {
+    const asked = this.#windows.get(bw) ?? null
+    if (!asked || asked.window !== null) return null
+    const queued = this.#waiting.indexOf(asked)
+    if (!this.#opening.delete(asked) && queued < 0) return null
+    if (queued >= 0) this.#waiting.splice(queued, 1)
+    return asked
+  }
+
+  async #quiet(window: number, left: AbortSignal): Promise<boolean> {
+    const live = () => [...this.hub.docs.values()].some((doc) => doc.window === window && !doc.gone)
+    for (const until = Date.now() + Hub.LEAVE_MS; live(); await new Promise((resolve) => setTimeout(resolve, 25))) {
+      if (Date.now() >= until || left.aborted) return false
+    }
+    return true
+  }
+
+  /** the page a window is going to when its document is not that page (a loadURL after the entry sent it on, before its hello) */
+  static #elsewhere(pending: string | null, url: string): string | null {
+    const bare = (given: string) => {
+      try {
+        const parsed = new URL(given)
+        parsed.hash = ''
+        return parsed.href
+      } catch {
+        return given
+      }
+    }
+    return pending !== null && bare(pending) !== bare(url) ? pending : null
+  }
+
+  #bindStart(target: BrowserWindow, window: number): BrowserWindow {
+    target.bind(window)
+    this.#byWindow.set(window, target)
+    return target
+  }
+
+  #firstWindow(window: number, left: AbortSignal): Promise<BrowserWindow | null> {
+    return new Promise((take) => {
+      const entry = { window, take }
+      this.#launching.push(entry)
+      const drop = () => {
+        const at = this.#launching.indexOf(entry)
+        if (at < 0) return
+        this.#launching.splice(at, 1)
+        take(null)
+      }
+      left.addEventListener('abort', drop)
+      setTimeout(drop, Windows.START_MS).unref?.()
+    })
+  }
+
+  static #within<T>(promise: Promise<T | null>, ms: number, left: AbortSignal): Promise<T | null> {
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => resolve(null), ms)
+      timer.unref?.()
+      left.addEventListener('abort', () => resolve(null))
+      void promise.then((value) => {
+        clearTimeout(timer)
+        resolve(value)
+      })
+    })
+  }
+
+  /** a BrowserWindow's window left while it asked for its page (closed, or reloading): it is gone unless a page of it says hello */
+  #returnLater(target: BrowserWindow, window: number): void {
+    setTimeout(() => {
+      if (target.doc || target.isDestroyed() || this.#byWindow.get(window) !== target) return
+      this.#byWindow.delete(window)
+      target.closed()
+    }, Windows.RETURN_MS).unref?.()
+  }
+
+  bootPage(): string {
+    const escaped = this.config.productName.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+    return `<!doctype html>
+<html><head><meta charset="utf-8"><title>${escaped}</title>
+<style>html,body{margin:0;height:100%;background:Canvas;color:CanvasText;font:13px system-ui,sans-serif}
+body{display:flex;align-items:center;justify-content:center}p{opacity:.5}</style>
+</head><body data-acde-electron-boot><p>${escaped}</p></body></html>
+`
+  }
+
   async hello(doc: Doc, hello: Hello): Promise<Welcome> {
     this.#info = hello.info
-    let window = this.#byWindow.get(doc.window) ?? null
-    if (window?.destroying) {
-      this.#byWindow.delete(doc.window)
-      window.closed()
-      window = null
-    }
+    let window = this.#unbind(doc.window)
     if (!window && doc.boot && hello.bw !== null) {
-      const asked = this.#windows.get(hello.bw) ?? null
-      const queued = asked ? this.#waiting.indexOf(asked) : -1
-      if (asked && asked.window === null && (this.#opening.delete(asked) || queued >= 0)) {
-        if (queued >= 0) this.#waiting.splice(queued, 1)
+      const asked = this.#claimable(hello.bw)
+      if (asked) {
         window = asked
         window.bind(doc.window)
         this.#byWindow.set(doc.window, window)
@@ -1203,6 +1363,10 @@ export class Windows implements HubOwner {
         window = waiting
         window.bind(doc.window)
         this.#byWindow.set(doc.window, window)
+      } else if (this.#spare.delete(doc.window)) {
+        // a launch window no BrowserWindow took: it goes, as an unclaimed boot page does, without telling the app of another instance
+        doc.closing = true
+        void this.hub.call(doc, 'destroy').catch(() => undefined)
       } else {
         this.#unbound.push({ doc, since: Date.now() })
         if (this.#windows.size > 0) {
@@ -1219,10 +1383,13 @@ export class Windows implements HubOwner {
       if (doc.boot && window.shownUrl() !== null) doc.leaving = true
       for (const waiting of this.#waiting.splice(0)) this.#open(waiting)
     }
+    const elsewhere = window && !doc.boot ? Windows.#elsewhere(window.pendingUrl(), doc.url) : null
+    // a page sent on at once is leaving: no page to open a window through
+    if (elsewhere !== null) doc.leaving = true
     return {
       bw: window?.id ?? null,
       webContents: window?.webContents.id ?? null,
-      navigate: window && doc.boot ? window.shownUrl() : null,
+      navigate: window ? (doc.boot ? window.shownUrl() : elsewhere) : null,
       prefs: window
         ? { ...window.prefs, zoomFactor: window.webContents.getZoomFactor(), preload: window.prefs.preload ? this.places.urlOfFile(window.prefs.preload) : null }
         : null,

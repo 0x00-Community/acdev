@@ -28,6 +28,9 @@ describe('opening and closing windows while pages come and go (Zettlr\'s splash 
       leave: () => socket.close(),
     }
   }
+  /** a window asks for the entry, as the runtime does for its document */
+  const start = (window: number, query = '') =>
+    fetch(`http://127.0.0.1:${port}/${query}`, { redirect: 'manual', headers: { 'acde-window': String(window), 'acde-document': '1' } })
   const settle = (ms = 50) => new Promise((resolve) => setTimeout(resolve, ms))
   await electron['app'].whenReady()
 
@@ -118,5 +121,35 @@ describe('opening and closing windows while pages come and go (Zettlr\'s splash 
     expect(await spare.until('destroy', 4000)).not.toBeNull()
     opened.leave()
     spare.leave()
+  })
+
+  test('the window the closing splash opened goes straight to its page through the entry naming it; a second entry for it gets the boot page', async () => {
+    const splash = new electron['BrowserWindow']({ show: false })
+    void splash.loadFile('splash5.html').catch(() => undefined)
+    const boot = await page('b5-x', 61, 'http://acde.local/__acde_electron/boot.html', true)
+    await boot.until('bound')
+    boot.leave()
+    await settle()
+    const shown = await page('s5-x', 61, 'http://acde.local/splash5.html', false)
+    shown.loaded('http://acde.local/splash5.html', 'Splash')
+    await settle()
+    splash.destroy()
+    const main = new electron['BrowserWindow']({ width: 900, height: 700, show: false })
+    const open = await shown.until('open')
+    expect(open?.args[0]).toBe(main.id)
+    shown.answer(open!, { window: 62 })
+    const entry = start(62, `?bw=${main.id}`)
+    await settle()
+    void main.loadFile('main5.html').catch(() => undefined)
+    expect((await entry).headers.get('location')).toBe('http://acde.local/main5.html')
+    expect((await start(63, `?bw=${main.id}`)).headers.get('location')).toBe('http://acde.local/__acde_electron/boot.html')
+    expect(await shown.until('destroy')).not.toBeNull()
+    shown.leave()
+    await settle()
+    expect(splash.isDestroyed()).toBe(true)
+    const arrived = await page('m5-x', 62, 'http://acde.local/main5.html', false)
+    expect(arrived.welcome.bw).toBe(main.id)
+    arrived.leave()
+    await settle()
   })
 })
