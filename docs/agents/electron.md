@@ -35,6 +35,18 @@
   (否则它按家目录写 `~/.vscode-oss`、`~/.vscode-oss-shared`、`~/Library/Application Support/VSCodium`; 便携模式要目录已存在, 所以直接指数据目录).
   主进程在 Node 上起完 (共享存储、窗口、`protocol.handle('vscode-file')`), workbench.html 和 workbench.js 由主进程经 hub 供, 预加载的
   `window.vscode` (ipcRenderer、context、process…) 在; 工作台、编辑器、扩展宿主 (utility 进程) 和终端 (node-pty, zsh) 都起来了; 缺口见本文末尾.
+- **VSCodium 启动多快** (12-02, MacBook Pro M3 Pro, 桌面会话, 从桌面 `acde:open` 到 VS Code 自己的性能标记, 中位数; 原生是同一份 VSCodium 从起进程算, 不算第一次启动):
+  工作台出来 (`code/didStartWorkbench`) 7.3 s → 3.6 s (原生 0.8 s), 扩展宿主就绪 (`code/didLoadExtensions`) 14.2 s → 4.8 s (原生 0.9 s),
+  页面线程最后一个 ≥ 50 ms 的任务至少 28 s → 约 7 s; `acdev dev` 每次的打包 5.1 s → 2.7 s. 原来的大头是 acss 的重算 (每次约 200 ms, 见 acss 0.0.23)
+  被页面量尺寸逼着一次次在页面线程上做. 还慢的, 按大小 (采样和 V8 剖析, 原生对照): 页面线程上逼出来的重算和排版约 1 s (`RUST_LOG=perf=debug` 的
+  `perf::resolve` 一次启动 60 多次 ≥ 4 ms; 一半来自 ResizeObserver 在每个改了 DOM 的任务末尾量尺寸, libacde 33f5613b 有意这样做, 一半是 VS Code 自己读排版;
+  每次都整页重算, 因为 VS Code 的 `:nth-last-child(1 of …)` 让 acss 对任何 DOM 改动都整页重算); 21 MB 的 workbench.desktop.main.js 没有代码缓存,
+  经 hub 同步取回后几次整串拷贝和转码, 开发模式还要给检查器算哈希 (载入加求值约 0.8 s, 原生 0.18 s); 窗口出来之前约 1.2 s (主进程到开窗口 0.6 s, 原生 0.16 s;
+  从开窗口到 workbench.html 开始导航 0.6 s: 启动页、预加载、hello 后再跳); 隔离世界把端口消息深拷到页面 (`toMain`, 剖析里约 0.2 s, 细节没查);
+  hub 的往返只数了没计时: 一次启动页面发主进程 1800 多个 POST (端口消息 930、`ipc` 860, 没有同步的), 主进程经 SSE 回 1500 条共 15 MB, 一条消息一个请求、
+  带 base64 的 JSON. 量法: `acdev dev` 起会话, 记下调 `acde:open` 的时刻, 再用 `acdev eval vscodium` 读
+  `MonacoPerformanceMarks.getMarks()` (渲染进程) 和 `vscode.context.configuration().perfMarks` (主进程), 标记都是墙上时间; 原生的用 `--remote-debugging-port`
+  从 CDP 读同样两份, `--user-data-dir` / `--extensions-dir` 指到别处.
 - **后端运行时**: 清单 `backend.runtime: 'node'` (libacde `docs/agents/web/backend.md`), 两个都有时用 Node.js 起主进程: Electron 主进程就是 Node, VS Code 要
   `module.registerHooks` (Bun 没有). 主进程起来先挂 `original-fs` / `node:original-fs` → `node:fs` (Node 用 `registerHooks` 的 resolve, Bun 用 `Bun.plugin` 的虚拟模块).
 - **文件对话框**: `dialog.showOpenDialog` / `showSaveDialog` 请一个窗口调 `acde:fs.choose` (libacde `docs/agents/web/fs.md`「选路径」: 宿主的选择面板, 交回绝对路径, 只给有后端、
