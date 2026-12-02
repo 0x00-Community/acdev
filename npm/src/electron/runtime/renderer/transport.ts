@@ -3,6 +3,24 @@ import { BASE, type FromPage, type Hello, type ToPage, type Welcome } from '../p
 
 type Call = (op: string, args: unknown[]) => unknown
 
+const nativeFetch = globalThis.fetch.bind(globalThis)
+const NativeEventSource = globalThis.EventSource
+const NativeXhr = globalThis.XMLHttpRequest
+const xhrOpen = NativeXhr.prototype.open
+const xhrSend = NativeXhr.prototype.send
+const xhrHeader = NativeXhr.prototype.setRequestHeader
+const xhrText = Object.getOwnPropertyDescriptor(NativeXhr.prototype, 'responseText')!.get!
+const stringify = JSON.stringify
+const parse = JSON.parse
+
+function postSync(body: string): string {
+  const request = new NativeXhr()
+  xhrOpen.call(request, 'POST', `${BASE}/rpc`, false)
+  xhrHeader.call(request, 'content-type', 'application/json')
+  xhrSend.call(request, body)
+  return xhrText.call(request) as string
+}
+
 export class Transport {
   readonly doc: string
   readonly codec: Codec
@@ -23,8 +41,8 @@ export class Transport {
   listen(calls: Call, ipc: (channel: string, args: unknown[]) => void): void {
     this.#calls = calls
     this.#ipc = ipc
-    const source = new EventSource(`${BASE}/events?doc=${encodeURIComponent(this.doc)}`)
-    source.onmessage = (event) => this.#message(JSON.parse(String(event.data)) as ToPage)
+    const source = new NativeEventSource(`${BASE}/events?doc=${encodeURIComponent(this.doc)}`)
+    source.onmessage = (event) => this.#message(parse(String(event.data)) as ToPage)
     this.#source = source
   }
 
@@ -70,31 +88,27 @@ export class Transport {
 
   nodeSync(module: string, member: string, args: unknown[]): unknown {
     const message: FromPage = { op: 'node', doc: this.doc, seq: this.#seq++, module, member, args: this.codec.encodeArgs(args), blocking: true }
-    const request = new XMLHttpRequest()
+    let text: string
     try {
-      request.open('POST', `${BASE}/rpc`, false)
-      request.setRequestHeader('content-type', 'application/json')
-      request.send(JSON.stringify(message))
+      text = postSync(stringify(message))
     } catch (error) {
       void this.#post(message).catch(() => undefined)
       throw error
     }
-    return this.#answer(request.responseText)
+    return this.#answer(text)
   }
 
   sendSync(channel: string, args: unknown[]): unknown {
     const message: FromPage = { op: 'sync', doc: this.doc, seq: this.#seq++, channel, args: this.codec.encodeArgs(args) }
-    const request = new XMLHttpRequest()
+    let text: string
     try {
-      request.open('POST', `${BASE}/rpc`, false)
-      request.setRequestHeader('content-type', 'application/json')
-      request.send(JSON.stringify(message))
+      text = postSync(stringify(message))
     } catch (error) {
       void this.#post(message).catch(() => undefined)
       console.warn(`[electron] ipcRenderer.sendSync(${JSON.stringify(channel)}): ${(error as Error).message}; sent without waiting, the answer is undefined`)
       return undefined
     }
-    return this.#answer(request.responseText)
+    return this.#answer(text)
   }
 
   event(name: string, data: unknown = null): void {
@@ -111,12 +125,12 @@ export class Transport {
 
 
   async #post(message: FromPage): Promise<unknown> {
-    const response = await fetch(`${BASE}/rpc`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(message) })
+    const response = await nativeFetch(`${BASE}/rpc`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: stringify(message) })
     return this.#answer(await response.text())
   }
 
   #answer(text: string): unknown {
-    const { ok, value } = JSON.parse(text) as { ok: boolean; value: string }
+    const { ok, value } = parse(text) as { ok: boolean; value: string }
     const decoded = this.codec.decode(value)
     if (!ok) throw decoded instanceof Error ? decoded : new Error(String(decoded))
     return decoded

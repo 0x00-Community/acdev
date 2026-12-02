@@ -31,6 +31,10 @@
   页面改不了, 见 libacde `docs/agents/web/backend.md`), hub 只认它 (`Hub.sender`): 没有这个头的请求拒绝; hello 里自报的窗口号和它不同拒绝; 别的操作和 SSE 的
   文档必须属于这个窗口. 新窗口只能由主进程正在开的那个 `BrowserWindow` (`#opening`) 的启动页认领, 开窗口的页面回报的窗口号不用; 一个已经属于某个
   `BrowserWindow` 的窗口再说自己是启动页也认领不了别的. Node.js 调用按窗口的 `webPreferences` 放行. 同一个 `doc` 号只能 hello 一次.
+- **preload 和页面不隔离**: Electron 的 `contextIsolation` 让 preload 跑在另一个 JS 世界里; 这里 preload (清单 `window.preload`) 和页面脚本是同一个全局.
+  所以 `sandbox: false` 时 Node.js 给的是窗口, 不只是 preload: 页面脚本理论上也能借 preload 的通道调到它. 门槛: 一个窗口同时只认一个活着的文档
+  (hello 时同一窗口还有没断的文档就等它走, 3 秒后拒绝; 10 秒内没接上 SSE 的文档作废), 页面脚本没法另起一个; 通道用的 `fetch`、`XMLHttpRequest`、`EventSource`、
+  `JSON` 在 preload 求值时就存下 (`renderer/transport.ts`), 页面之后改写这些全局也截不到 `doc` 号. 真正隔离要运行时给 preload 一个独立的 realm (隔离世界), 还没有.
 - 页面发来的 `ipc` / `invoke` / `sync` 带序号, hub 按序号开始处理 (`#inOrder`), 保住同一页面 `send` 的先后 (几个 fetch 可能走不同连接、乱序到达);
   `invoke` 只按序开始, 不等前一个做完.
 - 值经 `Codec` (带标记的 JSON): undefined、NaN、-0、BigInt、Date、RegExp、Map、Set、各种 TypedArray / ArrayBuffer / Buffer、Error (含自有字段)、共享和循环引用都保留, 函数丢掉.

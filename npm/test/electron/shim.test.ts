@@ -143,6 +143,7 @@ describe('the main process and its windows', async () => {
     }
   }
   await electron['app'].whenReady()
+  let pageStream: Awaited<ReturnType<typeof events>> | null = null
 
   test('the launch window is adopted by the first BrowserWindow and sent to the page it loads', async () => {
     const welcome = (await rpc({ op: 'hello', doc: 'boot1', window: 7, url: 'http://acde.local/__acde_electron/boot.html', boot: true, bw: null, info })) as Welcome
@@ -157,6 +158,7 @@ describe('the main process and its windows', async () => {
     const page = (await rpc({ op: 'hello', doc: 'page1', window: 7, url: 'http://acde.local/index.html', boot: false, bw: null, info })) as Welcome
     expect([page.bw, page.prefs?.preload, page.prefs?.sandbox, page.prefs?.contextIsolation]).toEqual([window.id, 'http://acde.local/preload.js', true, true])
     expect(page.versions['electron']).toBe('39.2.0')
+    pageStream = await events('page1')
   })
 
   test('send and invoke reach ipcMain in the order the page sent them; handlers answer, errors come back', async () => {
@@ -194,7 +196,7 @@ describe('the main process and its windows', async () => {
   })
 
   test('a second BrowserWindow is opened through a page of the app, with its size and parent', async () => {
-    const stream = await events('page1')
+    const stream = pageStream!
     const parent = electron['BrowserWindow'].fromId(1)
     const child = new electron['BrowserWindow']({ width: 420, height: 300, parent })
     let call = (await stream.next()) as Extract<ToPage, { t: 'call' }>
@@ -213,13 +215,16 @@ describe('the main process and its windows', async () => {
       'the page says window 7, the runtime says 9',
     )
     const pending = new electron['BrowserWindow']({ width: 300, height: 200 })
-    const stolen = (await rpc({ op: 'hello', doc: 'intruder', window: 7, url: 'http://acde.local/__acde_electron/boot.html', boot: true, bw: pending.id, info })) as Welcome
-    expect(stolen.bw).toBe(1)
+    await expect(
+      rpc({ op: 'hello', doc: 'intruder', window: 7, url: 'http://acde.local/__acde_electron/boot.html', boot: true, bw: pending.id, info }),
+    ).rejects.toThrow('window 7 already has a document')
     pending.destroy()
   })
 
   test('only a window that is not sandboxed reaches Node.js in the main process', async () => {
     const codec = new Codec()
+    const boot = await events('boot2')
+    await boot.close()
     await rpc({ op: 'hello', doc: 'page9', window: 9, url: 'http://acde.local/child.html', boot: false, bw: null, info })
     await expect(rpc({ op: 'node', doc: 'page9', seq: 1, module: 'os', member: 'platform', args: codec.encodeArgs([]) })).rejects.toThrow(/a sandboxed window has no Node.js/)
   })

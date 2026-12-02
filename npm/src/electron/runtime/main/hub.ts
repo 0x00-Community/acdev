@@ -107,6 +107,18 @@ export class Hub {
     response.end(Buffer.from(await result.arrayBuffer()))
   }
 
+  async #leaving(window: number): Promise<boolean> {
+    const live = () => [...this.docs.values()].filter((doc) => doc.window === window && !doc.gone)
+    for (const until = Date.now() + Hub.LEAVE_MS; Date.now() < until; ) {
+      if (live().length === 0) return true
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    }
+    return live().length === 0
+  }
+
+  static readonly LEAVE_MS = 3000
+  static readonly CONNECT_MS = 10_000
+
   #inOrder(doc: Doc, seq: number, run: () => void, blocking = false): void {
     if (blocking && seq > doc.expected) {
       doc.done.add(seq)
@@ -174,11 +186,15 @@ export class Hub {
     if (message.op === 'hello') {
       if (this.docs.has(message.doc)) return answer(false, new Error(`document ${message.doc} said hello already`))
       if (message.window !== sender) return answer(false, new Error(`the page says window ${message.window}, the runtime says ${sender}`))
+      if (!(await this.#leaving(sender))) return answer(false, new Error(`window ${sender} already has a document; a document says hello once, before its scripts`))
       const doc: Doc = {
         id: message.doc, window: sender, boot: message.boot, url: message.url,
         stream: null, closing: false, gone: false, queue: [], expected: 1, held: new Map(), done: new Set(),
       }
       this.docs.set(doc.id, doc)
+      setTimeout(() => {
+        if (!doc.stream && !doc.gone) this.#gone(doc)
+      }, Hub.CONNECT_MS)
       return answer(true, await this.#owner.hello(doc, message))
     }
     const doc = this.docs.get(message.doc)
