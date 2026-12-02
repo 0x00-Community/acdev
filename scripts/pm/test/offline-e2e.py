@@ -54,7 +54,7 @@ class PackageManager(unittest.TestCase):
         self.project = self.root / "project"
         self.project.mkdir()
         self.lock = self.project / "acde.lock"
-        self.active = self.project / ".acde/current"
+        self.active = self.project / ".acde-pm/current"
         tools = self.root / "bin"
         tools.mkdir()
         curl = tools / "curl"

@@ -41,7 +41,7 @@ export interface ElectronOutput {
   }
 }
 
-const SKIPPED = new Set(['node_modules', '.git', '.hg', '.svn', '.acde', '.cache', '.turbo', '.idea', '.vscode', '.github', 'coverage'])
+const SKIPPED = new Set(['node_modules', '.git', '.hg', '.svn', '.acde', '.acde-pm', '.cache', '.turbo', '.idea', '.vscode', '.github', 'coverage'])
 const ELECTRON_OWN = new Set(['default_app.asar', 'electron.asar'])
 const PACKAGERS = /\b(electron-builder|electron-forge|electron-packager|@electron\/packager|forge (make|package|publish))\b/
 

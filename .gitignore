@@ -1,7 +1,7 @@
 # build artifacts
 target
 node_modules
-/npm/.acde/
+/npm/.acde-pm/
 dist
 __pycache__
 out

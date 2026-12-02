@@ -91,7 +91,7 @@ async function localSnapshot(directory, pin) {
       throw new Error('local package ignore patterns are unsupported')
     }
     for (const name of entries) {
-      if (['node_modules', '.git', '.npmrc', '.acde', 'package-lock.json', '.npmignore', '.gitignore', '.DS_Store', 'bun.lockb', 'yarn.lock', 'pnpm-lock.yaml'].includes(name)) continue
+      if (['node_modules', '.git', '.npmrc', '.acde', '.acde-pm', 'package-lock.json', '.npmignore', '.gitignore', '.DS_Store', 'bun.lockb', 'yarn.lock', 'pnpm-lock.yaml'].includes(name)) continue
       const path = parent ? `${parent}/${name}` : name
       if (path === 'package.json') continue
       const included = !manifest.files || whitelist.some(item => path === item || path.startsWith(`${item}/`))
@@ -195,7 +195,7 @@ async function installGraph(directory, lock, cache) {
   }
   const source = JSON.stringify(graph)
   const key = await graphHash(host.encodeUtf8(source))
-  const base = `${directory}/.acde`
+  const base = `${directory}/.acde-pm`
   const graphs = `${base}/graphs`
   const dest = `${graphs}/${key}`
   const manifest = `${dest}/graph.json`

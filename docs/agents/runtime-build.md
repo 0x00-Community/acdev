@@ -44,7 +44,7 @@ cargo build -p acdev
 一般 npm 项目使用 v2 锁。首次运行 `acdev pm install` 从 package.json 解析 npm 依赖、别名、版本范围和 peer 上下文并写入 acde.lock。
 `acdev pm lock` 显式重新解析，`--frozen-lockfile` 要求已有锁，生成锁中记录的根版本要求须与清单相符。构建复用仓库提交的锁。
 安装器只物化当前平台可达的包；用 `--target linux-arm64` 选择其他平台，用 `ACDE_TARGET_LIBC=musl` 选择 libc。
-每个依赖上下文有独立的目录名。安装成功才替换 `.acde/current`，运行时按调用方所在图的依赖别名定位包。旧图保留供已运行的脚本继续使用。
+每个依赖上下文有独立的目录名。安装成功才替换 `.acde-pm/current`，运行时按调用方所在图的依赖别名定位包。旧图保留供已运行的脚本继续使用。
 本地 `file:` 叶子包从清单声明的相对路径复制文件快照；本地源码的变更会使安装器生成新图。
 Linux 尝试 reflink、硬链接、复制，macOS 尝试 clonefile 后复制，Windows 走系统文件复制。
 

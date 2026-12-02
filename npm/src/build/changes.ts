@@ -14,7 +14,7 @@ export interface Served {
 }
 
 export const HOT = new Set(['.css', '.js', '.mjs', '.map'])
-export const IGNORED = new Set(['node_modules', '.git', '.acde', '.acde-sdk'])
+export const IGNORED = new Set(['node_modules', '.git', '.acde', '.acde-pm', '.acde-sdk'])
 const PAGE = new Set(['.html', '.htm'])
 const REFERENCES = [
   /<script\b[^>]*>[\s\S]*?<\/script\s*>/gi,

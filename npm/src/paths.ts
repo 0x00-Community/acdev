@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 
-export const SKIPPED = new Set(['.acde', '.acde-sdk', 'node_modules', '.git', 'dist', 'build', 'out', '.next', '.output', '.nuxt', '.svelte-kit', '.astro', '.turbo', '.cache', '__screenshots__', '__snapshots__'])
+export const SKIPPED = new Set(['.acde', '.acde-pm', '.acde-sdk', 'node_modules', '.git', 'dist', 'build', 'out', '.next', '.output', '.nuxt', '.svelte-kit', '.astro', '.turbo', '.cache', '__screenshots__', '__snapshots__'])
 export const E2E_FILE = /\.e2e\.[cm]?[jt]sx?$/
 
 export function contains(dir: string, path: string): boolean {
