@@ -188,6 +188,13 @@ pub(crate) fn set_frame(id: u32, frame: WindowFrame, controls: acde::render::Win
             return log::debug!("window {id}: only an app window has a frame to change");
         }
         if entry.host {
+            let stripped = frame == WindowFrame::None;
+            if entry.stripped != stripped {
+                entry.stripped = stripped;
+                if let Some(inbox) = &entry.inbox {
+                    inbox.push(entry.host_controls_event());
+                }
+            }
             drop(state);
             return server.send(Cmd::HostFrame(frame, controls));
         }
@@ -231,6 +238,13 @@ pub(crate) fn host_framed(frame: WindowFrame, controls: acde::render::WindowCont
         };
         entry.overlay = overlay;
         entry.bare = bare;
+        let stripped = matches!(chrome, platform::HostChrome::Own { .. }) && overlay.is_none();
+        if entry.stripped != stripped {
+            entry.stripped = stripped;
+            if let Some(inbox) = &entry.inbox {
+                inbox.push(entry.host_controls_event());
+            }
+        }
         entry.link.clone().map(|link| (link, overlay.filter(|o| o.drawn)))
     };
     if let Some((link, drawn)) = link {
@@ -289,6 +303,7 @@ impl Surface {
             (entry.frame, entry.overlay) =
                 if !entry.window() || entry.host { (0.0, None) } else { crate::shell::Overlay::of(frame, acde::render::WindowControls::default()) };
             entry.told_area = None;
+            entry.stripped = entry.host && frame == WindowFrame::None;
             entry.inbox = Some(inbox.clone());
             entry.link = Some(link.clone());
             entry.app = app;
@@ -541,7 +556,7 @@ impl Surface {
     }
 
     pub fn host_controls(&self) -> bool {
-        server().is_some_and(|s| s.state().entries.get(&self.window).is_some_and(|e| e.host))
+        server().is_some_and(|s| s.state().entries.get(&self.window).is_some_and(|e| e.host_controls()))
     }
 
     pub fn size(&self) -> Option<(u32, u32, f64)> {

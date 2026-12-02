@@ -48,7 +48,7 @@ self.on('beforeclose', async () => {
 | `wallTone()` / `on('wallTone')` | Whether the wallpaper under the window is `light` or `dark` (`null` when unknown); the event fires with the new value |
 | `requestGrab(kind)` / `releaseGrab(kind)` | Takes exclusive pointer or keyboard input (`'pointer'` / `'keyboard'`) |
 | `shortcut(combo)` / `unshortcut(combo)` | Registers an app-level global shortcut, such as `'ctrl+shift+k'` |
-| `hostControls` | `true` when the host system draws the window's minimize / maximize / close buttons, so a frameless app should hide its own |
+| `hostControls` | `true` when the host system draws the window's minimize / maximize / close buttons, so a frameless app should hide its own; an app run on its own with `frame: false` has none (the host's title bar goes too), and `setFrame` can change it (`hostcontrols` fires) |
 | `minimizable` | `false` when this window cannot be minimized. In a session that runs a single app, on macOS and headless, the app's window is such a window: it fills the host window |
 
 ### Window material

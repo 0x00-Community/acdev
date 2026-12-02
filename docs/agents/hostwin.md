@@ -294,7 +294,8 @@
   `State.double_click` (默认铺满 / 还原). winit 拿不到显示器的工作区, 不发 `hostoutput` / `hostworkarea`. 宿主窗口所在显示器的尺寸、缩放和
   工作区经 `hostoutput` / `hostworkarea` 给 Broker (`broker/output.ts` `Outputs`), 只给这个窗口当 `acde:window.output`, 换显示器时变.
   页面经 `claimSurface` 的 `hostControls` 知道, `acde.window.hostControls` (加 `on('hostcontrols')`) 是每个窗口自己的值, 任何窗口都可能为真,
-  本版本只有独立应用的主窗口为真. 别的窗口、完整桌面和 headless 照旧.
+  本版本只有独立应用的主窗口为真, 而且只在它还有系统标题栏或浮层按钮时 (`Entry::host_controls`: `host` 且不是 `stripped`; `frame: false` 认领或换成没有窗框时
+  `stripped`, 宿主答 `HostChrome::Own` 而没有浮层时再确认一次, 变了给页面发 `hostcontrols` 事件). 别的窗口、完整桌面和 headless 照旧.
   独立应用里宿主窗口的关闭按钮 (`windowcloserequest` 窗口 0) 先问主窗口的 `beforeclose` (同样最多等 3 秒), 拒绝时宿主留着; 完整桌面里照旧结束会话.
   独立应用开的别的窗口 (`State.standalone` 之后 grant 的, `Entry.minimize` 为假) 保留运行时窗框, 照常挪、改尺寸、关, 但不能最小化 (没有 Dock 找回来):
   窗框的最小化按钮画成灰的、按了没反应, 运行时拒绝变成 `minimized`, `acde.window.minimize()` 和 `acde.windows.requestState(id, 'minimized')`

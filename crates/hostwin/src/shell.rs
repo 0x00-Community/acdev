@@ -93,6 +93,7 @@ pub(crate) struct Entry {
     pub overlay: Option<Overlay>,
     pub told_area: Option<Option<[f64; 4]>>,
     pub bare: bool,
+    pub stripped: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -155,12 +156,20 @@ impl Entry {
         self.window() && (!self.host || self.bare) && self.owner.is_none() && self.opened
     }
 
+    pub fn host_controls(&self) -> bool {
+        self.host && !self.stripped
+    }
+
+    pub fn host_controls_event(&self) -> Event {
+        Event { kind: "hostcontrols".into(), code: Some(u32::from(self.host_controls())), ..Default::default() }
+    }
+
     pub fn decorated(&self) -> bool {
         self.frame > 0.0 || self.overlay.is_some()
     }
 
     fn fullscreen(&self) -> bool {
-        self.state == WindowState::Fullscreen || (self.mode == Mode::Fullscreen && !self.host)
+        self.state == WindowState::Fullscreen || (self.mode == Mode::Fullscreen && !self.host && !self.primary)
     }
 
     pub fn controls_rect(&self, theme: &acde::render::FrameTheme) -> Option<[f64; 4]> {
@@ -930,6 +939,24 @@ pub(crate) mod tests {
         assert_eq!(areas(&mut s), [(None, None)], "back to a title bar: no area");
         assert!(areas(&mut s).is_empty());
         assert_eq!(inbox.drain().len(), 0, "the caller pushes the events");
+    }
+
+    #[test]
+    fn the_headless_main_window_keeps_its_overlay_buttons_and_a_stripped_host_has_no_controls() {
+        let mut s = screen();
+        let primary = open(&mut s, Grant { host: true, mode: Some(Mode::Fullscreen), ..Grant::default() });
+        let e = s.entries.get_mut(&primary).expect("headless main window");
+        assert!(e.primary && !e.host);
+        e.overlay = crate::shell::Overlay::of(acde::render::WindowFrame::Overlay { height: 40 }, acde::render::WindowControls::default()).1;
+        assert!(e.titlebar_area(&s.theme).is_some(), "filling the screen is not full screen");
+        assert!(e.controls_rect(&s.theme).is_some());
+        s.controls = true;
+        let host = open(&mut s, Grant { host: true, mode: Some(Mode::Fullscreen), ..Grant::default() });
+        let e = s.entries.get_mut(&host).expect("host window");
+        assert!(e.host_controls());
+        e.stripped = true;
+        assert!(!e.host_controls(), "no system title bar, no buttons of the host's");
+        assert_eq!(e.host_controls_event().code, Some(0));
     }
 
     #[test]
