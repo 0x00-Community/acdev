@@ -1,4 +1,4 @@
-use crate::{build, check, new, pm, runtime, sdk};
+use crate::{build, check, new, pm, runtime, sdk, vm};
 
 const USAGE: &str = "\
 Usage: acdev <command> [options]
@@ -9,6 +9,7 @@ Usage: acdev <command> [options]
   sdk [show] [dir]               Show the project's SDK
   pm <lock|install|fetch|cache>  Manage project dependencies
   run <file> [args...]           Run a script in acde
+  vm <command>                   Manage a Dopame OS guest
   runtime [args...]              Call the acde runtime directly
   help [command]                 Print help
   --version                      Print the acdev version";
@@ -66,6 +67,7 @@ pub(crate) fn run(args: &[String], platform: acde::Shared) -> i32 {
         "check" => check::run(rest, platform),
         "build" => build::run(rest, platform),
         "sdk" => sdk_show(rest),
+        "vm" => vm::run(rest),
         "pm" => pm::run(rest, platform),
         "run" if rest.is_empty() || matches!(rest, [flag] if flag == "--help" || flag == "-h") => {
             println!("Usage: acdev run <file> [args...]");

@@ -1,0 +1,247 @@
+mod qemu;
+
+use std::env;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use serde_json::json;
+use sha2::{Digest, Sha256};
+
+const HELP: &str = "Usage: acdev vm <status|wait|view|screenshot|wake> [options]
+  status                         Show the saved guest state and readiness
+  wait [--wait SECONDS]          Wait for the guest agent (default 300 seconds)
+  view                           Open the viewer for a running QEMU guest
+  screenshot FILE [--output N]   Take a PNG screenshot (output 0 by default)
+  wake                           Wake a suspended guest";
+
+struct Machine {
+    dir: PathBuf,
+    arch: String,
+}
+
+impl Machine {
+    fn open() -> io::Result<Self> {
+        let configured = env::var_os("ACDEV_VM_DIR").filter(|value| !value.is_empty());
+        let directory = configured.map(PathBuf::from).or_else(|| {
+            env::var_os("XDG_DATA_HOME")
+                .filter(|value| !value.is_empty())
+                .or_else(|| if cfg!(windows) { env::var_os("LOCALAPPDATA") } else { None })
+                .map(PathBuf::from)
+                .or_else(|| env::home_dir().map(|home| home.join(".local/share")))
+                .map(|data| data.join("acdev/vm"))
+        });
+        let dir = std::path::absolute(directory.ok_or_else(|| io::Error::other("set ACDEV_VM_DIR"))?)?;
+        let default_arch = if cfg!(target_arch = "aarch64") { "aarch64" } else { "x86_64" };
+        let arch = env::var("ACDEV_VM_ARCH").ok().filter(|value| !value.is_empty()).unwrap_or_else(|| default_arch.into());
+        if !matches!(arch.as_str(), "x86_64" | "aarch64") {
+            return Err(io::Error::other(format!("ACDEV_VM_ARCH={arch}: x86_64 or aarch64")));
+        }
+        Ok(Self { dir, arch })
+    }
+
+    fn state(&self, name: &str) -> PathBuf {
+        self.dir.join("run").join(name)
+    }
+
+    fn socket(&self, name: &str) -> PathBuf {
+        if let Some(dir) = read_trim(&self.state("sockets")) {
+            return PathBuf::from(dir).join(name);
+        }
+        if cfg!(unix) && self.state("devd.sock").as_os_str().len() <= 100 {
+            return self.state(name);
+        }
+        let root = if cfg!(windows) { env::var_os("TEMP").or_else(|| env::var_os("TMP")) } else { env::var_os("XDG_RUNTIME_DIR") };
+        let hash: String = Sha256::digest(self.dir.to_string_lossy().as_bytes())[..6].iter().map(|byte| format!("{byte:02x}")).collect();
+        root.map(PathBuf::from).unwrap_or_else(env::temp_dir).join(format!("acdev-{hash}")).join(name)
+    }
+
+    fn pid(&self) -> Option<u32> {
+        let pid = read_trim(&self.state("qemu.pid"))?.parse().ok().filter(|&pid| pid > 0)?;
+        process_exists(pid).then_some(pid)
+    }
+
+    fn running(&self) -> io::Result<u32> {
+        self.pid().ok_or_else(|| io::Error::other(format!("no guest is running from {} (acdev vm start)", self.dir.display())))
+    }
+
+    fn image(&self) -> Option<PathBuf> {
+        if let Some(base) = read_trim(&self.dir.join("disk.base")) {
+            return Some(base.into());
+        }
+        let images = self.dir.join("images");
+        let latest = if self.arch == "x86_64" { "latest" } else { "latest-aarch64" };
+        read_trim(&images.join(latest))
+            .map(|file| images.join(file))
+            .or_else(|| if self.arch == "x86_64" { fs::read_link(images.join("latest.qcow2")).ok().map(|file| images.join(file)) } else { None })
+    }
+
+    fn status(&self) -> i32 {
+        println!("dir: {}", self.dir.display());
+        println!("image: {}", self.image().map_or_else(|| "none (acdev vm fetch, or start --image)".into(), |p| p.display().to_string()));
+        let accelerator = read_trim(&self.state("accel")).map(|value| format!("{} (this guest)", value.to_uppercase()));
+        let default = if cfg!(windows) {
+            "WHPX; TCG if it does not start"
+        } else if cfg!(target_os = "macos") {
+            "HVF; TCG if it does not start"
+        } else if fs::OpenOptions::new().read(true).write(true).open("/dev/kvm").is_ok() {
+            "KVM"
+        } else {
+            "TCG (/dev/kvm does not open)"
+        };
+        let Some(pid) = self.pid() else {
+            println!("accelerator: {default}\nguest: not running");
+            return 0;
+        };
+        println!("accelerator: {}", accelerator.as_deref().unwrap_or(default));
+        let ready = qemu::Channel::ping(&self.socket("qga.sock"), Duration::from_secs(5)).is_ok();
+        println!("guest: running (pid {pid}), {}", if ready { "ready" } else { "not ready yet" });
+        let graphics = read_trim(&self.state("gl")).unwrap_or_default();
+        println!("{}", graphics.lines().nth(1).unwrap_or("3D: unknown (the guest was started by an older acdev)"));
+        println!("serial log: {}", self.dir.join("logs/serial.log").display());
+        0
+    }
+
+    fn wait(&self, seconds: u64) -> io::Result<i32> {
+        let pid = self.running()?;
+        let started = Instant::now();
+        let limit = Duration::from_secs(seconds);
+        let mut reported = started;
+        let socket = self.socket("qga.sock");
+        loop {
+            let left = limit.saturating_sub(started.elapsed());
+            let attempt = if seconds == 0 { Duration::from_secs(5) } else { left.min(Duration::from_secs(5)) };
+            let error = match qemu::Channel::ping(&socket, attempt.max(Duration::from_millis(1))) {
+                Ok(()) => {
+                    eprintln!("acdev vm: guest agent is ready");
+                    return Ok(0);
+                }
+                Err(error) => error,
+            };
+            if self.pid() != Some(pid) {
+                return Err(io::Error::other(format!(
+                    "qemu (pid {pid}) ended while waiting for the guest agent; see {}",
+                    self.dir.join("logs/qemu.log").display()
+                )));
+            }
+            let left = limit.saturating_sub(started.elapsed());
+            if left.is_zero() {
+                return Err(io::Error::other(format!(
+                    "guest agent did not answer within {seconds} s ({error}); see {}",
+                    self.dir.join("logs/serial.log").display()
+                )));
+            }
+            if reported.elapsed() >= Duration::from_secs(15) {
+                eprintln!("acdev vm: still waiting for the guest agent: {} s of {seconds} s ({error})", started.elapsed().as_secs());
+                reported = Instant::now();
+            }
+            thread::sleep(left.min(Duration::from_secs(2)));
+        }
+    }
+
+    fn screenshot(&self, file: &str, head: u32) -> io::Result<i32> {
+        self.running()?;
+        let graphics = read_trim(&self.state("gl")).unwrap_or_else(|| "off".into());
+        if graphics.lines().next() != Some("off") {
+            return Err(io::Error::other("screenshot: QMP cannot read the GL display surface; start the guest with --3d off"));
+        }
+        let count = read_trim(&self.state("outputs")).and_then(|s| s.parse::<u32>().ok()).filter(|&n| n > 0).unwrap_or(1);
+        if head >= count {
+            return Err(io::Error::other(format!("--output {head}: the guest has {count} output(s), 0 to {}", count - 1)));
+        }
+        let target = std::path::absolute(file)?;
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let mut args = json!({"filename": target, "format":"png"});
+        if head > 0 {
+            args["device"] = json!("gpu0");
+            args["head"] = json!(head);
+        }
+        qemu::Channel::monitor(&self.socket("qmp.sock"), "screendump", args)?;
+        println!("{}", target.display());
+        Ok(0)
+    }
+
+    fn view(&self) -> io::Result<i32> {
+        self.running()?;
+        let exe = env::current_exe()?;
+        let tool = if cfg!(windows) { "acdevtool.exe" } else { "acdevtool" };
+        let sibling = exe.with_file_name(tool);
+        let program = if sibling.is_file() { sibling } else { PathBuf::from(tool) };
+        let log = self.dir.join("logs/viewer.log");
+        let stdout = fs::OpenOptions::new().create(true).append(true).open(&log)?;
+        let stderr = stdout.try_clone()?;
+        let child = Command::new(program)
+            .args(["view", "--qmp"])
+            .arg(self.socket("qmp.sock"))
+            .stdin(std::process::Stdio::null())
+            .stdout(stdout)
+            .stderr(stderr)
+            .spawn()?;
+        eprintln!("acdev vm: acdevtool view shows the guest (pid {}; log {})", child.id(), log.display());
+        Ok(0)
+    }
+}
+
+fn read_trim(path: &Path) -> Option<String> {
+    fs::read_to_string(path).ok().map(|text| text.trim().to_owned()).filter(|text| !text.is_empty())
+}
+
+#[cfg(unix)]
+fn process_exists(pid: u32) -> bool {
+    use rustix::process::{Pid, test_kill_process};
+    i32::try_from(pid).ok().and_then(Pid::from_raw).is_some_and(|pid| !matches!(test_kill_process(pid), Err(rustix::io::Errno::SRCH)))
+}
+
+#[cfg(windows)]
+fn process_exists(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, STILL_ACTIVE};
+    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if handle.is_null() {
+            return false;
+        }
+        let mut code = 0;
+        let running = GetExitCodeProcess(handle, &mut code) != 0 && code == STILL_ACTIVE as u32;
+        CloseHandle(handle);
+        running
+    }
+}
+
+fn command(args: &[String]) -> io::Result<i32> {
+    let [sub, args @ ..] = args else {
+        return Err(io::Error::other("a subcommand is required (acdev vm --help)"));
+    };
+    if matches!(sub.as_str(), "-h" | "--help" | "help") {
+        println!("{HELP}");
+        return Ok(0);
+    }
+    let machine = Machine::open()?;
+    match (sub.as_str(), args) {
+        ("status", []) => Ok(machine.status()),
+        ("wait", []) => machine.wait(300),
+        ("wait", [flag, seconds]) if flag == "--wait" => machine.wait(seconds.parse().map_err(io::Error::other)?),
+        ("view", []) => machine.view(),
+        ("screenshot", [file]) => machine.screenshot(file, 0),
+        ("screenshot", [file, flag, head]) if flag == "--output" => machine.screenshot(file, head.parse().map_err(io::Error::other)?),
+        ("wake", []) => {
+            machine.running()?;
+            qemu::Channel::monitor(&machine.socket("qmp.sock"), "system_wakeup", json!({}))?;
+            eprintln!("acdev vm: sent the wake-up (QMP system_wakeup); a guest that is not asleep ignores it");
+            Ok(0)
+        }
+        _ => Err(io::Error::other(format!("{sub}: unknown subcommand or invalid arguments (acdev vm --help)"))),
+    }
+}
+
+pub(crate) fn run(args: &[String]) -> i32 {
+    command(args).unwrap_or_else(|error| {
+        eprintln!("acdev vm: {error}");
+        1
+    })
+}

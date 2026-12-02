@@ -36,6 +36,7 @@ path = "src/cli/launcher.rs"
 
 [dependencies]
 flate2 = "1"
+sha2 = "0.11"
 tar = "0.4"
 libacde = "=1.1.4"
 acde-hostwin = { path = "crates/hostwin", version = "=2.0.0" }
@@ -60,6 +61,13 @@ libc = "0.2"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSBundle", "NSString"] }
 
 # wgpu-hal's static DXC on Windows: held at 0.1.4 until the newer ones build in CI, see docs/agents/runtime-build.md「DXC 钉版本」
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["process"] }
+
+[target.'cfg(windows)'.dependencies]
+uds_windows = "1"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
+
 [target.'cfg(all(windows, not(target_arch = "aarch64"), target_env = "msvc"))'.dependencies]
 mach-dxcompiler-rs = { version = "=0.1.4", default-features = false }
 
