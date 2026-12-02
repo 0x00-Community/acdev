@@ -2,6 +2,7 @@ import { EventEmitter } from 'events'
 import type { PagePorts } from './ports.ts'
 import type { Transport } from './transport.ts'
 import type { Welcome } from '../protocol.ts'
+import type { ElectronBindings } from '../bindings.ts'
 
 const told = new Set<string>()
 
@@ -133,9 +134,12 @@ export function webUtils(): object {
   }
 }
 
-export function processObject(welcome: Welcome, sandboxed: boolean, contextIsolated: boolean, argv: readonly string[]): EventEmitter & Record<string, unknown> {
+export function processObject(
+  welcome: Welcome, sandboxed: boolean, contextIsolated: boolean, argv: readonly string[], contextId: string, bindings: ElectronBindings,
+): EventEmitter & Record<string, unknown> {
   const emitter = new EventEmitter() as EventEmitter & Record<string, unknown>
   const started = performance.now()
+  bindings.install(emitter)
   return Object.assign(emitter, {
     type: 'renderer',
     platform: welcome.platform,
@@ -151,7 +155,7 @@ export function processObject(welcome: Welcome, sandboxed: boolean, contextIsola
     release: { name: 'node' },
     sandboxed,
     contextIsolated,
-    contextId: 'main',
+    contextId,
     resourcesPath: welcome.resourcesPath,
     execPath: '',
     browser: false,

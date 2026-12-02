@@ -13,6 +13,7 @@ import { channelClass } from './ports.ts'
 import { utilityProcessModule } from './utility.ts'
 import { BrowserWindow, PreventableEvent, WebContents, Windows, type BrowserWindow as Window } from './windows.ts'
 import { GLOBAL, PORT } from '../protocol.ts'
+import { ElectronBindings } from '../bindings.ts'
 import { originalFs } from '../original-fs.ts'
 import { asarSupport } from '../asar/modules.ts'
 
@@ -20,6 +21,7 @@ export { originalFs }
 
 export const LISTENING = Symbol('listening')
 
+const NODE_BINDING = (process as unknown as { _linkedBinding?: (name: string) => unknown })._linkedBinding?.bind(process)
 const { createRequire } = process.getBuiltinModule('node:module')
 const { pathToFileURL } = process.getBuiltinModule('node:url')
 const path = process.getBuiltinModule('node:path')
@@ -92,6 +94,7 @@ function setProcess(config: ShimConfig): void {
   const extra = process as unknown as Record<string, unknown>
   extra['type'] = 'browser'
   extra['resourcesPath'] = config.resourcesPath
+  new ElectronBindings().install(extra, NODE_BINDING)
   extra['contextIsolated'] = false
   extra['sandboxed'] = false
   extra['mas'] = false

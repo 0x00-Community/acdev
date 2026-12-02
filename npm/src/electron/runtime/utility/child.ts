@@ -1,10 +1,12 @@
 import type { EventEmitter as NodeEmitter } from 'node:events'
 import { Codec } from '../codec.ts'
+import { ElectronBindings } from '../bindings.ts'
 import { asarSupport } from '../asar/modules.ts'
 import { netRequest } from '../net-request.ts'
 import { PortRouter, type PortLink } from '../main/ports.ts'
 import { GLOBAL, UTILITY_ENV, type FromChild, type ToChild, type UtilitySetup } from '../protocol.ts'
 
+const NODE_BINDING = (process as unknown as { _linkedBinding?: (name: string) => unknown })._linkedBinding?.bind(process)
 const { EventEmitter } = process.getBuiltinModule('node:events')
 const { pathToFileURL } = process.getBuiltinModule('node:url')
 
@@ -28,6 +30,7 @@ function setProcess(setup: UtilitySetup, parentPort: NodeEmitter): void {
   extra['type'] = 'utility'
   extra['parentPort'] = parentPort
   extra['resourcesPath'] = setup.resourcesPath
+  new ElectronBindings().install(extra, NODE_BINDING)
   extra['sandboxed'] = false
   extra['contextIsolated'] = false
   extra['getCreationTime'] = () => Date.now()

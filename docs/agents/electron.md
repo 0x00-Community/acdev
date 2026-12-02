@@ -197,6 +197,11 @@
   `acde.window.setFrame`, 平台做不到时 (acdes 会话) 打一次 `[electron] BrowserWindow setFrame: …`. 拖动区就是页面的 `-webkit-app-region` (acss 的别名), 双击按桌面
   声明的动作铺满 / 还原, 铺满经 `state` 事件变成 `maximize` / `unmaximize`. VSCodium 在 macOS 宿主上 (`titleBarStyle: 'hidden'`, `titleBarOverlay: true`,
   `setWindowButtonPosition` 按它的 35 px 标题栏居中) 的标题栏和桌面里的红绿灯合成一条, 见本文末尾「标题栏实测」.
+- **Electron 的内部绑定** (`runtime/bindings.ts` `ElectronBindings`): 主进程、utility 进程和窗口的 `process._linkedBinding('electron_common_v8_util')` 有
+  `getHiddenValue` / `setHiddenValue` / `deleteHiddenValue` (Electron 里是 V8 的私有符号, 这里是 WeakMap, 对象上看不到)、`getObjectHash`、
+  `requestGarbageCollectionForTesting`; `electron_common_features` 的 `is…Enabled` 照这一层有什么回答 (桌面采集、PDF、打印、扩展等都是 false). 别的名字交回
+  运行时自己的 `_linkedBinding` (Node 的报 `No such binding was linked`), 窗口里没有就照这句报错. @electron/remote 靠它们: 主进程用 `v8_util` 认
+  「简单对象」, 窗口用全局上的隐藏值 `contextId` (也是 `process.contextId`), 格式同 Electron `<进程号>-<序号>`, 这里是 `<BrowserWindow 号>-<文档 id>`.
 - **未实现的接口** 不抛错, 第一次用时在 stderr 打 `[electron] <接口>: …` (`main/report.ts` `unsupported`, `inert`), 跑真实应用时收集缺口.
 
 ## 缺口 (要改运行时的)

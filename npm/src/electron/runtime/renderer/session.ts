@@ -3,6 +3,7 @@ import * as events from 'events'
 import { Codec } from '../codec.ts'
 import { BOOT_PAGE, PROTOCOL_PREFIX, REQUEST_KIND, type MenuNode, type Welcome, type WindowInfo } from '../protocol.ts'
 import { CjsLoader } from './cjs.ts'
+import { ElectronBindings } from '../bindings.ts'
 import { IpcRenderer, contextBridge, pathModule, processObject, unsupported, webFrame, webUtils } from './electron.ts'
 import { nodeModules } from './node.ts'
 import { PagePorts } from './ports.ts'
@@ -286,7 +287,11 @@ export async function start(world: IsolatedWorld | null): Promise<void> {
   else if (!boot && welcome.bw !== null && welcome.prefs) {
     const prefs = welcome.prefs
     if (prefs.zoomFactor !== 1) setZoom(prefs.zoomFactor)
-    const process = processObject(welcome, prefs.sandbox, prefs.contextIsolation, prefs.additionalArguments)
+    const bindings = new ElectronBindings()
+    const contextId = `${welcome.bw}-${transport.doc.replace('-', '')}`
+    const process = processObject(welcome, prefs.sandbox, prefs.contextIsolation, prefs.additionalArguments, contextId, bindings)
+    bindings.v8Util.setHiddenValue(page, 'contextId', contextId)
+    if ((globalThis as object) !== page) bindings.v8Util.setHiddenValue(globalThis, 'contextId', contextId)
     const electron = {
       ipcRenderer,
       contextBridge: contextBridge(page, world),

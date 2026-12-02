@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { Codec } from '../../src/electron/runtime/codec.ts'
+import { ElectronBindings } from '../../src/electron/runtime/bindings.ts'
 import { Places } from '../../src/electron/runtime/main/config.ts'
 import { LISTENING, electronModule, originalFs, packagedArgv } from '../../src/electron/runtime/main/index.ts'
 import { appMenus, shortcutOf, type AppMenuItemWire } from '../../src/electron/runtime/menus.ts'
@@ -235,6 +236,30 @@ describe('the main process and its windows', async () => {
   }
   await electron['app'].whenReady()
   let pageStream: Awaited<ReturnType<typeof events>> | null = null
+
+  test('process has Electron\'s linked bindings (v8_util hidden values, features) and resourcesPath; other names are not linked', () => {
+    const linked = (process as unknown as { _linkedBinding(name: string): Record<string, (...args: unknown[]) => unknown> })._linkedBinding
+    const util = linked('electron_common_v8_util')
+    const holder = {}
+    expect(util['getHiddenValue']!(holder, 'simple')).toBeUndefined()
+    util['setHiddenValue']!(holder, 'simple', true)
+    expect(util['getHiddenValue']!(holder, 'simple')).toBe(true)
+    expect(Object.keys(holder)).toEqual([])
+    util['deleteHiddenValue']!(holder, 'simple')
+    expect(util['getHiddenValue']!(holder, 'simple')).toBeUndefined()
+    expect(util['getObjectHash']!(holder)).toBe(util['getObjectHash']!(holder))
+    expect(util['getObjectHash']!(holder)).not.toBe(util['getObjectHash']!({}))
+    expect(() => util['getHiddenValue']!(1, 'x')).toThrow(TypeError)
+    expect(linked('electron_common_features')['isDesktopCapturerEnabled']!()).toBe(false)
+    const bare: Record<string, unknown> = {}
+    new ElectronBindings().install(bare)
+    expect(() => (bare['_linkedBinding'] as (name: string) => unknown)('electron_common_nothing')).toThrow(/No such binding was linked: electron_common_nothing/)
+    const fallback: Record<string, unknown> = {}
+    new ElectronBindings().install(fallback, (name) => `node's ${name}`)
+    expect((fallback['_linkedBinding'] as (name: string) => unknown)('node_own')).toBe("node's node_own")
+    expect((process as unknown as { resourcesPath: string }).resourcesPath).toBe('/pkg/resources')
+    expect(electron['app'].getAppPath()).toBe('/pkg/web')
+  })
 
   test('the launch window is adopted by the first BrowserWindow and sent to the page it loads', async () => {
     electron['protocol'].handle('probe-app', () => new Response('x'))
