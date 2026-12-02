@@ -1,0 +1,61 @@
+name: test
+
+on:
+  push:
+    branches:
+      - '**'
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  RUST_VERSION: 1.97.1
+  CARGO_TERM_COLOR: never
+
+jobs:
+  test:
+    if: github.event_name == 'pull_request' || github.event.deleted == false
+    runs-on: ubuntu-24.04
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      - name: Install Linux test dependencies
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends clang libclang-dev pkg-config libglib2.0-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libpipewire-0.3-dev libspa-0.2-dev libfontconfig1-dev zstd
+      - name: Prepare locked esbuild
+        run: |
+          tool=$(bash scripts/release/bootstrap-esbuild.sh)
+          echo "ACDEV_ESBUILD=$tool" >> "$GITHUB_ENV"
+      - name: Resolve Cargo locks
+        run: |
+          cargo generate-lockfile
+          for crate in acdevd acdev-agent acdevtool; do
+            cargo generate-lockfile --manifest-path "crates/$crate/Cargo.toml"
+          done
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: linux-test
+          workspaces: '. -> target'
+      - name: Verify embedded resources and render dependencies
+        run: |
+          python3 scripts/cli/package-assets.py --check
+          python3 scripts/release/check-render-dependencies.py
+      - name: Test workspace and native CLI
+        env:
+          ACDEV_TEST_NATIVE_CLI: '1'
+        run: cargo test --locked --workspace
+      - name: Test VM host and guest tools
+        run: |
+          for crate in acdevd acdev-agent acdevtool; do
+            cargo test --locked --manifest-path "crates/$crate/Cargo.toml"
+          done

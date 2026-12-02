@@ -4,12 +4,6 @@ on:
   push:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+'
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: 'an existing tag vX.Y.Z to build and publish from its own commit'
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -28,6 +22,7 @@ env:
 
 jobs:
   plan:
+    if: github.event.deleted == false
     runs-on: ubuntu-24.04
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
@@ -36,13 +31,13 @@ jobs:
     steps:
       - id: tag
         env:
-          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          TAG: ${{ github.ref_name }}
         run: |
           [[ $TAG =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || { echo "::error::$TAG is not vX.Y.Z"; exit 1; }
           printf 'tag=%s\nversion=%s\n' "$TAG" "${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v5
         with:
-          ref: refs/tags/${{ steps.tag.outputs.tag }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - id: gate
         env:
@@ -162,20 +157,13 @@ jobs:
           path: src
           submodules: true
           persist-credentials: false
-      - name: this workflow's packing and publishing scripts (newer than the release's commit when dispatched)
-        uses: actions/checkout@v5
-        with:
-          ref: ${{ github.sha }}
-          path: ci
-          sparse-checkout: scripts/release
-          persist-credentials: false
       - uses: actions/download-artifact@v5
         with:
           pattern: built-*
           path: built
           merge-multiple: true
       - name: the archives of every platform and of the guest
-        run: sh ci/scripts/release/pack.sh "$V" built shipped
+        run: sh src/scripts/release/pack.sh "$V" built shipped
       - name: Prepare the release's Linux acde runtime
         run: |
           runtime="$GITHUB_WORKSPACE/built/x86_64-unknown-linux-gnu/acde"
@@ -229,5 +217,5 @@ jobs:
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
         run: |
-          sh ci/scripts/release/publish.sh release
+          sh src/scripts/release/publish.sh release
           printf 'acdev %s published: https://dl.0x00.community/agentcomputer/acdev/%s/\n' "$V" "$V" >> "$GITHUB_STEP_SUMMARY"

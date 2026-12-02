@@ -8,18 +8,19 @@
 
 ## 发布工作流 (`.github/workflows/release.yaml`)
 
-- **触发**: 推送标签 `vX.Y.Z`; 或手动 `workflow_dispatch`, 输入一个已有的标签, 用这个工作流 (默认分支上的) 构建并发布那个标签的提交
-  (标签须使用 2.0 的运行时布局). 普通推送和 PR 不跑.
+- 只在推送版本标签 `vX.Y.Z` 时构建并发布。分支推送和 PR 运行 `.github/workflows/test.yaml`，不构建发布包。
+  测试先生成未入库的 Cargo 锁，再用 `ACDEV_TEST_NATIVE_CLI=1 cargo test --locked --workspace` 跑工作区和原生命令测试，
+  复用 Cargo 为集成测试构建的 `acde`。宿主工具和两个客户机 crate 各自运行测试。
 - **plan**: 标签必须是 `vX.Y.Z`, 并且等于那个提交里 `Cargo.toml` 的 `[workspace.package] version` 和 `npm/package.json` 的 `version`, 否则整个流程停下.
-- **build** (五个平台各在自己的系统上原生编, 不交叉编译; 一个失败就取消其余, `fail-fast`): `x86_64-unknown-linux-gnu` 在 `ubuntu-24.04`,
+- **build** (五个宿主目标在各自系统上原生编译，失败时其余目标继续): `x86_64-unknown-linux-gnu` 在 `ubuntu-24.04`,
   `aarch64-unknown-linux-gnu` 在 `ubuntu-24.04-arm` (Linux 两格都是 glibc 2.39), `x86_64-pc-windows-msvc` 在 `windows-2025`, `aarch64-apple-darwin` 在 `macos-15`, `x86_64-apple-darwin` 在
   `macos-15-intel` (GitHub 仍提供的 Intel 镜像; `macos-13` 2025-12 退役, `macos-14` 2026-11-02 退役). 各平台编 `acde` (`--profile dist`) 和
   `acdevtool` (`--release`), Linux x86_64 那一格另编客户机的 `acdevd`、`acdev-agent` (x86_64、aarch64 musl), 按 `<triple>/`、`vm/` 交出 (同本地构建输出的布局).
   Linux ARM64 用 lld 链接 libacde, GNU ld 拒绝它的两个版本脚本.
   每个平台按 libacde 的 `js/acde.lock` 准备原生 esbuild。Rust 版本写在工作流的 `env` 中，Cargo 缓存按目标分开。macOS 部署目标为 11.0。
   Linux x86_64 用刚编好的运行时执行 driver、VM、new、SDK 和离线包管理测试。检出与 Cargo 获取源码均使用子模块和清单中的地址；公开发布需要全部依赖可公开获取。
-- **publish** (五个都成功才跑): 检出发布的那个提交 (dist.ts、release-guard.ts 用它的), 另检出工作流所在提交的 `scripts/release/`
-  (pack.sh、publish.sh 用这一份, 手动重发旧标签时它比那个提交新); `pack.sh` 把各平台程序打成归档, `dist.ts --runtime` 放进版本目录并写
+- **publish** (五个都成功才跑): 用标签提交里的脚本打包与上传。`pack.sh` 把各平台程序打成归档，
+  `dist.ts --runtime` 放进版本目录并写
   `SHA256SUMS`、`latest`、`latest.json`; 从归档拼出 `bin/acdev` 和 `libexec/acde` 后起 CLI (`acdev help`), 本次构建的 `acde run` 执行 `release-guard.ts` 查五个平台; 最后 `publish.sh` 上传.
   只有上传那一步拿 R2 的密钥 (secrets `R2_ACCOUNT_ID`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`, 变量 `R2_BUCKET`). 同一时间只跑一个发布 (`concurrency: release`).
 - **`scripts/release/pack.sh VERSION BUILT OUT`**: `BUILT` 里每个 `<triple>/` 的 `acde[.exe]`、`acdevtool[.exe]` 各打一个 `acdevrt-<triple>`、

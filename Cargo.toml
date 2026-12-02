@@ -34,6 +34,10 @@ path = "src/main.rs"
 name = "acdev"
 path = "src/cli/launcher.rs"
 
+[[test]]
+name = "native_cli"
+path = "npm/test/native_cli.rs"
+
 [dependencies]
 flate2 = "1"
 getrandom = "0.4"
