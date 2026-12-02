@@ -23,6 +23,7 @@ export interface Output {
     readonly multiple?: boolean
     readonly opensItself?: boolean
     readonly hostPaths?: boolean
+    readonly hidden?: boolean
     readonly label?: string
   }
 }

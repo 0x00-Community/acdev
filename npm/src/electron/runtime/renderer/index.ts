@@ -17,6 +17,13 @@ import { MenuPopup, messageBox, type MessageBox } from './ui.ts'
 interface AcdeWindow {
   readonly id: number
   readonly state: string
+  readonly bounds?: { x: number; y: number; width: number; height: number }
+  readonly visible?: boolean
+  setBounds?(bounds: Partial<{ x: number; y: number; width: number; height: number }>): void
+  setSizeLimits?(limits: { minWidth?: number; minHeight?: number; maxWidth?: number; maxHeight?: number }): void
+  center?(): void
+  show?(): void
+  hide?(): void
   setTitle(title: string): void
   setMenus(menus: readonly unknown[]): void
   close(): Promise<boolean>
@@ -44,8 +51,11 @@ async function openModule(): Promise<OpenFn> {
 
 function info(): WindowInfo {
   return {
+    x: acde.bounds?.x ?? 0,
+    y: acde.bounds?.y ?? 0,
     width: innerWidth,
     height: innerHeight,
+    visible: acde.visible !== false,
     screen: { width: screen.width, height: screen.height, availWidth: screen.availWidth, availHeight: screen.availHeight },
     scale: devicePixelRatio || 1,
     dark: matchMedia('(prefers-color-scheme: dark)').matches,
@@ -71,7 +81,18 @@ const ipcRenderer = new IpcRenderer(transport)
 const inserted = new Map<string, HTMLStyleElement>()
 const shortcuts = new Map<string, string>()
 let closingFromMain = false
+let bound = welcome.bw !== null
+const BOOT_SHOW_MS = 10_000
 let nextCss = 1
+
+function geometry(what: string, run: () => void): void {
+  try {
+    run()
+  } catch (error) {
+    if ((error as Error).name !== 'NotSupportedError' && typeof (acde as unknown as Record<string, unknown>)[what] === 'function') throw error
+    unsupported(`BrowserWindow ${what}`, 'this window system cannot do it')
+  }
+}
 
 function navigate(url: string, replace: boolean): void {
   transport.event('navigating', { url })
@@ -100,6 +121,7 @@ function edit(command: string): unknown {
 const calls: Record<string, (...args: never[]) => unknown> = {
   navigate: (url: string) => navigate(url, boot || welcome.bw === null),
   bound: (_bw: number, title: string, url: string | null) => {
+    bound = true
     if (title) acde.setTitle(title)
     if (url) navigate(url, true)
   },
@@ -114,6 +136,14 @@ const calls: Record<string, (...args: never[]) => unknown> = {
   minimize: () => acde.minimize(),
   state: (state: string) => acde.requestState(state),
   mode: (mode: string) => acde.requestMode(mode),
+  bounds: (x: number, y: number, width: number, height: number) => {
+    const given = Object.fromEntries(Object.entries({ x, y, width, height }).filter(([, n]) => Number.isFinite(n)))
+    geometry('setBounds', () => acde.setBounds!(given))
+  },
+  limits: (minWidth: number, minHeight: number, maxWidth: number, maxHeight: number) =>
+    geometry('setSizeLimits', () => acde.setSizeLimits!({ minWidth, minHeight, maxWidth, maxHeight })),
+  center: () => geometry('center', () => acde.center!()),
+  visible: (on: boolean) => geometry(on ? 'show' : 'hide', () => (on ? acde.show!() : acde.hide!())),
   attention: () => acde.requestAttention(),
   menus: (nodes: MenuNode[]) => setMenus(nodes),
   popup: (nodes: MenuNode[], x: number | null, y: number | null) => popup.show(nodes, x, y),
@@ -151,7 +181,7 @@ const calls: Record<string, (...args: never[]) => unknown> = {
     const opened = await open(
       welcome.appId,
       { kind: REQUEST_KIND, bw: id },
-      { newWindow: true, size, ...(parent !== null && { parent, modal }) },
+      { newWindow: true, size, hidden: true, ...(parent !== null && { parent, modal }) },
     )
     return { window: opened.window ?? null }
   },
@@ -201,6 +231,12 @@ acde.on('beforeclose', async () => {
   return transport.askClose().catch(() => true)
 })
 addEventListener('resize', () => transport.event('resize', { width: innerWidth, height: innerHeight }))
+acde.on('bounds', ((bounds: { x: number; y: number; width: number; height: number }) => transport.event('bounds', bounds)) as never)
+if (boot && welcome.bw === null) {
+  setTimeout(() => {
+    if (acde.visible === false && !bound) geometry('show', () => acde.show!())
+  }, BOOT_SHOW_MS)
+}
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (event) => transport.event('dark', { on: event.matches }))
 
 if (welcome.navigate) navigate(welcome.navigate, true)

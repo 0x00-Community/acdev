@@ -69,11 +69,17 @@
   序号记为已处理, 之后到的照旧按序. 否则会死锁 (Heynote 启动时就是这样卡住的).
   `window.open` 和 `target="_blank"` 的链接交给主进程 (`setWindowOpenHandler`). 菜单按 acde 的两层菜单栏摊平 (更深的子菜单折成 `父 › 子`), 加速键换成 acde 的组合键
   (`CmdOrCtrl` → `mod`); `Menu.popup` 和消息框在页面里画.
+- **几何和显隐** (libacde 的 `acde.window.setBounds` / `setSizeLimits` / `center` / `show` / `hide` / `bounds`): 包的清单写 `window.hidden: true`, 新窗口也带
+  `hidden: true` 开, 所以每个窗口都藏着开. 第一个应用文档接上时 (`#placeFirst`, 不在启动页上做: 启动页还没接上 SSE 就跳走了, 发过去的调用会丢) 按选项发
+  尺寸限制、`width` / `height` (当内容区尺寸, 窗框由 acde 另加)、`x` / `y` (没给就 `center`)、`resizable: false`; 之后 `show !== false` 的窗口在页面载完时
+  (`ready-to-show`) 显示, `show: false` 的等应用 `show()`; 没载任何页面的窗口在启动页上直接显示. `setSize` / `setContentSize` / `setPosition` / `setBounds` /
+  `center` / `setMinimumSize` / `setMaximumSize` / `hide` / `show` / `showInactive` 都转成对窗口的调用, `getBounds` 等读页面报回来的 `bounds`, 变了发
+  `resize` / `move`. 平台做不到的 (acdes 会话里的位置和显隐) 打一次 `[electron] BrowserWindow …: this window system cannot do it`. 启动页 10 秒还没被
+  `BrowserWindow` 认领就自己显示出来 (主进程起不来时看得到应用名, 而不是什么都没有).
 - **未实现的接口** 不抛错, 第一次用时在 stderr 打 `[electron] <接口>: …` (`main/report.ts` `unsupported`, `inert`), 跑真实应用时收集缺口.
 
 ## 缺口 (要改运行时的)
 
-- 窗口尺寸、位置、隐藏: 页面没有改自己窗口尺寸、位置、显隐的接口 (宿主窗口的授权支持 `hidden`); 第一个窗口用清单的 `size`.
 - 每个 `BrowserWindow` 在桌面上是一个应用实例 (Dock 里各一个).
 
 ## 验收

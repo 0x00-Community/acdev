@@ -9,8 +9,11 @@ export const GLOBAL = 'acde.electron'
 export const WINDOW_HEADER = 'acde-window'
 
 export interface WindowInfo {
+  readonly x: number
+  readonly y: number
   readonly width: number
   readonly height: number
+  readonly visible: boolean
   readonly screen: { readonly width: number; readonly height: number; readonly availWidth: number; readonly availHeight: number }
   readonly scale: number
   readonly dark: boolean

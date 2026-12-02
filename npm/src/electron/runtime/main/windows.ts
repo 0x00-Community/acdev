@@ -342,6 +342,8 @@ export class BrowserWindow extends (EventEmitter as unknown as new () => NodeEmi
   #focused = false
   #visible: boolean
   #shown = false
+  #showing = false
+  #placed = false
   #bounds: Bounds
   #parent: BrowserWindow | null
   #menu: unknown = undefined
@@ -411,8 +413,35 @@ export class BrowserWindow extends (EventEmitter as unknown as new () => NodeEmi
     this.doc = doc
     this.#state = info.state
     this.#focused = info.focused
-    this.#bounds = { ...this.#bounds, width: info.width, height: info.height }
+    this.#bounds = { x: info.x, y: info.y, width: info.width, height: info.height }
+    this.#showing = info.visible
     if (!doc.boot) this.webContents.flush()
+    if (!this.#placed && !doc.boot) {
+      this.#placed = true
+      this.#placeFirst()
+    }
+    if (doc.boot && this.#visible && !this.#showing && this.#pending === null && !this.webContents.pageUrl) this.#reveal(true)
+  }
+
+  #placeFirst(): void {
+    const options = this.options
+    const number = (key: string) => (typeof options[key] === 'number' && Number.isFinite(options[key]) ? (options[key] as number) : NaN)
+    if (this.#minSize.some((n) => n > 0) || this.#maxSize.some((n) => n > 0)) this.#limits()
+    const width = number('width')
+    const height = number('height')
+    const [x, y] = [number('x'), number('y')]
+    if (Number.isFinite(width) || Number.isFinite(height)) this.#ask('bounds', NaN, NaN, Number.isFinite(width) ? width : 800, Number.isFinite(height) ? height : 600)
+    if (Number.isFinite(x) || Number.isFinite(y)) this.#ask('bounds', x, y, NaN, NaN)
+    else this.#ask('center')
+    if (!this.#resizable) this.#ask('mode', 'fixed')
+  }
+
+  #ask(op: string, ...args: unknown[]): void {
+    if (this.doc) void this.call(op, ...args).catch(() => undefined)
+  }
+
+  #limits(): void {
+    this.#ask('limits', this.#minSize[0], this.#minSize[1], this.#maxSize[0], this.#maxSize[1])
   }
 
   pendingUrl(): string | null {
@@ -463,7 +492,7 @@ export class BrowserWindow extends (EventEmitter as unknown as new () => NodeEmi
     if (!this.#shown) {
       this.#shown = true
       this.emit('ready-to-show')
-      if (this.#visible) this.emit('show')
+      if (this.#visible && !this.#showing) this.show()
     }
   }
 
@@ -521,15 +550,29 @@ export class BrowserWindow extends (EventEmitter as unknown as new () => NodeEmi
 
   show(): void {
     this.#visible = true
-    if (this.doc) void this.call('activate').catch(() => undefined)
+    if (this.#showing) this.#ask('activate')
+    else this.#reveal(true)
   }
 
   showInactive(): void {
-    this.#visible = true
+    this.#reveal(false)
   }
 
   hide(): void {
-    unsupported('BrowserWindow.hide', 'acde windows cannot hide yet; the window stays')
+    if (!this.#showing) return
+    this.#visible = false
+    this.#showing = false
+    this.#ask('visible', false)
+    this.emit('hide')
+  }
+
+  #reveal(focus: boolean): void {
+    this.#visible = true
+    if (this.#showing) return
+    this.#showing = true
+    this.#ask('visible', true)
+    if (focus) this.#ask('activate')
+    this.emit('show')
   }
 
   isVisible(): boolean {
@@ -620,10 +663,20 @@ export class BrowserWindow extends (EventEmitter as unknown as new () => NodeEmi
   }
 
   resized(width: number, height: number): void {
-    if (width === this.#bounds.width && height === this.#bounds.height) return
-    this.#bounds = { ...this.#bounds, width, height }
-    this.emit('resize')
-    this.emit('resized')
+    this.placedAt({ ...this.#bounds, width, height })
+  }
+
+  placedAt(bounds: Bounds): void {
+    const before = this.#bounds
+    this.#bounds = { ...bounds }
+    if (before.width !== bounds.width || before.height !== bounds.height) {
+      this.emit('resize')
+      this.emit('resized')
+    }
+    if (before.x !== bounds.x || before.y !== bounds.y) {
+      this.emit('move')
+      this.emit('moved')
+    }
   }
 
   getBounds(): Bounds {
@@ -651,8 +704,8 @@ export class BrowserWindow extends (EventEmitter as unknown as new () => NodeEmi
   }
 
   setBounds(bounds: Partial<Bounds>): void {
-    unsupported('BrowserWindow.setBounds', 'acde places windows itself; the size given at creation is used')
-    this.#bounds = { ...this.#bounds, ...bounds }
+    const pick = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : NaN)
+    this.#ask('bounds', pick(bounds.x), pick(bounds.y), pick(bounds.width), pick(bounds.height))
   }
 
   setContentBounds(bounds: Partial<Bounds>): void {
@@ -671,10 +724,13 @@ export class BrowserWindow extends (EventEmitter as unknown as new () => NodeEmi
     this.setBounds({ x, y })
   }
 
-  center(): void {}
+  center(): void {
+    this.#ask('center')
+  }
 
   setMinimumSize(width: number, height: number): void {
     this.#minSize = [width, height]
+    this.#limits()
   }
 
   getMinimumSize(): [number, number] {
@@ -683,6 +739,7 @@ export class BrowserWindow extends (EventEmitter as unknown as new () => NodeEmi
 
   setMaximumSize(width: number, height: number): void {
     this.#maxSize = [width, height]
+    this.#limits()
   }
 
   getMaximumSize(): [number, number] {
@@ -978,7 +1035,7 @@ export class Windows implements HubOwner {
   }
 
   static readonly #blank: WindowInfo = {
-    width: 800, height: 600, screen: { width: 1440, height: 900, availWidth: 1440, availHeight: 900 },
+    x: 0, y: 0, width: 800, height: 600, visible: true, screen: { width: 1440, height: 900, availWidth: 1440, availHeight: 900 },
     scale: 1, dark: false, state: 'normal', focused: true, title: '',
   }
 
@@ -1113,6 +1170,9 @@ export class Windows implements HubOwner {
         return
       case 'resize':
         window.resized(Number(value['width']), Number(value['height']))
+        return
+      case 'bounds':
+        window.placedAt({ x: Number(value['x']), y: Number(value['y']), width: Number(value['width']), height: Number(value['height']) })
         return
       case 'navigating':
         doc.closing = false

@@ -109,7 +109,7 @@ describe('the main process and its windows', async () => {
   const port = await (electron as unknown as Record<symbol, Promise<number>>)[LISTENING]
   const base = `http://127.0.0.1:${port}/__acde_electron`
   const info = {
-    width: 800, height: 600, screen: { width: 1440, height: 900, availWidth: 1440, availHeight: 860 },
+    x: 0, y: 0, visible: false, width: 800, height: 600, screen: { width: 1440, height: 900, availWidth: 1440, availHeight: 860 },
     scale: 2, dark: false, state: 'normal', focused: true, title: '',
   }
   const windows: Record<string, number> = { boot1: 7, page1: 7, boot2: 9, page9: 9, intruder: 7, 'twin-a': 7, 'twin-b': 7 }
@@ -151,14 +151,44 @@ describe('the main process and its windows', async () => {
     const stream = await events('boot1')
     const window = new electron['BrowserWindow']({ width: 640, height: 480, webPreferences: { preload: '/pkg/web/preload.js' } })
     void window.loadFile('index.html')
-    const bound = (await stream.next()) as Extract<ToPage, { t: 'call' }>
-    expect(bound.op).toBe('bound')
-    expect(new Codec().decodeArgs(bound.args)).toEqual([window.id, 'Probe', 'http://acde.local/index.html'])
+    const calls: Extract<ToPage, { t: 'call' }>[] = []
+    for (let call = (await stream.next()) as Extract<ToPage, { t: 'call' }>; ; call = (await stream.next()) as Extract<ToPage, { t: 'call' }>) {
+      calls.push(call)
+      if (call.op === 'bound') break
+    }
+    expect(calls.map((call) => [call.op, ...new Codec().decodeArgs(call.args)])).toEqual([['bound', window.id, 'Probe', 'http://acde.local/index.html']])
     await stream.close()
     const page = (await rpc({ op: 'hello', doc: 'page1', window: 7, url: 'http://acde.local/index.html', boot: false, bw: null, info })) as Welcome
     expect([page.bw, page.prefs?.preload, page.prefs?.sandbox, page.prefs?.contextIsolation]).toEqual([window.id, 'http://acde.local/preload.js', true, true])
     expect(page.versions['electron']).toBe('39.2.0')
     pageStream = await events('page1')
+  })
+
+  test('BrowserWindow geometry and visibility become calls on the window, and the page tells where it is', async () => {
+    const window = electron['BrowserWindow'].fromId(1)
+    const shown: string[] = []
+    window.on('show', () => shown.push('show'))
+    window.on('hide', () => shown.push('hide'))
+    window.on('move', () => shown.push('move'))
+    window.on('resize', () => shown.push('resize'))
+    await rpc({ op: 'event', doc: 'page1', name: 'loaded', data: new Codec().encode({ url: 'http://acde.local/index.html', title: 'Probe' }) })
+    window.setSize(500, 400)
+    window.setPosition(30, 40)
+    window.setMinimumSize(300, 200)
+    window.hide()
+    window.show()
+    const calls: unknown[][] = []
+    while (calls.length < 10) {
+      const call = (await pageStream!.next()) as Extract<ToPage, { t: 'call' }>
+      calls.push([call.op, ...new Codec().decodeArgs(call.args)])
+    }
+    expect(calls).toEqual([
+      ['bounds', NaN, NaN, 640, 480], ['center'], ['visible', true], ['activate'], ['bounds', NaN, NaN, 500, 400], ['bounds', 30, 40, NaN, NaN],
+      ['limits', 300, 200, 0, 0], ['visible', false], ['visible', true], ['activate'],
+    ])
+    await rpc({ op: 'event', doc: 'page1', name: 'bounds', data: new Codec().encode({ x: 30, y: 40, width: 500, height: 400 }) })
+    expect(window.getBounds()).toEqual({ x: 30, y: 40, width: 500, height: 400 })
+    expect(shown).toEqual(['show', 'hide', 'show', 'resize', 'move'])
   })
 
   test('send and invoke reach ipcMain in the order the page sent them; handlers answer, errors come back', async () => {
