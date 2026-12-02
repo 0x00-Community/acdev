@@ -123,6 +123,12 @@
   `center` / `setMinimumSize` / `setMaximumSize` / `hide` / `show` / `showInactive` 都转成对窗口的调用, `getBounds` 等读页面报回来的 `bounds`, 变了发
   `resize` / `move`. 平台做不到的 (acdes 会话里的位置和显隐) 打一次 `[electron] BrowserWindow …: this window system cannot do it`. 启动页 10 秒还没被
   `BrowserWindow` 认领就自己显示出来 (主进程起不来时看得到应用名, 而不是什么都没有).
+- **网络** (`net-request.ts`, 主进程和 utility 进程的 `net` 都有): `net.fetch` 见 `system.ts` `electronFetch` (应用的 scheme 交处理函数, `file:` 读盘, http(s) 走 fetch);
+  `net.request(options, callback)` 是 Electron 的 `ClientRequest` (Writable): 选项收 `url` 或 Node 式的 `protocol` / `host` / `hostname` / `port` / `path`, `method`、`headers`、
+  `redirect` (`follow` 交给 fetch 跟; `error` 拒; `manual` 发 `redirect (status, method, url, headers)`, 事件里同步调 `followRedirect()` 才跟, 303 和 POST 的 301 / 302 换成
+  GET 去掉正文); `setHeader` / `getHeader` / `removeHeader` (第一次 write 之后改头抛错, 同 Electron); 写进来的正文攒到 `end()` 一次发出 (fetch 没有流式上传). 回来的
+  `IncomingMessage` (Readable) 有 `statusCode`、`statusMessage`、`headers` (小写, `set-cookie` 是数组)、`rawHeaders`, 正文已按 `content-encoding` 解开 (同 Chromium 的网络栈,
+  VS Code 因此不再 gunzip). `abort()` 发 `abort`、`close`, 不发 `error`. 没有: `login` 事件 (认证质询)、`session` / `partition` 的 cookie 罐、上传进度的中间值.
 - **缩放**: `webContents.setZoomFactor` / `setZoomLevel` 和页面里的 `webFrame.setZoomFactor` / `setZoomLevel` 都是 libacde 的页面缩放 (`acde:window` 的 `setZoom`,
   `innerWidth` 和 `devicePixelRatio` 跟着变, 同 Chromium), 不再在 `<html>` 上设 CSS `zoom` (那样 `innerWidth` 不变, VS Code 按没缩放的宽度排版, 缩小后右边和下边留白).
   页面设好后用 `zoom` 事件报回夹过的值, 主进程记在 webContents 上; 换页 (重载、`loadURL`) 时欢迎消息的 `prefs.zoomFactor` 带上它, 新文档一开就照它缩放 (Electron 的缩放

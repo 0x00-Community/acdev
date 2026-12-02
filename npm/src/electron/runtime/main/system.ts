@@ -2,6 +2,7 @@ import type { EventEmitter as NodeEmitter } from 'node:events'
 import { inert, note, unsupported } from './report.ts'
 import { BrowserWindow, type Windows } from './windows.ts'
 import { NativeImage, nativeImage } from './native-image.ts'
+import { netRequest } from '../net-request.ts'
 
 const { EventEmitter } = process.getBuiltinModule('node:events')
 const path = process.getBuiltinModule('node:path')
@@ -615,12 +616,10 @@ async function fileResponse(file: string, method: string): Promise<Response> {
 }
 
 export function netModule(windows: () => Windows | null): object {
+  const fetcher = electronFetch(windows)
   return {
-    fetch: electronFetch(windows),
-    request: () => {
-      unsupported('net.request', 'use net.fetch')
-      throw new Error('net.request is not supported on acde; use net.fetch')
-    },
+    fetch: fetcher,
+    request: netRequest((request) => fetcher(request)),
     isOnline: () => true,
     online: true,
     resolveHost: async () => ({ endpoints: [] }),

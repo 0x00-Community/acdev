@@ -1,6 +1,7 @@
 import type { EventEmitter as NodeEmitter } from 'node:events'
 import { Codec } from '../codec.ts'
 import { originalFs } from '../original-fs.ts'
+import { netRequest } from '../net-request.ts'
 import { PortRouter, type PortLink } from '../main/ports.ts'
 import { GLOBAL, UTILITY_ENV, type FromChild, type ToChild, type UtilitySetup } from '../protocol.ts'
 
@@ -109,6 +110,7 @@ setProcess(setup, parentPort)
   parentPort,
   net: {
     fetch: (input: Parameters<typeof fetch>[0], init?: RequestInit) => fetch(input, init),
+    request: netRequest((request) => fetch(request)),
     isOnline: () => true,
     online: true,
   },
