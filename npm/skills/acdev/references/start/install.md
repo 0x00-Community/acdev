@@ -110,28 +110,29 @@ It checks what `acdev dev` and `acdev test` need: acdev on PATH, Bun and Node.js
 
 ## The runtime
 
-`acdev dev` and `acdev test` run your app in the runtime. The installer puts the runtime release that this acdev pairs with next to it, as the binary `libexec/acdev` (`acdev.exe` on Windows), checked against the release's `SHA256SUMS`. The pairing is recorded with each acdev release, so installing a specific version of acdev (the installer's `--version X.Y.Z`, or `-Version X.Y.Z` on Windows) installs the runtime that version pairs with. If the runtime cannot be installed (no build for your platform, a failed download or checksum), the installer installs nothing and keeps what you had.
+`acdev dev` and `acdev test` run your app in the runtime. The installer puts the runtime release that this acdev pairs with next to it, as the binary `libexec/acde` (`acde.exe` on Windows), checked against the release's `SHA256SUMS`. The pairing is recorded with each acdev release, so installing a specific version of acdev (the installer's `--version X.Y.Z`, or `-Version X.Y.Z` on Windows) installs the runtime that version pairs with. If the runtime cannot be installed (no build for your platform, a failed download or checksum), the installer installs nothing and keeps what you had.
 
 acdev looks for the runtime in this order:
 
 1. `ACDEV_RUNTIME`: the path of a runtime binary; it is not looked up on PATH, and when the file is not there acdev stops with an error;
-2. the runtime the installer put next to acdev, `libexec/acdev` of the install.
+2. the runtime the installer put next to acdev, `libexec/acde` of the install.
 
 There is no other place: acdev does not look for a runtime built in a source checkout next to it, even when acdev itself runs from source; set `ACDEV_RUNTIME` to use one.
 
-When neither is there, `acdev dev` stops and says so (`acdev dev needs the Dopame runtime (libexec/acdev of an install) and found none: …`), and `acdev doctor` says where it looked and what to do.
+When neither is there, `acdev dev` stops and says so (`acdev dev needs the Dopame runtime (libexec/acde of an install) and found none: …`), and `acdev doctor` says where it looked and what to do.
 
 The runtime renders pages on the GPU and wants a working one (Metal on macOS, DirectX 12 on Windows, Vulkan on Linux). On Linux that means the hardware Vulkan driver of the machine's GPU (Mesa: `vulkan-intel` or `vulkan-radeon` on Arch, `mesa-vulkan-drivers` on Debian, Ubuntu and Fedora; NVIDIA: the vendor's driver). A software Vulkan driver (lavapipe, `llvmpipe` in `vulkaninfo`) is used only when no GPU driver is there: pages then render on the CPU and animate slowly, and `acdev doctor` warns about it. In WSL the GPU's Vulkan driver is Dozen (Vulkan on Direct3D 12), which is not a conformant driver, so it is passed over for the software one unless `WGPU_ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER=1` is set. With no driver at all `acdev dev` fails at startup with a log line that begins `web layer unavailable:` and says `no usable Vulkan driver was found: install the GPU's Vulkan driver …`: install the driver and check that `vulkaninfo --summary` lists the GPU. `acdev doctor` shows the same line as an error of its `gpu` check before you start anything.
 
 ### Install the runtime by hand
 
-Use this only when the installer cannot set up the runtime, for example without access to `https://dl.0x00.community/` from the machine. The result is the runtime binary, `acdev` (`acdev.exe` on Windows); set `ACDEV_RUNTIME` to its path (`~/.acdev-runtime/acdev` in the commands below). The runtime is released together with acdev, in `https://dl.0x00.community/agentcomputer/acdev/<version>/`, and `https://dl.0x00.community/agentcomputer/acdev/latest` names the latest version. A release has:
+Use this only when the installer cannot set up the runtime, for example without access to `https://dl.0x00.community/` from the machine. The result is the runtime binary, `acde` (`acde.exe` on Windows); set `ACDEV_RUNTIME` to its path (`~/.acdev-runtime/acde` in the commands below). The runtime is released together with acdev, in `https://dl.0x00.community/agentcomputer/acdev/<version>/`, and `https://dl.0x00.community/agentcomputer/acdev/latest` names the latest version. A release has:
 
 | File | What it is |
 | --- | --- |
 | `acdevrt-aarch64-apple-darwin.tar.xz` | The runtime for macOS on Apple silicon |
 | `acdevrt-x86_64-apple-darwin.tar.xz` | The runtime for macOS on Intel |
 | `acdevrt-x86_64-unknown-linux-gnu.tar.zst` | The runtime for Linux x86_64 |
+| `acdevrt-aarch64-unknown-linux-gnu.tar.zst` | The runtime for Linux ARM64 |
 | `acdevrt-x86_64-pc-windows-msvc.tar.gz` | The runtime for Windows x64 |
 | `acdevtools-<triple>.tar.zst` on Linux (`.tar.xz` on macOS, `.tar.gz` on Windows) | `acdevtool`, a helper of `acdev vm` |
 | `acdev-guest-<version>.tar.gz` | acdevd, the device daemon `acdev vm` puts in the guest, for x86_64 and aarch64 |
@@ -139,7 +140,9 @@ Use this only when the installer cannot set up the runtime, for example without 
 | `acde-api-<version>.tar.gz` | The SDK, `@acde/api`, that projects install as a dev dependency (see [Project layout](project.md#sdk)); not needed to run the runtime |
 | `SHA256SUMS` | Checksums of the files above |
 
-Each runtime archive holds only the runtime binary, `acdev` (`acdev.exe` on Windows).
+The installer also puts `acde` on PATH alongside `acdev`. Run a script with `acde run <file> [args...]`.
+
+Each runtime archive holds only the runtime binary, `acde` (`acde.exe` on Windows).
 
 Download the archive for your platform and `SHA256SUMS`, check it and extract it. On Linux, extracting the `.tar.zst` needs `zstd` (the `zstd` package).
 
@@ -162,7 +165,7 @@ grep -E " acdevrt-$target\.tar\.$ext\$" SHA256SUMS | sha256 -c - &&
 The check (`sha256sum` on Linux, `shasum -a 256` on macOS, which has no `sha256sum`) prints `OK`; if it doesn't, nothing is extracted. Then point acdev at it: add this line to your shell's startup file, and run it in the current terminal too:
 
 ```sh
-export ACDEV_RUNTIME="$HOME/.acdev-runtime/acdev"
+export ACDEV_RUNTIME="$HOME/.acdev-runtime/acde"
 ```
 
 On Windows, in PowerShell:
@@ -182,8 +185,8 @@ On Windows, in PowerShell:
     if ((Get-FileHash "$dir\$f").Hash -ne $want) { throw "checksum mismatch: $f" }
   }
   tar -xzf "$dir\acdevrt-x86_64-pc-windows-msvc.tar.gz" -C $dir
-  [Environment]::SetEnvironmentVariable('ACDEV_RUNTIME', "$dir\acdev.exe", 'User')
-  $env:ACDEV_RUNTIME = "$dir\acdev.exe"
+  [Environment]::SetEnvironmentVariable('ACDEV_RUNTIME', "$dir\acde.exe", 'User')
+  $env:ACDEV_RUNTIME = "$dir\acde.exe"
 }
 ```
 

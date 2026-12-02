@@ -6,7 +6,7 @@ use acde::gpu::peniko::{Color, Fill};
 use acde::gpu::{Gpu, PaintRef, PaintScene, Scene, wgpu};
 use acde::vello::Offscreen;
 
-pub const USAGE: &str = "usage: acdev doctor [--json]";
+pub const USAGE: &str = "usage: acde doctor [--json]";
 const GPU_WAIT: Duration = Duration::from_secs(30);
 const FRAME: (u32, u32) = (16, 16);
 const PROBE: [u8; 4] = [0x33, 0x99, 0xcc, 0xff];
@@ -54,7 +54,7 @@ pub fn run(args: &[String]) -> i32 {
             return 0;
         }
         [other, ..] => {
-            eprintln!("acdev doctor: unknown argument {other}");
+            eprintln!("acde doctor: unknown argument {other}");
             eprintln!("{USAGE}");
             return 2;
         }
@@ -67,7 +67,7 @@ pub fn run(args: &[String]) -> i32 {
         let list: Vec<_> =
             checks.iter().map(|c| serde_json::json!({"id": c.id, "title": c.title, "status": c.status.name(), "summary": c.summary, "fix": c.fix})).collect();
         let report = serde_json::json!({
-            "acdev": version,
+            "acde": version,
             "level": acde::API_LEVEL,
             "platform": std::env::consts::OS,
             "exe": exe,
@@ -75,7 +75,7 @@ pub fn run(args: &[String]) -> i32 {
         });
         println!("{report}");
     } else {
-        println!("acdev {version} (contract level {}): {exe}", acde::API_LEVEL);
+        println!("acde {version} (contract level {}): {exe}", acde::API_LEVEL);
         for check in &checks {
             println!("{:<6} {}: {}", check.status.name(), check.title, check.summary);
             if let Some(fix) = &check.fix {
@@ -97,7 +97,7 @@ fn display() -> Option<Check> {
             "display",
             "display",
             Status::Warn,
-            "neither WAYLAND_DISPLAY nor DISPLAY is set, so acdev app and acdev desktop cannot open a host window here: \
+            "neither WAYLAND_DISPLAY nor DISPLAY is set, so acde app and acde desktop cannot open a host window here: \
              they would try to start a session on the screen (DRM) instead",
             Some("run acdev dev --headless, or run it inside a graphical session"),
         )
@@ -148,7 +148,7 @@ fn software_fix() -> &'static str {
 
 fn draw() -> Result<(String, bool), String> {
     let started = Instant::now();
-    let (_, _, gpu) = Gpu::open("acdev doctor")?;
+    let (_, _, gpu) = Gpu::open("acde doctor")?;
     let info = gpu.info.clone();
     let driver = [info.driver.as_str(), info.driver_info.as_str()].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" ");
     let kind = match info.device_type {

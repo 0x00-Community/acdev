@@ -4,9 +4,8 @@ import { tmpdir } from 'node:os'
 import { createRequire } from 'node:module'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { API_LEVEL } from './manifest/index.ts'
-import {
-  BUN_MINIMUM, cliFile, cliRuntime, findRuntime, installed, NODE_MINIMUM, packageRoot, runtimes, which, type FoundRuntime,
-} from 'acdev/launcher'
+import { findRuntime, installed, packageRoot, which, type FoundRuntime } from 'acdev/launcher'
+import { BUN_MINIMUM, cliFile, cliRuntime, NODE_MINIMUM, runtimes } from './session/legacy-launcher.mjs'
 import { Agents } from './agents.ts'
 import { Color, type Palette } from './color.ts'
 import { Project } from './app.ts'
@@ -193,7 +192,7 @@ export class Doctor {
   }
 
   static contract(probe: RuntimeProbe, reinstall: Repair | null = null): Check {
-    const version = /^(?:acdev|acdert) (\S+) /.exec(probe.said)?.[1] ?? 'unknown'
+    const version = /^(?:acde|acdev|acdert) (\S+) /.exec(probe.said)?.[1] ?? 'unknown'
     const sdk = Versions.sdk()
     const pairs = `acdev ${Versions.acde()} is built with SDK ${sdk}, which pairs with acdev runtime ${sdk}`
     if (probe.level !== API_LEVEL) {
@@ -211,9 +210,9 @@ export class Doctor {
 
   static async selfCheck(acdert: string, probe: RuntimeProbe, reinstall: Repair | null = null): Promise<Check[]> {
     const help = await Runtime.capture([acdert, '--help'], { timeout: Doctor.HELP_MS })
-    if (!/^\s*(?:acdev|acdert) doctor\b/m.test(help.stdout)) {
+    if (!/^\s*(?:acde|acdev|acdert) doctor\b/m.test(help.stdout)) {
       const name = /^acdert /.test(probe.said) ? 'acdert' : 'acdev runtime'
-      const version = /^(?:acdev|acdert) (\S+) /.exec(probe.said)?.[1] ?? 'unknown'
+      const version = /^(?:acde|acdev|acdert) (\S+) /.exec(probe.said)?.[1] ?? 'unknown'
       const sdk = Versions.sdk()
       const fix = version === sdk ? `use a newer build of acdev runtime: this one was built before ${name} doctor`
         : Doctor.pairFix(sdk)
@@ -612,7 +611,7 @@ export class Doctor {
       return `${Doctor.installer(process.env, Versions.acde())} ` +
         '(it puts the acdev runtime that pairs with acdev next to it)'
     return 'build the runtime (cargo build --release -p acdev in an acdev checkout) and set ACDEV_RUNTIME '
-      + 'to its target/release/acdev'
+      + 'to its target/release/acde'
   }
 
   static pairFix(sdk: string): string {

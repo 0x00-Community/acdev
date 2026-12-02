@@ -76,3 +76,10 @@ SDK 只有声明, 没有 `load()`, 动态导入就是可选模块的写法).
 - 可达: HTML / `.vue` / `.svelte` / `.astro` 只看 `<script>` (和 astro 的 frontmatter), `src` 不带 `./` 的按相对路径; 跟相对路径和以 `/` 开头的
   (工程根, 手写的包按 `assets`), 补 `.ts` 等扩展名和 `index.*`, `.js` 可落到同名 `.ts`; 包名、别名 (tsconfig `paths`) 不跟.
 - 词法是自带的小分词器 (字符串到行尾为止, 正则字面量按前一个记号猜), 不依赖 bun 或 Vite, 两个运行时上一样.
+
+## SDK 版本查询的原生入口
+
+2.0 的启动器将参数转给 `libexec/acde cli`，Windows 使用 `libexec/acde.exe cli`。`acdev sdk [目录]` 和 `acdev sdk show [目录]` 都使用 `src/cli/sdk.rs`，读取项目和配对 SDK 的清单。未实现的子命令（包括 `sdk update`）返回错误。
+
+构建运行时后，在仓库根运行 `python3 npm/test/commands/native-sdk.py target/debug/acde`（Windows 使用对应的 exe）。
+测试在临时安装目录里启动对应平台的发行入口，PATH 里没有 Node 和 Bun。

@@ -5,17 +5,11 @@ description: Build, run, debug, and test apps and desktops for Dopame OS with th
 
 # acdev
 
-A Dopame OS app is a web project: HTML, CSS, and JS in any framework, optionally with a Bun or Node.js backend. `acdev` is the developer CLI (create, check, build, run, inspect, test). The acdev runtime (the binary `libexec/acdev` of the install) is the runtime that draws the desktop and the apps (built on the libacde runtime library); `acdev dev` starts it. The relation is wrangler to workerd.
+The 2.0 installer pairs the developer CLI `acdev` with the native runtime `acde`. Run `acdev --version`, `acdev runtime --version`, and `acdev help` to inspect the installation. Use `acdev runtime doctor` for host diagnostics. See [Install](references/start/install.md).
 
-This skill ships inside acdev and describes the version it came with. When it and the CLI disagree, the CLI is right: `acdev --help` prints every command, and `acdev <command> --help` that command's options.
+Create a static application with `acdev new my-app --template html --yes`, then run `acdev check my-app` and `acdev build my-app`. The desktop template uses `--template desktop`. Use `acdev run script.mjs` to execute a script. Dependencies are managed by `acdev pm`.
 
-## Check the environment first
-
-Run `acdev doctor`, in the project directory when there is one. It checks what follows and more (the runtime draws a test frame on the GPU), prints one line per check (`ok`, `warn`, `error` or `skip`) with a `fix:` line under each problem, and exits with code 1 on an error. Run it again whenever `acdev dev`, `acdev test` or the MCP `start` does not come up, before guessing. `acdev doctor --fix` then fixes what acdev may (the skill, `.acde/` in `.gitignore`, the sessions directory) and asks before what downloads, installs or stops something; without a terminal it skips those unless given `--yes`, which you pass only when the user agreed. Approvals, GPU drivers and the project's code it leaves to you and the user. See [Check the setup](references/guide/doctor.md).
-
-1. `acdev` must be on PATH. If it is not, follow [Install](references/start/install.md).
-2. `acdev dev` and `acdev test` need the runtime. The acdev installer puts the runtime release that acdev pairs with next to it, at `libexec/acdev` of the install; acdev uses `ACDEV_RUNTIME` (the path to a runtime binary) first, then that one, and stops with an error when neither is there. If `acdev doctor` finds none, or one that does not run, run the acdev installer again (`acdev doctor --fix --yes` does that for an installed acdev); only if it cannot run on this machine, offer the steps in [Install the runtime by hand](references/start/install.md#install-the-runtime-by-hand), and use them only if the user agrees. Get it from nowhere else. Without it, `acdev new`, `acdev check`, and `acdev build` still work, and `acdev dev` says what is missing.
-3. A project runs on Bun when its package manager is bun, and on Node.js with npm, pnpm, or yarn. `acdev test` needs Bun.
+The reference material below includes the 1.x development tools. Use the command list from the installed version before following a guide that uses dev sessions, VM management, MCP, or end-to-end drivers.
 
 ## What is not like a browser
 

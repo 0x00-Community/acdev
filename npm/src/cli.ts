@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve } from 'node:path'
-import { findRuntime, requireRuntime, run, runtimes } from 'acdev/launcher'
+import { findRuntime, requireRuntime } from 'acdev/launcher'
 import { ACTIONS } from './driver/types.ts'
 import { Color } from './color.ts'
 import { Help } from './help.ts'
@@ -150,7 +150,7 @@ class Cli {
     const { said, failed } = await Runtime.level(acdert)
     if (failed) return [...lines, `acdev runtime does not run (${failed}): ${acdert}`]
     const named = said.split(/\r?\n/).map((line) => line.trim())
-      .find((line) => /^(?:acdev|acdert) \S+ \(contract level \d+\)$/.test(line))
+      .find((line) => /^(?:acde|acdev|acdert) \S+ \(contract level \d+\)$/.test(line))
     return [...lines, named ? `${named}: ${acdert}`
       : `acdev runtime without a contract level (older, level 0): ${acdert}`]
   }
@@ -185,8 +185,6 @@ class Cli {
       const { Devtools } = await import('./devtools.ts')
       return await Devtools.run({ ...window, ...(session !== undefined && { session }), say })
     }
-    const followed = await Cli.follow(command, args[0] ?? '.', argv)
-    if (followed !== null) return followed
     if (command === 'test') {
       const timeout = flags.has('timeout') ? Number(flags.get('timeout')) : undefined
       if (timeout !== undefined && !(Number.isInteger(timeout) && timeout > 0))
@@ -307,30 +305,6 @@ class Cli {
     if (process.platform === 'linux' && (env['XDG_CURRENT_DESKTOP'] ?? '').split(':').includes('acde'))
       return 'open it from the app launcher of this Dopame session'
     return 'to open it in the Dopame desktop: acdev dev --desktop dopame (with the Dopame desktop package installed)'
-  }
-
-  static async follow(command: string, dir: string, argv: readonly string[]): Promise<number | null> {
-    const bundled = import.meta.url.endsWith('.js')
-    if (!['dev', 'build', 'install'].includes(command) || !bundled || process.env['ACDEV_FOLLOWED']) return null
-    const current = Runtime.bun ? 'bun' : 'node'
-    let wanted: 'bun' | 'node'
-    try {
-      const { PackageManager } = await import('./pm.ts')
-      wanted = PackageManager.of(resolve(dir)).runtime
-    } catch (error) {
-      console.error(`acdev: ${Output.message(error)}: going on with ${current === 'bun' ? 'Bun' : 'Node.js'}`)
-      return null
-    }
-    if (wanted === current) return null
-    const exe = runtimes()[wanted]
-    if (exe) {
-      process.env['ACDEV_FOLLOWED'] = '1'
-      return await run(argv, exe)
-    }
-    const needed = wanted === 'bun' ? 'Bun 1.4+' : 'Node.js 22.3+'
-    const using = current === 'bun' ? 'Bun' : 'Node.js'
-    console.error(`acdev: this project runs on ${needed}, which is not on PATH: going on with ${using}`)
-    return null
   }
 
   static async doctor(dir: string | undefined, flags: ReadonlyMap<string, string>): Promise<number> {

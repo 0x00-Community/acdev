@@ -7,8 +7,9 @@
 `rev` 和子模块里 libacde 钉的同一个提交. rusty_v8 的预编译包可用 `RUSTY_V8_MIRROR` 指向自己的镜像. `Cargo.lock` 不入库, 见下文「依赖与 Cargo.lock」.
 
 ```sh
-cargo build -p acdev                              # target/debug/acdev
-target/debug/acdev doctor
+export ACDEV_ESBUILD="$(bash scripts/release/bootstrap-esbuild.sh vendor/libacde-next/js)"
+cargo build -p acdev --bin acde                              # target/debug/acde
+target/debug/acde doctor
 ```
 
 main 上的运行时只有 V8; j8 的运行时在 for-j8 分支 (见 README「分支」).
@@ -26,20 +27,12 @@ main 上的运行时只有 V8; j8 的运行时在 for-j8 分支 (见 README「�
 - `release` / `dist`: 正式发布 (体积优先、链接时优化), 只在量性能、发版前用.
 - 链接器: Rust 1.90 起 x86_64 Linux 默认用自带的 rust-lld, 本机 rustc 1.97.1 编出的二进制 `.comment` 里是 `Linker: LLD`, 不用另装.
 
-当前固定的 libacde 提交用 Bun 把 `js/` 的页面包打进二进制，`ACDEV_BUN` 可以指定路径。直接起是 `target/debug/acdev app <目录>` 或 `desktop <目录>` (没有管家时桌面是本地会话, 见 libacde 的 `docs/agents/runtime/layout.md`「本地会话」). 用 `acdev` (`npm/`): `ACDEV_RUNTIME=<本仓库>/target/debug/acdev acdev dev`.
+直接运行用 `target/debug/acde app <id>` 或 `target/debug/acde desktop <目录>`。开发命令用 `target/debug/acde cli help` 查看。
 
 ## acde.lock 引导
 
-使用已存在的 1.2.3 或 1.2.4 运行时二进制和提供 `js/acde.lock` 的 libacde 版本，可以通过仓库里的脚本引导原生打包。
-Linux ARM64 的命令如下。
+上面的引导脚本按主机平台选择 libacde 的 `js/acde.lock` 中的 esbuild。已有原生 acdev 时用它安装；全新机器用 curl 下载锁定的包，核对 SHA-512 和可执行文件的版本。需要 Bash、jq、curl、OpenSSL 和 tar。
 
-```sh
-export ACDEV_ESBUILD="$("$ACDEV_BOOTSTRAP_RUNTIME" run scripts/pm/install.mjs install vendor/libacde-next/js linux-arm64)"
-cargo build -p acdev
-```
-
-已有内置包管理的二进制可直接用 `acdev pm install vendor/libacde-next/js --target linux-arm64` 得到同一个路径。
-已下载的包可由 `acdev pm fetch` 预热，给 `install` 加 `--offline` 即可禁止联网。锁文件逐包校验 SHA-512。
 共享缓存由 `acdev pm cache` 打印，可用 `ACDE_PACKAGE_CACHE` 指定。构建 libacde 的 v1 工具锁仍将 esbuild 安装在 `.acde/packages`。
 一般 npm 项目使用 v2 锁。首次运行 `acdev pm install` 从 package.json 解析 npm 依赖、别名、版本范围和 peer 上下文并写入 acde.lock。
 `acdev pm lock` 显式重新解析，`--frozen-lockfile` 要求已有锁，生成锁中记录的根版本要求须与清单相符。构建复用仓库提交的锁。
@@ -50,18 +43,18 @@ Linux 尝试 reflink、硬链接、复制，macOS 尝试 clonefile 后复制，W
 
 ## Windows 的 N-API 导出
 
-napi-rs 在 MSVC 上经 `GetProcAddress` 在本进程里找 `napi_*`, 所以 `acdev.exe` 要导出它们, 否则启动即 panic (`napi-sys` 的
+napi-rs 在 MSVC 上经 `GetProcAddress` 在本进程里找 `napi_*`, 所以 `acde.exe` 要导出它们, 否则启动即 panic (`napi-sys` 的
 `LoadLibraryExW failed`, 接着 `panic in a function that cannot unwind`). 名单由 libacde 的 `build.rs` 生成 (`napi.def`, 见它的 `docs/agents/runtime/ffi.md`),
 经 `links = "acde"` 的元数据 `DEP_ACDE_NAPI_DEF` 交过来, 本仓库的 `src/build.rs` 给 bin 加 `/DEF:`. 别的平台没有这个变量, 什么也不做.
 
 ## macOS 的 Info.plist
 
-`acdev` 可执行文件的 `__TEXT,__info_plist` 段带 `NSCameraUsageDescription` / `NSMicrophoneUsageDescription` (macOS 没有它们时拒绝或结束要摄像头、
+`acde` 可执行文件的 `__TEXT,__info_plist` 段带 `NSCameraUsageDescription` / `NSMicrophoneUsageDescription` (macOS 没有它们时拒绝或结束要摄像头、
 麦克风的进程) 和 `NSLocationWhenInUseUsageDescription` (`acde:network` 的 `requestLocation()`: macOS 把 Wi-Fi 名字算作位置信息, 没有这条时不弹定位授权,
 libacde 直接回 `unsupported`), 内容在 `src/Info.plist`, `src/main.rs` 用 `#[used]` + `#[unsafe(link_section = "__TEXT,__info_plist")]` 的静态数组
 `include_bytes!` 进去. 不用链接参数 `-sectcreate`: CI 用 cargo-zigbuild 编 macOS, zig 的链接器不认它.
 放进 `.app` 后 (下一节) 以包里的 Info.plist 为准, 所以打包的一方要把这三条用途说明也写进去 (dopame 的 `scripts/release/macos.ts`).
-裸跑的 `acdev` 由终端起, 定位授权弹窗算在谁名下、记给 `org.dopame.Acde` 还是终端, 没有实测.
+裸跑的 `acde` 由终端起, 定位授权弹窗算在谁名下、记给 `org.dopame.Acde` 还是终端, 没有实测.
 
 ## macOS 应用包 (`src/bundle.rs`)
 

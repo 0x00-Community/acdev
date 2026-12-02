@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, test } from '../native/suite.mjs'
 import { smoke, type SmokeDeps, type SmokeWeb } from '../../src/vm/smoke/index.ts'
 
 interface Guest {

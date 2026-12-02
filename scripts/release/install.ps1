@@ -20,6 +20,7 @@ function Install-Acde {
     $dist = if ($env:ACDEV_DIST) { $env:ACDEV_DIST.TrimEnd('/') } else { 'https://dl.0x00.community/agentcomputer/acdev' }
     $install = if ($env:ACDEV_INSTALL) { $env:ACDEV_INSTALL } else { Join-Path -Path $HOME -ChildPath '.acdev' }
 
+    $install = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($install)
     $shell = $PSVersionTable.PSVersion
     $desktop = $PSVersionTable.PSEdition -ne 'Core'
     if ($desktop) {
@@ -197,8 +198,8 @@ function Install-Acde {
         throw 'acdev: needs tar.exe, which Windows 10 1803 and later ship'
     }
 
-    $temp = [System.IO.Path]::GetTempPath()
-    $work = Join-Path -Path $temp -ChildPath ("acdev-install-" + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $install -Force | Out-Null
+    $work = Join-Path -Path $install -ChildPath (".acdev-install-" + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $work | Out-Null
     $http = New-Object -TypeName System.Net.Http.HttpClient
     $http.Timeout = [System.Threading.Timeout]::InfiniteTimeSpan
@@ -232,10 +233,10 @@ function Install-Acde {
             } | Where-Object { $_ -like 'acdevrt-*' } | ForEach-Object {
                 ($_ -replace '^acdevrt-', '') -replace '\.tar\.(gz|xz|zst)$', ''
             } | Sort-Object -Unique)
-            throw ("acdev: acdev $Version has no acdev runtime for this platform ($triple); " +
+            throw ("acdev: acdev $Version has no acde runtime for this platform ($triple); " +
                 "it is built for: $($supported -join ' ')")
         }
-        Write-Host "acdev: getting acdev runtime $Version for $triple"
+        Write-Host "acdev: getting acde runtime $Version for $triple"
         $binaryFile = Join-Path -Path $work -ChildPath $binary
         Save-Remote "$dist/$Version/$binary" $binaryFile -Shown
         Confirm-Download $sums $binary $binaryFile
@@ -262,12 +263,14 @@ function Install-Acde {
         if ($LASTEXITCODE -ne 0) {
             throw "acdev: could not unpack $binary (tar exit $LASTEXITCODE)"
         }
-        $runtimeExe = Join-Path -Path $runtimeDir -ChildPath 'acdev.exe'
+        $runtimeExe = Join-Path -Path $runtimeDir -ChildPath 'acde.exe'
         if (-not (Test-Path -LiteralPath $runtimeExe -PathType Leaf)) {
-            throw "acdev: $binary does not hold acdev.exe"
+            throw "acdev: $binary does not hold acde.exe"
         }
         New-Item -ItemType Directory -Force -Path (Join-Path -Path $staged -ChildPath 'libexec') | Out-Null
-        Copy-Item -LiteralPath $runtimeExe -Destination (Join-Path -Path $staged -ChildPath 'libexec\acdev.exe')
+        $runtimeTarget = Join-Path -Path $staged -ChildPath 'libexec\acde.exe'
+        Move-Item -LiteralPath $runtimeExe -Destination $runtimeTarget
+        New-Item -ItemType HardLink -Path (Join-Path -Path $staged -ChildPath 'bin\acde.exe') -Target $runtimeTarget -ErrorAction Stop | Out-Null
         foreach ($extra in $extras) {
             $extraDir = Join-Path -Path $work -ChildPath "extra-$extra"
             New-Item -ItemType Directory -Path $extraDir | Out-Null
@@ -308,7 +311,7 @@ function Install-Acde {
                 Rename-Item -LiteralPath $target -NewName $aside
             } catch {
                 throw ("acdev: could not replace $target, a program in it is still running: " +
-                    'stop acdev dev (and acdev runtime) and run the installer again')
+                    'stop acdev dev (and acde runtime) and run the installer again')
             }
         }
         Move-Item -LiteralPath $staged -Destination $target
@@ -377,7 +380,7 @@ function Install-Acde {
         $system = [string][Environment]::GetEnvironmentVariable('Path', [EnvironmentVariableTarget]::Machine)
         foreach ($dir in @($system -split ';' | Where-Object { $_ -and $_ -ne $bin })) {
             $expanded = [Environment]::ExpandEnvironmentVariables($dir)
-            foreach ($name in 'acdev.exe', 'acdev.cmd', 'acdev.bat') {
+            foreach ($name in 'acdev.exe', 'acdev.cmd', 'acdev.bat', 'acde.exe', 'acde.cmd', 'acde.bat') {
                 if (Test-Path -LiteralPath (Join-Path -Path $expanded -ChildPath $name) -PathType Leaf) {
                     Write-Host ("acdev: warning: $expanded on the system PATH has another $name, and the system " +
                         'PATH comes before yours: new terminals run that one until it is removed')
@@ -387,45 +390,11 @@ function Install-Acde {
         }
     }
 
-    Write-Host "acdev: installed acdev $Version with acdev runtime $Version into $install"
+    Write-Host "acdev: installed acdev $Version with acde runtime $Version into $install"
     Write-Host "  acdev     $(Join-Path -Path $bin -ChildPath 'acdev.cmd')"
-    Write-Host "  runtime   $(Join-Path -Path (Split-Path -Parent $bin) -ChildPath 'libexec\acdev.exe')"
-    Write-Host '  acdev new my-app    starts a project with your Bun or Node.js (npm, pnpm, yarn)'
-    Write-Host '  acdev skills install    teaches a coding agent (Claude Code, Codex, Cursor and others) to use acdev'
+    Write-Host "  acde      $(Join-Path -Path $bin -ChildPath 'acde.exe')"
+    Write-Host '  acdev new my-app    starts a project'
 
-    $bun = Get-Command bun -ErrorAction SilentlyContinue
-    $node = Get-Command node -ErrorAction SilentlyContinue
-    $runs = $false
-    if ($bun) {
-        $bunVersion = (& $bun.Source --version 2>$null | Out-String).Trim()
-        $bunOk = $false
-        if ($bunVersion -match '^(\d+)\.(\d+)') {
-            $bunOk = [int]$Matches[1] -gt 1 -or ([int]$Matches[1] -eq 1 -and [int]$Matches[2] -ge 4)
-        }
-        if ($bunOk) {
-            $runs = $true
-        } else {
-            Write-Host ("acdev: needs Bun 1.4 or newer, and the bun on PATH is ${bunVersion}: " +
-                'update it (bun upgrade, or https://bun.sh)')
-        }
-    }
-    if (-not $runs -and $node) {
-        $nodeVersion = (& $node.Source -p 'process.versions.node' 2>$null | Out-String).Trim()
-        $nodeOk = $false
-        if ($nodeVersion -match '^(\d+)\.(\d+)') {
-            $nodeOk = [int]$Matches[1] -gt 22 -or ([int]$Matches[1] -eq 22 -and [int]$Matches[2] -ge 3)
-        }
-        if ($nodeOk) {
-            $runs = $true
-        } else {
-            Write-Host ("acdev: needs Node.js 22.3 or newer, and the node on PATH is ${nodeVersion}: " +
-                'update it (https://nodejs.org)')
-        }
-    }
-    if (-not $runs -and -not $bun -and -not $node) {
-        Write-Host ('acdev: runs on Bun 1.4 or newer, or Node.js 22.3 or newer, and found neither: ' +
-            'install Bun (https://bun.sh) or Node.js (https://nodejs.org)')
-    }
     if (@($env:Path -split ';') -notcontains $bin) {
         if ($NoModifyPath) {
             Write-Host "acdev: $bin is not on PATH; add it to your user Path, and in this terminal run:"

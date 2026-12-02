@@ -536,10 +536,10 @@ describe('acde.config.jsonc', () => {
     const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
     expect(pkg.devDependencies).toEqual({ vite: '^7.0.0', '@acde/api': Sdk.spec() })
     expect(pkg.scripts).toEqual({ 'acde:dev': 'acdev dev', 'acde:build': 'acdev build', 'acde:check': 'acdev check' })
-    expect(readFileSync(join(dir, '.gitignore'), 'utf8')).toBe('node_modules\n.acde/\n')
+    expect(readFileSync(join(dir, '.gitignore'), 'utf8')).toBe('node_modules\n.acde/\n.acde-pm/\n')
     expect(readFileSync(join(dir, 'acde.config.jsonc'), 'utf8')).toContain('"label": "Vite App"')
     Creator.adopt(dir, 'made-by-vite', 'Vite App', 'React')
-    expect(readFileSync(join(dir, '.gitignore'), 'utf8')).toBe('node_modules\n.acde/\n')
+    expect(readFileSync(join(dir, '.gitignore'), 'utf8')).toBe('node_modules\n.acde/\n.acde-pm/\n')
   })
 
   test('new: no directory and no terminal, or a template that does not exist', async () => {

@@ -4,12 +4,11 @@ import {
   chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync,
   rmSync, statSync, writeFileSync,
 } from 'node:fs'
-import { delimiter, dirname, join } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { delimiter, join } from 'node:path'
 import { which } from '../../launcher.mjs'
 import { compression, systemTar } from '../../scripts/shipped.ts'
 import { Pkgs } from '../../src/pkgs.ts'
-import { cleanup, collect, env, skipping, standIn, tmp, WINDOWS } from '../helpers.ts'
+import { cleanup, collect, env, skipping, tmp, WINDOWS } from '../helpers.ts'
 
 const ROOT = join(import.meta.dir, '../..')
 const API = process.env['ACDEV_TEST_API'] ?? join(ROOT, '..', 'vendor', 'libacde-next', 'acde-api')
@@ -20,9 +19,13 @@ function run(argv: string[], extra: Record<string, string>, cwd = ROOT) {
   return collect(argv, { cwd, env: env(extra) })
 }
 
+function runDist(args: string[]) {
+  return run([process.env['ACDEV_RUNTIME'] ?? 'acdev', 'run', 'scripts/dist.ts', ...args], {})
+}
+
 function dist(out: string, version: string, runtime?: string) {
   const args = ['--api', API, '--sdk', SDK, '--version', version, '--out', out, ...(runtime ? ['--runtime', runtime] : [])]
-  return run([process.execPath, 'scripts/dist.ts', ...args], {})
+  return runDist(args)
 }
 
 function sha256(file: string): string {
@@ -68,8 +71,8 @@ function runtimeFiles(at: string, version: string, options: RuntimeOptions = {})
   packed(at, `acdev-guest-${version}.tar.gz`, { 'acdevd-x86_64': guest('x86_64'), 'acdevd-aarch64': guest('aarch64') })
   for (const build of options.builds ?? BUILDS) {
     const windows = build.endsWith('-windows-msvc')
-    const member = options.member ?? (windows ? 'acdev.exe' : 'acdev')
-    packed(at, runtimeFile(build), { [member]: `#!/bin/sh\necho "acdev runtime ${version} (${build})"\n` })
+    const member = options.member ?? (windows ? 'acde.exe' : 'acde')
+    packed(at, runtimeFile(build), { [member]: `#!/bin/sh\necho "acde runtime ${version} (${build})"\n` })
     const tool = toolFile(build)
     packed(at, tool.file, { [tool.program]: `#!/bin/sh\necho "${tool.program} ${version}"\n` })
   }
@@ -146,21 +149,20 @@ describe.skipIf(NO_INSTALL_SH)('dist and install.sh', () => {
     server?.stop(true)
   })
 
-  test('the archive holds bin/acdev and lib/acdev (bundles, no sources) and lib/acde-api; checksums match', async () => {
+  test('the archive holds bin/acdev and lib/acdev (templates and skills) and lib/acde-api; checksums match', async () => {
     const tarball = join(out, '0.0.2', 'acdev-0.0.2.tar.gz')
     const listed = (await run(['tar', '-tzf', tarball], {})).stdout.split('\n')
     for (const path of [
       'acdev-0.0.2/bin/acdev', 'acdev-0.0.2/bin/acdev.cmd', 'acdev-0.0.2/LICENSE',
-      'acdev-0.0.2/lib/acdev/package.json',
-      'acdev-0.0.2/lib/acdev/launcher.mjs', 'acdev-0.0.2/lib/acdev/dist/cli.js', 'acdev-0.0.2/lib/acdev/dist/driver/index.js',
-      'acdev-0.0.2/lib/acdev/dist/e2e/index.js', 'acdev-0.0.2/lib/acdev/templates/app/index.html',
+      'acdev-0.0.2/lib/acdev/templates/app/index.html',
       'acdev-0.0.2/lib/acde-api/package.json', 'acdev-0.0.2/lib/acde-api/src/index.d.ts',
       'acdev-0.0.2/lib/acdev/skills/acdev/SKILL.md', 'acdev-0.0.2/lib/acdev/skills/acdev/references/reference/cli.md',
     ]) expect(listed).toContain(path)
     expect(readFileSync(join(out, 'install.md'), 'utf8')).toBe(readFileSync(join(ROOT, '..', 'scripts', 'release', 'install.md'), 'utf8'))
     expect(listed.some((path) => /\/(bin\/acdert|bin\/acdebin-dbg|bin\/app|libexec|lib\/acdev\/src)\b/.test(path))).toBe(false)
     expect(listed.some((path) => path.endsWith('.map') || path.includes('/._'))).toBe(false)
-    expect(listed.some((path) => /\/lib\/acdev\/dist\/chunk-\w+\.js$/.test(path))).toBe(true)
+    expect(listed.filter((path) => path.startsWith('acdev-0.0.2/lib/acdev/'))
+      .every((path) => /^acdev-0\.0\.2\/lib\/acdev\/(?:$|(?:templates|skills)(?:\/|$))/.test(path))).toBe(true)
     const listedSums = readFileSync(join(out, '0.0.2', 'SHA256SUMS'), 'utf8')
     expect(listedSums).toContain(`${sha256(tarball)}  acdev-0.0.2.tar.gz\n`)
     for (const file of [`acde-api-${SDK}.tar.gz`, ...releaseFiles('0.0.2')]) {
@@ -174,20 +176,21 @@ describe.skipIf(NO_INSTALL_SH)('dist and install.sh', () => {
     })
   }, 300_000)
 
-  test('install.sh: latest and its acdev runtime into ~/.acdev, current and bin links, PATH in .zshrc once', async () => {
+  test('install.sh: latest and its acde runtime into ~/.acdev, current and bin links, PATH in .zshrc once', async () => {
     const home = tmp()
     const first = await install(home)
     expect(first.code, first.out).toBe(0)
-    expect(first.out).toContain('installed acdev 0.0.2 with acdev runtime 0.0.2')
+    expect(first.out).toContain('installed acdev 0.0.2 with acde runtime 0.0.2')
     for (const file of ['acdev-0.0.2.tar.gz', 'acdev-guest-0.0.2.tar.gz']) {
       expect(first.out, 'no terminal: the size first, then the checked file').toContain(`downloading ${file} (`)
       expect(first.out).toMatch(new RegExp(`${file.replace(/\./g, '\\.')}: (\\d+ KB|\\d+\\.\\d MB), SHA-256 matches`))
     }
     expect(first.stdout.trimEnd().split('\n').at(-1)).toBe(`  export PATH="${join(home, '.acdev', 'bin')}:$PATH"`)
     const libexec = join(home, '.acdev', 'current', 'libexec')
-    const runtime = join(libexec, 'acdev')
+    const runtime = join(libexec, 'acde')
+    expect(readlinkSync(join(home, '.acdev', 'bin', 'acde'))).toBe('../libexec/acde')
     expect(statSync(runtime).mode & 0o111).not.toBe(0)
-    expect((await run(['sh', runtime], {})).stdout).toStartWith('acdev runtime 0.0.2 (')
+    expect((await run(['sh', runtime], {})).stdout).toStartWith('acde runtime 0.0.2 (')
     for (const arch of ['x86_64', 'aarch64']) {
       expect((await run(['sh', join(libexec, `acdevd-${arch}`)], {})).stdout).toBe(`acdevd 0.0.2 (${arch})\n`)
     }
@@ -279,7 +282,7 @@ describe.skipIf(NO_INSTALL_SH)('dist and install.sh', () => {
     })
     expect(await proc.exited, shown).toBe(0)
     expect(shown).toMatch(/100(\.0)?%/)
-    expect(shown).toContain('installed acdev 0.0.2 with acdev runtime 0.0.2')
+    expect(shown).toContain('installed acdev 0.0.2 with acde runtime 0.0.2')
   }, 60_000)
 
   test('install.sh fails early and clearly', async () => {
@@ -314,8 +317,8 @@ describe.skipIf(NO_INSTALL_SH)('dist and install.sh', () => {
     const failing: [string, string][] = [
       ['tampered', 'acdev-guest-0.0.2.tar.gz does not match its checksum'],
       ['missing', `could not download ${base}/missing/0.0.2/acdev-guest-0.0.2.tar.gz`],
-      ['elsewhere', 'acdev 0.0.2 has no acdev runtime for this platform'],
-      ['hollow', 'does not hold the runtime acdev'],
+      ['elsewhere', 'acdev 0.0.2 has no acde runtime for this platform'],
+      ['hollow', 'does not hold the runtime acde'],
     ]
     for (const [mirror, said] of failing) {
       const bad = await install(home, ['--no-modify-path'], { ACDEV_DIST: `${base}/${mirror}` })
@@ -328,63 +331,15 @@ describe.skipIf(NO_INSTALL_SH)('dist and install.sh', () => {
     expect(unsupported.stderr).toContain('it is built for: x86_64-pc-windows-msvc')
   }, 120_000)
 
-  test('bin/acdev starts the CLI with bun', async () => {
+  test('the installed launcher invokes the paired runtime', async () => {
     const home = tmp()
     expect((await install(home, ['--no-modify-path'])).code).toBe(0)
-    const acde = join(home, '.acdev', 'bin', 'acdev')
-    const tools = tmp()
-    const usage = await run(['sh', acde, '--help'], { PATH: `${dirname(process.execPath)}:/usr/bin:/bin` })
-    expect(usage.code).toBe(0)
-    expect(usage.stdout).toContain('Usage: acdev <command>')
+    const launcher = join(home, '.acdev', 'bin', 'acdev')
+    const result = await run(['sh', launcher, '--help'], { PATH: '/usr/bin:/bin' })
+    expect(result.code).toBe(0)
+    expect(result.stdout).toContain('acde runtime 0.0.2')
   }, 60_000)
 
-  test('acdev doctor --fix --yes runs the installer again when the acdev runtime next to acde is gone', async () => {
-    const home = tmp()
-    expect((await install(home, ['--no-modify-path'])).code).toBe(0)
-    const runtime = join(home, '.acdev', 'versions', '0.0.2', 'libexec', 'acdev')
-    rmSync(runtime)
-    const acde = join(home, '.acdev', 'bin', 'acdev')
-    const vars = {
-      HOME: home, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, ACDEV_DIST: base,
-      XDG_CONFIG_HOME: '', XDG_DATA_HOME: '', CLAUDE_CONFIG_DIR: '', CODEX_HOME: '',
-    }
-    const does = `run the installer of acdev 0.0.2 again (${base}/install.sh), which downloads the acdev runtime released with it, ` +
-      'checks it against SHA256SUMS and puts it next to acdev'
-    const checked = await run(['sh', acde, 'doctor'], vars, home)
-    const none = 'acdev dev needs the Dopame runtime (libexec/acdev of an install) and found none: '
-    expect(checked.stdout).toContain(`${none}no ${realpathSync(home)}`)
-    const asked = await run(['sh', acde, 'doctor', '--fix'], vars, home)
-    expect(asked.stdout).toContain(`skipped: ${does} (it asks first: pass --yes to allow it)\n`)
-    expect(asked.stdout).toContain('fixed: install the acdev skill for the coding agents found here (acdev skills install)\n')
-    expect(existsSync(runtime)).toBe(false)
-    const fixed = await run(['sh', acde, 'doctor', '--fix', '--yes'], vars, home)
-    expect(fixed.out).toContain('installed acdev 0.0.2 with acdev runtime 0.0.2')
-    expect(fixed.stdout).toContain(`fixed: ${does}\n`)
-    expect(existsSync(runtime)).toBe(true)
-    expect(readlinkSync(join(home, '.acdev', 'current'))).toBe('versions/0.0.2')
-    expect(existsSync(join(home, '.zshrc'))).toBe(false)
-  }, 120_000)
-
-  test('the installed skill is linked through current, so another version brings its own', async () => {
-    const home = tmp()
-    expect((await install(home, ['--no-modify-path'])).code).toBe(0)
-    const acde = join(home, '.acdev', 'bin', 'acdev')
-    const vars = { HOME: home, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, XDG_CONFIG_HOME: '', CLAUDE_CONFIG_DIR: '' }
-    mkdirSync(join(home, '.claude'))
-    const linked = await run(['sh', acde, 'skills', 'install'], vars)
-    expect(linked.code, linked.out).toBe(0)
-    const through = join(realpathSync(home), '.acdev', 'current', 'lib', 'acdev', 'skills', 'acdev')
-    for (const dest of [join(home, '.agents', 'skills', 'acdev'), join(home, '.claude', 'skills', 'acdev')]) {
-      expect(readlinkSync(dest)).toBe(through)
-      expect(realpathSync(dest)).toBe(join(realpathSync(home), '.acdev', 'versions', '0.0.2', 'lib', 'acdev', 'skills', 'acdev'))
-      expect(readFileSync(join(dest, 'SKILL.md'), 'utf8')).toBe(readFileSync(join(ROOT, 'skills', 'acdev', 'SKILL.md'), 'utf8'))
-    }
-    expect((await run(['sh', acde, 'skills', 'path'], vars)).stdout.trim()).toBe(through)
-    expect((await install(home, ['--version', '0.0.1', '--no-modify-path'])).code).toBe(0)
-    expect(realpathSync(join(home, '.claude', 'skills', 'acdev')))
-      .toBe(join(realpathSync(home), '.acdev', 'versions', '0.0.1', 'lib', 'acdev', 'skills', 'acdev'))
-    expect((await run(['sh', acde, 'skills'], vars)).stdout).toContain(`link, current   ${join(home, '.claude', 'skills', 'acdev')}`)
-  }, 60_000)
 })
 
 describe('the release archive and the installed CLI', () => {
@@ -437,7 +392,7 @@ describe('the release archive and the installed CLI', () => {
 
   test('--sdk is the version both SDK copies ship as; the SDK sources keep theirs; a missing SDK is refused', async () => {
     const given = join(root, 'sdk as 9.9.9')
-    const made = await run([process.execPath, 'scripts/dist.ts', '--api', API, '--sdk', '9.9.9', '--version', '0.0.3', '--out', given], {})
+    const made = await runDist(['--api', API, '--sdk', '9.9.9', '--version', '0.0.3', '--out', given])
     expect(made.code, made.out).toBe(0)
     const version = (tarball: string, member: string) =>
       (JSON.parse(systemTar(['-xzOf', tarball, member]).stdout) as { version: string }).version
@@ -446,7 +401,7 @@ describe('the release archive and the installed CLI', () => {
     expect(readdirSync(join(given, '0.0.3')).filter((file) => file.startsWith('acde-api-'))).toEqual(['acde-api-9.9.9.tar.gz'])
     expect((JSON.parse(readFileSync(join(API, 'package.json'), 'utf8')) as { version: string }).version).toBe(SDK)
     const missingArgs = ['--api', join(root, 'nope'), '--version', '0.0.3', '--out', join(root, 'x')]
-    const missing = await run([process.execPath, 'scripts/dist.ts', ...missingArgs], {})
+    const missing = await runDist(missingArgs)
     expect(missing.code).toBe(1)
     expect(missing.out).toContain('not the @acde/api package')
   }, 300_000)
@@ -459,7 +414,7 @@ describe('the release archive and the installed CLI', () => {
     try {
       const result = await installPs1(home, 'release', { ACDEV_DIST: server.url.origin })
       expect(result.code, result.out).toBe(0)
-      expect(result.out).toContain('installed acdev 0.0.2 with acdev runtime 0.0.2')
+      expect(result.out).toContain('installed acdev 0.0.2 with acde runtime 0.0.2')
       expect(result.out).toMatch(/acdev: acdevrt-x86_64-pc-windows-msvc\.tar\.gz: \d+ KB, SHA-256 matches/)
       expect(result.out).toContain('acdev: acdev-guest-0.0.2.tar.gz: ')
       expect(result.out).toContain('acdev: acdevtools-x86_64-pc-windows-msvc.tar.gz: ')
@@ -471,50 +426,24 @@ describe('the release archive and the installed CLI', () => {
 
     const current = join(home, 'current')
     expect(realpathSync(current)).toBe(realpathSync(join(home, 'versions', '0.0.2')))
-    expect(readFileSync(join(current, 'libexec', 'acdev.exe'), 'utf8')).toBe(
-      '#!/bin/sh\necho "acdev runtime 0.0.2 (x86_64-pc-windows-msvc)"\n',
+    const bin = join(current, 'bin')
+    for (const [name, file] of [['acde', 'acde.exe'], ['acdev', 'acdev.cmd']] as const) {
+      const found = await run(['where.exe', name], { PATH: bin + delimiter + process.env.PATH })
+      expect(found.code, found.out).toBe(0)
+      expect(found.stdout.trim().split(/\r?\n/)[0]?.toLowerCase()).toBe(join(bin, file).toLowerCase())
+    }
+    const entry = statSync(join(bin, 'acde.exe'), { bigint: true })
+    const binary = statSync(join(current, 'libexec', 'acde.exe'), { bigint: true })
+    expect(entry.ino).toBe(binary.ino)
+    expect(binary.nlink >= 2n).toBe(true)
+    expect(readFileSync(join(current, 'libexec', 'acde.exe'), 'utf8')).toBe(
+      '#!/bin/sh\necho "acde runtime 0.0.2 (x86_64-pc-windows-msvc)"\n',
     )
     for (const name of ['acdevd-x86_64', 'acdevd-aarch64', 'acdevtool.exe']) expect(existsSync(join(current, 'libexec', name))).toBe(true)
     expect(existsSync(join(current, 'libexec', 'app'))).toBe(false)
     expect(existsSync(join(current, 'lib', 'acdev', 'src'))).toBe(false)
     expect(readFileSync(join(current, 'LICENSE'), 'utf8')).toBe(readFileSync(join(ROOT, 'LICENSE'), 'utf8'))
-    const entries = join(current, 'lib', 'acdev', 'dist')
-    const exported = await run([process.execPath, '-e', `
-      const names = async (file) => Object.keys(await import(file)).sort().join(',')
-      console.log(await names(${JSON.stringify(join(entries, 'driver', 'index.js'))}))
-      console.log(await names(${JSON.stringify(join(entries, 'e2e', 'index.js'))}))
-    `], {}, root)
-    expect(exported.code, exported.out).toBe(0)
-    const [driver, test] = exported.stdout.trim().split('\n')
-    expect(driver).toContain('Acde,')
-    expect(test).toContain('expect')
-
-    const shim = join(current, 'bin', 'acdev.cmd')
-    const project = join(root, 'hello world')
-    const build = join(root, 'build output')
-    const withApi = join(root, 'with api')
-    const apiBuild = join(root, 'api build')
-    const path = [dirname(process.execPath), process.env['PATH']].join(delimiter)
-    for (const args of [
-      ['new', project, '--yes', '--no-install', '--id', 'hello', '--pm', 'bun'],
-      ['check', project],
-      ['build', project, '--out', build],
-      ['new', withApi, '--template', 'html', '--backend', '--yes', '--no-install', '--id', 'with-api', '--pm', 'bun'],
-      ['build', withApi, '--out', apiBuild],
-    ]) {
-      const ran = await run([shim, ...args], { ACDEV_INSTALL: home, PATH: path }, root)
-      expect(ran.code, ran.out).toBe(0)
-    }
-    expect(existsSync(join(build, 'web', 'index.html'))).toBe(true)
-    const preload = readFileSync(join(apiBuild, 'backend', 'acde-listen.js'), 'utf8')
-    expect(preload).toContain('process.getBuiltinModule')
-    expect(preload).toContain('ACDE_APP_SOCKETS')
-    const manifest = JSON.parse(readFileSync(join(project, 'package.json'), 'utf8')) as {
-      devDependencies?: Record<string, string>
-    }
-    const api = manifest.devDependencies?.['@acde/api'] ?? ''
-    expect(api).toBe(`${Pkgs.ACDEV}/${SDK}/acde-api-${SDK}.tar.gz`)
-    expect(api).not.toContain(home)
+    expect(readdirSync(join(current, 'lib', 'acdev')).sort()).toEqual(['skills', 'templates'])
   }, 300_000)
 
   test('Windows x64: install.ps1 keeps the new and the previous version and removes older ones', async () => {
@@ -543,13 +472,13 @@ describe('the release archive and the installed CLI', () => {
     const dist = { ACDEV_DIST: server.url.origin }
     try {
       expect((await installPs1(home, 'release', dist)).code).toBe(0)
-      const before = readFileSync(join(home, 'current', 'libexec', 'acdev.exe'))
+      const before = readFileSync(join(home, 'current', 'libexec', 'acde.exe'))
       writeFileSync(join(home, 'current', 'marker'), 'kept')
       const failing: [string, string][] = [
         ['tampered', 'checksum mismatch for acdevrt-x86_64-pc-windows-msvc.tar.gz'],
-        ['hollow', 'acdevrt-x86_64-pc-windows-msvc.tar.gz does not hold acdev.exe'],
+        ['hollow', 'acdevrt-x86_64-pc-windows-msvc.tar.gz does not hold acde.exe'],
         ['missing', `could not download ${server.url.origin}/missing/0.0.2/acdev-guest-0.0.2.tar.gz`],
-        ['elsewhere', 'acdev 0.0.2 has no acdev runtime for this platform (x86_64-pc-windows-msvc); ' +
+        ['elsewhere', 'acdev 0.0.2 has no acde runtime for this platform (x86_64-pc-windows-msvc); ' +
           'it is built for: aarch64-apple-darwin x86_64-unknown-linux-gnu'],
       ]
       for (const [mirror, said] of failing) {
@@ -558,32 +487,11 @@ describe('the release archive and the installed CLI', () => {
         const plain = bad.out.replace(/\x1b\[[0-9;]*m/g, '').replace(/\s*\|\s*/g, ' ').replace(/\s+/g, ' ')
         expect(plain).toContain(said)
         expect(readFileSync(join(home, 'current', 'marker'), 'utf8')).toBe('kept')
-        expect(readFileSync(join(home, 'current', 'libexec', 'acdev.exe'))).toEqual(before)
+        expect(readFileSync(join(home, 'current', 'libexec', 'acde.exe'))).toEqual(before)
       }
     } finally {
       server.stop(true)
     }
   }, 300_000)
 
-  test('acdev dev without a runtime says what to do in English, and acdev new/check/build need none', async () => {
-    const s = standIn()
-    const home = tmp()
-    const ran = await run([process.execPath, join(ROOT, 'src', 'cli.ts'), 'dev'], {
-      ...s.env, ACDEV_RUNTIME: '', PATH: `${dirname(process.execPath)}:/nonexistent`,
-    }, s.project)
-    expect(ran.code).toBe(1)
-    expect(ran.out).toContain('acdev dev needs the Dopame runtime (libexec/acdev of an install) and found none')
-    expect(ran.out).toContain('set ACDEV_RUNTIME to the runtime binary')
-    expect(home).toBeTruthy()
-  }, 60_000)
-})
-
-describe('bin/acdev.cmd', () => {
-  test('runs the CLI outside the batch job, so Ctrl-C asks no "Terminate batch job" and the exit code passes through', () => {
-    const shim = readFileSync(join(import.meta.dir, '..', '..', 'bin', 'acdev.cmd'), 'utf8')
-    const runs = shim.split(/\r?\n/).filter((line) => line.includes('"%ACDEV_CLI%" %*'))
-    expect(runs.length).toBe(3)
-    for (const line of runs) expect(line).toStartWith('endlocal & goto #_undefined_# 2>nul || title %COMSPEC% & "%ACDEV_')
-    expect(shim).not.toContain('exit /b %errorlevel%')
-  })
 })

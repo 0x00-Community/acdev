@@ -2,7 +2,7 @@
 set -eu
 usage='usage: scripts/release/pack.sh VERSION BUILT OUT
 Packs the built programs of one release into the archives dist.ts takes as --runtime: OUT/acdevrt-<triple> and
-OUT/acdevtools-<triple> for every <triple>/ in BUILT (one program each, acdev[.exe] and acdevtool[.exe]), and
+OUT/acdevtools-<triple> for every <triple>/ in BUILT (one program each, acde[.exe] and acdevtool[.exe]), and
 OUT/acdev-guest-VERSION.tar.gz from BUILT/vm/ (acdevd and acdev-agent for x86_64 and aarch64). Linux archives are
 .tar.zst (zstd -3), macOS .tar.xz, Windows .tar.gz (docs/agents/release-distribution.md, "压缩格式"). Every archive is
 ustar, owner 0, mode 755 and time 2000-01-01, so the same programs give the same bytes. Needs GNU tar, gzip, xz and zstd.'
@@ -38,7 +38,7 @@ for dir in "$built"/*/; do
 	[ "$triple" != vm ] || continue
 	exe=
 	case $triple in *-windows-*) exe=.exe ;; esac
-	pack acdevrt "$triple" "acdev$exe"
+	pack acdevrt "$triple" "acde$exe"
 	pack acdevtools "$triple" "acdevtool$exe"
 	triples=$((triples + 1))
 done

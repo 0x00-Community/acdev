@@ -24,7 +24,6 @@ defaults:
 
 env:
   RUST_VERSION: 1.97.1
-  BUN_VERSION: 1.4.4
   CARGO_TERM_COLOR: never
 
 jobs:
@@ -88,14 +87,10 @@ jobs:
         with:
           toolchain: ${{ env.RUST_VERSION }}
           targets: ${{ matrix.targets }}
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: ${{ env.BUN_VERSION }}
-      - uses: actions/cache@v4
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vendor/libacde-next/js/bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
+      - name: Prepare locked esbuild
+        run: |
+          tool=$(bash scripts/release/bootstrap-esbuild.sh vendor/libacde-next/js)
+          echo "ACDEV_ESBUILD=$tool" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
@@ -107,18 +102,29 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends clang lld libclang-dev pkg-config libglib2.0-dev \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libpipewire-0.3-dev libspa-0.2-dev libfontconfig-dev
-      - name: libacde's page bundle needs its js/ packages
-        run: bun install --frozen-lockfile --cwd vendor/libacde-next/js
-      - name: acdev (dist profile) and acdevtool
+      - name: acde (dist profile) and acdevtool
         run: |
           case $T in *-windows-*) exe=.exe ;; *) exe= ;; esac
           if [ "$T" = aarch64-unknown-linux-gnu ]; then
             export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C link-arg=-fuse-ld=lld"
           fi
-          cargo build --profile dist -p acdev --target "$T"
+          cargo build --profile dist -p acdev --bin acde --target "$T"
           cargo build --release --manifest-path crates/acdevtool/Cargo.toml --target "$T"
           mkdir -p "built/$T"
-          cp "target/$T/dist/acdev$exe" "target/$T/release/acdevtool$exe" "built/$T/"
+          cp "target/$T/dist/acde$exe" "target/$T/release/acdevtool$exe" "built/$T/"
+      - name: Exercise the native CLI and runtime
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        run: |
+          tools=$(mktemp -d)
+          for cmd in sh dirname readlink mktemp rm python3 git uname tar gzip cp mkdir touch ldd; do
+            ln -s "$(command -v "$cmd")" "$tools/$cmd"
+          done
+          export PATH="$tools"
+          runtime="$PWD/built/$T/acde"
+          ACDE="$runtime" ESBUILD="$ACDEV_ESBUILD" sh npm/test/native/run.sh
+          python3 npm/test/commands/native-new.py "$runtime" vendor/libacde-next/acde-api
+          python3 npm/test/commands/native-sdk.py "$runtime"
+          python3 scripts/pm/test/offline-e2e.py "$runtime"
       - name: acdevd and acdev-agent for both guest architectures (static musl)
         if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: |
@@ -159,14 +165,6 @@ jobs:
           path: ci
           sparse-checkout: scripts/release
           persist-credentials: false
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: ${{ env.BUN_VERSION }}
-      - uses: actions/cache@v4
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-npm-${{ hashFiles('src/npm/bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-npm-
       - uses: actions/download-artifact@v5
         with:
           pattern: built-*
@@ -174,24 +172,52 @@ jobs:
           merge-multiple: true
       - name: the archives of every platform and of the guest
         run: sh ci/scripts/release/pack.sh "$V" built shipped
+      - name: Prepare the release's Linux acde runtime
+        run: |
+          runtime="$GITHUB_WORKSPACE/built/x86_64-unknown-linux-gnu/acde"
+          chmod u+x "$runtime"
+          libs=$(ldd "$runtime")
+          if [[ $libs == *"not found"* ]]; then
+            sudo apt-get update -q
+            sudo apt-get install -y --no-install-recommends libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 \
+              libpipewire-0.3-0t64 libglib2.0-0t64 libfontconfig1
+            libs=$(ldd "$runtime")
+            if [[ $libs == *"not found"* ]]; then
+              printf '%s\n' "$libs" >&2
+              exit 1
+            fi
+          fi
+          echo "ACDEV_RUNTIME=$runtime" >> "$GITHUB_ENV"
       - name: dist (the CLI archive and the SDK beside the archives, SHA256SUMS, latest.json, the installers)
         working-directory: src/npm
         run: |
-          bun install --frozen-lockfile
-          bun scripts/dist.ts --sdk "$V" --version "$V" --commit "$SHA" --out "$GITHUB_WORKSPACE/release" \
+          "$ACDEV_RUNTIME" run scripts/dist.ts --sdk "$V" --version "$V" --commit "$SHA" --out "$GITHUB_WORKSPACE/release" \
             --runtime "$GITHUB_WORKSPACE/shipped"
-      - name: the CLI from its archive starts and checks a project
-        working-directory: ${{ runner.temp }}
-        run: |
-          rm -rf smoke && mkdir smoke && tar -xzf "$GITHUB_WORKSPACE/release/$V/acdev-$V.tar.gz" -C smoke
-          "smoke/acdev-$V/bin/acdev" --help 2>&1 | grep -q 'Usage: acdev <command>' || { echo "::error::bin/acdev does not start the CLI"; exit 1; }
-          mkdir smoke/app
-          printf '<!doctype html><title>smoke</title>\n' > smoke/app/index.html
-          printf '{"type": "app", "id": "smoke", "entry": "index.html", "capabilities": {}}\n' > smoke/app/acde.config.jsonc
-          (cd smoke/app && "../acdev-$V/bin/acdev" check) || { echo "::error::acdev check fails from the archive"; exit 1; }
       - name: the release is exactly the allow-list and its content is clean
         working-directory: src/npm
-        run: bun ../scripts/release/release-guard.ts --dir "$GITHUB_WORKSPACE/release" --version "$V" --targets "$TARGETS"
+        run: |
+          "$ACDEV_RUNTIME" run ../scripts/release/release-guard.ts --dir "$GITHUB_WORKSPACE/release" --version "$V" --targets "$TARGETS"
+      - name: Smoke test the installed acde runtime and acdev CLI on PATH
+        working-directory: ${{ runner.temp }}
+        run: |
+          smoke=$(mktemp -d)
+          export ACDEV_INSTALL="$smoke/install" ACDEV_DIST="file://$GITHUB_WORKSPACE/release"
+          sh "$GITHUB_WORKSPACE/release/install.sh" --version "$V" --no-modify-path
+          unset ACDEV_RUNTIME
+          export PATH="$ACDEV_INSTALL/bin:$PATH"
+          [[ $(command -v acde) == "$ACDEV_INSTALL/bin/acde" ]]
+          [[ $(command -v acdev) == "$ACDEV_INSTALL/bin/acdev" ]]
+          [[ "$ACDEV_INSTALL/bin/acde" -ef "$ACDEV_INSTALL/current/libexec/acde" ]]
+          printf '%s\n' 'acde_sys.stdout(acde_sys.argv[0])' > "$smoke/probe.mjs"
+          answer=$(acde run "$smoke/probe.mjs" "argument with spaces")
+          [[ $answer == "argument with spaces" ]]
+          acdev --help > "$smoke/help"
+          grep -F 'Usage: acdev <command>' "$smoke/help"
+          mkdir "$smoke/app"
+          printf '<!doctype html><title>smoke</title>\n' > "$smoke/app/index.html"
+          printf '{"type": "app", "id": "smoke", "entry": "index.html", "capabilities": {}}\n' > "$smoke/app/acde.config.jsonc"
+          (cd "$smoke/app" && acdev check && acdev build)
+          test -f "$smoke/app/.acde/web/index.html"
       - name: publish to R2, the version directory first, then the root files
         env:
           R2_BUCKET: ${{ vars.R2_BUCKET }}

@@ -2,7 +2,7 @@
 
 Synced with docs/agents on 2026-11-24
 
-acdev ships as one release: the `acdev` CLI, the debug runtime `acdev runtime` that runs your app or desktop in a window, the SDK (`@acde/api`, type declarations only), the guest tools for the emulator, and a small host helper. They share one version number and one `SHA256SUMS`, so the CLI always finds the runtime it was built with.
+acdev ships as one release: the `acdev` CLI, the debug runtime `acde` that runs your app or desktop in a window, the SDK (`@acde/api`, type declarations only), the guest tools for the emulator, and a small host helper. They share one version number and one `SHA256SUMS`, so the CLI always finds the runtime it was built with.
 
 ## Install
 
@@ -25,7 +25,7 @@ What the installer does:
 
 On a slow or stuck network, downloads give up after 30 seconds below 1 KB/s and retry twice. Progress bars show only when the output is a terminal; agents and CI get quiet output with one line per checked file.
 
-**Requirements**: no root, and no bundled Bun or Node: the `acdev` command runs on **Bun 1.4 or newer**, else **Node.js 22.3 or newer**, whichever is on PATH (the choice is remembered between runs, which matters on Windows where probing takes over a second). If neither is new enough it tells you which to update. `acdev test` needs Bun. Unpacking the Linux runtime needs `zstd` (or a `tar` built with it); the installer checks this before downloading the runtime.
+The installer runs as your user. On Linux, unpacking the runtime requires `zstd` or a tar build with zstd support. In a new shell, run `acdev help` for the developer CLI or `acde run script.mjs` to run a script directly.
 
 ## What is installed
 
@@ -34,8 +34,9 @@ On a slow or stuck network, downloads give up after 30 seconds below 1 KB/s and 
   bin -> current/bin
   current -> versions/<version>
   versions/<version>/
-    bin/acdev, bin/acdev.cmd       the launchers
-    libexec/acdev                  acdev runtime for this platform
+    bin/acdev, bin/acdev.cmd       developer CLI launchers
+    bin/acde                       symlink to ../libexec/acde (Windows: bin/acde.exe is a hard link)
+    libexec/acde                  acde.exe on Windows
     libexec/acdevd-*, acdev-agent-*   the device daemon and agent put into guests (x86_64 and aarch64)
     libexec/acdevtool              host helper (relay on Windows, the guest viewer on Linux)
     lib/acdev/                     the CLI, the driver and test library, templates, the agent skill
@@ -44,14 +45,9 @@ On a slow or stuck network, downloads give up after 30 seconds below 1 KB/s and 
 
 `ACDEV_RUNTIME` points acdev at another runtime build (for example one you compiled yourself); `ACDEV_DEVD`, `ACDEV_AGENT` and `ACDEVTOOL` do the same for the guest programs.
 
-## Other ways to get it
-
-- **`bun create acde`** (or `npm create acde`, `pnpm create acde`, `yarn create acde`): a tiny public npm package that finds `acdev` (PATH, then `~/.acdev/bin`) and runs `acdev new` with your arguments. If acdev is missing it offers to run the installer (in a terminal), or prints the install command.
-- **npm**: `@dopame/acdev` with one package per platform still exists for older instructions; its command is named `acde`.
-
 ## Updating and checking
 
-Run the installer again for the newest version. `acdev doctor --online` says when a newer acdev is out, and `acdev -v` prints the versions of acdev, the SDK and the runtime it finds. If `acdev` is not found after installing, see [Checking the machine](doctor.md).
+Run the installer again to upgrade. Use `acdev --version` and `acde --version` to check the installed CLI and runtime.
 
 ## For developers
 
