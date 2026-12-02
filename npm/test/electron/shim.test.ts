@@ -185,8 +185,11 @@ describe('the main process and its windows', async () => {
   let pageStream: Awaited<ReturnType<typeof events>> | null = null
 
   test('the launch window is adopted by the first BrowserWindow and sent to the page it loads', async () => {
+    electron['protocol'].handle('probe-app', () => new Response('x'))
     const welcome = (await rpc({ op: 'hello', doc: 'boot-1', window: 7, url: 'http://acde.local/__acde_electron/boot.html', boot: true, bw: null, info })) as Welcome
     expect(welcome.bw).toBeNull()
+    expect(welcome.schemes).toContain('probe-app')
+    electron['protocol'].unhandle('probe-app')
     const stream = await events('boot-1')
     const window = new electron['BrowserWindow']({ width: 640, height: 480, webPreferences: { preload: '/pkg/web/preload.js' } })
     void window.loadFile('index.html')

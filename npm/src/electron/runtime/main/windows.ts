@@ -1126,6 +1126,7 @@ export class Windows implements HubOwner {
       appPath: this.config.appPath,
       title: window?.title ?? null,
       menu: window && !doc.boot ? window.menuNodes() : null,
+      schemes: [...this.#protocols.keys()],
     }
   }
 

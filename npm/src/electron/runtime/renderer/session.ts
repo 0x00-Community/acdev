@@ -1,7 +1,7 @@
 import { Buffer } from 'buffer'
 import * as events from 'events'
 import { Codec } from '../codec.ts'
-import { BOOT_PAGE, REQUEST_KIND, type MenuNode, type Welcome, type WindowInfo } from '../protocol.ts'
+import { BOOT_PAGE, PROTOCOL_PREFIX, REQUEST_KIND, type MenuNode, type Welcome, type WindowInfo } from '../protocol.ts'
 import { CjsLoader } from './cjs.ts'
 import { IpcRenderer, contextBridge, pathModule, processObject, unsupported, webFrame, webUtils } from './electron.ts'
 import { nodeModules } from './node.ts'
@@ -26,6 +26,7 @@ interface AcdeWindow {
   hide?(): void
   setTitle(title: string): void
   setMenus(menus: readonly unknown[]): void
+  alias?(from: string, to: string): void
   close(): Promise<boolean>
   minimize(): Promise<void>
   requestAttention(): Promise<void>
@@ -84,6 +85,14 @@ export async function start(world: IsolatedWorld | null): Promise<void> {
 
   const bw = boot ? await requestedWindow() : null
   const welcome = await transport.hello({ window: acde.id, url: location.href, boot, bw, info: info() })
+  // the page's own vscode-file:// (or other app scheme) URLs load from the main process's handler, as Electron loads them
+  for (const scheme of welcome.schemes ?? []) {
+    try {
+      acde.alias?.(`${scheme}://`, `${PROTOCOL_PREFIX}${scheme}/~`)
+    } catch (error) {
+      console.warn(`[electron] ${scheme}: URLs of this scheme will not load: ${(error as Error).message}`)
+    }
+  }
   const popup = new MenuPopup()
   const ports = new PagePorts(transport)
   const ipcRenderer = new IpcRenderer(transport, ports)

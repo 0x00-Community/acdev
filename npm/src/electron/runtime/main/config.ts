@@ -1,4 +1,4 @@
-import { BASE } from '../protocol.ts'
+import { PROTOCOL_PREFIX } from '../protocol.ts'
 
 export interface ShimConfig {
   readonly appId: string
@@ -19,7 +19,7 @@ const { fileURLToPath, pathToFileURL } = process.getBuiltinModule('node:url')
 export const ORIGIN = 'http://acde.local'
 /** Where a page of a scheme the app handles (`protocol.handle`) is served: `<scheme>/~<host><path>` follows it (the `~` keeps an
  * empty host or a `.` host, as in `app://./index.html`, a path segment of its own). */
-export const PROTOCOL_PATH = `${BASE}/protocol/`
+export const PROTOCOL_PATH = PROTOCOL_PREFIX
 
 export class Places {
   readonly #root: string

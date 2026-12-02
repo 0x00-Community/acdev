@@ -2,6 +2,8 @@ export const ELECTRON_VERSION = '39.2.0'
 export const CHROME_VERSION = '142.0.7444.59'
 export const BASE = '/__acde_electron'
 export const BOOT_PAGE = `${BASE}/boot.html`
+/** a page of a scheme the main process serves: `<scheme>/~<host><path>` follows */
+export const PROTOCOL_PREFIX = `${BASE}/protocol/`
 export const PRELOAD_MODULE = `${BASE}/renderer.js`
 export const REQUEST_KIND = 'electron-window'
 export const PORT = 39_517
@@ -53,6 +55,8 @@ export interface Welcome {
   readonly appPath: string
   readonly title: string | null
   readonly menu: unknown
+  /** the schemes the main process serves (`protocol.handle` and the older register*Protocol): the page loads their URLs from the hub */
+  readonly schemes: readonly string[]
 }
 
 export type FromPage =
