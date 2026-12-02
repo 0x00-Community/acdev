@@ -201,4 +201,6 @@
   一行竖直居中, 没有第二条标题栏; 按住标题栏空白处能拖动窗口, 双击铺满 (`navigator.windowControlsOverlay` 跟着变宽). 探针应用 (`hidden` + `titleBarOverlay`、
   `hiddenInset`、`frame: false`、`customButtonsOnHover`、Windows 样式带颜色的 `titleBarOverlay`) 各窗口的按钮、拖动、改尺寸、双击、`maximize` / `unmaximize`
   事件、`getWindowButtonPosition`、重载后窗框不变都照 Electron; 单独跑 (`acdev dev <探针>`) 时 macOS 宿主窗口的标题栏透明, 系统红绿灯挪到给的位置.
-  VSCodium 铺满后页面成白底 (和改动前的运行时一样, 不是窗框的问题, 见上文「缩放后页面不铺满」的缺口).
+  铺满后的白底 (那时缩放还是 `<html>` 上的 CSS `zoom`, `innerWidth` 不跟着变, VS Code 按旧宽度排版) 在 ce2f1c84 (缩放即页面缩放) 之后不再出现:
+  12-02 在 898c729c 上实测桌面会话里 `act fill`、Window > Zoom、Cmd+- 缩小后再铺满, 和单独跑时 `requestState('filled')`, `innerWidth` / 工作台尺寸都跟着变,
+  截图铺满. 双击标题栏这条路没有实测 (注入的双击没有触发铺满, 原因没查).
