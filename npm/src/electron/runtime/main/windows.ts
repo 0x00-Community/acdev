@@ -3,6 +3,7 @@ import { Hub, type Doc, type HubOwner } from './hub.ts'
 import { Places, type ShimConfig } from './config.ts'
 import { note, unsupported } from './report.ts'
 import { NodeBridge } from './node-bridge.ts'
+import { NodeWatches, type WatchMember } from './node-watch.ts'
 import { IpcMain, DELIVER, INVOKE, HANDLES } from './ipc-main.ts'
 import { MessagePortMain, PortRouter, type PortLink } from './ports.ts'
 import { WindowChrome } from './chrome.ts'
@@ -1058,6 +1059,7 @@ export class Windows implements HubOwner {
   readonly #protocols = new Map<string, unknown>()
   static readonly WEB_SCHEMES: ReadonlySet<string> = new Set(['file', 'http', 'https'])
   readonly #node = new NodeBridge()
+  readonly #watches: NodeWatches
   readonly #links = new Map<Doc, PortLink>()
   readonly ports: PortRouter
   readonly #serveProtocol: (record: unknown, request: Request, root: string) => Promise<Response>
@@ -1079,6 +1081,7 @@ export class Windows implements HubOwner {
     this.session = options.session
     this.nativeImage = options.nativeImage
     this.hub = new Hub(this)
+    this.#watches = new NodeWatches(this.hub)
     this.ports = new PortRouter(this.hub.codec)
     Windows.current = this
   }
@@ -1585,6 +1588,7 @@ body{display:flex;align-items:center;justify-content:center}p{opacity:.5}</style
   }
 
   disconnected(doc: Doc): void {
+    this.#watches.forget(doc)
     const link = this.#links.get(doc)
     if (link) {
       this.#links.delete(doc)
@@ -1666,6 +1670,13 @@ body{display:flex;align-items:center;justify-content:center}p{opacity:.5}</style
     const window = this.#of(doc)
     if (!window) return Promise.reject(new Error('the window is gone'))
     if (window.prefs.sandbox) return Promise.reject(new Error(`${module}.${member}: a sandboxed window has no Node.js (webPreferences.sandbox)`))
+    if (NodeWatches.MEMBERS.has(member)) {
+      try {
+        return Promise.resolve(this.#watches.call(doc, module, member as WatchMember, args))
+      } catch (error) {
+        return Promise.reject(error)
+      }
+    }
     return this.#node.call(module, member, args)
   }
 
@@ -1682,6 +1693,10 @@ body{display:flex;align-items:center;justify-content:center}p{opacity:.5}</style
     const doc = this.#opener()
     if (!doc) throw new Error('no window to open the link from')
     await this.hub.call(doc, 'external', [url])
+  }
+
+  get watching(): number {
+    return this.#watches.size
   }
 
   anyDoc(): Doc | null {

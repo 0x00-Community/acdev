@@ -100,6 +100,7 @@ export type Down =
   | { readonly t: 'port'; readonly id: string; readonly ports: readonly string[] }
   | { readonly t: 'portclose'; readonly id: string }
   | { readonly t: 'call'; readonly id: number; readonly op: string }
+  | { readonly t: 'watch'; readonly id: string; readonly event: 'change' | 'error' | 'stat' }
 
 /** A call that blocks the page's thread (a synchronous XHR to `/rpc`, JSON with the codec's text form): it cannot wait for the socket. */
 export type Blocking =

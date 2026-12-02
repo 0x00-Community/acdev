@@ -207,8 +207,18 @@
   `package.json` 的 `sideEffects` 里, 否则被摇掉). `fs`、`fs/promises`、`os`、`crypto` 的散列和 HMAC、`child_process` 的 `exec*` / `spawnSync` 在主进程里执行
   (`main/node-bridge.ts`, hub 的 `node` 操作; 窗口的 `original-fs` 同 `fs` 一样转过去, 在主进程里用 `original-fs`, 看不进归档, 同 Electron 的渲染进程; Obsidian 读写库全用它): `*Sync` 和 `os` 走同步 XHR (libacde 让页面的同步 XHR 到得了自己的后端), 回调和 promise 的走异步请求.
   文件描述符在主进程里 (`open` / `write` / `fsync` / `close` 的回调版调主进程的 `*Sync`; `read` / `readSync` 由主进程读出再拷回页面的 buffer). `Stats` / `Dirent`
-  带着 `isFile()` 这些结果过来, 在页面里还原成方法. 沙箱窗口 (`sandbox` 默认为真) 调不到 (主进程按窗口的 `webPreferences` 拒绝). 没有: `fs.watch`、
+  带着 `isFile()` 这些结果过来, 在页面里还原成方法. 沙箱窗口 (`sandbox` 默认为真) 调不到 (主进程按窗口的 `webPreferences` 拒绝). 没有:
   `child_process.spawn` / `fork`、`http` / `net`; `createReadStream` 一次读完, `createWriteStream` 每块一次追加.
+- **窗口里的 `fs.watch`** (页面 `renderer/watch.ts` `PageWatches`, 主进程 `main/node-watch.ts` `NodeWatches`; `fs` 和 `original-fs` 都有): 页面给每个监视器一个号
+  (`w<n>`), 经阻塞的 `node` 操作 `watch` / `watchFile` 让主进程开真的 `fs.watch` / `fs.watchFile` (`persistent: false`: 窗口的监视器不让主进程多活, 同 Electron 渲染进程的),
+  路径不在时当场抛 `ENOENT`, 同 Node. 事件经文档 socket 的 `watch` 项 (`{t: 'watch', id, event: change | error | stat}`, 值是打包的参数) 回来: `change` 是 (类型, 文件名), `encoding: 'buffer'` 时文件名
+  还原成 Buffer; `stat` 是 `watchFile` 的 (当前, 之前) 两份 `Stats`; `error` 之后主进程那边已关, 页面的监视器发 `error` 不再发别的. `close()` 只发一次 `close`
+  (下一个微任务, 同 Node), 之后来的事件丢掉, 再异步告诉主进程 `unwatch`; `ref()` / `unref()` 返回自己 (页面没有进程寿命可管); `signal` 中止即 `close()`.
+  `watchFile` 同 Node 按路径共用一个 `StatWatcher`, `unwatchFile` 去掉最后一个监听时才停 (发 `stop`). `fs.promises.watch` 在页面里搭在 `watch` 上: 异步迭代器,
+  循环结束或 `signal` 中止 (抛 `AbortError`, `code: 'ABORT_ERR'`) 时关掉监视器. 监视器属于文档: 主进程按 `Doc` 记, 文档没了 (`disconnected`) 全部关掉;
+  通用的 `node` 调用不收 `watch`、`watchFile`、`unwatchFile`、`promises.watch` (否则主进程里会多出没人管的监视器). 号由页面起, 主进程只收 `w` 加数字,
+  同一文档里重号拒绝. `test/electron/node-watch.test.ts`: 主进程一侧 (事件到页面、`ENOENT`、`unwatch` 之后没有事件、`watchFile` 的两份 `Stats`、沙箱窗口拒绝、
+  文档走了监视器全关) 和页面一侧 (关之后不再收、`signal`、`watchFile` 共用与停止、`fs.promises.watch` 的结束和中止).
 - **同步调用不排队**: `sendSync` 和同步的 Node 调用阻塞页面线程, 走同步 XHR `POST /rpc`; 发之前先把攒着的一批发出去, 但那批可能还没到; hub 不让它们等前面的序号
   (`#inOrder` 的 `blocking`), 到了就处理, 序号记为已处理, 之后到的照旧按序. 否则会死锁 (Heynote 启动时就是这样卡住的). 同步 XHR 失败时改用异步请求再发一次, 序号不空着.
   `window.open` 和 `target="_blank"` 的链接交给主进程 (`setWindowOpenHandler`). 菜单按 acde 的两层菜单栏摊平 (更深的子菜单折成 `父 › 子`), 加速键换成 acde 的组合键
@@ -272,7 +282,7 @@
   (2) 主进程的同步对话框: 选库页经 @electron/remote 的 `sendSync` 调 `dialog.showOpenDialogSync`, 页面卡在同步请求里, 主进程借不到页面开选择面板, 只能回
   `undefined`; 要运行时让后端 (不经页面线程) 开宿主的选择面板. (3) `protocol.registerFileProtocol` 的页面在 `/__acde_electron/protocol/<scheme>/~<host>/` 下,
   `location.pathname` 不是应用以为的 `/index.html`, 以 `/` 开头的地址 (非英语界面的 `/i18n/…`) 落到 `acde.local` 根上 404; 要运行时给自定义 scheme 的文档
-  它自己的源. (4) 窗口里没有 `fs.watch` (库外改的文件看不到). (5) 标签栏的圆角遮罩画成白圆 (渲染). `app.getPath('documents')` 等指宿主家目录, Quick start
+  它自己的源. (4) (已有窗口里的 `fs.watch`, 见上). (5) 标签栏的圆角遮罩画成白圆 (渲染). `app.getPath('documents')` 等指宿主家目录, Quick start
   会在 `~/Documents/Obsidian Vault` 建库, 试的时候别点.
 - 没有窗口的应用: Electron 应用关掉最后一个窗口后可以接着跑再开窗口 (Zettlr 第一次启动, 引导窗口关掉后才起启动屏和主窗口); 运行时在应用最后一个窗口关掉时
   停掉 `lifetime: 'app'` 的后端, 主进程就没了. 要运行时让后端 (主进程) 决定什么时候结束, 或让后端自己开窗口.

@@ -3,6 +3,7 @@ import { EventEmitter } from 'events'
 import { Readable, Writable } from 'stream-browserify'
 import { unsupported } from './electron.ts'
 import type { Transport } from './transport.ts'
+import { PageWatches } from './watch.ts'
 
 type Callback = (error: unknown, ...results: unknown[]) => void
 
@@ -44,6 +45,7 @@ function splitCallback(args: unknown[]): [unknown[], Callback | null] {
 export function nodeModules(transport: Transport, platform: string): Record<string, () => unknown> {
   const sync = (module: string, member: string, args: unknown[]) => stats(transport.nodeSync(module, member, args))
   const later = async (module: string, member: string, args: unknown[]) => stats(await transport.node(module, member, args))
+  const watches = new PageWatches(transport, stats)
 
   const fsModule = (module: 'fs' | 'original-fs') => {
     const fs: Record<string, unknown> = {}
@@ -111,12 +113,10 @@ export function nodeModules(transport: Transport, platform: string): Record<stri
     }
     fs['promises'] = promises
     fs['constants'] = sync(module, 'constants', [])
-    fs['watch'] = () => {
-      unsupported('fs.watch in a window')
-      return Object.assign(new EventEmitter(), { close() {} })
-    }
-    fs['watchFile'] = () => unsupported('fs.watchFile in a window')
-    fs['unwatchFile'] = () => {}
+    fs['watch'] = (filename: unknown, options?: never, listener?: never) => watches.watch(module, filename, options, listener)
+    fs['watchFile'] = (filename: unknown, options?: never, listener?: never) => watches.watchFile(module, filename, options, listener)
+    fs['unwatchFile'] = (filename: unknown, listener?: never) => watches.unwatchFile(module, filename, listener)
+    promises['watch'] = (filename: unknown, options?: never) => watches.watchAsync(module, filename, options)
     fs['createReadStream'] = (path: string, options?: unknown) => {
       const stream = new Readable({ read() {} })
       later(module, 'promises.readFile', [path, options]).then(

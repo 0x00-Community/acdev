@@ -20,7 +20,7 @@ export interface StatsWire {
   readonly $stats: Record<string, unknown>
 }
 
-function wire(value: unknown): unknown {
+export function wire(value: unknown): unknown {
   if (value && typeof value === 'object' && typeof (value as { isFile?: unknown }).isFile === 'function') {
     const fields: Record<string, unknown> = {}
     for (const [key, field] of Object.entries(value)) if (typeof field !== 'function') fields[key] = field
@@ -33,6 +33,12 @@ function wire(value: unknown): unknown {
 }
 
 export class NodeBridge {
+  static readonly WATCHES: ReadonlySet<string> = new Set(['watch', 'watchFile', 'unwatchFile', 'promises.watch'])
+
+  static fs(module: string): typeof fs | null {
+    return module === 'fs' || module === 'original-fs' ? (MODULES[module] as unknown as typeof fs) : null
+  }
+
   async call(module: string, member: string, args: unknown[]): Promise<unknown> {
     if (module === 'crypto') return NodeBridge.#crypto(member, args)
     if ((module === 'fs' || module === 'original-fs') && member === 'readInto') {
@@ -43,6 +49,7 @@ export class NodeBridge {
     }
     const target = MODULES[module]
     if (!target) throw new Error(`${module} is not given to windows`)
+    if (NodeBridge.fs(module) && NodeBridge.WATCHES.has(member)) throw new TypeError(`${module}.${member} is per window: the page's own watchers ask for it`)
     const path = member.split('.')
     let owner: Record<string, unknown> = target
     for (const part of path.slice(0, -1)) {

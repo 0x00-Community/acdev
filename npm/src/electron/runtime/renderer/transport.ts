@@ -1,6 +1,7 @@
 import type { Codec, Packed } from '../codec.ts'
 import { BASE, SOCKET, type Blocking, type Down, type Hello, type Up, type Welcome } from '../protocol.ts'
 import { Reassembly, Wire, type Item } from '../wire.ts'
+import type { WatchSink } from './watch.ts'
 
 type Call = (op: string, args: unknown[]) => unknown
 
@@ -55,6 +56,7 @@ export class Transport {
   #calls: Call = () => undefined
   #ipc: (channel: string, args: unknown[], ports: readonly string[]) => void = () => {}
   #ports: PortSink = { deliver: () => {}, closed: () => {} }
+  #watch: WatchSink = () => {}
 
   private constructor(codec: Codec, socket: WebSocket, reassembly: Reassembly, contextIsolation: boolean | null) {
     this.codec = codec
@@ -105,6 +107,10 @@ export class Transport {
     for (const item of early) this.#received(item)
   }
 
+  watched(sink: WatchSink): void {
+    this.#watch = sink
+  }
+
   close(): void {
     this.#flush()
     apply(socketClose, this.#socket, [])
@@ -132,6 +138,7 @@ export class Transport {
     if (head.t === 'ipc') return this.#ipc(head.channel, args(), head.ports ?? [])
     if (head.t === 'port') return this.#ports.deliver(head.id, value(), head.ports ?? [])
     if (head.t === 'portclose') return this.#ports.closed(head.id)
+    if (head.t === 'watch') return this.#watch(head.id, head.event, args())
     if (head.t !== 'call') return
     const id = head.id
     let result: unknown
