@@ -1,6 +1,8 @@
 mod devd;
 mod fetch;
 mod files;
+mod guest;
+mod logs;
 mod qemu;
 mod start;
 mod stop;
@@ -16,7 +18,7 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-const HELP: &str = "Usage: acdev vm <fetch|start|status|wait|stop|view|screenshot|wake|run|kill|push|pull> [options]
+const HELP: &str = "Usage: acdev vm <fetch|start|status|wait|stop|view|screenshot|wake|run|kill|logs|push|pull|mount|console> [options]
   fetch [--qcow2]                Fetch a verified Dopame OS image
   start [--image FILE]           Start a QEMU guest
   status                         Show the saved guest state and readiness
@@ -27,8 +29,11 @@ const HELP: &str = "Usage: acdev vm <fetch|start|status|wait|stop|view|screensho
   wake                           Wake a suspended guest
   run [--detach] -- COMMAND      Execute a command in the guest
   kill PID [--force]             Stop a guest process group
+  logs [SOURCE] [--follow]       Read the guest journal, file or process log
   push LOCAL [REMOTE]            Send a file or directory to the guest
-  pull REMOTE [LOCAL]            Retrieve a file or directory from the guest";
+  pull REMOTE [LOCAL]            Retrieve a file or directory from the guest
+  mount                          Mount the shared directory in the guest
+  console                        Enable kernel output in the serial log";
 
 #[derive(Clone)]
 struct Machine {
@@ -270,6 +275,9 @@ fn command(args: &[String]) -> io::Result<i32> {
             machine.running()?;
             devd::Devd::connect(&machine)?.kill(pid, args.len() == 2)
         }
+        ("mount", []) => guest::mount(&machine),
+        ("console", []) => guest::console(&machine),
+        ("logs", args) => logs::run(&machine, args),
         ("push", [local]) => files::push(&machine, local, None),
         ("push", [local, remote]) => files::push(&machine, local, Some(remote)),
         ("pull", [remote]) => files::pull(&machine, remote, None),

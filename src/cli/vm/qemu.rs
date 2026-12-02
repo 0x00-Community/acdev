@@ -44,7 +44,7 @@ impl Channel {
         stream.write_all(b"\n")
     }
 
-    fn request(&mut self, command: &str, arguments: Value, id: u32) -> io::Result<Value> {
+    pub(super) fn request(&mut self, command: &str, arguments: Value, id: u32) -> io::Result<Value> {
         self.send(&json!({"execute":command, "arguments":arguments, "id":id}))?;
         loop {
             let response = self.read()?;
@@ -71,7 +71,7 @@ impl Channel {
         Self::guest(path, timeout).map(|_| ())
     }
 
-    fn guest(path: &Path, timeout: Duration) -> io::Result<Self> {
+    pub(super) fn guest(path: &Path, timeout: Duration) -> io::Result<Self> {
         let mut channel = Self::open(path, timeout)?;
         // A unique payload distinguishes a reply from an earlier guest-agent connection.
         let token = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_micros() as u64;

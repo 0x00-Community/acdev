@@ -316,7 +316,10 @@ pub(super) fn run(machine: &Machine, args: &[String]) -> io::Result<i32> {
             if !share.is_dir() {
                 return Err(io::Error::other("--share must name a directory"));
             }
+            fs::write(machine.state("share"), share.to_string_lossy().as_bytes())?;
             command.args(["-virtfs", &format!("local,path={},mount_tag=acdev,security_model=none,id=share0", option_path(&share))]);
+        } else {
+            fs::write(machine.state("share"), "")?;
         }
         let audio = match options.audio {
             "wav" => format!("wav,id=snd0,path={}", option_path(&logs.join("audio.wav"))),

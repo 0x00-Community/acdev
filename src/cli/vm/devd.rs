@@ -118,7 +118,11 @@ impl Devd {
         Ok((kind[0], body))
     }
 
-    pub(super) fn run(mut self, command: &str, detach: bool) -> io::Result<i32> {
+    pub(super) fn run(self, command: &str, detach: bool) -> io::Result<i32> {
+        self.run_with(command, detach, &mut io::stdout())
+    }
+
+    pub(super) fn run_with(mut self, command: &str, detach: bool, output: &mut impl Write) -> io::Result<i32> {
         let mut request = vec![u8::from(detach)];
         for word in ["/bin/sh", "-c", command] {
             request.extend_from_slice(word.as_bytes());
@@ -130,7 +134,7 @@ impl Devd {
             let (kind, body) = self.receive()?;
             match kind {
                 b'I' => pid = Some(u32::from_le_bytes(integer(&body)?)),
-                b'1' => io::stdout().write_all(&body)?,
+                b'1' => output.write_all(&body)?,
                 b'2' => io::stderr().write_all(&body)?,
                 b'Q' if !detach => return Ok(i32::from_le_bytes(integer(&body)?)),
                 b'O' if detach => {
