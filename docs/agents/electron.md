@@ -34,7 +34,7 @@
 - **VS Code (VSCodium 1.143) 现状** (12-02, 桌面会话): 包里放 `acde.config.jsonc` `{ "type": "app", "backend": { "env": { "VSCODE_PORTABLE": "${ACDE_APP_DATA}" } } }`
   (否则它按家目录写 `~/.vscode-oss`、`~/.vscode-oss-shared`、`~/Library/Application Support/VSCodium`; 便携模式要目录已存在, 所以直接指数据目录).
   主进程在 Node 上起完 (共享存储、窗口、`protocol.handle('vscode-file')`), workbench.html 和 workbench.js 由主进程经 hub 供, 预加载的
-  `window.vscode` (ipcRenderer、context、process…) 在; 工作台、编辑器、扩展宿主 (utility 进程) 和终端 (node-pty, zsh) 都起来了; 缺口见本文末尾的汇报 (终端里打字、缩放后页面不铺满).
+  `window.vscode` (ipcRenderer、context、process…) 在; 工作台、编辑器、扩展宿主 (utility 进程) 和终端 (node-pty, zsh) 都起来了; 缺口见本文末尾.
 - **后端运行时**: 清单 `backend.runtime: 'node'` (libacde `docs/agents/web/backend.md`), 两个都有时用 Node.js 起主进程: Electron 主进程就是 Node, VS Code 要
   `module.registerHooks` (Bun 没有). 主进程起来先挂 `original-fs` / `node:original-fs` → `node:fs` (Node 用 `registerHooks` 的 resolve, Bun 用 `Bun.plugin` 的虚拟模块).
 - **文件对话框**: `dialog.showOpenDialog` / `showSaveDialog` 请一个窗口调 `acde:fs.choose` (libacde `docs/agents/web/fs.md`「选路径」: 宿主的选择面板, 交回绝对路径, 只给有后端、
@@ -123,6 +123,10 @@
   `center` / `setMinimumSize` / `setMaximumSize` / `hide` / `show` / `showInactive` 都转成对窗口的调用, `getBounds` 等读页面报回来的 `bounds`, 变了发
   `resize` / `move`. 平台做不到的 (acdes 会话里的位置和显隐) 打一次 `[electron] BrowserWindow …: this window system cannot do it`. 启动页 10 秒还没被
   `BrowserWindow` 认领就自己显示出来 (主进程起不来时看得到应用名, 而不是什么都没有).
+- **缩放**: `webContents.setZoomFactor` / `setZoomLevel` 和页面里的 `webFrame.setZoomFactor` / `setZoomLevel` 都是 libacde 的页面缩放 (`acde:window` 的 `setZoom`,
+  `innerWidth` 和 `devicePixelRatio` 跟着变, 同 Chromium), 不再在 `<html>` 上设 CSS `zoom` (那样 `innerWidth` 不变, VS Code 按没缩放的宽度排版, 缩小后右边和下边留白).
+  页面设好后用 `zoom` 事件报回夹过的值, 主进程记在 webContents 上; 换页 (重载、`loadURL`) 时欢迎消息的 `prefs.zoomFactor` 带上它, 新文档一开就照它缩放 (Electron 的缩放
+  也跨导航保留); 初值是 `webPreferences.zoomFactor`.
 - **未实现的接口** 不抛错, 第一次用时在 stderr 打 `[electron] <接口>: …` (`main/report.ts` `unsupported`, `inert`), 跑真实应用时收集缺口.
 
 ## 缺口 (要改运行时的)

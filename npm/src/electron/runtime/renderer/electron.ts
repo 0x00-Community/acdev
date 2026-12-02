@@ -70,13 +70,12 @@ export function contextBridge(target: Record<string, unknown>, world: WorldBridg
   }
 }
 
-export function webFrame(): object {
-  let zoom = 1
+export function webFrame(zoom: { get(): number; set(factor: number): void }): object {
   const styles = new Map<string, HTMLStyleElement>()
   let next = 1
   const setZoom = (factor: number) => {
-    zoom = factor
-    document.documentElement.style.setProperty('zoom', String(factor))
+    if (typeof factor !== 'number' || !(factor > 0)) throw new Error('Argument "factor" must be a number greater than 0.0')
+    zoom.set(factor)
   }
   return {
     routingId: 1,
@@ -86,9 +85,9 @@ export function webFrame(): object {
     firstChild: null,
     nextSibling: null,
     opener: null,
-    getZoomFactor: () => zoom,
+    getZoomFactor: () => zoom.get(),
     setZoomFactor: (factor: number) => setZoom(factor),
-    getZoomLevel: () => Math.log(zoom) / Math.log(1.2),
+    getZoomLevel: () => Math.log(zoom.get()) / Math.log(1.2),
     setZoomLevel: (level: number) => setZoom(1.2 ** level),
     setVisualZoomLevelLimits() {},
     setSpellCheckProvider() {},

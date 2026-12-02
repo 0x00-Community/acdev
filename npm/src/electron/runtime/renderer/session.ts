@@ -20,6 +20,8 @@ interface AcdeWindow {
   readonly bounds?: { x: number; y: number; width: number; height: number }
   readonly visible?: boolean
   setBounds?(bounds: Partial<{ x: number; y: number; width: number; height: number }>): void
+  readonly zoom?: number
+  setZoom?(factor: number): void
   setSizeLimits?(limits: { minWidth?: number; minHeight?: number; maxWidth?: number; maxHeight?: number }): void
   center?(): void
   show?(): void
@@ -122,6 +124,11 @@ export async function start(world: IsolatedWorld | null): Promise<void> {
     }
   }
 
+  function setZoom(factor: number): void {
+    geometry('setZoom', () => acde.setZoom!(factor))
+    transport.event('zoom', { factor: acde.zoom ?? 1 })
+  }
+
   function navigate(url: string, replace: boolean): void {
     transport.event('navigating', { url })
     if (replace) location.replace(url)
@@ -189,7 +196,7 @@ export async function start(world: IsolatedWorld | null): Promise<void> {
       inserted.get(key)?.remove()
       inserted.delete(key)
     },
-    zoom: (factor: number) => document.documentElement.style.setProperty('zoom', String(factor)),
+    zoom: (factor: number) => setZoom(factor),
     alias: (scheme: string) => aliasScheme(String(scheme)),
     edit: (command: string) => edit(command),
     messageBox: (options: MessageBox) => messageBox(options),
@@ -272,11 +279,12 @@ export async function start(world: IsolatedWorld | null): Promise<void> {
   if (welcome.navigate) navigate(welcome.navigate, true)
   else if (!boot && welcome.bw !== null && welcome.prefs) {
     const prefs = welcome.prefs
+    if (prefs.zoomFactor !== 1) setZoom(prefs.zoomFactor)
     const process = processObject(welcome, prefs.sandbox, prefs.contextIsolation, prefs.additionalArguments)
     const electron = {
       ipcRenderer,
       contextBridge: contextBridge(page, world),
-      webFrame: webFrame(),
+      webFrame: webFrame({ get: () => acde.zoom ?? 1, set: setZoom }),
       webUtils: webUtils(),
       crashReporter: { start() {}, addExtraParameter() {}, removeExtraParameter() {}, getParameters: () => ({}) },
       nativeImage: undefined,

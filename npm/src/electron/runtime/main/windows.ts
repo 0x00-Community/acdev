@@ -64,6 +64,7 @@ export class WebContents extends (EventEmitter as unknown as new () => NodeEmitt
     this.id = window.id
     this.#window = window
     this.#windows = windows
+    this.#zoom = window.prefs.zoomFactor
     this.session = windows.session
     this.debugger = { attach: () => unsupported('webContents.debugger'), isAttached: () => false, detach() {}, sendCommand: async () => unsupported('webContents.debugger') }
     const contents = this
@@ -255,8 +256,13 @@ export class WebContents extends (EventEmitter as unknown as new () => NodeEmitt
   }
 
   setZoomFactor(factor: number): void {
+    if (typeof factor !== 'number' || !(factor > 0)) throw new Error('Argument "factor" must be a number greater than 0.0')
     this.#zoom = factor
     void this.#window.call('zoom', factor)
+  }
+
+  zoomedTo(factor: number): void {
+    if (Number.isFinite(factor) && factor > 0) this.#zoom = factor
   }
 
   getZoomFactor(): number {
@@ -1128,7 +1134,9 @@ export class Windows implements HubOwner {
       bw: window?.id ?? null,
       webContents: window?.webContents.id ?? null,
       navigate: window && doc.boot ? window.shownUrl() : null,
-      prefs: window ? { ...window.prefs, preload: window.prefs.preload ? this.places.urlOfFile(window.prefs.preload) : null } : null,
+      prefs: window
+        ? { ...window.prefs, zoomFactor: window.webContents.getZoomFactor(), preload: window.prefs.preload ? this.places.urlOfFile(window.prefs.preload) : null }
+        : null,
       appId: this.config.appId,
       platform: process.platform,
       arch: process.arch,
@@ -1271,6 +1279,9 @@ export class Windows implements HubOwner {
         return
       case 'resize':
         window.resized(Number(value['width']), Number(value['height']))
+        return
+      case 'zoom':
+        window.webContents.zoomedTo(Number(value['factor']))
         return
       case 'bounds':
         window.placedAt({ x: Number(value['x']), y: Number(value['y']), width: Number(value['width']), height: Number(value['height']) })
