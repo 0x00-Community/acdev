@@ -110,6 +110,11 @@ export class Hub {
       return
     }
     const result = await answer
+    if (result.type === 'error' || result.status === 0) {
+      // Response.error(): the page sees a failed request (net::ERR_FAILED in Electron), not an answer
+      response.destroy()
+      return
+    }
     const out: Record<string, string> = {}
     result.headers.forEach((value, key) => (out[key] = value))
     response.writeHead(result.status, out)

@@ -7,6 +7,7 @@ import { ElectronShim } from '../../src/electron/shim.ts'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { MenuNode, ToPage, Welcome } from '../../src/electron/runtime/protocol.ts'
+import { pathToFileURL } from 'node:url'
 import { cleanup, tmp } from '../helpers.ts'
 
 afterAll(cleanup)
@@ -476,6 +477,23 @@ describe('the main process and its windows', async () => {
     expect(await rpc({ op: 'close', doc: 'page-1' })).toBe(true)
     expect(electron['app'].getPath('userData')).toBe(process.env['ACDE_APP_DATA'])
     expect([electron['app'].getName(), electron['app'].getVersion(), process.versions.electron]).toEqual(['Probe', '1.2.3', '39.2.0'])
+  })
+
+  test('net.fetch reads file: URLs, asks the app\'s schemes unless told to bypass them, and a handler\'s Response.error fails the page\'s request', async () => {
+    const dir = tmp()
+    writeFileSync(join(dir, 'page.html'), '<p>hi</p>')
+    const file = pathToFileURL(join(dir, 'page.html')).href
+    const got = await electron['net'].fetch(file)
+    expect([got.status, got.headers.get('content-type'), await got.text()]).toEqual([200, 'text/html', '<p>hi</p>'])
+    expect(await (await electron['session'].defaultSession.fetch(file, { method: 'HEAD' })).text()).toBe('')
+    await expect(electron['net'].fetch(pathToFileURL(join(dir, 'gone.html')).href)).rejects.toThrow(/ERR_FILE_NOT_FOUND/)
+    await expect(electron['net'].fetch('gopher://x/')).rejects.toThrow(/ERR_UNKNOWN_URL_SCHEME/)
+    electron['protocol'].handle('probe-res', (request: Request) =>
+      new URL(request.url).pathname === '/refused' ? Response.error() : electron['net'].fetch(file, { bypassCustomProtocolHandlers: true }))
+    expect(await (await electron['net'].fetch('probe-res://app/page.html')).text()).toBe('<p>hi</p>')
+    expect(await (await fetch(`${base}/protocol/probe-res/~app/page.html`)).text()).toBe('<p>hi</p>')
+    await expect(fetch(`${base}/protocol/probe-res/~app/refused`)).rejects.toThrow()
+    electron['protocol'].unhandle('probe-res')
   })
 
   test('a session\'s protocol is the protocol module, so handlers registered through either serve the windows', async () => {

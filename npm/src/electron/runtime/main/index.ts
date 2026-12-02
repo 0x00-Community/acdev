@@ -164,7 +164,7 @@ export function electronModule(config: ShimConfig): Record<string, unknown> {
     MessageChannelMain: channelClass(() => windows.ports),
     nativeImage,
     nativeTheme: theme,
-    net: netModule(),
+    net: netModule(() => windows),
     netLog: { startLogging: async () => {}, stopLogging: async () => '', currentlyLogging: false },
     Notification: notificationClass(windows),
     parentPort: undefined,

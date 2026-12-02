@@ -442,7 +442,7 @@ export function sessionModule(windows: () => Windows | null, protocol: () => obj
       removeExtension() {},
       getAllExtensions: () => [],
       setSSLConfig() {},
-      fetch: (input: Parameters<typeof fetch>[0], init?: RequestInit) => fetch(input, init),
+      fetch: electronFetch(windows),
       isPersistent: () => !partition || partition.startsWith('persist:'),
       setCodeCachePath() {},
       clearCodeCaches: async () => {},
@@ -582,9 +582,41 @@ export function desktopCapturerModule(): object {
   }
 }
 
-export function netModule(): object {
+type ElectronFetchInit = RequestInit & { readonly bypassCustomProtocolHandlers?: boolean }
+
+/** Electron's `net.fetch` / `session.fetch`: the app's own schemes go to their protocol handlers (unless
+ * `bypassCustomProtocolHandlers`), `file:` URLs are read from disk, http and https go to the network. */
+export function electronFetch(windows: () => Windows | null): (input: string | URL | Request, init?: ElectronFetchInit) => Promise<Response> {
+  return async (input, init = {}) => {
+    const request = typeof input === 'string' || input instanceof URL ? new Request(String(input), init) : new Request(input, init)
+    const url = new URL(request.url)
+    const scheme = url.protocol.slice(0, -1)
+    if (!init.bypassCustomProtocolHandlers) {
+      const answer = windows()?.protocol(scheme, request)
+      if (answer) return answer
+    }
+    if (url.protocol === 'file:') return fileResponse(fileURLToPath(url), request.method)
+    if (url.protocol === 'http:' || url.protocol === 'https:') return fetch(request)
+    throw new TypeError(`net.fetch: net::ERR_UNKNOWN_URL_SCHEME (${url.protocol})`)
+  }
+}
+
+async function fileResponse(file: string, method: string): Promise<Response> {
+  if (method !== 'GET' && method !== 'HEAD') throw new TypeError(`net.fetch: net::ERR_METHOD_NOT_SUPPORTED (${method} of a file: URL)`)
+  let data: Buffer
+  try {
+    data = await fs.promises.readFile(file)
+  } catch (error) {
+    const code = (error as { code?: string }).code
+    throw new TypeError(`net.fetch: ${code === 'ENOENT' || code === 'EISDIR' || code === 'ENOTDIR' ? 'net::ERR_FILE_NOT_FOUND' : `net::ERR_FAILED (${code})`}: ${file}`)
+  }
+  const headers = { 'content-type': mimeOf(file), 'content-length': String(data.length) }
+  return new Response(method === 'HEAD' ? null : new Uint8Array(data), { status: 200, headers })
+}
+
+export function netModule(windows: () => Windows | null): object {
   return {
-    fetch: (input: Parameters<typeof fetch>[0], init?: RequestInit) => fetch(input, init),
+    fetch: electronFetch(windows),
     request: () => {
       unsupported('net.request', 'use net.fetch')
       throw new Error('net.request is not supported on acde; use net.fetch')
