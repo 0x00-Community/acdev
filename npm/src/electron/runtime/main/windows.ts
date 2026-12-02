@@ -4,6 +4,7 @@ import { Places, type ShimConfig } from './config.ts'
 import { note, unsupported } from './report.ts'
 import { NodeBridge } from './node-bridge.ts'
 import { NodeWatches, type WatchMember } from './node-watch.ts'
+import { AppPaths } from './paths.ts'
 import { IpcMain, DELIVER, INVOKE, HANDLES } from './ipc-main.ts'
 import { MessagePortMain, PortRouter, type PortLink } from './ports.ts'
 import { WindowChrome } from './chrome.ts'
@@ -1704,7 +1705,7 @@ body{display:flex;align-items:center;justify-content:center}p{opacity:.5}</style
   }
 
   userPath(...parts: string[]): string {
-    return path.join(process.env['ACDE_APP_DATA'] ?? path.join(os.homedir(), '.config', this.config.name), ...parts)
+    return path.join(new AppPaths(this.config.name).data, ...parts)
   }
 }
 

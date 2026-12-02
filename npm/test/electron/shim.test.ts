@@ -754,6 +754,15 @@ describe('the main process and its windows', async () => {
     window.off('close', prevent)
     expect(await page.request({ op: 'close' })).toBe(true)
     expect(electron['app'].getPath('userData')).toBe(process.env['ACDE_APP_DATA'])
+    expect(electron['app'].getPath('appData')).toBe(process.env['ACDE_APP_DATA'])
+    const places = tmp()
+    Object.assign(process.env, { ACDE_PLACES: places, XDG_DOCUMENTS_DIR: join(places, 'documents') })
+    try {
+      expect([electron['app'].getPath('home'), electron['app'].getPath('documents')]).toEqual([places, join(places, 'documents')])
+    } finally {
+      delete process.env['ACDE_PLACES']
+      delete process.env['XDG_DOCUMENTS_DIR']
+    }
     expect([electron['app'].getName(), electron['app'].getVersion(), process.versions.electron]).toEqual(['Probe', '1.2.3', '39.2.0'])
   })
 

@@ -2,10 +2,9 @@ import type { EventEmitter as NodeEmitter } from 'node:events'
 import type { ShimConfig } from './config.ts'
 import { unsupported } from './report.ts'
 import { PreventableEvent, type AppHost, type Windows } from './windows.ts'
+import { AppPaths } from './paths.ts'
 
 const { EventEmitter } = process.getBuiltinModule('node:events')
-const os = process.getBuiltinModule('node:os')
-const path = process.getBuiltinModule('node:path')
 const fs = process.getBuiltinModule('node:fs')
 
 export class App extends (EventEmitter as unknown as new () => NodeEmitter) implements AppHost {
@@ -16,6 +15,7 @@ export class App extends (EventEmitter as unknown as new () => NodeEmitter) impl
   #name: string
   #quitting = false
   #paths = new Map<string, string>()
+  readonly #places: AppPaths
   readonly commandLine = {
     appendSwitch: () => {},
     appendArgument: () => {},
@@ -38,6 +38,7 @@ export class App extends (EventEmitter as unknown as new () => NodeEmitter) impl
     super()
     this.#config = config
     this.#name = config.productName || config.name
+    this.#places = new AppPaths(config.name)
   }
 
   attach(windows: Windows): void {
@@ -138,30 +139,9 @@ export class App extends (EventEmitter as unknown as new () => NodeEmitter) impl
   getPath(name: string): string {
     const set = this.#paths.get(name)
     if (set) return set
-    const home = os.homedir()
-    const data = process.env['ACDE_APP_DATA'] ?? path.join(home, '.config', this.#config.name)
-    const known: Record<string, string> = {
-      home,
-      appData: path.dirname(data),
-      userData: data,
-      sessionData: data,
-      temp: os.tmpdir(),
-      exe: process.execPath,
-      module: process.execPath,
-      desktop: path.join(home, 'Desktop'),
-      documents: path.join(home, 'Documents'),
-      downloads: path.join(home, 'Downloads'),
-      music: path.join(home, 'Music'),
-      pictures: path.join(home, 'Pictures'),
-      videos: path.join(home, 'Videos'),
-      recent: path.join(data, 'Recent'),
-      logs: path.join(data, 'logs'),
-      crashDumps: path.join(data, 'Crashpad'),
-      cache: path.join(data, 'Cache'),
-    }
-    const found = known[name]
-    if (!found) throw new Error(`Failed to get '${name}' path`)
-    if (name === 'userData' || name === 'logs' || name === 'sessionData') fs.mkdirSync(found, { recursive: true })
+    const found = this.#places.known(name)
+    if (found === null) throw new Error(`Failed to get '${name}' path`)
+    if (AppPaths.MADE.has(name)) fs.mkdirSync(found, { recursive: true })
     return found
   }
 
