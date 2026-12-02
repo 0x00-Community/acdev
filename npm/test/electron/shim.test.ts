@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { Codec } from '../../src/electron/runtime/codec.ts'
 import { Places } from '../../src/electron/runtime/main/config.ts'
-import { LISTENING, electronModule, originalFs } from '../../src/electron/runtime/main/index.ts'
+import { LISTENING, electronModule, originalFs, packagedArgv } from '../../src/electron/runtime/main/index.ts'
 import { appMenus, shortcutOf } from '../../src/electron/runtime/menus.ts'
 import { ElectronShim } from '../../src/electron/shim.ts'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -127,6 +127,11 @@ describe('where the app\'s files are for its windows', () => {
 })
 
 describe('Electron\'s builtin modules', () => {
+  test('the main process\'s argv is a packaged app\'s: the executable, then its arguments, no script', () => {
+    expect(packagedArgv(['/usr/bin/node', '/pkg/backend/server.js', '--verbose', 'a.txt'])).toEqual(['/usr/bin/node', '--verbose', 'a.txt'])
+    expect(packagedArgv(['/usr/bin/node', '/pkg/backend/server.js'])).toEqual(['/usr/bin/node'])
+  })
+
   test('original-fs is Node\'s fs, on the runtime the tests run on', async () => {
     originalFs()
     const fs = await import('node:fs')

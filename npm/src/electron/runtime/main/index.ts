@@ -224,8 +224,15 @@ export function originalFs(): void {
   })
 }
 
+/** A packaged Electron app's main process sees `[app executable, ...its arguments]`: no script path, which apps would
+ * otherwise take for a file to open (VS Code opens it in an editor). */
+export function packagedArgv(argv: readonly string[]): string[] {
+  return [argv[0] ?? process.execPath, ...argv.slice(2)]
+}
+
 export async function start(config: ShimConfig): Promise<void> {
   originalFs()
+  process.argv = packagedArgv(process.argv)
   const electron = electronModule(config)
   ;(globalThis as Record<symbol, unknown>)[Symbol.for(GLOBAL)] = electron
   process.on('uncaughtException', (error) => note(`uncaught exception in the main process: ${error.stack ?? error}`))
