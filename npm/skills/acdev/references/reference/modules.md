@@ -89,6 +89,9 @@ interface AcdeWindow {
   releaseGrab(kind: 'pointer' | 'keyboard'): void
   shortcut(combo: string): Promise<void>
   unshortcut(combo: string): Promise<void>
+  load(url: string, options?: { history?: 'push' | 'replace' }): void
+  reload(): void
+  serveScheme(name: string, options?: { standard?: boolean }): void
   on(name: 'beforeclose', handler: () => boolean | void | Promise<boolean | void>): () => boolean
   on<R extends AppRequest = AppRequest>(name: 'request', handler: (request: SystemRequest | R) => void): () => boolean
   on(name: 'activate' | 'deactivate', handler: () => void): () => boolean
@@ -148,6 +151,8 @@ interface WindowHost {
 - `close()` closes the window without asking `beforeclose`.
 - `minimize()` rejects with `status: 409`, `code: 'unavailable'` for a window that cannot be minimized (`minimizable` is `false`): `window 1048576 cannot be minimized: it fills the host window, which only the host window's own controls minimize here` for the app's window in a session that runs a single app, on macOS and headless. `requestState('minimized')` changes nothing there.
 - `suspend` and `resume` are declared, but the runtime does not send them yet.
+- `load(url)` / `reload()` navigate the window as the user agent does (an address bar, Electron's `loadURL`): the page gets no `navigate` event and cannot cancel it; `beforeunload` is still asked. `history: 'replace'` replaces the current session history entry.
+- `serveScheme('app', { standard: true })` makes `app:` a scheme of the app's own in this window and its later documents: every load of an `app://…` URL (a document at that URL, modules, `fetch`, XHR, stylesheets, images, fonts, workers) goes to the app's backend as a request for the URL's path, with the URL's host in `Host` and `acde-scheme: app`, a header the runtime writes and a page cannot. A document at `app://host/…` has that `location` and resolves relative and `/…` URLs against it. A standard scheme's URLs have their own origin (`app://host`): requests between it, `http://acde.local` and other schemes are cross-origin (CORS with the document's `Origin`, no cookies), and the app's packaged files at `http://acde.local` are another origin's too (images, stylesheets and classic scripts load; `fetch`, XHR and fonts need CORS). The web's and the runtime's schemes (`http`, `https`, `file`, `data`, `blob`, `acde`, …) are refused with a `TypeError`.
 - Coordinates are logical pixels of the page (the content area). Shortcut combos are written like `ctrl+alt+t`: keys are xkb keysym names, the key names X11 and Wayland use (`t`, `return`, `escape`, `f5`, `space`; case doesn't matter), and Shift is part of the combo.
 
 ## acde:capabilities
