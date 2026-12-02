@@ -39,6 +39,9 @@ dev 只多了改动后自动重建刷新和调试接口；“装好后的样子�
 失败时删掉 `<out>.next`，`out` 原样留着上一次好的构建 (运行时经 `ACDE_PATH` 读它: 失败后新开的窗口、重载、重起的后端照样能用)。放在旁边而不是系统临时目录:
 source map 里的来源是相对输出文件的路径，同一层才不变，改名也不会跨设备。`acdev dev` 的监听把 `<out>.next` 和 `out` 一样跳过 (`DevSession.output`)。
 构建中途被杀时 `<out>.next` 留到下一次构建开头再删。
+框架的产物 (`Frameworks` 的 `Output.web`、`Output.server.dir`) 在构建的临时目录里时 (`mkdtemp`, 系统临时目录), `Project.#place` 把它改名搬进 `<out>.next`,
+不复制; 跨卷 (`EXDEV`, 如 Linux 的 tmpfs 或外接盘上的 `--out`)、两个产物目录互相包含、目标已存在时照旧复制。打包好的 Electron 应用 (VSCodium 580 MB)
+每次 `acdev dev` 少拷一遍、少删一遍, 构建从约 4.5 s 到约 2 s (macOS, 同一卷)。
 
 安装后的可执行文件 `acdev` 与运行时 `acdev runtime` 在安装目录的 `bin/`，运行时的宿主文件在 `libexec/app/`，模板在 `lib/acdev/templates/`，
 软件开发工具包（Software Development Kit, SDK）在 `lib/acde-api/`。应用工程可以保留自己使用的 `bin/`、`templates/` 和 `packages/`。

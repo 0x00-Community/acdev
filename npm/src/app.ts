@@ -282,7 +282,7 @@ export class Project {
       const scratch = mkdtempSync(join(tmpdir(), 'acde-'))
       try {
         const built = await framework.build({ id, dir: this.dir, pkg: this.pkg, scratch, bundler: this.#bundler, dev: this.#dev })
-        const placed = await this.#place(built, config, out, base, assets)
+        const placed = await this.#place(built, config, out, base, assets, scratch)
         const extra = built.app ?? {}
         const merged: AppConfig = {
           ...config,
@@ -331,16 +331,17 @@ export class Project {
   }
 
   async #place(
-    built: Output, config: WindowAppConfig, out: string, base: string, assets: Record<string, string[]>,
+    built: Output, config: WindowAppConfig, out: string, base: string, assets: Record<string, string[]>, scratch: string,
   ): Promise<{ entry: string; backend: string | null }> {
     const web = join(out, 'web')
+    const outputs = [built.web, built.server?.dir].filter((dir): dir is string => typeof dir === 'string')
+    if (built.web) Project.#take(built.web, web, scratch, outputs)
     mkdirSync(web, { recursive: true })
-    if (built.web) cpSync(built.web, web, { recursive: true, verbatimSymlinks: true })
     assets[base] = ['web']
     if (!built.server)
       return { entry: base + built.page!, backend: await this.#ownBackend(config, out, '', base, assets) }
     const backend = join(out, 'backend')
-    cpSync(built.server.dir, backend, { recursive: true, verbatimSymlinks: true })
+    Project.#take(built.server.dir, backend, scratch, outputs)
     await this.#bundler.preload(dirname(join(backend, built.server.entry)))
     assets[`${base}backend/`] = ['backend']
     return { entry: built.page ? base + built.page : base, backend: `${base}backend/${built.server.entry}` }
@@ -363,6 +364,19 @@ export class Project {
       console.error(`warning: app ${config.id ?? this.id}: its backend is ${Math.round(size / 2 ** 20)} MB; is backend.files carrying only what it uses?`)
     assets[`${base}backend/`] = [`${dir}backend`]
     return `${base}backend/${[...at.split(sep).filter(Boolean), 'server.js'].join('/')}`
+  }
+
+  static #take(from: string, to: string, scratch: string, outputs: readonly string[]): void {
+    const apart = outputs.every((other) => other === from || (!contains(from, other) && !contains(other, from)))
+    if (contains(scratch, from) && from !== scratch && apart && existsSync(from) && !existsSync(to)) {
+      try {
+        renameSync(from, to)
+        return
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EXDEV') throw error
+      }
+    }
+    cpSync(from, to, { recursive: true, verbatimSymlinks: true })
   }
 
   static #widened(
