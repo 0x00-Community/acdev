@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { Codec } from '../codec.ts'
 import { BASE, WINDOW_HEADER, type FromPage, type Hello, type ToPage, type Welcome } from '../protocol.ts'
+import { Places } from './config.ts'
 
 const http = process.getBuiltinModule('node:http')
 
@@ -91,8 +92,12 @@ export class Hub {
   }
 
   async #protocol(url: URL, request: IncomingMessage, response: ServerResponse): Promise<void> {
-    const [scheme = '', ...rest] = url.pathname.slice(`${BASE}/protocol/`.length).split('/')
-    const target = `${scheme}://${rest.join('/')}${url.search}`
+    const found = Places.protocolTarget(url.pathname, url.search)
+    if (!found) {
+      response.writeHead(404, { 'content-type': 'text/plain' }).end('not a page of an app scheme')
+      return
+    }
+    const { scheme, url: target } = found
     const chunks: Buffer[] = []
     for await (const chunk of request) chunks.push(chunk as Buffer)
     const headers = new Headers()

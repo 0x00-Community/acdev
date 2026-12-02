@@ -99,7 +99,7 @@ describe('where the app\'s files are for its windows', () => {
 
   test('webContents.getURL answers with the file: URL the app gave, or the URL of the app\'s own protocol', () => {
     expect(places.fileUrl('http://acde.local/sub%20dir/a.html?x=1')).toBe('file:///pkg/web/sub%20dir/a.html?x=1')
-    const served = places.fileUrl('http://acde.local/__acde_electron/protocol/vscode-file/vscode-app/out/index.html?a=1#b')
+    const served = places.fileUrl('http://acde.local/__acde_electron/protocol/vscode-file/~vscode-app/out/index.html?a=1#b')
     expect(served).toBe('vscode-file://vscode-app/out/index.html?a=1#b')
     expect([Places.originOf(served), Places.originOf('file:///pkg/web/index.html'), Places.originOf('https://x.dev/a')]).toEqual([
       'vscode-file://vscode-app', 'file://', 'https://x.dev',
@@ -107,9 +107,21 @@ describe('where the app\'s files are for its windows', () => {
   })
 
   test('a page under a scheme the app does not handle keeps its acde URL, so it names no other origin', () => {
-    const page = 'http://acde.local/__acde_electron/protocol/https/bank.example/login'
+    const page = 'http://acde.local/__acde_electron/protocol/https/~bank.example/login'
     expect(places.fileUrl(page)).toBe(page)
     expect(Places.originOf(places.fileUrl(page))).toBe('http://acde.local')
+  })
+
+  test('a page of a scheme the app handles answers with that URL, and its frame has the scheme\'s origin', () => {
+    const given = 'vscode-file://vscode-app/pkg/web/out/work%20bench.html?x=1#y'
+    const page = Places.protocolPage(new URL(given))
+    expect(page).toBe('http://acde.local/__acde_electron/protocol/vscode-file/~vscode-app/pkg/web/out/work%20bench.html?x=1#y')
+    const serving = new Places('/pkg/web', (scheme) => ['vscode-file', 'app'].includes(scheme))
+    expect(serving.fileUrl(page)).toBe(given)
+    expect(serving.fileUrl(Places.protocolPage(new URL('app://./index.html')))).toBe('app://./index.html')
+    expect(serving.fileUrl(Places.protocolPage(new URL('app:///index.html')))).toBe('app:///index.html')
+    expect(Places.protocolTarget('/__acde_electron/protocol/app/x/y')).toBeNull()
+    expect([Places.originOf(given), Places.originOf('nonsense')]).toEqual(['vscode-file://vscode-app', ''])
   })
 })
 
@@ -298,7 +310,7 @@ describe('the main process and its windows', async () => {
     const before = window.webContents.getURL()
     electron['protocol'].handle('probe-scheme', () => new Response('x'))
     try {
-      await rpc({ op: 'event', doc: 'page-1', name: 'loaded', data: new Codec().encode({ url: 'http://acde.local/__acde_electron/protocol/probe-scheme/h/', title: 'Probe' }) })
+      await rpc({ op: 'event', doc: 'page-1', name: 'loaded', data: new Codec().encode({ url: 'http://acde.local/__acde_electron/protocol/probe-scheme/~h/', title: 'Probe' }) })
       expect(window.webContents.getURL()).toBe(before)
       await rpc({ op: 'event', doc: 'page-1', name: 'loaded', data: new Codec().encode({ url: 'http://acde.local/index.html#moved', title: 'Probe' }) })
       expect(window.webContents.getURL()).toBe('file:///pkg/web/index.html#moved')

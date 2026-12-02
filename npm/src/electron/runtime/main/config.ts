@@ -1,3 +1,5 @@
+import { BASE } from '../protocol.ts'
+
 export interface ShimConfig {
   readonly appId: string
   readonly appPath: string
@@ -15,6 +17,9 @@ const path = process.getBuiltinModule('node:path')
 const { fileURLToPath, pathToFileURL } = process.getBuiltinModule('node:url')
 
 export const ORIGIN = 'http://acde.local'
+/** Where a page of a scheme the app handles (`protocol.handle`) is served: `<scheme>/~<host><path>` follows it (the `~` keeps an
+ * empty host or a `.` host, as in `app://./index.html`, a path segment of its own). */
+export const PROTOCOL_PATH = `${BASE}/protocol/`
 
 export class Places {
   readonly #root: string
@@ -60,6 +65,19 @@ export class Places {
     return null
   }
 
+  /** The page that serves `given`, a URL of a scheme the app handles. */
+  static protocolPage(given: URL): string {
+    return `${ORIGIN}${PROTOCOL_PATH}${given.protocol.slice(0, -1)}/~${given.host}${given.pathname}${given.search}${given.hash}`
+  }
+
+  /** The URL of the app's scheme a page path under PROTOCOL_PATH stands for, and its scheme; null for other paths. */
+  static protocolTarget(pathname: string, search = '', hash = ''): { readonly scheme: string; readonly url: string } | null {
+    if (!pathname.startsWith(PROTOCOL_PATH)) return null
+    const [scheme = '', host = '', ...rest] = pathname.slice(PROTOCOL_PATH.length).split('/')
+    if (!scheme || !host.startsWith('~')) return null
+    return { scheme, url: `${scheme}://${host.slice(1)}/${rest.join('/')}${search}${hash}` }
+  }
+
   static originOf(url: string): string {
     try {
       const parsed = new URL(url)
@@ -70,6 +88,7 @@ export class Places {
     }
   }
 
+  /** The URL the app knows for a page of its window: a `file:` URL of its files, or the URL of its own scheme the page came from. */
   fileUrl(page: string): string {
     let url: URL
     try {
@@ -78,8 +97,8 @@ export class Places {
       return page
     }
     if (url.origin !== ORIGIN) return page
-    const served = /^\/__acde_electron\/protocol\/([a-z][a-z0-9+.-]*)\/([^/]*)(\/.*)?$/i.exec(url.pathname)
-    if (served) return this.#handles(served[1]!) ? `${served[1]}://${served[2]}${served[3] ?? '/'}${url.search}${url.hash}` : page
+    const target = Places.protocolTarget(url.pathname, url.search, url.hash)
+    if (target) return this.#handles(target.scheme) ? target.url : page
     const file = pathToFileURL(path.join(this.#root, decodeURIComponent(url.pathname)))
     file.search = url.search
     file.hash = url.hash

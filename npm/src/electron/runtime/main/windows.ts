@@ -1363,7 +1363,7 @@ export class Windows implements HubOwner {
     }
     const scheme = url.protocol.slice(0, -1)
     if (!this.#protocols.has(scheme)) return null
-    return `http://acde.local/__acde_electron/protocol/${scheme}/${url.host}${url.pathname}${url.search}${url.hash}`
+    return Places.protocolPage(url)
   }
 
   prefs(window: number): { readonly contextIsolation: boolean } | null {
