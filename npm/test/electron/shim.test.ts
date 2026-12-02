@@ -401,6 +401,22 @@ describe('the main process and its windows', async () => {
     expect([portClosed, child.pid, out.join('')]).toEqual([true, undefined, 'child up\n'])
   }, 20_000)
 
+  test('the two ends of one MessageChannelMain go to two windows, which then talk to each other', async () => {
+    const first = electron['BrowserWindow'].fromId(1)
+    const second = electron['BrowserWindow'].getAllWindows().find((window: { id: number }) => window.id !== 1)
+    const other = await events('page9')
+    const { port1, port2 } = new electron['MessageChannelMain']()
+    first.webContents.postMessage('pair', 'first', [port1])
+    second.webContents.postMessage('pair', 'second', [port2])
+    const [one, two] = [(await until('ipc')).ports![0]!, (await until('ipc', other)).ports![0]!]
+    await rpc({ op: 'port', doc: 'page1', seq: seq++, id: one, data: codec.encode('across windows') })
+    const arrived = await until('port', other)
+    expect([arrived.id, codec.decode(arrived.data)]).toEqual([two, 'across windows'])
+    await rpc({ op: 'portclose', doc: 'page9', seq: 3, id: two })
+    expect((await until('portclose')).id).toBe(one)
+    await other.close()
+  })
+
   test('a close the main process prevents keeps the window; app paths sit in the app\'s data', async () => {
     const window = electron['BrowserWindow'].fromId(1)
     const prevent = (event: { preventDefault(): void }) => event.preventDefault()
