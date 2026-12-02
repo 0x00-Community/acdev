@@ -1,0 +1,33 @@
+#!/bin/bash
+set -eo pipefail
+params=/sys/module/test_power/parameters
+say() { echo "acdev-battery: $*"; }
+fail() { echo "acdev-battery: $*" >&2; exit 4; }
+usage() { echo "usage: acdev-battery PERCENT [charging|discharging] | off" >&2; exit 2; }
+action() { sed -n "s/^PercentageAction=\([0-9]*\).*/\1/p" /etc/UPower/UPower.conf 2>/dev/null | tail -n 1 || true; }
+online() { echo "$2" >"$params/$1"; }
+if [ "$1" = off ]; then
+  if [ -d "$params" ]; then online ac_online on; online usb_online on; fi
+  modprobe -r test_power 2>/dev/null || true
+  say "the simulated battery is gone"
+  exit 0
+fi
+percent=$1 state=$2
+[ -n "$state" ] || state=discharging
+[[ "$percent" =~ ^[0-9]+$ ]] && [ "$percent" -le 100 ] || usage
+case "$state" in charging|discharging) ;; *) usage ;; esac
+floor=$(action)
+[ -n "$floor" ] || floor=2
+if [ "$state" = discharging ] && [ "$percent" -le "$floor" ]; then
+  fail "$percent% is at or below UPower's PercentageAction ($floor%): UPower would act on it (CriticalPowerAction); use $((floor + 1)) or more"
+fi
+modinfo test_power >/dev/null 2>&1 || fail "this kernel has no test_power module (CONFIG_TEST_POWER=m)"
+command -v upower >/dev/null || fail "UPower is not installed: run acdev vm provision (without --no-battery)"
+[ -d "$params" ] || modprobe test_power
+if [ "$state" = charging ]; then online ac_online on; current=1600; else online ac_online off; current=-1600; fi
+online usb_online off
+if [ -w "$params/battery_current" ]; then echo "$current" >"$params/battery_current"; fi
+echo "$state" >"$params/battery_status"
+echo "$percent" >"$params/battery_capacity"
+systemctl start upower 2>/dev/null || true
+say "battery $percent%, $state"

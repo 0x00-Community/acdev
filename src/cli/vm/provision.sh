@@ -133,10 +133,31 @@ faillock --user "$user" --reset 2>/dev/null || true
 su - "$user" -c 'LC_ALL=C.UTF-8 xdg-user-dirs-update --force' >/dev/null 2>&1 || true
 
 if [ -d "$here/tools" ]; then
-  step "reloading development guest tools"
-  systemctl daemon-reload
+  step "acdev-guest-tools $(cat "$here/tools/version"): acdevd, acdev-agent, the simulated hardware, the test sudo rules"
+  for pkg in gdb; do
+    pacman -Q "$pkg" >/dev/null 2>&1 || pacman -S --noconfirm --needed "$pkg" >/dev/null \
+      || warn "could not install $pkg (acdev evidence --stuck then has no user stacks)"
+  done
+  had=$(pacman -Q acdev-guest-tools 2>/dev/null | cut -d" " -f2 || true)
+  if [ -n "$had" ] && [ "$had" != "$(cat "$here/tools/version")-1" ]; then step "it replaces $had"; fi
+  for old in /usr/local/bin/acdevd /etc/systemd/system/acdevd.service /usr/local/bin/acdev-wifi /usr/local/bin/acdev-bt /usr/local/bin/acdev-btvirt-build /usr/local/bin/acdev-battery /etc/systemd/system/acdev-wifi.service /etc/systemd/system/acdev-bt.service /etc/systemd/system/acdev-battery.service; do
+    if [ -e "$old" ]; then rm -f "$old"; step "$old (laid out before the package) is gone"; fi
+  done
+  (cd "$here/tools/root" && bsdtar -cf "$here/tools/acdev-guest-tools.pkg.tar" .PKGINFO usr)
+  if pacman -U --noconfirm --overwrite '*' "$here/tools/acdev-guest-tools.pkg.tar" >/dev/null; then
+    systemctl daemon-reload
+    systemctl enable acdevd >/dev/null 2>&1 || warn "could not enable acdevd"
+    if [ -x /usr/bin/acdev-agent ]; then
+      systemctl enable acdev-agent >/dev/null 2>&1 || warn "could not enable acdev-agent"
+      systemctl restart acdev-agent || warn "acdev-agent did not start"
+    else
+      note "this acdev-guest-tools has no acdev-agent, so the host reaches the session through the manager's dev.sock"
+    fi
+  else
+    warn "could not install acdev-guest-tools"
+  fi
   step "sudo rules for $user: the dopame guest checks swap the environment of its session agent unit"
-  if [ -x /usr/lib/acdev/acdev-test-sudo ]; then /usr/lib/acdev/acdev-test-sudo "$user" || warn "no sudo rules for $user"; fi
+  if [ -x /usr/lib/acdev/acdev-dev-sudo ]; then /usr/lib/acdev/acdev-dev-sudo "$user" || warn "no sudo rules for $user"; fi
 fi
 
 if [ -d "$here/hw" ]; then

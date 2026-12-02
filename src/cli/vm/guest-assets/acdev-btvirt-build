@@ -1,0 +1,19 @@
+#!/bin/bash
+set -eo pipefail
+say() { echo "acdev-btvirt-build: $*"; }
+fail() { echo "acdev-btvirt-build: $*" >&2; exit 4; }
+if [ -x /usr/local/bin/btvirt ]; then say "/usr/local/bin/btvirt is there"; exit 0; fi
+version=$(pacman -Q bluez 2>/dev/null | cut -d" " -f2 | sed "s/-[0-9.]*$//")
+[ -n "$version" ] || fail "bluez is not installed"
+tools="could not install the build tools (base-devel, gcc); a package database older than the mirrors gives 404 here"
+pacman -S --noconfirm --needed base-devel glib2 dbus curl xz >/dev/null || fail "$tools"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+url="https://www.kernel.org/pub/linux/bluetooth/bluez-$version.tar.xz"
+curl -fsSL "$url" -o "$work/bluez.tar.xz" || fail "could not download $url"
+tar -xf "$work/bluez.tar.xz" -C "$work"
+cd "$work/bluez-$version"
+./configure --enable-testing --disable-manpages --disable-obex --disable-cups --disable-client --disable-mesh --disable-midi --disable-udev --disable-systemd --disable-hid2hci >"$work/configure.log" 2>&1 || fail "configure: $(tail -n 3 "$work/configure.log")"
+make -j"$(nproc)" emulator/btvirt >"$work/make.log" 2>&1 || fail "make emulator/btvirt: $(tail -n 3 "$work/make.log")"
+install -Dm755 emulator/btvirt /usr/local/bin/btvirt
+say "built /usr/local/bin/btvirt from bluez $version"

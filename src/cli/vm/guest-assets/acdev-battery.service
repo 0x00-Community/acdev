@@ -1,0 +1,14 @@
+[Unit]
+Description=acdev: the simulated battery (acdev-battery)
+Wants=upower.service
+After=upower.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/acdev/acdev-battery 100 charging
+ExecStop=/usr/lib/acdev/acdev-battery off
+SuccessExitStatus=4
+
+[Install]
+WantedBy=multi-user.target

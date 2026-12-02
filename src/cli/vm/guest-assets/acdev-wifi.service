@@ -1,0 +1,14 @@
+[Unit]
+Description=acdev: the simulated Wi-Fi (acdev-wifi)
+Wants=NetworkManager.service
+After=NetworkManager.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/acdev/acdev-wifi up
+ExecStop=/usr/lib/acdev/acdev-wifi down
+SuccessExitStatus=4
+
+[Install]
+WantedBy=multi-user.target

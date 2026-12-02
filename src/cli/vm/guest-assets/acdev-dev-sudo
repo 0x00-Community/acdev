@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+user=$1
+rules=/etc/sudoers.d/acdev-dev
+if [ ! -d /etc/sudoers.d ] || ! command -v visudo >/dev/null; then
+  echo "no sudo in the guest (/etc/sudoers.d, visudo), so there is no $rules" >&2
+  exit 3
+fi
+uid=$(id -u "$user")
+dir="/run/systemd/system/acdes-session-agent@$uid.service.d"
+conf="$dir/zz-dopame-check.conf"
+cmds="/usr/bin/install -D -m 644 * $conf, /usr/bin/rm -f $conf, /usr/bin/rmdir --ignore-fail-on-non-empty $dir"
+cmds="$cmds, /usr/bin/systemctl daemon-reload, /usr/bin/systemctl restart acdes-session-agent@$uid.service"
+printf '%s ALL=(root) NOPASSWD: %s\n' "$user" "$cmds" >"$rules.tmp"
+chown root:root "$rules.tmp" && chmod 0440 "$rules.tmp"
+if ! visudo -cf "$rules.tmp" >/dev/null; then
+  rm -f "$rules.tmp" "$rules"
+  echo "visudo rejected the sudo rules for $user, so there is no $rules" >&2
+  exit 3
+fi
+mv -f "$rules.tmp" "$rules"

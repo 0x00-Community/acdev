@@ -166,6 +166,73 @@ fn stage_hardware(stage: &Path, flags: &BTreeMap<&str, &str>) -> io::Result<()> 
     Ok(())
 }
 
+const TOOL_FILES: &[(&str, &str, u32)] = &[
+    ("usr/lib/acdev/acdev-battery", include_str!("guest-assets/acdev-battery"), 0o755),
+    ("usr/lib/acdev/acdev-bt", include_str!("guest-assets/acdev-bt"), 0o755),
+    ("usr/lib/acdev/acdev-btvirt-build", include_str!("guest-assets/acdev-btvirt-build"), 0o755),
+    ("usr/lib/acdev/acdev-dev-sudo", include_str!("guest-assets/acdev-dev-sudo"), 0o755),
+    ("usr/lib/acdev/acdev-wifi", include_str!("guest-assets/acdev-wifi"), 0o755),
+    ("usr/lib/systemd/system/acdevd.service", include_str!("guest-assets/acdevd.service"), 0o644),
+    ("usr/lib/systemd/system/acdev-agent.service", include_str!("guest-assets/acdev-agent.service"), 0o644),
+    ("usr/lib/systemd/system/acdev-battery.service", include_str!("guest-assets/acdev-battery.service"), 0o644),
+    ("usr/lib/systemd/system/acdev-bt.service", include_str!("guest-assets/acdev-bt.service"), 0o644),
+    ("usr/lib/systemd/system/acdev-wifi.service", include_str!("guest-assets/acdev-wifi.service"), 0o644),
+];
+
+fn guest_binary(machine: &Machine, name: &str, variable: &str) -> Option<std::path::PathBuf> {
+    if let Some(explicit) = env::var_os(variable) {
+        return Some(explicit.into());
+    }
+    let candidate = env::current_exe().ok()?.with_file_name(format!("{name}-{}", machine.arch));
+    candidate.is_file().then_some(candidate)
+}
+
+fn stage_tools(machine: &Machine, stage: &Path) -> io::Result<()> {
+    let devd = guest_binary(machine, "acdevd", "ACDEV_DEVD")
+        .ok_or_else(|| io::Error::other(format!("provide ACDEV_DEVD with an acdevd binary for Linux {}", machine.arch)))?;
+    let agent = guest_binary(machine, "acdev-agent", "ACDEV_AGENT");
+    let root = stage.join("tools/root");
+    let mut size = 0;
+    for (name, text, mode) in TOOL_FILES {
+        if name.ends_with("/acdev-agent.service") && agent.is_none() {
+            continue;
+        }
+        let dest = root.join(name);
+        fs::create_dir_all(dest.parent().expect("tool parent"))?;
+        fs::write(&dest, text)?;
+        size += text.len() as u64;
+        permissions(&dest, *mode)?;
+    }
+    for (name, path) in [("acdevd", Some(devd)), ("acdev-agent", agent)] {
+        if let Some(path) = path {
+            let dest = root.join("usr/bin").join(name);
+            copy(&path, &dest)?;
+            size += dest.metadata()?.len();
+            permissions(&dest, 0o755)?;
+        }
+    }
+    let version = env!("CARGO_PKG_VERSION");
+    let date = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
+    let info = format!(
+        "pkgname = acdev-guest-tools\npkgbase = acdev-guest-tools\npkgver = {version}-1\npkgdesc = Development tools for Dopame OS guests\nurl = https://github.com/0x00-Community/acdev\nbuilddate = {date}\npackager = acdev\nsize = {size}\narch = {}\nlicense = AGPL-3.0-only\noptdepend = gdb: user stacks for guest diagnostics\n",
+        machine.arch
+    );
+    fs::write(root.join(".PKGINFO"), info)?;
+    fs::write(stage.join("tools/version"), format!("{version}\n"))?;
+    Ok(())
+}
+
+fn permissions(path: &Path, mode: u32) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(mode))?;
+    }
+    #[cfg(windows)]
+    let _ = (path, mode);
+    Ok(())
+}
+
 pub(super) fn run(machine: &Machine, args: &[String]) -> io::Result<i32> {
     let mut flags = BTreeMap::new();
     let mut args = args.iter().map(String::as_str);
@@ -196,6 +263,7 @@ pub(super) fn run(machine: &Machine, args: &[String]) -> io::Result<i32> {
     let stage = tempfile::tempdir()?;
     stage_acdes(stage.path(), &flags)?;
     stage_hardware(stage.path(), &flags)?;
+    stage_tools(machine, stage.path())?;
     for (flag, dest) in [("pkgs", "pkgs"), ("kernel-pkgs", "kernel")] {
         if let Some(source) = flags.get(flag) {
             packages(Path::new(source), &stage.path().join(dest), dest == "kernel")?;

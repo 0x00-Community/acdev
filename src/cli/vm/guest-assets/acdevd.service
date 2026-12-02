@@ -1,0 +1,11 @@
+[Unit]
+Description=acdev device daemon (vsock, or TCP with the key from fw_cfg)
+After=local-fs.target network.target
+
+[Service]
+ExecStartPre=-/usr/bin/modprobe qemu_fw_cfg
+ExecStart=/usr/bin/acdevd serve
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

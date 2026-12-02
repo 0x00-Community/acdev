@@ -1,0 +1,14 @@
+[Unit]
+Description=acdev: the simulated bluetooth (acdev-bt)
+Wants=bluetooth.service
+After=bluetooth.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/acdev/acdev-bt up
+ExecStop=/usr/lib/acdev/acdev-bt down
+SuccessExitStatus=4
+
+[Install]
+WantedBy=multi-user.target

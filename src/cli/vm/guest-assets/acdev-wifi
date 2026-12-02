@@ -1,0 +1,78 @@
+#!/bin/bash
+set -eo pipefail
+open=acdev-open secured=acdev-wpa2 password=acdev-wifi-pass
+run=/run/acdev-wifi
+net_open=192.168.240 net_secured=192.168.241
+nmconf=/run/NetworkManager/conf.d/90-acdev-wifi.conf
+nmreload() { nmcli general reload conf 2>/dev/null || systemctl reload NetworkManager 2>/dev/null || true; }
+say() { echo "acdev-wifi: $*"; }
+fail() { echo "acdev-wifi: $*" >&2; exit 4; }
+hwsim() { [ "$(basename "$(readlink -f "$1/device/driver")")" = mac80211_hwsim ]; }
+radios() { for phy in /sys/class/ieee80211/*; do if hwsim "$phy"; then ls "$phy/device/net"; fi; done 2>/dev/null | sort; }
+up() {
+  modinfo mac80211_hwsim >/dev/null 2>&1 || fail "this kernel has no mac80211_hwsim module (CONFIG_MAC80211_HWSIM=m)"
+  command -v hostapd >/dev/null || fail "hostapd is not installed: run acdev vm provision (without --no-wifi)"
+  [ -f "$run/hostapd.pid" ] && { say "already up"; return; }
+  modprobe mac80211_hwsim radios=2
+  for _ in $(seq 50); do [ "$(radios | wc -l)" -ge 2 ] && break; sleep 0.1; done
+  count=$(radios | wc -l)
+  [ "$count" -ge 2 ] || fail "mac80211_hwsim made $count interfaces, not 2"
+  ap=$(radios | sed -n 1p) station=$(radios | sed -n 2p)
+  mkdir -p "$run"
+  mac=$(cat "/sys/class/net/$ap/address")
+  last=$(echo "$mac" | cut -d: -f6) first=$(echo "$mac" | cut -d: -f1-5) extra="$ap"_1
+  mkdir -p "$(dirname "$nmconf")"
+  printf "[keyfile]\nunmanaged-devices=interface-name:%s;interface-name:%s\n" "$ap" "$extra" >"$nmconf"
+  nmreload
+  nmcli device set "$ap" managed no 2>/dev/null || true
+  for _ in $(seq 50); do nmcli -g GENERAL.STATE device show "$ap" 2>/dev/null | grep -q unmanaged && break; sleep 0.1; done
+  sleep 0.5
+  second=$(printf "%s:%02x" "$first" $(( (0x$last + 1) % 256 )))
+  cat >"$run/hostapd.conf" <<EOF
+interface=$ap
+driver=nl80211
+ctrl_interface=/run/hostapd
+hw_mode=g
+channel=6
+ssid=$open
+bss=$extra
+bssid=$second
+ssid=$secured
+wpa=2
+wpa_key_mgmt=WPA-PSK
+rsn_pairwise=CCMP
+wpa_passphrase=$password
+EOF
+  hostapd -B -P "$run/hostapd.pid" "$run/hostapd.conf" >"$run/hostapd.log" 2>&1 || fail "hostapd did not start: $(tail -n 3 "$run/hostapd.log")"
+  ap_up() { iw dev "$1" info 2>/dev/null | grep -q "type AP"; }
+  for _ in $(seq 50); do ap_up "$ap" && ap_up "$extra" && break; sleep 0.1; done
+  if ! ap_up "$ap" || ! ap_up "$extra"; then
+    say "an access point fell back to a station (NetworkManager let go of it late): starting hostapd once more"
+    kill "$(cat "$run/hostapd.pid")" 2>/dev/null || true; sleep 1
+    hostapd -B -P "$run/hostapd.pid" "$run/hostapd.conf" >>"$run/hostapd.log" 2>&1 || fail "hostapd did not start again: $(tail -n 3 "$run/hostapd.log")"
+    for _ in $(seq 50); do ap_up "$ap" && ap_up "$extra" && break; sleep 0.1; done
+  fi
+  ap_up "$ap" || fail "$ap (the $open BSS) is not an AP: $(tail -n 3 "$run/hostapd.log")"
+  ap_up "$extra" || fail "$extra (the $secured BSS) is not an AP: $(tail -n 3 "$run/hostapd.log")"
+  ip addr replace "$net_open.1/24" dev "$ap" && ip addr replace "$net_secured.1/24" dev "$extra"
+  dnsmasq --conf-file=/dev/null --user=root --port=0 --bind-interfaces --interface="$ap" --interface="$extra" --except-interface=lo \
+    --dhcp-range="$net_open.10,$net_open.100,1h" --dhcp-range="$net_secured.10,$net_secured.100,1h" --dhcp-option=3 \
+    --dhcp-leasefile="$run/leases" --pid-file="$run/dnsmasq.pid" --log-facility="$run/dnsmasq.log" \
+    || fail "dnsmasq did not start: $(tail -n 3 "$run/dnsmasq.log")"
+  nmcli device set "$station" managed yes 2>/dev/null || true
+  nmcli device wifi rescan ifname "$station" 2>/dev/null || true
+  say "up: $ap sends $open (open, DHCP $net_open.0/24) and $secured (WPA2, $password, DHCP $net_secured.0/24); NetworkManager manages $station"
+}
+down() {
+  [ -f "$run/dnsmasq.pid" ] && kill "$(cat "$run/dnsmasq.pid")" 2>/dev/null || true
+  [ -f "$run/hostapd.pid" ] && kill "$(cat "$run/hostapd.pid")" 2>/dev/null || true
+  rm -rf "$run"
+  rm -f "$nmconf" && nmreload
+  modprobe -r mac80211_hwsim 2>/dev/null || true
+  say "down"
+}
+case "$1" in
+  up) up ;;
+  down) down ;;
+  *) echo "usage: acdev-wifi up|down" >&2; exit 2 ;;
+esac
