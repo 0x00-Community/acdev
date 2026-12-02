@@ -170,6 +170,11 @@ export class Codec {
     return { $: 'obj', v: plain }
   }
 
+  /**
+   * Total over whatever the other side sends: a tagged value of the wrong shape decodes to undefined (or what of it
+   * makes sense), never an exception, and still takes its place among the references so later `ref`s stay right.
+   * Keys are defined, not assigned, so a `__proto__` key is an own property, as structured clone makes it.
+   */
   #in(value: unknown, refs: unknown[], bins: readonly Uint8Array[] | null): unknown {
     if (value === null || typeof value !== 'object') return value
     if (Array.isArray(value)) {
@@ -179,60 +184,71 @@ export class Codec {
       return list
     }
     const tagged = value as Tagged
+    const take = <T>(made: T): T => {
+      refs.push(made)
+      return made
+    }
+    const fields = (from: unknown, into: object) => {
+      if (typeof from !== 'object' || from === null || Array.isArray(from)) return
+      for (const [key, field] of Object.entries(from)) {
+        Object.defineProperty(into, key, { value: this.#in(field, refs, bins), enumerable: true, writable: true, configurable: true })
+      }
+    }
     switch (tagged.$) {
       case 'u':
         return undefined
       case 'n':
         return tagged.v === 'NaN' ? NaN : tagged.v === 'Infinity' ? Infinity : tagged.v === '-Infinity' ? -Infinity : -0
       case 'big':
-        return BigInt(tagged.v)
+        try {
+          return BigInt(tagged.v)
+        } catch {
+          return undefined
+        }
       case 'ref':
-        return refs[tagged.i]
-      case 'date': {
-        const date = new Date(tagged.v)
-        refs.push(date)
-        return date
-      }
+        return Number.isInteger(tagged.i) ? refs[tagged.i] : undefined
+      case 'date':
+        return take(new Date(typeof tagged.v === 'number' ? tagged.v : NaN))
       case 're': {
-        const re = new RegExp(tagged.s, tagged.f)
-        refs.push(re)
-        return re
+        let re: RegExp | undefined
+        try {
+          re = new RegExp(String(tagged.s), String(tagged.f))
+        } catch {
+          re = undefined
+        }
+        return take(re)
       }
-      case 'bytes': {
-        const bytes = this.#bytes(tagged.k, Codec.#bin(tagged, bins))
-        refs.push(bytes)
-        return bytes
-      }
+      case 'bytes':
+        return take(this.#bytes(String(tagged.k), Codec.#bin(tagged, bins)))
       case 'map': {
-        const map = new Map()
-        refs.push(map)
-        for (const pair of tagged.v as [unknown, unknown][]) map.set(this.#in(pair[0], refs, bins), this.#in(pair[1], refs, bins))
+        const map = take(new Map())
+        for (const pair of Array.isArray(tagged.v) ? (tagged.v as unknown[]) : []) {
+          if (Array.isArray(pair)) map.set(this.#in(pair[0], refs, bins), this.#in(pair[1], refs, bins))
+        }
         return map
       }
       case 'set': {
-        const set = new Set()
-        refs.push(set)
-        for (const item of tagged.v) set.add(this.#in(item, refs, bins))
+        const set = take(new Set())
+        for (const item of Array.isArray(tagged.v) ? tagged.v : []) set.add(this.#in(item, refs, bins))
         return set
       }
       case 'err': {
-        const error = new Error(tagged.message)
-        refs.push(error)
-        error.name = tagged.name
-        if (tagged.stack) error.stack = tagged.stack
-        for (const [key, field] of Object.entries(tagged.props)) (error as unknown as Record<string, unknown>)[key] = this.#in(field, refs, bins)
+        const error = take(new Error(String(tagged.message ?? '')))
+        error.name = String(tagged.name ?? 'Error')
+        if (typeof tagged.stack === 'string') error.stack = tagged.stack
+        fields(tagged.props, error)
         return error
       }
       case 'obj': {
-        const object: Record<string, unknown> = {}
-        refs.push(object)
-        for (const [key, field] of Object.entries(tagged.v)) object[key] = this.#in(field, refs, bins)
+        const object = take({} as Record<string, unknown>)
+        fields(tagged.v, object)
         return object
       }
       default:
         return value
     }
   }
+
 
   /** a byte view's contents, always a copy of its own (offset 0, its whole buffer): by index into the packed bins, or
    * inline base64; a bad index is empty */

@@ -1,5 +1,6 @@
 import type { EventEmitter as NodeEmitter } from 'node:events'
 import { Codec, type Packed } from '../codec.ts'
+import { note } from './report.ts'
 
 const { EventEmitter } = process.getBuiltinModule('node:events')
 
@@ -127,7 +128,16 @@ export class PortRouter {
       this.give(at.link, ports)
       return
     }
-    at.port.received(this.codec.unpack(data), ports.map((id) => this.main(id)))
+    let value: unknown
+    try {
+      value = this.codec.unpack(data)
+    } catch (error) {
+      // a value that is not even JSON comes from a peer that does not speak the codec: the message is dropped, the receiver never sees it
+      note(`a message for port ${target.id} does not decode (${(error as Error)?.message ?? error}); it is dropped`)
+      for (const id of ports) this.close(id)
+      return
+    }
+    at.port.received(value, ports.map((id) => this.main(id)))
   }
 
   close(id: string): void {

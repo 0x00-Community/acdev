@@ -555,6 +555,30 @@ describe('the main process and its windows', async () => {
     }
   })
 
+  test('a value that does not decode drops the page\'s document and nothing else; a port message that does not decode is dropped', async () => {
+    const bad = await TestPage.open(71)
+    await bad.hello('bad-71', 71, 'http://acde.local/')
+    const head = new TextEncoder().encode(JSON.stringify({ op: 'ipc', seq: 1, channel: 'x' }))
+    const value = new TextEncoder().encode('{"$":')
+    const u32 = (n: number) => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]
+    bad.raw(new Uint8Array([0, ...u32(1), ...u32(head.length), ...head, ...u32(value.length), ...value, ...u32(0)]))
+    expect((await bad.closed).code).toBe(1007)
+    await settle()
+    expect(electron['BrowserWindow'].getAllWindows().length).toBeGreaterThan(0)
+    expect(await page.request({ op: 'invoke', seq: seq++, channel: 'twice' }, [5])).toBe(10)
+    const { port1, port2 } = new electron['MessageChannelMain']()
+    const heard: unknown[] = []
+    port1.on('message', (event: { data: unknown }) => heard.push(event.data))
+    port1.start()
+    electron['BrowserWindow'].fromId(1).webContents.postMessage('bad-port', null, [port2])
+    const id = (await page.until('ipc')).head.ports![0]!
+    const portHead = new TextEncoder().encode(JSON.stringify({ op: 'port', seq: seq++, id }))
+    page.raw(new Uint8Array([0, ...u32(1), ...u32(portHead.length), ...portHead, ...u32(value.length), ...value, ...u32(0)]))
+    page.send([{ op: 'port', seq: seq++, id }, 'after'])
+    for (let i = 0; i < 50 && heard.length === 0; i++) await settle()
+    expect(heard).toEqual(['after'])
+  })
+
   test('the first thing a socket hears is whether its window keeps the preload apart (contextIsolation)', async () => {
     const own = await TestPage.open(7)
     const stranger = await TestPage.open(404)

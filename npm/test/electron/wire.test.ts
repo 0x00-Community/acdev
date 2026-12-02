@@ -54,6 +54,26 @@ describe('packed values: bytes beside the JSON', () => {
   })
 })
 
+describe('values from the other side are decoded whatever their shape', () => {
+  test('a tagged value of the wrong shape decodes to undefined or an empty one, never throws, and keeps the references right', () => {
+    const odd = [
+      { $: 'map', v: 5 }, { $: 'ref', i: 1 }, { $: 'set', v: 'x' }, { $: 'err', props: null }, { $: 'big', v: 'x' },
+      { $: 're', s: '(', f: 'zz' }, { $: 'ref', i: 99 }, { $: 'obj', v: null }, { $: 'date', v: 'soon' }, { $: 'bytes', k: 7 },
+    ]
+    const back = codec.unpack({ json: JSON.stringify(odd), bins: [] }) as unknown[]
+    expect(back[0]).toEqual(new Map())
+    expect(back[1]).toBe(back[0])
+    expect([back[2], back[4], back[5], back[6], back[7]]).toEqual([new Set(), undefined, undefined, undefined, {}])
+    expect([(back[3] as Error).message, Number.isNaN((back[8] as Date).getTime()), back[9]]).toEqual(['', true, new Uint8Array(0)])
+  })
+
+  test('a __proto__ key is an own property of the decoded object, not its prototype', () => {
+    const back = codec.unpack({ json: '{"$":"obj","v":{"__proto__":{"$":"obj","v":{"polluted":true}},"x":1}}', bins: [] }) as Record<string, unknown>
+    expect(Object.getPrototypeOf(back)).toBe(Object.prototype)
+    expect([Object.hasOwn(back, '__proto__'), (back as { polluted?: unknown }).polluted, back['x']]).toEqual([true, undefined, 1])
+  })
+})
+
 describe('the framing of a document socket', () => {
   test('items keep their order, heads and values; bins stay bytes', () => {
     const items = [

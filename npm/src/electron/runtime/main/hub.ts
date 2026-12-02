@@ -5,6 +5,7 @@ import { Codec, type Packed } from '../codec.ts'
 import { BASE, BOOT_PAGE, SOCKET, START, WINDOW_HEADER, type Blocking, type Down, type Hello, type Up, type Welcome } from '../protocol.ts'
 import { Reassembly, Wire, type Item } from '../wire.ts'
 import { Places } from './config.ts'
+import { note } from './report.ts'
 
 const http = process.getBuiltinModule('node:http')
 
@@ -221,7 +222,7 @@ export class Hub {
       if (!next) break
       doc.held.delete(doc.expected)
       doc.expected++
-      Hub.#guarded(next)
+      next()
     }
     return true
   }
@@ -273,7 +274,16 @@ export class Hub {
         } catch (error) {
           return this.#cut(socket, 1007, (error as Error).message)
         }
-        for (const item of items) Hub.#guarded(() => this.#item(socket, item))
+        for (const item of items) {
+          if (socket.closed) return
+          try {
+            this.#item(socket, item)
+          } catch (error) {
+            // the shim's own fault, not the page's nor the app's: this document's socket goes, the main process stays
+            note(`the hub failed on an item of window ${socket.window}: ${(error as Error)?.stack ?? error}`)
+            return this.#cut(socket, 1011, 'the main process failed on an item')
+          }
+        }
       })
       ws.on('error', () => this.#cut(socket, 1011, 'socket error'))
       ws.on('close', () => {
@@ -363,38 +373,53 @@ export class Hub {
     }
     const doc = socket.doc
     if (!doc) return this.#cut(socket, 1008, 'a document says hello first')
-    const args = () => (value ? this.codec.unpackArgs(value) : [])
-    const data = () => (value ? this.codec.unpack(value) : undefined)
+    // the page's value is decoded as it arrives: one that does not decode is the page's fault and costs it its socket,
+    // never an exception in the main process; only what the app's own listeners throw is (`#guarded`)
+    let input: unknown
+    try {
+      input = this.#input(head.op, value)
+    } catch (error) {
+      note(`window ${socket.window} sent a value that does not decode (${(error as Error)?.message ?? error}); its document is dropped`)
+      return this.#cut(socket, 1007, 'a value that does not decode')
+    }
+    const args = input as unknown[]
     const ordered = (run: () => void) => {
       const seq = (head as { seq?: unknown }).seq as number
       if (!this.#inOrder(doc, seq, run)) this.#cut(socket, 1008, `item ${String(seq)} is out of sequence`)
     }
     switch (head.op) {
       case 'ipc':
-        return ordered(() => this.#owner.ipc(doc, String(head.channel), args(), Hub.#ids(head.ports)))
+        return ordered(() => Hub.#guarded(() => this.#owner.ipc(doc, String(head.channel), args, Hub.#ids(head.ports))))
       case 'port':
-        return ordered(() => this.#owner.port(doc, String(head.id), value ?? this.codec.pack(undefined), Hub.#ids(head.ports)))
+        return ordered(() => Hub.#guarded(() => this.#owner.port(doc, String(head.id), value ?? this.codec.pack(undefined), Hub.#ids(head.ports))))
       case 'portclose':
-        return ordered(() => this.#owner.portClose(doc, String(head.id)))
+        return ordered(() => Hub.#guarded(() => this.#owner.portClose(doc, String(head.id))))
       case 'invoke':
-        return ordered(() => this.#settle(socket, head.req, () => this.#owner.invoke(doc, String(head.channel), args())))
+        return ordered(() => this.#settle(socket, head.req, () => this.#owner.invoke(doc, String(head.channel), args)))
       case 'node':
-        return ordered(() => this.#settle(socket, head.req, () => this.#owner.node(doc, String(head.module), String(head.member), args())))
+        return ordered(() => this.#settle(socket, head.req, () => this.#owner.node(doc, String(head.module), String(head.member), args)))
       case 'reply': {
         const call = this.#calls.get(head.id)
         if (!call || call.doc !== doc) return
         this.#calls.delete(head.id)
-        return head.ok ? call.resolve(data()) : call.reject(data())
+        return head.ok ? call.resolve(input) : call.reject(input)
       }
       case 'event':
-        return this.#owner.event(doc, String(head.name), data())
+        return Hub.#guarded(() => this.#owner.event(doc, String(head.name), input))
       case 'close':
         return this.#settle(socket, head.req, () => this.#owner.close(doc))
       case 'menu':
-        return this.#owner.menu(doc, String(head.item), head.accelerator === true)
+        return Hub.#guarded(() => this.#owner.menu(doc, String(head.item), head.accelerator === true))
       default:
         return this.#cut(socket, 1008, `no operation ${String((head as { op?: unknown }).op)}`)
     }
+  }
+
+  /** the page's value of an item: the arguments of a call, the data of an event or a reply (a port's value stays packed) */
+  #input(op: string, value: Packed | null): unknown {
+    if (op === 'ipc' || op === 'invoke' || op === 'node') return value ? this.codec.unpackArgs(value) : []
+    if (op === 'reply' || op === 'event') return value ? this.codec.unpack(value) : undefined
+    return undefined
   }
 
   async #hello(socket: Socket, hello: Hello): Promise<void> {
