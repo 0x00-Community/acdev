@@ -54,13 +54,16 @@
   `perf::resolve` 一次启动 60 多次 ≥ 4 ms; 一半来自 ResizeObserver 在每个改了 DOM 的任务末尾量尺寸, libacde 33f5613b 有意这样做, 一半是 VS Code 自己读排版;
   每次都整页重算, 因为 VS Code 的 `:nth-last-child(1 of …)` 让 acss 对任何 DOM 改动都整页重算); 21 MB 的 workbench.desktop.main.js 没有代码缓存,
   经 hub 同步取回后几次整串拷贝和转码, 开发模式还要给检查器算哈希 (载入加求值约 0.8 s, 原生 0.18 s); 隔离世界把端口消息深拷到页面 (`toMain`, 剖析里约 0.2 s, 细节没查).
-- **窗口出来之前** (12-02 晚, 同一台机器, 负载 20–60 下交替跑, 中位数 [最小–最大]; 原生 5 次): 主进程 app ready → `willOpenNewWindow` 669 ms [555–6410] (5 次) → 206 ms [101–566] (11 次)
-  (原生 159), `willOpenNewWindow` → 渲染进程的 `code/didStartRenderer` (`code/timeOrigin` 现在是开窗口的时刻, 不再是 workbench.html 开始导航, 所以两边都看这个) 811 ms [699–2894] → 243 ms [161–558] (原生 120). 前者原来几乎全是 `dlopen`:
-  macOS 头一次载入一个新写的 Mach-O 时查它 (签名, 带 provenance 的还过 XProtect), 记住的是这个文件不是内容, `acdev dev` 每次重新打包, VSCodium 的
-  policy-watcher、spdlog、sqlite3、native-keymap 四个插件每次各要 230–450 ms, 前两个卡在 app ready 和开窗口之间, 后两个卡在开窗口之后、workbench.html
-  回给页面之前 (主进程忙着); 重新打包时留下没变的原生二进制 (`build/verified.ts`) 后每个 15–30 ms (只改这一条时开窗口那两段 193 / 363 ms, 11 次中位数).
-  后者另外少了启动页: 窗口直接开在 workbench.html 上 (见「窗口身份」), 不再停起一次页面线程. 工作台出来和扩展宿主就绪这两个总数这一轮被机器负载淹没
-  (同配置 1.5–7.6 s), 没有可比的结论.
+- **窗口出来之前** (12-02 晚, 同一台机器, 交替跑 origin/main、只加「留下验过的原生二进制」、整套改动, 中位数 [最小–最大]; 负载 10–23 时 4 / 7 / 7 次,
+  负载 20–60 时另一轮 5 / 11 / 11 次的中位数在括号里; 原生 5 次): 主进程 app ready → `willOpenNewWindow` 815 → 116 → 108 ms [100–140] (669 → 193 → 206; 原生 159),
+  `willOpenNewWindow` → 渲染进程的 `code/didStartRenderer` 723 → 229 → 183 ms [149–288] (811 → 363 → 243; 原生 120). `code/timeOrigin` 现在是开窗口的时刻,
+  不再是 workbench.html 开始导航, 所以两边都看 `didStartRenderer`. 前一段的差别几乎全是 `dlopen`: macOS 头一次载入一个新写的 Mach-O 时查它 (签名, 带
+  provenance 的还过 XProtect), 记住的是这个文件不是内容, `acdev dev` 每次重新打包, VSCodium 的 policy-watcher、spdlog、sqlite3、native-keymap 四个插件
+  每次各要 230–450 ms, 前两个卡在 app ready 和开窗口之间, 后两个卡在开窗口之后、workbench.html 回给页面之前 (主进程忙着); 重新打包时留下没变的原生二进制
+  (`build/verified.ts`) 后每个 15–30 ms. 后一段另外少了启动页: 窗口直接开在 workbench.html 上 (见「窗口身份」), 不再停起一次页面线程.
+  总数: 工作台出来 (`didStartWorkbench`) 3280 → 1675 → 2014 ms [1532–2418], 扩展宿主就绪 (`didLoadExtensions`) 5215 → 3489 → 4093 ms [2204–5864];
+  对 origin/main 的进步主要是插件那一条. 整套对只加那一条的这两个总数在机器负载下没有定论 (范围重叠, 另一轮 3897 / 4149 和 5944 / 7149 ms): 页面现在和主进程
+  同时起, utility 进程 (共享进程、扩展宿主、文件监视) 也更早一起 fork, 抢 CPU 时谁先谁后每次不同; 要在空闲的机器上再比.
 - **hub 的流量** (同一轮, 每次启动): 原来页面发主进程 1760–1815 个 POST (`ipc` 863、端口消息 860–914) 共 3.9–4.2 MB, 主进程经 SSE 回 1400–1505 条共 16.0 MB,
   一条消息一个请求、带 base64 的 JSON. 现在 1415–1459 条套接字消息 (1760–1810 条, 一批平均 1.2 条) 共 2.85–3.08 MB, 回 977–1021 条消息 (1430–1500 条) 共 13.5–13.6 MB,
   没有同步调用. 回的 13.6 MB 里 9.2 MB 是端口消息的字节 (扩展宿主和共享进程经 MessagePort 发给工作台的帧)、2.4 MB 是 `vscode:message` 的字节、1.6 MB 是
