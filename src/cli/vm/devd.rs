@@ -8,7 +8,6 @@ use std::time::Duration;
 use uds_windows::UnixStream;
 
 use serde::Deserialize;
-use sha2::{Digest, Sha256};
 
 use super::{Machine, read_trim};
 
@@ -86,8 +85,7 @@ impl Devd {
             Link::Tcp { port } => Box::new(TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_secs(5))?),
             Link::Unix { path } => Box::new(UnixStream::connect(path)?),
             Link::Vsock => {
-                let hash = Sha256::digest(machine.dir.to_string_lossy().as_bytes());
-                let cid = 3 + u32::from_le_bytes([hash[0], hash[1], hash[2], hash[3]]) % 0xffff0;
+                let cid = machine.cid();
                 let binary = std::env::var_os("ACDEV_DEVD").map(std::path::PathBuf::from).or_else(|| {
                     let path = std::env::current_exe().ok()?.with_file_name(format!("acdevd-{}", machine.arch));
                     path.is_file().then_some(path)

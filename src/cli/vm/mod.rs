@@ -92,6 +92,22 @@ impl Machine {
         root.map(PathBuf::from).unwrap_or_else(env::temp_dir).join(format!("acdev-{hash}")).join(name)
     }
 
+    fn cid(&self) -> u32 {
+        let hash = Sha256::digest(self.dir.to_string_lossy().as_bytes());
+        3 + u32::from_le_bytes([hash[0], hash[1], hash[2], hash[3]]) % 0xffff0
+    }
+
+    fn tool(&self, name: &str) -> io::Result<PathBuf> {
+        if name == "acdevtool"
+            && let Some(path) = env::var_os("ACDEV_TOOL")
+        {
+            return Ok(path.into());
+        }
+        let name = if cfg!(windows) { format!("{name}.exe") } else { name.into() };
+        let sibling = env::current_exe()?.with_file_name(&name);
+        Ok(if sibling.is_file() { sibling } else { PathBuf::from(name) })
+    }
+
     fn pid(&self) -> Option<u32> {
         self.saved_pid("qemu.pid")
     }
@@ -205,10 +221,7 @@ impl Machine {
 
     fn view(&self) -> io::Result<i32> {
         self.running()?;
-        let exe = env::current_exe()?;
-        let tool = if cfg!(windows) { "acdevtool.exe" } else { "acdevtool" };
-        let sibling = exe.with_file_name(tool);
-        let program = if sibling.is_file() { sibling } else { PathBuf::from(tool) };
+        let program = self.tool("acdevtool")?;
         let log = self.dir.join("logs/viewer.log");
         let stdout = fs::OpenOptions::new().create(true).append(true).open(&log)?;
         let stderr = stdout.try_clone()?;

@@ -1,12 +1,21 @@
 # 客户机: QEMU 里跑 Dopame OS (`acdev vm`)
 
-本文记录 1.x 的开发工具；2.0 的命令见 `acdev help`，仓库测试见 `docs/agents/cli-tests.md`。
+2.0.1 的原生 VM 命令运行于 `acdev` 和 `acde`。在宿主安装 QEMU 和 UEFI 固件后运行 `acdev vm --help`。macOS 优先用 HVF，Linux 优先用 KVM，Windows 优先用 WHPX。QEMU 无法硬件加速时使用 TCG。
 
-> 命令行的路径相对 `npm/`, 其余相对仓库根。
+```sh
+acdev vm fetch
+acdev vm start --headless
+acdev vm status
+acdev vm run -- 'uname -a'
+acdev vm screenshot shot.png
+acdev vm stop
+```
 
-`acdev vm` 在 QEMU 里起一台 Dopame OS 客户机 (Linux 上用 KVM, Windows 上 WHPX, macOS 上 HVF, 都没有时退回 TCP), 把宿主上编好的程序送进去跑, 截图、读日志、
-经客户机守护进程 acdevd 执行命令. 实现在命令行 `src/vm/`: `machine.ts` (目录、镜像、覆盖盘、QEMU 命令行、起停)、`channel.ts`
-(QMP 和 QEMU guest agent 的按行 JSON 协议)、`command.ts` (`acdev vm` 的子命令). 仓库根的 `scripts/vm.sh logs` 可读已有串口日志，目录默认是仓库里的 `.vm/`。 acdevd 见 [devd.md](devd.md).
+用 `fetch --qcow2` 只取预装镜像，或用 `fetch --from-iso` 安装带 `acinstall` 的 ISO。下载先核对 SHA-256，系统盘通过 qcow2 覆盖盘保护。给 `start --image FILE` 可用已有镜像。宿主默认目录沿用 1.x，可用 `ACDEV_VM_DIR` 隔离。仓库的 `scripts/vm.sh` 默认操作仓库里的 `.vm/`，它的 `logs` 子命令读取宿主串口文件。
+
+macOS 和 Windows 默认通过只绑定回环地址的 QEMU TCP 转发连接客户机，Linux 默认用 vsock。在没有 fw_cfg sysfs 驱动的开发客户机里，acdev 经 guest agent 写入只供 root 读取的临时认证文件。NixOS 测试客户机如果使用 QEMU 默认用户态网络，启动时在现有防火墙上临时允许虚拟网关连开发端口。可用 `ACDEV_DEVD` 指定客户机架构的静态 acdevd。详情见 [devd.md](devd.md)。
+
+原生实现位于 `src/cli/vm/`。`start.rs` 管理 QEMU 与覆盖盘，`qemu.rs` 实现 QMP 和 guest agent，`devd.rs` 实现客户机守护进程连接。以下分篇仍保留 1.x 的设计记录，当中的 TypeScript 路径对应 Git 标签 `v1.2.4`。
 
 ## 分篇
 

@@ -4,7 +4,7 @@ acdev 是 Dopame 的开发仓库, 方向是多平台模拟器: 内部用各平�
 
 - 仓库根 `src/` 和 `crates/hostwin`: 跨平台调试运行时 `acdev runtime` (宿主窗口).
 - `npm/`: 2.0 启动器、模板、技能与供校验器使用的 TypeScript 源码。2.0 的命令由原生 `acde cli` 执行。
-- `crates/acdevd`、`crates/acdev-agent`、`crates/acdevtool` 与 `npm/src/vm/`: QEMU 客户机、客户机里的守护进程与代理、acdev 自己的客户机窗口.
+- `crates/acdevd`、`crates/acdev-agent`、`crates/acdevtool` 与 `src/cli/vm/`: QEMU 客户机、客户机里的守护进程与代理、acdev 自己的客户机窗口.
 
 运行时库在 libacde, 是子模块 `vendor/libacde-next` (`0x00-Community/libacde`, 钉提交号; 检出用 `git clone --recurse-submodules`), 根包和 hostwin 从 Cargo registry 链接各自 Cargo.toml 钉住的 libacde (代码里 `use acde::…`)，子模块提供 SDK、清单和补丁源码. 跨仓契约 (包清单与清单规则、SDK `@acde/api`、契约级别、`acde_*` 协议) 和运行时的文档都在 libacde. 开源, 许可证 AGPL-3.0-only. 给人看的介绍是 `README.md` / `README.zh-CN.md` 和 `docs/humans/`; 给 Agent 的说明在本文件和 `docs/agents/`, 子目录不放 AGENTS.md.
 
@@ -23,7 +23,7 @@ acdev 是 Dopame 的开发仓库, 方向是多平台模拟器: 内部用各平�
   `acdevtool` (主机侧的套接字转发与客户机窗口). 后三个编 musl 或各自的目标, 是各带 `.cargo/config.toml` 的独立工作区.
 - `npm/`: 2.0 启动器在 `bin/`，模板在 `templates/`，随包技能在 `skills/acdev/`，分发脚本在 `scripts/`。仓库测试统一用 `test/run.sh`。`src/` 保留校验器引用的代码及历史实现。
 - `scripts/`: 不随包发的脚本. `scripts/release/` 放发版用的安装器 (`install.sh`、`install.ps1`、`install.md`) 和发版检查 `release-guard.ts`;
-  开发用的直接放 `scripts/` (如读取已有串口日志的 `scripts/vm.sh logs`).
+  开发用的直接放 `scripts/` (如从检出管理客户机的 `scripts/vm.sh`).
 - `vendor/`: 子模块 `libacde-next`, 不在这里改.
 - `docs/`: `docs/agents/` 给 Agent, `docs/humans/` 给人.
 - 根目录只放入口、清单与配置: `Cargo.toml`、`rustfmt.toml`、`LICENSE`、README、本文件.

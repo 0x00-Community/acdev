@@ -171,6 +171,9 @@ pub(super) fn run(machine: &Machine, args: &[String]) -> io::Result<i32> {
 
 pub(super) fn boot(machine: &Machine, args: &[String], installer: Option<&Path>) -> io::Result<i32> {
     let options = Options::read(args)?;
+    fs::create_dir_all(machine.dir.join("run"))?;
+    let lock = fs::OpenOptions::new().write(true).create(true).truncate(false).open(machine.state("start.lock"))?;
+    lock.try_lock().map_err(|error| io::Error::other(format!("another start is preparing this VM: {error}")))?;
     if let Some(pid) = machine.pid() {
         return Err(io::Error::other(format!("qemu is already running (pid {pid}); use acdev vm stop")));
     }
@@ -216,10 +219,26 @@ pub(super) fn boot(machine: &Machine, args: &[String], installer: Option<&Path>)
         Err(error) => return Err(error),
     }
     user_file.open(&key_path)?.write_all(key.as_bytes())?;
-    let local = TcpListener::bind(("127.0.0.1", 0))?;
-    let port = local.local_addr()?.port();
-    drop(local);
-    let link = json!({"kind":"tcp","port":port});
+    let default = if cfg!(target_os = "linux") && installer.is_none() { "vsock" } else { "tcp" };
+    let transport = env::var("ACDEV_VM_TRANSPORT").unwrap_or_else(|_| default.into());
+    let (forward, link, vsock) = match transport.as_str() {
+        "tcp" => {
+            let local = TcpListener::bind(("127.0.0.1", 0))?;
+            let port = local.local_addr()?.port();
+            (format!(",hostfwd=tcp:127.0.0.1:{port}-:5252"), json!({"kind":"tcp","port":port}), None)
+        }
+        "unix" => {
+            let path = machine.socket("devd.sock");
+            match fs::remove_file(&path) {
+                Ok(()) => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error),
+            }
+            (format!(",hostfwd=unix:{}-:5252", option_path(&path)), json!({"kind":"unix","path":path}), None)
+        }
+        "vsock" if cfg!(target_os = "linux") => (String::new(), json!({"kind":"vsock"}), Some(format!("vhost-vsock-pci,guest-cid={}", machine.cid()))),
+        _ => return Err(io::Error::other(format!("ACDEV_VM_TRANSPORT={transport}: this host needs tcp or unix (Linux also supports vsock)"))),
+    };
     fs::write(machine.state("link.json"), serde_json::to_vec(&link)?)?;
     let native = (arm && cfg!(target_arch = "aarch64")) || (!arm && cfg!(target_arch = "x86_64"));
     let mut accel = Vec::new();
@@ -233,8 +252,29 @@ pub(super) fn boot(machine: &Machine, args: &[String], installer: Option<&Path>)
         accel.push("whpx");
     }
     accel.push("tcg");
-    let mut failure = String::new();
+    let render_node = cfg!(target_os = "linux")
+        && fs::read_dir("/dev/dri").ok().into_iter().flatten().flatten().any(|entry| entry.file_name().to_string_lossy().starts_with("renderD"));
+    let gl_allowed = options.vga != "std"
+        && !matches!(options.display, "vnc" | "viewer")
+        && !(options.display == "headless" && (options.outputs > 1 || cfg!(windows)))
+        && (render_node || cfg!(windows));
+    let auto_gl = options.graphics == "auto" && options.display != "headless" && gl_allowed;
+    let requested_gl = matches!(options.graphics, "virgl" | "venus");
+    if requested_gl && !gl_allowed {
+        return Err(io::Error::other("3D requires QEMU's virtio GL device, a compatible display, and (on Linux) a GPU render node"));
+    }
+    if options.graphics == "venus" && !cfg!(target_os = "linux") {
+        return Err(io::Error::other("Venus needs a Linux host with QEMU Vulkan support"));
+    }
+    let mut tries = Vec::new();
     for accelerator in accel {
+        tries.push((accelerator, auto_gl || requested_gl));
+        if auto_gl {
+            tries.push((accelerator, false));
+        }
+    }
+    let mut failure = String::new();
+    for (accelerator, gl) in tries {
         let mut command = Command::new(&qemu);
         command.args([
             "-name",
@@ -270,7 +310,7 @@ pub(super) fn boot(machine: &Machine, args: &[String], installer: Option<&Path>)
                 "-device",
                 "virtio-serial",
                 "-nic",
-                &format!("user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:{port}-:5252"),
+                &format!("user,model=virtio-net-pci{forward}"),
                 "-fw_cfg",
                 &format!("name=opt/acdev/key,file={}", option_path(&key_path)),
                 "-chardev",
@@ -292,9 +332,14 @@ pub(super) fn boot(machine: &Machine, args: &[String], installer: Option<&Path>)
                 command.args(["-device", "ide-cd,drive=cd0,bootindex=0"]);
             }
         }
-        let gl = options.graphics == "virgl";
-        if options.graphics == "venus" {
-            return Err(io::Error::other("explicit Venus requires QEMU Vulkan support"));
+        if let Some(device) = &vsock {
+            command.args(["-device", device]);
+        }
+        if !arm {
+            command.args(["-global", "ICH9-LPC.disable_s3=0"]);
+        }
+        for (id, slot) in [("rp1", 11), ("rp2", 12)] {
+            command.args(["-device", &format!("pcie-root-port,id={id},chassis={slot},slot={slot}")]);
         }
         let device = match (arm, options.vga, gl) {
             (true, "std", _) => "bochs-display",
@@ -305,6 +350,9 @@ pub(super) fn boot(machine: &Machine, args: &[String], installer: Option<&Path>)
             (false, _, _) => "virtio-vga",
         };
         let mut gpu = format!("{device},id=gpu0");
+        if options.graphics == "venus" {
+            gpu.push_str(",blob=true,hostmem=4G,venus=true");
+        }
         if options.outputs > 1 {
             gpu.push_str(&format!(",max_outputs={}", options.outputs));
         }
@@ -322,6 +370,7 @@ pub(super) fn boot(machine: &Machine, args: &[String], installer: Option<&Path>)
             "sdl" => "sdl",
             "gtk" => "gtk",
             _ if cfg!(target_os = "macos") => "cocoa",
+            _ if gl => "gtk,gl=on",
             _ => "gtk",
         };
         command.args(["-device", &gpu, "-display", display]);
@@ -339,6 +388,12 @@ pub(super) fn boot(machine: &Machine, args: &[String], installer: Option<&Path>)
             "wav" => format!("wav,id=snd0,path={}", option_path(&logs.join("audio.wav"))),
             "host" if cfg!(windows) => "dsound,id=snd0".into(),
             "host" if cfg!(target_os = "macos") => "coreaudio,id=snd0".into(),
+            "host" if cfg!(target_os = "linux") => {
+                let drivers = Command::new(&qemu).args(["-audiodev", "help"]).output()?;
+                let available = String::from_utf8_lossy(&drivers.stdout);
+                let driver = ["pipewire", "pa"].into_iter().find(|driver| available.split_whitespace().any(|word| word == *driver)).unwrap_or("none");
+                format!("{driver},id=snd0")
+            }
             _ => "none,id=snd0".into(),
         };
         command.args(["-audiodev", &audio, "-device", "ich9-intel-hda,id=sound0", "-device", "hda-duplex,bus=sound0.0,audiodev=snd0"]);
@@ -374,11 +429,27 @@ pub(super) fn boot(machine: &Machine, args: &[String], installer: Option<&Path>)
             {
                 fs::write(machine.state("accel"), accelerator)?;
                 fs::write(machine.state("outputs"), options.outputs.to_string())?;
-                let graphics = if gl { "virgl" } else { "off" };
+                let graphics = if options.graphics == "venus" {
+                    "venus"
+                } else if gl {
+                    "virgl"
+                } else {
+                    "off"
+                };
                 fs::write(machine.state("gl"), format!("{graphics}\n3D: {graphics}\n"))?;
                 eprintln!("acdev vm: qemu is running (pid {}); serial log {}", pid, logs.join("serial.log").display());
                 if options.display == "viewer" {
                     machine.view()?;
+                }
+                if options.display == "headless" && options.outputs > 1 {
+                    let status = Command::new(machine.tool("acdevtool")?)
+                        .args(["view", "--qmp"])
+                        .arg(&qmp)
+                        .args(["--outputs", &options.outputs.to_string()])
+                        .status()?;
+                    if !status.success() {
+                        return Err(io::Error::other("acdevtool could not switch on the additional VM displays"));
+                    }
                 }
                 if options.wait != 0 {
                     machine.wait(options.wait)?;
