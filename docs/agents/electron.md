@@ -14,7 +14,7 @@
   `builder-effective-config.yaml` 或安装包时、`release`、`out/make`), 加生产依赖 (`dependencies` + `optionalDependencies` 的闭包, 按 Node 的查找从工程目录往上找,
   符号链接解开, 同名不同版本的放进依赖它的包的 `node_modules`), 加 `web/node_modules/electron` (换成 acdev 的: `index.js` / `index.mjs` 都取
   `globalThis[Symbol.for('acde.electron')]`, `index.mjs` 逐个导出 `ElectronShim.EXPORTS`), 加 `web/__acde_electron/` (`boot.html` 启动页、`renderer.js` 预加载模块).
-  `backend/` 是 `server.js` (把工程信息交给 `start`)、`electron-main.js` (主进程一侧) 和 acde-listen.js. 清单: `entry` 是启动页, `window.preload` 是
+  `backend/` 是 `server.js` (把工程信息交给 `start`)、`electron-main.js` (主进程一侧)、`electron-utility.js` (utility 进程一侧) 和 acde-listen.js. 清单: `entry` 是启动页, `window.preload` 是
   `renderer.js`, `backend` 端口 39517、`lifetime: 'app'`, `multiple: true`, `requests: ['electron-window']`, `capabilities.open` 加上自己 (开自己的新窗口要它),
   `capabilities.fs.paths: true` (文件对话框要宿主路径).
 - **文件对话框**: `dialog.showOpenDialog` / `showSaveDialog` 请一个窗口调 `acde:fs.choose` (libacde `docs/agents/web/fs.md`「选路径」: 宿主的选择面板, 交回绝对路径, 只给有后端、
@@ -22,7 +22,7 @@
   `*Sync` 版回 `undefined` 并提示: 主进程等不了窗口.
 - **运行时代码** (`src/electron/runtime/`, `ElectronShim.build` 用 Bun.build 打包; 从源码跑时现打, 发版时 `scripts/dist.ts` 以 `ACDEV_ELECTRON_JSON` 嵌进 CLI):
   `main/` 是主进程的 `electron` 模块 (bun 和 node 都要能跑, 内建模块走 `process.getBuiltinModule`), `renderer/` 是页面里的预加载 (DOM 库, 自己的
-  `tsconfig.json`, `typecheck` 脚本单独查它), `codec.ts` 和 `protocol.ts` 两边共用.
+  `tsconfig.json`, `typecheck` 脚本单独查它), `utility/child.ts` 是 utility 进程里先跑的那段, `codec.ts` 和 `protocol.ts` 几边共用.
 
 ## 主进程和窗口
 
@@ -55,7 +55,27 @@
   (页面自己调 `acde.window.close()` 运行时不再问 `beforeclose`). 最后一个窗口关掉: 有 `window-all-closed` 监听就发它, 否则 `app.quit()`; 运行时随后停掉后端.
   `app.exit()` 只关窗口, 不 `process.exit` (后端被当作崩溃重起).
 - **地址**: 应用目录挂在 `http://acde.local/`; `loadFile`、`file:` URL 换成这个地址, `webContents.getURL()` 和 IPC 事件的 `senderFrame.url` 再换回 `file:` URL.
-  `protocol.handle` 等注册的 scheme 换成 `/__acde_electron/protocol/<scheme>/…` 由 hub 调处理函数. 别的远程地址不进窗口 (`did-fail-load`).
+  `protocol.handle` 等注册的 scheme 换成 `/__acde_electron/protocol/<scheme>/…` 由 hub 调处理函数, 往回报时 (`getURL`、`senderFrame.url` / `origin`,
+  `Places.fileUrl` / `originOf`) 再换回 `<scheme>://<host>/…` (VS Code 按 `senderFrame.url` 的 host 是不是 `vscode-app` 认 IPC). 别的远程地址不进窗口 (`did-fail-load`).
+- **IPC 的接收方**: 页面的 `ipc` / `sync` 先给 `webContents.ipc` (每个 `WebContents` 一个 `IpcMain`) 再给 `ipcMain`; `invoke` 在 `webContents.ipc` 有处理函数时用它,
+  否则用 `ipcMain` 的, 同 Electron. 事件的 `senderFrame` 有 `url`、`origin`、`processId`、`routingId`、`frameToken`、`top`、`send` / `postMessage`, `ports` 见下.
+- **MessagePort** (`main/ports.ts` `PortRouter`): 主进程里每个端口端点有一个号 (`m1`…), 记着对端和它现在在哪: 主进程 (`MessagePortMain`)、某个页面文档、某个
+  utility 进程 (都是 `PortLink`), 或者正在路上 (`at: null`). 消息总是发给对端: 对端在主进程就发 `message` 事件 (`start()` 之前排队, 同 Electron, 事件晚一个任务),
+  在别处就经那条链路送过去; 跟着消息走的端口在消息之后才搬到收方那边 (`#hand` 先 `deliver` 再 `give`), 收方先知道有这个号, 再收到发给它的消息. 一端关了另一端发 `close`;
+  页面没了 / 子进程退出时它那边的端点都按关掉算 (`forget`).
+  - 主进程 → 页面: `webContents.postMessage(channel, message, [port])` 把端口号放进 `ipc` 消息的 `ports`; 页面 (`renderer/ports.ts` `PagePorts.adopt`) 为每个号建一对
+    本地 `MessageChannel`, 一端给应用 (`event.ports`), 一端绑在这个号上转发 (hub 的 `port` / `portclose` 操作, 带序号走 `#inOrder`; SSE 的 `port` / `portclose`).
+  - 页面 → 主进程: `ipcRenderer.postMessage(channel, message, [port])` 先把应用的端口用 `structuredClone` 转移到自己手里 (应用那个就废了), 给它一个 `<doc>.<n>` 号绑上;
+    主进程只认这个文档前缀的号 (`#bridged`), 为它配一个主进程端点交给 `event.ports`. 页面收到的端口再转出去时同样配新号, 消息经页面转一手, 顺序不乱.
+  - libacde 的页面 `MessagePort` 支持在页面内转移 (`postMessage` / `structuredClone` 的转移列表、`MessageEvent.ports`), 以及在隔离世界和页面之间过 (世界的端口过去时
+    换成页面的一对端口互相转发, 反过来也一样; VS Code 的 preload 用 `window.postMessage(nonce, '*', event.ports)` 把端口交给页面). 不支持交给 Worker.
+- **utility 进程** (`main/utility.ts`): `utilityProcess.fork(modulePath, args, options)` 用 `child_process.fork` 起 `backend/electron-utility.js` (同一个 bun / node),
+  模块路径、端口号前缀 (`u<n>.`)、版本号经环境变量 `ACDE_ELECTRON_UTILITY` 交过去; 子进程设好 `process.parentPort` (`message` 监听加上之前消息排队)、`process.type`
+  (`utility`)、`process.argv[1]` (模块路径)、`require('electron')` 的 `parentPort` / `net` 后 `import()` 模块. 子进程报 `ready` 前主进程发的消息排队 (Bun 的子进程
+  不缓存监听装上之前到的 IPC 消息). 消息是 Codec 编码的 JSON 行 (`ToChild` / `FromChild`): `parent` (`postMessage` 和 `parentPort.postMessage`, 前者可带端口)、
+  `port` / `portclose` (子进程里的端口; 子进程用同一个 `PortRouter`, 收到的号配一个本地端点, 转出去的端口同页面那样配新号). `stdio` 的 `pipe` 给 `stdout` /
+  `stderr`; `spawn` / `exit` (信号退出给 128+信号号) / `message` / `error` 事件、`pid`、`kill()` 同 Electron. bun 后端忽略 `execArgv` (Node 的参数) 并提示一次;
+  主进程退出时杀掉还在的子进程, 子进程在 IPC 断开时退出. `serviceName` 只当进程标题.
 - **页面一侧** (`renderer/index.ts`, 清单 `window.preload`, 每个文档在自己的脚本前跑完): 沙箱语义同 Electron 20 起的默认: preload 的 `require` 只有
   `electron` / `events` / `timers` / `url` / `buffer` / `process` 和应用包里的文件 (`CjsLoader` 用同步 XHR 读包里的文件, 按 Node 的规则找 `.js` / `.json` /
   `index.js` / `package.json` 的 `main` 和 `exports`); `sandbox: false` 再加 `path`、`os`; `contextBridge.exposeInMainWorld` 直接挂到 `window` 上 (同一个
@@ -84,11 +104,13 @@
 ## 缺口 (要改运行时的)
 
 - 每个 `BrowserWindow` 在桌面上是一个应用实例 (Dock 里各一个).
+- `MessagePort` 交给页面里的 Worker 不行 (libacde 的 Worker 还不收端口); utility 进程里没有 `MessageChannelMain` (Electron 也没有), 它的 `parentPort.postMessage` 不带端口.
 
 ## 验收
 
 - `test/electron/shim.test.ts`: 编解码、加速键、菜单摊平、地址换算, 以及主进程 hub 的端到端 (启动页认领、`send` 的顺序、`invoke` 的报错、第二个窗口的 `open` 调用、
-  `close` 的拦截). `test/electron/framework.test.ts`: 认框架、包里有什么、没什么.
+  `close` 的拦截、`webContents.postMessage` 的端口在页面一侧收发和关闭、`event.ports`、`webContents.ipc` 优先、utility 进程的 `parentPort` / argv / 页面交来的端口).
+  `test/electron/ports.test.ts`: `PortRouter` 本身 (排队到 `start`、端口随端口转移、关闭、跨链路的端点). `test/electron/framework.test.ts`: 认框架、包里有什么、没什么.
 - 发版: `scripts/dist.ts` 把两份 bundle 嵌进 CLI (`ACDEV_ELECTRON_JSON`); 打包去掉空白 (否则 Bun 在每个模块前留 `// <路径>` 注释, 带出构建机路径), 发出去的 CLI 构建出的应用里查过没有路径.
 - `acdev dev`: 主进程自己的模块 (`main-files.ts` 从 `main` 顺着相对的 `require` / `import` 找, 不进 `node_modules`) 的摘要写进 `backend/main-files.json`, 它们变了
   后端目录就变, acdev dev 重起主进程 (共享后端只起一次); 只改页面的文件时主进程不动, 各窗口重载回自己的页面 (启动页回来时主进程让它回到窗口当前的地址).
@@ -100,4 +122,7 @@
   不改代码: 编辑器、笔记列表、数学块都在, 配置和笔记写进应用的数据目录) 和一个覆盖 IPC、菜单、子窗口的探针应用, 在 Dopame 桌面会话 (`acdev dev <dopame 包> <应用>`) 里
   两个窗口共用一个主进程. 在探针里实测过: 菜单点击 (桌面 `windows.invokeMenu`) 跑主进程的 `click` 并 `webContents.send` 回页面、勾选项切换;
   `dialog.showMessageBox` 的按钮; 桌面关窗口时主进程的 `close` 拦下 (`preventDefault`), 放行后关掉; `sendSync`; 子窗口的尺寸和父窗口.
-  没在运行时上跑过的: `Menu.popup`、`Notification`、`shell.openExternal` (会打开真浏览器)、`protocol.handle`、`globalShortcut`. 单应用的 `acdev dev` 会话没有 `apps.open`, 开不了第二个窗口.
+  没在运行时上跑过的: `Menu.popup`、`Notification`、`shell.openExternal` (会打开真浏览器)、`protocol.handle`、`globalShortcut`.
+- 端口探针 (桌面会话, macOS): `MessageChannelMain` 主进程 ↔ 页面往返并由页面关掉、页面的端口经主进程交给 utility 进程再答回页面、主进程建的通道一端给 utility
+  一端给页面、utility 的 `parentPort` / argv / `process.type` / `stdout` / 退出码、`webContents.ipc.handle` 先于 `ipcMain.handle`, 以及 VS Code preload 的做法
+  (`ipcRenderer` 收到的端口用 `window.postMessage` 交给页面, 页面在上面同主进程说话) 都通. 单应用的 `acdev dev` 会话没有 `apps.open`, 开不了第二个窗口.
