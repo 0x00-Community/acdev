@@ -23,6 +23,7 @@ pub(crate) const CAPTURE_WAIT: std::time::Duration = std::time::Duration::from_s
 
 pub const FIRST_WEB: u32 = 1 << 20;
 const DEFAULT_SIZE: [f64; 2] = [800.0, 600.0];
+const MAX_SIDE: f64 = 16384.0;
 
 #[derive(Default)]
 pub struct Grant {
@@ -434,7 +435,33 @@ impl State {
 
     pub fn pixels(&self, rect: [f64; 4]) -> (u32, u32) {
         let scale = self.screen[2];
-        (((rect[2] * scale).round() as u32).max(1), ((rect[3] * scale).round() as u32).max(1))
+        let side = |logical: f64| {
+            let physical = (logical * scale).round();
+            if physical.is_finite() { physical.clamp(1.0, MAX_SIDE) as u32 } else { 1 }
+        };
+        (side(rect[2]), side(rect[3]))
+    }
+
+    /// the largest content a page may ask for: what the GPU can draw (`max_texture`, physical pixels) and four screens, in logical pixels
+    pub fn largest(&self, max_texture: u32) -> [f64; 2] {
+        let scale = self.screen[2].max(f64::MIN_POSITIVE);
+        let texture = f64::from(max_texture).min(MAX_SIDE) / scale;
+        [texture.min((self.screen[0] * 4.0).max(1.0)), texture.min((self.screen[1] * 4.0).max(1.0))]
+    }
+
+    /// page-given bounds made safe: a place that is not finite and a size that is not finite or below 1 stay as they are (NaN),
+    /// sizes stop at `largest`, a place stays within four screens of the origin
+    pub fn sane_bounds(&self, [x, y, w, h]: [f64; 4], largest: [f64; 2]) -> [f64; 4] {
+        let place = |v: f64, screen: f64| if v.is_finite() { v.clamp(-screen * 4.0, screen * 4.0) } else { f64::NAN };
+        let size = |v: f64, max: f64| if v.is_finite() && v >= 1.0 { v.min(max).round() } else { f64::NAN };
+        [place(x, self.screen[0]), place(y, self.screen[1]), size(w, largest[0]), size(h, largest[1])]
+    }
+
+    /// page-given size limits made safe: anything not finite or not above 0 is no limit (0), the rest stops at `largest`
+    pub fn sane_limits(limits: [f64; 4], largest: [f64; 2]) -> [f64; 4] {
+        let [a, b, c, d] = limits;
+        let one = |v: f64, max: f64| if v.is_finite() && v > 0.0 { v.min(max).round() } else { 0.0 };
+        [one(a, largest[0]), one(b, largest[1]), one(c, largest[0]), one(d, largest[1])]
     }
 
     pub fn content(&self, e: &Entry) -> (u32, u32) {
@@ -898,6 +925,22 @@ pub(crate) mod tests {
         s.raise(other);
         s.raise(child);
         assert_eq!(order(&s), vec![parent, other, child, inner]);
+    }
+
+    #[test]
+    fn page_given_bounds_and_limits_are_bounded() {
+        let state = State { screen: [1000.0, 800.0, 2.0], ..State::default() };
+        let largest = state.largest(8192);
+        assert_eq!(largest, [4000.0, 3200.0], "a texture of 8192 px is 4096 logical px at scale 2, four screens are less");
+        assert_eq!(state.largest(2048), [1024.0, 1024.0], "a small GPU wins");
+        let kept = state.sane_bounds([f64::NAN, f64::INFINITY, f64::NAN, f64::NEG_INFINITY], largest);
+        assert!(kept.iter().all(|v| v.is_nan()), "not finite: keep what is there {kept:?}");
+        assert!(state.sane_bounds([0.0, 0.0, -5.0, 0.5], largest)[2..].iter().all(|v| v.is_nan()), "below 1: keep");
+        assert_eq!(state.sane_bounds([-1e12, 1e12, 1e9, 1e9], largest), [-4000.0, 3200.0, 4000.0, 3200.0]);
+        assert_eq!(state.sane_bounds([10.4, 20.0, 420.4, 300.0], largest), [10.4, 20.0, 420.0, 300.0]);
+        assert_eq!(State::sane_limits([f64::NAN, -3.0, f64::INFINITY, 1e9], largest), [0.0, 0.0, 0.0, 3200.0]);
+        assert_eq!(state.pixels([0.0, 0.0, 1e300, f64::NAN]), (MAX_SIDE as u32, 1), "nothing below saturates the cast");
+        assert_eq!(state.pixels([0.0, 0.0, -3.0, 0.2]), (1, 1));
     }
 
     #[test]

@@ -281,6 +281,8 @@
   `set_rect` 改了 rect 就给窗口发 `bounds {x, y, width, height}` (内容区尺寸), 窗口刚接上 surface 时先发一次. 宿主窗口 (`Entry.host`, 独立应用的主窗口)
   转给宿主: `Cmd::HostSize` / `HostPosition` / `HostVisible` / `HostLimits` / `HostCenter` → `Host::set_size` / `set_position` / `set_visible` / `set_limits` / `center`;
   winit 都做, Win32 只有 `set_size` (别的是空实现, `acde:capabilities` 里 Windows 独立应用的 `position` / `visibility` 是 `unsupported`). `Grant.hidden` 让窗口藏着开.
+  页面给的数先过一道 (`State::sane_bounds` / `sane_limits`): 不是有限数的位置、不是有限数或小于 1 的尺寸当没给, 尺寸和限制最大到 `State::largest`
+  (GPU 的 `max_texture_dimension_2d` 和 16384 像素中小的那个换成逻辑像素, 且不超过四块屏), 位置不出原点四块屏之外; `State::pixels` 转 u32 前也夹在 1 到 16384 之间.
   **能不能最小化只有一个说法** (`Entry::minimizable`: 宿主替它做 (`host`), 或者 `minimize` 为真、不是桌面和面板、模式允许最小化): 窗框按钮的灰显、
   `Surface::minimizable`、`windows()` 行的 `minimize` 都用它. 所以宿主没有自己控件的平台 (headless) 上, 独立应用的主窗口 (内部是
   `fullscreen` 模式, 没人替它最小化) 也是不能最小化的: `minimizable` 为假, 窗框的最小化按钮是灰的, `minimize()` 以同一个 409 拒绝, `acde:inspect` 的

@@ -85,8 +85,15 @@ pub(crate) fn set_mode(id: u32, mode: Mode) {
     }
 }
 
-pub(crate) fn set_bounds(id: u32, [x, y, w, h]: [f64; 4]) {
+fn largest(server: &crate::app::Server) -> [f64; 2] {
+    let max_texture = server.gpu().adapter.limits().max_texture_dimension_2d;
+    server.state().largest(max_texture)
+}
+
+pub(crate) fn set_bounds(id: u32, bounds: [f64; 4]) {
     let Some(server) = server() else { return };
+    let largest = largest(server);
+    let [x, y, w, h] = server.state().sane_bounds(bounds, largest);
     let rect = {
         let state = server.state();
         let Some(entry) = state.entries.get(&id) else { return };
@@ -113,6 +120,7 @@ pub(crate) fn set_bounds(id: u32, [x, y, w, h]: [f64; 4]) {
 
 pub(crate) fn set_limits(id: u32, limits: [f64; 4]) {
     let Some(server) = server() else { return };
+    let limits = crate::shell::State::sane_limits(limits, largest(server));
     let (host, rect) = {
         let mut state = server.state();
         let Some(entry) = state.entries.get_mut(&id) else { return };
