@@ -1265,7 +1265,9 @@ export class Windows implements HubOwner {
         return
       case 'navigating':
         doc.closing = false
-        window.webContents.emit('will-navigate', new PreventableEvent(), this.places.fileUrl(String(value['url'] ?? '')))
+        // the page leaves for a URL the main process gave (loadURL, loadFile, a reload): Electron says did-start-navigation
+        // for those, and will-navigate only for navigations the page starts itself (which it could prevent)
+        window.webContents.emit('did-start-navigation', new PreventableEvent(), this.places.fileUrl(String(value['url'] ?? '')), false, true, 1, 1)
         return
       case 'open':
         window.webContents.windowOpen(String(value['url'] ?? ''), String(value['name'] ?? ''), String(value['features'] ?? ''))

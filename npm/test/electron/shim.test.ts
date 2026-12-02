@@ -496,6 +496,19 @@ describe('the main process and its windows', async () => {
     electron['protocol'].unhandle('probe-res')
   })
 
+  test('leaving for a URL the main process gave is did-start-navigation, not will-navigate', async () => {
+    const contents = electron['BrowserWindow'].fromId(1).webContents
+    const seen: string[] = []
+    const will = () => seen.push('will')
+    const started = (_: unknown, url: string, inPlace: boolean, main: boolean) => seen.push(`started ${url} ${inPlace} ${main}`)
+    contents.on('will-navigate', will)
+    contents.on('did-start-navigation', started)
+    await rpc({ op: 'event', doc: 'page1', name: 'navigating', data: new Codec().encode({ url: 'http://acde.local/next.html' }) })
+    contents.off('will-navigate', will)
+    contents.off('did-start-navigation', started)
+    expect(seen).toEqual(['started file:///pkg/web/next.html false true'])
+  })
+
   test('a session\'s protocol is the protocol module, so handlers registered through either serve the windows', async () => {
     expect(electron['session'].defaultSession.protocol).toBe(electron['protocol'])
     expect(electron['session'].fromPartition('persist:x').protocol).toBe(electron['protocol'])
