@@ -620,7 +620,7 @@ impl App {
             self.injected_mods &= !bit;
         }
         let shift = (self.modifiers | self.injected_mods) & Combo::SHIFT != 0;
-        let text = pressed.then(|| typed.or_else(|| keys::us_text(code, shift))).flatten();
+        let text = pressed.then(|| keys::injected_text(code, shift, typed)).flatten();
         self.key(server, code, pressed, text);
     }
 

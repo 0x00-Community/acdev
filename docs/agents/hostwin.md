@@ -246,7 +246,8 @@
   `keydown` / `keyup` 带 `code`、`wait`) 一次交来; 先过 acde-scene 的 `input::pace` (按下后到第一次移动停 150 ms, 两次移动隔一帧, 松开前停一帧, 脚本写了 wait 的不叠加, 节奏只在那里定一份),
   再在 `acde-input` 线程上逐个 `Cmd::Inject`, 遇到 wait 就睡; 按下、松开、滚轮的位置和指针当前位置不同时先补一次移动. move / down / up 可带
   `pen` (数位笔, 已由启动器补全并查过范围): 第一个指针事件前和笔变了时先注入 `Injected::Pen`, 一组发完时笔不是鼠标就再注入 `Injected::Pen(None)`. 返回 Promise, 全部发完才兑现; 有写错的事件时整组不发, 同步抛 `TypeError`.
-  按键的 `key` 是一个可打印字符时 (`"A"`、`"!"`) 发 `Cmd::TypedKey` (`Shell.inject_typed_key`), 按下时打的就是这个字符, 不按 US 布局和 Shift 推 (`keys::us_text` 只给没写字符的);
+  按键的 `key` 是一个可打印字符时 (`"A"`、`"!"`) 发 `Cmd::TypedKey` (`Shell.inject_typed_key`): 字符不是这个键自己不按 Shift 时的那个 (`"A"`、`"!"`、`"é"`) 就打这个字符;
+  是的话 (`"1"`、`"a"`) 照旧按 US 布局和当时的 Shift 推 (`keys::injected_text`), 所以按住 Shift 再按 `"1"` 打出 `!`;
   别的按键照旧 `Cmd::Inject`.
 - **注入文字** (`Shell.inject_commit`, napi `commitText`): `Cmd::Commit` 给有焦点的窗口一个 `imecommit`, 同真输入法提交; 和注入的按键走同一条通道, 所以 inspect input 里的
   `text` 排在它前面的键之后 (以前经页面直接插入, 会抢在还在路上的键前面). 中文等也能这样注入; `acde:inspect` 的 `type` 仍经页面.

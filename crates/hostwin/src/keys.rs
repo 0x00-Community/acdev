@@ -171,6 +171,14 @@ pub(crate) fn us_text(evdev: u32, shift: bool) -> Option<String> {
     Some(if shift { letter.to_ascii_uppercase() } else { letter.to_owned() })
 }
 
+pub(crate) fn injected_text(evdev: u32, shift: bool, typed: Option<String>) -> Option<String> {
+    let own = us_text(evdev, false);
+    match typed {
+        Some(text) if own.as_deref() != Some(text.as_str()) => Some(text),
+        _ => us_text(evdev, shift),
+    }
+}
+
 pub(crate) fn combo_bit(evdev: u32) -> u8 {
     use acde::model::Combo;
     match evdev {
@@ -352,5 +360,23 @@ pub(crate) fn winit_button(button: winit::event::MouseButton) -> u32 {
         MouseButton::Back => BUTTON_BACK,
         MouseButton::Forward => BUTTON_FORWARD,
         MouseButton::Other(n) => BUTTON_LEFT + u32::from(n),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_named_character_types_itself_and_the_key_s_own_character_follows_shift() {
+        let one = by_name("1").unwrap();
+        let a = by_name("a").unwrap();
+        assert_eq!(injected_text(one, true, Some("1".into())).as_deref(), Some("!"));
+        assert_eq!(injected_text(one, false, Some("1".into())).as_deref(), Some("1"));
+        assert_eq!(injected_text(one, false, Some("!".into())).as_deref(), Some("!"));
+        assert_eq!(injected_text(a, true, Some("a".into())).as_deref(), Some("A"));
+        assert_eq!(injected_text(a, false, Some("A".into())).as_deref(), Some("A"));
+        assert_eq!(injected_text(a, false, Some("é".into())).as_deref(), Some("é"));
+        assert_eq!(injected_text(a, true, None).as_deref(), Some("A"));
     }
 }
