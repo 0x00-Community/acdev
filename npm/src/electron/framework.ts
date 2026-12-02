@@ -1,6 +1,8 @@
-import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import { PackageManager } from '../pm.ts'
+import { Asar } from './asar.ts'
+import { NativeAddons } from './addons.ts'
 import { ElectronShim } from './shim.ts'
 import { MainFiles } from './main-files.ts'
 import { BOOT_PAGE, ELECTRON_VERSION, PORT, PRELOAD_MODULE, REQUEST_KIND } from './runtime/protocol.ts'
@@ -32,6 +34,7 @@ export interface ElectronOutput {
     readonly opensItself: true
     readonly hostPaths: true
     readonly hidden: true
+    readonly runtime: 'node'
     readonly label: string
   }
 }
@@ -40,11 +43,20 @@ const SKIPPED = new Set(['node_modules', '.git', '.hg', '.svn', '.acde', '.cache
 const PACKAGERS = /\b(electron-builder|electron-forge|electron-packager|@electron\/packager|forge (make|package|publish))\b/
 
 export class ElectronApp {
-  static detect(deps: ReadonlySet<string>): boolean {
-    return deps.has('electron') || deps.has('electron-nightly')
+  static detect(deps: ReadonlySet<string>, pkg: Readonly<Record<string, unknown>> = {}, dir?: string): boolean {
+    if (deps.has('electron') || deps.has('electron-nightly')) return true
+    return dir !== undefined && typeof pkg['main'] === 'string' && ElectronApp.packaged(dir)
+  }
+
+  static packaged(dir: string): boolean {
+    if (readdirSync(dir).some((name) => name.endsWith('.asar') || name.endsWith('.asar.unpacked'))) return true
+    const resources = dirname(dir)
+    if (['electron.asar', 'default_app.asar'].some((name) => existsSync(join(resources, name)))) return true
+    return existsSync(join(resources, '..', 'Frameworks', 'Electron Framework.framework'))
   }
 
   static async build(b: ElectronBuild, tools: ElectronTools): Promise<ElectronOutput> {
+    if (!ElectronApp.#deps(b.pkg).has('electron') && ElectronApp.packaged(b.dir)) return ElectronApp.#packagedBuild(b)
     const deps = ElectronApp.#deps(b.pkg)
     const build = (b.pkg['scripts'] as Record<string, unknown> | undefined)?.['build']
     const bytecode = ElectronApp.#bytecode(b.dir)
@@ -64,9 +76,44 @@ export class ElectronApp {
       throw new Error(`Electron: the main script ${ElectronApp.#main(b.pkg)} is missing and there is no build script to make it`)
     if (!ElectronApp.#hasMain(b)) throw new Error(`Electron: the build left no main script at ${ElectronApp.#main(b.pkg)}`)
     const web = join(b.scratch, 'electron-web')
-    const backend = join(b.scratch, 'electron-backend')
     ElectronApp.#copyApp(b.dir, web, b.pkg)
     ElectronApp.#copyDependencies(b.dir, web, b.pkg)
+    return ElectronApp.#package(b, web, ElectronApp.#electronVersion(b.dir, b.pkg))
+  }
+
+  static async #packagedBuild(b: ElectronBuild): Promise<ElectronOutput> {
+    if (!ElectronApp.#hasMain(b)) throw new Error(`Electron: the packaged app has no main script at ${ElectronApp.#main(b.pkg)}`)
+    const web = join(b.scratch, 'electron-web')
+    mkdirSync(web, { recursive: true })
+    cpSync(b.dir, web, {
+      recursive: true,
+      verbatimSymlinks: true,
+      filter: (from) => !['.git', '.DS_Store'].includes(relative(b.dir, from).split(sep)[0]!),
+    })
+    for (const name of readdirSync(web)) {
+      if (!name.endsWith('.asar') || !statSync(join(web, name)).isFile()) continue
+      const archive = join(b.scratch, `${name}.archive`)
+      renameSync(join(web, name), archive)
+      const unpacked = join(web, `${name}.unpacked`)
+      const { files } = Asar.extract(archive, join(web, name), unpacked)
+      console.log(`acdev: Electron: ${name} extracted (${files} files)`)
+    }
+    return ElectronApp.#package(b, web, ElectronApp.#packagedElectron(b.dir) ?? ElectronApp.#electronVersion(b.dir, b.pkg))
+  }
+
+  static #packagedElectron(dir: string): string | null {
+    const plist = join(dirname(dir), '..', 'Frameworks', 'Electron Framework.framework', 'Resources', 'Info.plist')
+    if (existsSync(plist)) {
+      const found = /<key>CFBundleVersion<\/key>\s*<string>([^<]+)<\/string>/.exec(readFileSync(plist, 'utf8'))
+      if (found) return found[1]!
+    }
+    const version = join(dirname(dir), '..', 'version')
+    return existsSync(version) ? readFileSync(version, 'utf8').trim().replace(/^v/, '') : null
+  }
+
+  static async #package(b: ElectronBuild, web: string, electron: string): Promise<ElectronOutput> {
+    const backend = join(b.scratch, 'electron-backend')
+    NativeAddons.report(web)
     const main = ElectronApp.#main(b.pkg)
     const productName = typeof b.pkg['productName'] === 'string' ? b.pkg['productName'] : String(b.pkg['name'] ?? b.appId)
     ElectronShim.place(web, backend, await ElectronShim.bundles(), {
@@ -76,7 +123,7 @@ export class ElectronApp {
       name: String(b.pkg['name'] ?? b.appId),
       productName,
       version: String(b.pkg['version'] ?? '0.0.0'),
-      electron: ElectronApp.#electronVersion(b.dir, b.pkg),
+      electron,
     })
     writeFileSync(join(backend, 'main-files.json'), `${JSON.stringify(MainFiles.digest(web, main), null, 2)}\n`)
     return {
@@ -85,7 +132,7 @@ export class ElectronApp {
       server: { dir: backend, entry: 'server.js' },
       app: {
         preload: PRELOAD_MODULE.slice(1), world: 'isolated', requests: [REQUEST_KIND], port: PORT, lifetime: 'app', multiple: true,
-        opensItself: true, hostPaths: true, hidden: true, label: productName,
+        opensItself: true, hostPaths: true, hidden: true, runtime: 'node', label: productName,
       },
     }
   }

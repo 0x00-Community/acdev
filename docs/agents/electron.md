@@ -17,6 +17,17 @@
   `backend/` 是 `server.js` (把工程信息交给 `start`)、`electron-main.js` (主进程一侧)、`electron-utility.js` (utility 进程一侧) 和 acde-listen.js. 清单: `entry` 是启动页, `window.preload` 是
   `renderer.js`, `backend` 端口 39517、`lifetime: 'app'`, `multiple: true`, `requests: ['electron-window']`, `capabilities.open` 加上自己 (开自己的新窗口要它),
   `capabilities.fs.paths: true` (文件对话框要宿主路径).
+- **打包好的应用** (`ElectronApp.packaged`): 没有 `electron` 依赖、但 `main` 是字符串, 且目录里有 `*.asar` / `*.asar.unpacked`, 或上一级 (`Resources/`) 有 `electron.asar` /
+  `default_app.asar`, 或 `../Frameworks/Electron Framework.framework` 在 (macOS `.app` 的 `Contents/Resources/app`) 时, `Frameworks.detect` 也认成 electron
+  (检测带上了工程目录 `Detecting.dir`). 这时不跑构建: 整个目录 (去掉 `.git`、`.DS_Store`) 抄进 `web/`, 每个顶层 `*.asar` 由 `asar.ts` `Asar.extract` 解成同名的真目录
+  (头是 pickle: `4`、头长, 再 JSON; 文件数据从 `8 + 头长` 起; `unpacked` 的从 `<名>.asar.unpacked` 抄; `link` 改成相对链接, 出了归档就报错; `executable` 加执行位),
+  所以 VS Code 按 `node_modules.asar/...` 拼的路径照样能用. Electron 版本取 `Frameworks/Electron Framework.framework/Resources/Info.plist` 的 `CFBundleVersion`
+  (Linux/Windows 取 `../version`). 单独一个 `app.asar` 的应用要先解成 `app/` 再来 (skill 里说了).
+- **原生模块** (`addons.ts` `NativeAddons.report`): 打包时用后端会用的运行时 (node 优先) 逐个 `process.dlopen` 一次 `web/` 里的 `.node`, 载不进的打警告
+  (`ABI` 不对的说要为 Node.js 重编, 其他的可能到用时才载); 不自动重编. VSCodium 1.143 的 13 个里 11 个是 N-API, node/bun 都直接能载; kerberos 缺
+  `libgssapi_krb5.so.2` (Electron 里也是用时才载), `@vscode/deviceid` 只在 Windows 用.
+- **后端运行时**: 清单 `backend.runtime: 'node'` (libacde `docs/agents/web/backend.md`), 两个都有时用 Node.js 起主进程: Electron 主进程就是 Node, VS Code 要
+  `module.registerHooks` (Bun 没有). 主进程起来先挂 `original-fs` / `node:original-fs` → `node:fs` (Node 用 `registerHooks` 的 resolve, Bun 用 `Bun.plugin` 的虚拟模块).
 - **文件对话框**: `dialog.showOpenDialog` / `showSaveDialog` 请一个窗口调 `acde:fs.choose` (libacde `docs/agents/web/fs.md`「选路径」: 宿主的选择面板, 交回绝对路径, 只给有后端、
   声明了 `fs.paths` 的应用): `properties` 的 `openDirectory` (没有 `openFile`) 选文件夹、`multiSelections` 多选, `filters` 的扩展名换成 `*.ext`, 保存时 `defaultPath` 的文件名当建议名.
   `*Sync` 版回 `undefined` 并提示: 主进程等不了窗口.
@@ -115,6 +126,7 @@
 - `test/electron/shim.test.ts`: 编解码、加速键、菜单摊平、地址换算, 以及主进程 hub 的端到端 (启动页认领、`send` 的顺序、`invoke` 的报错、第二个窗口的 `open` 调用、
   `close` 的拦截、`webContents.postMessage` 的端口在页面一侧收发和关闭、`event.ports`、`webContents.ipc` 优先、utility 进程的 `parentPort` / argv / 页面交来的端口).
   `test/electron/ports.test.ts`: `PortRouter` 本身 (排队到 `start`、端口随端口转移、关闭、跨链路的端点). `test/electron/framework.test.ts`: 认框架、包里有什么、没什么.
+  `test/electron/asar.test.ts`: 按 @electron/asar 的格式现写归档, 解包 (unpacked、链接、执行位) 和拒收 (出归档的链接、`..`、缺 unpacked 文件、不是归档), 打包好的应用的认法和构建.
 - 发版: `scripts/dist.ts` 把两份 bundle 嵌进 CLI (`ACDEV_ELECTRON_JSON`); 打包去掉空白 (否则 Bun 在每个模块前留 `// <路径>` 注释, 带出构建机路径), 发出去的 CLI 构建出的应用里查过没有路径.
 - `acdev dev`: 主进程自己的模块 (`main-files.ts` 从 `main` 顺着相对的 `require` / `import` 找, 不进 `node_modules`) 的摘要写进 `backend/main-files.json`, 它们变了
   后端目录就变, acdev dev 重起主进程 (共享后端只起一次); 只改页面的文件时主进程不动, 各窗口重载回自己的页面 (启动页回来时主进程让它回到窗口当前的地址).

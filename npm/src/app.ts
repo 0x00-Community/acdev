@@ -117,8 +117,8 @@ export class Project {
     return Frameworks.detect(this.#detecting, config.framework)?.name ?? null
   }
 
-  get #detecting(): { pkg: Readonly<Record<string, unknown>>; entry: boolean } {
-    return { pkg: this.pkg, entry: this.entryGiven }
+  get #detecting(): { pkg: Readonly<Record<string, unknown>>; entry: boolean; dir: string } {
+    return { pkg: this.pkg, entry: this.entryGiven, dir: this.dir }
   }
 
   static #checkApps(file: string, apps: unknown): void {
@@ -282,11 +282,12 @@ export class Project {
           ...((extra.opensItself || extra.hostPaths) && {
             capabilities: Project.#widened(config.capabilities, id, extra.opensItself === true, extra.hostPaths === true),
           }),
-          ...((extra.port !== undefined || extra.lifetime !== undefined) && {
+          ...((extra.port !== undefined || extra.lifetime !== undefined || extra.runtime !== undefined) && {
             backend: {
               ...(config.backend || {}),
               ...(extra.port !== undefined && { port: extra.port }),
               ...(extra.lifetime !== undefined && { lifetime: extra.lifetime }),
+              ...(extra.runtime !== undefined && { runtime: extra.runtime }),
             } as WindowAppConfig['backend'],
           }),
         }
@@ -397,7 +398,13 @@ export class Project {
       ...(config.mimeTypes && { mimeTypes: config.mimeTypes }),
       ...(config.schemes && config.schemes.length > 0 && { schemes: config.schemes }),
       ...(config.requests && config.requests.length > 0 && { requests: config.requests }),
-      ...(placed.backend && { backend: { entry: placed.backend, port, ...(config.backend && config.backend.lifetime && { lifetime: config.backend.lifetime }) } }),
+      ...(placed.backend && {
+        backend: {
+          entry: placed.backend, port,
+          ...(config.backend && config.backend.lifetime && { lifetime: config.backend.lifetime }),
+          ...(config.backend && config.backend.runtime && { runtime: config.backend.runtime }),
+        },
+      }),
     }
   }
 
