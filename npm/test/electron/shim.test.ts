@@ -226,6 +226,7 @@ describe('the main process and its windows', async () => {
     expect([page.bw, page.prefs?.preload, page.prefs?.sandbox, page.prefs?.contextIsolation]).toEqual([window.id, 'http://acde.local/preload.js', true, true])
     expect(page.versions['electron']).toBe('39.2.0')
     expect(page.userAgent).toMatch(/ probe\/1\.2\.3 Chrome\/142\.0\.0\.0 Electron\/39\.2\.0 /)
+    expect(window.webContents.isOffscreen()).toBe(false)
     window.webContents.setUserAgent('Custom/1')
     expect(window.webContents.getUserAgent()).toBe('Custom/1')
     pageStream = await events('page-1')

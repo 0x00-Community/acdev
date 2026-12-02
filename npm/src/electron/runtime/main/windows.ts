@@ -299,6 +299,11 @@ export class WebContents extends (EventEmitter as unknown as new () => NodeEmitt
     return false
   }
 
+  /** acde draws every window on screen: no offscreen rendering */
+  isOffscreen(): boolean {
+    return false
+  }
+
   /** takes effect from the next page the window loads (the page reads it when it starts) */
   setUserAgent(userAgent: string): void {
     this.#userAgent = String(userAgent)
