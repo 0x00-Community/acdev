@@ -199,21 +199,11 @@ acdev dev
 
 ### Install the Dopame desktop
 
-On its own, `acdev dev` runs only your app. To run it inside Dopame's desktop (`acdev dev --desktop dopame`, `acdev test --desktop dopame`), install the `dopame` desktop package too. It is published apart from acdev and the runtime, on `dl.0x00.community`: `https://dl.0x00.community/acde-dopame/latest.json` gives the latest build: its `base` is the directory with `dopame.tar.gz` and `SHA256SUMS`. The archive holds one package directory, `dopame/`; extract it into the package directory `$XDG_DATA_HOME/acde/packages` (by default `~/.local/share/acde/packages`):
+On its own, `acdev dev` runs only your app. To run it inside Dopame's desktop (`acdev dev --desktop dopame`, `acdev test --desktop dopame`), acdev needs the `dopame` desktop package. acdev does not download it, and it is not published on the download site. `--desktop` takes either the id of an installed desktop package or a desktop project directory:
 
-```sh
-(
-base=$(curl -fsSL https://dl.0x00.community/acde-dopame/latest.json | sed -n 's/.*"base": *"\([^"]*\)".*/\1/p')
-packages="${XDG_DATA_HOME:-$HOME/.local/share}/acde/packages"
-sha256() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
-mkdir -p "$packages" && cd "$(mktemp -d)"
-curl -fsSLO "${base}dopame.tar.gz" -O "${base}SHA256SUMS"
-sha256 -c SHA256SUMS &&
-  rm -rf "$packages/dopame" && tar -xzf dopame.tar.gz -C "$packages"
-)
-```
-
-On Windows the package directory is `%USERPROFILE%\.local\share\acde\packages`; extract the same archive there with `tar -xzf dopame.tar.gz -C <that directory>`.
+- with a Dopame checkout, install it once with `acdev install` in that checkout; it goes into the package directory `$XDG_DATA_HOME/acde/packages` (by default `~/.local/share/acde/packages`; on Windows `%USERPROFILE%\.local\share\acde\packages`), and `--desktop dopame` finds it there;
+- or pass the checkout itself: `acdev dev --desktop <path to the Dopame checkout>`;
+- if you were given a built `dopame/` package directory, copy it into the package directory as `dopame/`.
 
 Then, in your project:
 
