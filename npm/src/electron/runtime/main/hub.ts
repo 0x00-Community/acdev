@@ -12,6 +12,7 @@ export interface Doc {
   url: string
   stream: ServerResponse | null
   closing: boolean
+  leaving: boolean
   gone: boolean
   readonly queue: string[]
   expected: number
@@ -227,7 +228,7 @@ export class Hub {
         return answer(false, new Error(`window ${sender} already has a document; a document says hello once, before its scripts`))
       const doc: Doc = {
         id: message.doc, window: sender, boot: message.boot, url: message.url,
-        stream: null, closing: false, gone: false, queue: [], expected: 1, held: new Map(), done: new Set(),
+        stream: null, closing: false, leaving: false, gone: false, queue: [], expected: 1, held: new Map(), done: new Set(),
       }
       this.docs.set(doc.id, doc)
       setTimeout(() => {

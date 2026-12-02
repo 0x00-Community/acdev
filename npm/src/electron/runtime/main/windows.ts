@@ -159,6 +159,7 @@ export class WebContents extends (EventEmitter as unknown as new () => NodeEmitt
   }
 
   reload(): void {
+    if (this.#window.doc) this.#window.doc.leaving = true
     void this.#window.call('reload')
   }
 
@@ -395,6 +396,7 @@ export class BrowserWindow extends (EventEmitter as unknown as new () => NodeEmi
   #pending: string | null = null
   #loads: { resolve(): void; reject(error: Error): void }[] = []
   #destroyed = false
+  #destroying = false
   #title: string
   #state = 'normal'
   #focused = false
@@ -542,7 +544,10 @@ export class BrowserWindow extends (EventEmitter as unknown as new () => NodeEmi
     this.#pending = url
     this.webContents.loading(url)
     const loaded = new Promise<void>((resolve, reject) => this.#loads.push({ resolve, reject }))
-    if (this.doc) void this.call('navigate', url).catch(() => undefined)
+    if (this.doc) {
+      this.doc.leaving = true
+      void this.call('navigate', url).catch(() => undefined)
+    }
     this.webContents.emit('did-start-loading')
     return loaded
   }
@@ -593,12 +598,18 @@ export class BrowserWindow extends (EventEmitter as unknown as new () => NodeEmi
 
   destroy(): void {
     if (this.#destroyed) return
-    if (this.doc) {
-      this.doc.closing = true
-      void this.call('destroy').catch(() => undefined)
+    this.#destroying = true
+    const doc = this.doc
+    if (doc && !doc.gone) {
+      doc.closing = true
+      if (!doc.leaving) setImmediate(() => void this.#windows.hub.call(doc, 'destroy').catch(() => undefined))
       return
     }
     this.closed()
+  }
+
+  get destroying(): boolean {
+    return this.#destroying
   }
 
   closed(): void {
@@ -1098,6 +1109,7 @@ export class Windows implements HubOwner {
     window.bind(doc.window)
     this.#byWindow.set(doc.window, window)
     window.attach(doc, this.#info ?? Windows.#blank)
+    if (window.pendingUrl() !== null) doc.leaving = true
     void window.call('bound', window.id, window.title, window.pendingUrl()).catch(() => undefined)
   }
 
@@ -1113,17 +1125,22 @@ export class Windows implements HubOwner {
     void this.hub
       .call(opener, 'open', [window.id, size, parent?.window ?? null, window.options['modal'] === true])
       .catch((error) => {
-        this.#opening.delete(window)
+        if (!this.#opening.delete(window) || window.isDestroyed()) return
+        if (opener.gone) {
+          this.#open(window)
+          return
+        }
         note(`opening window ${window.id} failed: ${(error as Error).message}`)
         window.closed()
       })
   }
 
   #opener(): Doc | null {
-    const focused = this.#focused?.doc
-    if (focused && !focused.gone && !focused.closing) return focused
-    for (const window of this.#windows.values()) if (window.doc && !window.doc.gone && !window.doc.closing) return window.doc
-    return null
+    const usable = (doc: Doc | null | undefined): doc is Doc => !!doc && !doc.gone && !doc.leaving
+    const focused = this.#focused && !this.#focused.isDestroyed() ? this.#focused.doc : null
+    if (usable(focused) && !focused.closing) return focused
+    const docs = [...this.#windows.values()].filter((window) => !window.isDestroyed()).map((window) => window.doc).filter(usable)
+    return docs.find((doc) => !doc.closing) ?? docs[0] ?? null
   }
 
   static readonly #blank: WindowInfo = {
@@ -1155,12 +1172,22 @@ export class Windows implements HubOwner {
   async hello(doc: Doc, hello: Hello): Promise<Welcome> {
     this.#info = hello.info
     let window = this.#byWindow.get(doc.window) ?? null
+    if (window?.destroying) {
+      this.#byWindow.delete(doc.window)
+      window.closed()
+      window = null
+    }
     if (!window && doc.boot && hello.bw !== null) {
       const asked = this.#windows.get(hello.bw) ?? null
-      if (asked && this.#opening.delete(asked)) {
+      const queued = asked ? this.#waiting.indexOf(asked) : -1
+      if (asked && asked.window === null && (this.#opening.delete(asked) || queued >= 0)) {
+        if (queued >= 0) this.#waiting.splice(queued, 1)
         window = asked
         window.bind(doc.window)
         this.#byWindow.set(doc.window, window)
+      } else {
+        this.#unbound.push({ doc, since: Date.now() })
+        this.#sweepLater()
       }
     }
     if (!window && hello.bw === null) {
@@ -1183,6 +1210,7 @@ export class Windows implements HubOwner {
       const previous = window.doc
       if (previous && previous !== doc) previous.closing = false
       window.attach(doc, hello.info)
+      if (doc.boot && window.shownUrl() !== null) doc.leaving = true
       for (const waiting of this.#waiting.splice(0)) this.#open(waiting)
     }
     return {
@@ -1321,6 +1349,7 @@ export class Windows implements HubOwner {
         if (url !== doc.url && Places.originOf(this.places.fileUrl(url)) !== Places.originOf(this.places.fileUrl(doc.url)))
           note(`a document of window ${window.id} reported ${url}, outside its origin ${Places.originOf(this.places.fileUrl(doc.url))}; it keeps ${doc.url}`)
         else doc.url = url
+        if (doc.leaving && window.pendingUrl() === url) doc.leaving = false
         window.arrived(doc.url, String(value['title'] ?? ''))
         return
       }
@@ -1343,7 +1372,8 @@ export class Windows implements HubOwner {
         window.placedAt({ x: Number(value['x']), y: Number(value['y']), width: Number(value['width']), height: Number(value['height']) })
         return
       case 'navigating':
-        doc.closing = false
+        doc.leaving = true
+        if (!window.destroying) doc.closing = false
         // the page leaves for a URL the main process gave (loadURL, loadFile, a reload): Electron says did-start-navigation
         // for those, and will-navigate only for navigations the page starts itself (which it could prevent)
         window.webContents.emit('did-start-navigation', new PreventableEvent(), this.places.fileUrl(String(value['url'] ?? '')), false, true, 1, 1)

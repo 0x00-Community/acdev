@@ -159,6 +159,7 @@ export async function start(world: IsolatedWorld | null): Promise<void> {
     return document.execCommand(command)
   }
 
+  const opening = new Set<Promise<unknown>>()
   const calls: Record<string, (...args: never[]) => unknown> = {
     navigate: (url: string) => navigate(url, boot || welcome.bw === null),
     bound: (_bw: number, title: string, url: string | null) => {
@@ -169,8 +170,9 @@ export async function start(world: IsolatedWorld | null): Promise<void> {
     reload: () => location.reload(),
     title: (title: string) => acde.setTitle(title),
     close: () => acde.close(),
-    destroy: () => {
+    destroy: async () => {
       closingFromMain = true
+      await Promise.allSettled([...opening])
       return acde.close()
     },
     activate: () => acde.requestActivate(),
@@ -220,13 +222,14 @@ export async function start(world: IsolatedWorld | null): Promise<void> {
       await open(url.startsWith('file:') ? { kind: 'open-file', url } : { kind: 'open-link', url })
     },
     open: async (id: number, size: [number, number], parent: number | null, modal: boolean) => {
-      const open = await openModule()
-      const opened = await open(
-        welcome.appId,
-        { kind: REQUEST_KIND, bw: id },
-        { newWindow: true, size, hidden: true, ...(parent !== null && { parent, modal }) },
-      )
-      return { window: opened.window ?? null }
+      const opened = openModule().then((open) =>
+        open(welcome.appId, { kind: REQUEST_KIND, bw: id }, { newWindow: true, size, hidden: true, ...(parent !== null && { parent, modal }) }))
+      opening.add(opened)
+      try {
+        return { window: (await opened).window ?? null }
+      } finally {
+        opening.delete(opened)
+      }
     },
     clipboardWrite: (text: string) => navigator.clipboard.writeText(text),
     choose: async (options: object) => {

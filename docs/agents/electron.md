@@ -111,6 +111,14 @@
   - 之后的 `BrowserWindow` 由主进程请一个开着的页面调 `acde.open(<自己>, {kind: 'electron-window', bw}, {newWindow, size, parent, modal})`; 新窗口的启动页从
     请求里拿到 `bw`, 开窗口的页面也回报窗口号, 两条路哪条先到都行.
   - 启动页拿到要载入的地址 (`loadFile` / `loadURL`) 后 `location.replace`; 换了文档 SSE 会断, 15 秒内同一窗口号的新文档 hello 上来就接上, 否则算渲染进程没了.
+  - 开新窗口要借一个页面, 所以借哪个要挑: 正在离开的文档 (`Doc.leaving`: 主进程让它 `navigate` / `reload`、启动页被交了地址、页面报了 `navigating`;
+    同文档的导航报回 `loaded` 时清掉) 不借, 调用会随它丢掉; 已经销毁的窗口不借; 优先不在关的, 都在关时借在关的 (见下). 借的文档在答复前没了, 换一个再开
+    (`#open` 重试), 不当作开失败. 都没有就排队, 下一个文档接上时开. 带 `bw` 的启动页认领正在开或还在排队、还没绑窗口的那个; 认领不了的
+    (重试时多开出来的) 当没人要的启动页, 2 秒后关.
+  - `destroy()` 不当场发给页面, 而是 `setImmediate` 之后: Zettlr 先 `closeSplashScreen()` (销毁唯一的窗口) 再同步建主窗口, 这样开主窗口的调用先到启动屏的页面,
+    页面的 `destroy` 等手上的 `open` 落定才 `acde.close()` (`opening`), 新窗口的启动页带着 `bw` 来认领. 窗口的文档正在离开时销毁它, 不发 `destroy`
+    (页面在走), 只记 `closing`, 那个文档没了就算窗口关了 (`destroying` 让随后的 `navigating` 不再把 `closing` 清掉); 之后同一个 acde 窗口来的新文档不再绑给
+    已销毁的窗口, 照没认领的启动页处理 (下一个排队的 `BrowserWindow` 收养, 没人要 2 秒后关).
   - 应用已经在跑时用户再开它: 多出来的启动页发 `second-instance` 和 `activate`, 两秒内没有 `BrowserWindow` 认领就关掉.
 - **关窗口**: 用户点关闭 → 页面的 `beforeclose` 问主进程 → `close` 事件 (可 `preventDefault`). 主进程 `win.close()` 先在主进程发 `close`, 没拦下才让页面关
   (页面自己调 `acde.window.close()` 运行时不再问 `beforeclose`). 最后一个窗口关掉: 有 `window-all-closed` 监听就发它, 否则 `app.quit()`; 运行时随后停掉后端.
@@ -210,6 +218,8 @@
 ## 缺口 (要改运行时的)
 
 - 每个 `BrowserWindow` 在桌面上是一个应用实例 (Dock 里各一个).
+- 没有窗口的应用: Electron 应用关掉最后一个窗口后可以接着跑再开窗口 (Zettlr 第一次启动, 引导窗口关掉后才起启动屏和主窗口); 运行时在应用最后一个窗口关掉时
+  停掉 `lifetime: 'app'` 的后端, 主进程就没了. 要运行时让后端 (主进程) 决定什么时候结束, 或让后端自己开窗口.
 - `MessagePort` 交给页面里的 Worker 不行 (libacde 的 Worker 还不收端口); utility 进程里没有 `MessageChannelMain` (Electron 也没有), 它的 `parentPort.postMessage` 不带端口.
 - 应用自己的 scheme 的绝对地址: 预加载按欢迎消息的 `schemes` (主进程注册过 handler 的, 不含 file/http/https) 设 `acde:window` `alias(<scheme>://, /__acde_electron/protocol/<scheme>/~)`,
   模块、fetch、样式表、字体、图片、Worker 都从 hub 取 (libacde `docs/agents/web/web-apps.md`「地址别名」). 主进程之后才注册的 scheme (`Windows.registerProtocol`
