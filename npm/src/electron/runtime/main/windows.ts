@@ -160,7 +160,7 @@ export class WebContents extends (EventEmitter as unknown as new () => NodeEmitt
 
   reload(): void {
     if (this.#window.doc) this.#window.doc.leaving = true
-    void this.#window.call('reload')
+    this.#window.tell('reload')
   }
 
   reloadIgnoringCache(): void {
@@ -284,7 +284,7 @@ export class WebContents extends (EventEmitter as unknown as new () => NodeEmitt
   setZoomFactor(factor: number): void {
     if (typeof factor !== 'number' || !(factor > 0)) throw new Error('Argument "factor" must be a number greater than 0.0')
     this.#zoom = factor
-    void this.#window.call('zoom', factor)
+    this.#window.tell('zoom', factor)
   }
 
   zoomedTo(factor: number): void {
@@ -307,15 +307,15 @@ export class WebContents extends (EventEmitter as unknown as new () => NodeEmitt
     return Promise.resolve()
   }
 
-  undo(): void { void this.#window.call('edit', 'undo') }
-  redo(): void { void this.#window.call('edit', 'redo') }
-  cut(): void { void this.#window.call('edit', 'cut') }
-  copy(): void { void this.#window.call('edit', 'copy') }
-  paste(): void { void this.#window.call('edit', 'paste') }
-  pasteAndMatchStyle(): void { void this.#window.call('edit', 'paste') }
-  delete(): void { void this.#window.call('edit', 'delete') }
-  selectAll(): void { void this.#window.call('edit', 'selectAll') }
-  unselect(): void { void this.#window.call('edit', 'unselect') }
+  undo(): void { this.#window.tell('edit', 'undo') }
+  redo(): void { this.#window.tell('edit', 'redo') }
+  cut(): void { this.#window.tell('edit', 'cut') }
+  copy(): void { this.#window.tell('edit', 'copy') }
+  paste(): void { this.#window.tell('edit', 'paste') }
+  pasteAndMatchStyle(): void { this.#window.tell('edit', 'paste') }
+  delete(): void { this.#window.tell('edit', 'delete') }
+  selectAll(): void { this.#window.tell('edit', 'selectAll') }
+  unselect(): void { this.#window.tell('edit', 'unselect') }
 
   focus(): void {
     this.#window.focus()
@@ -366,7 +366,7 @@ export class WebContents extends (EventEmitter as unknown as new () => NodeEmitt
   setIgnoreMenuShortcuts(): void {}
 
   downloadURL(url: string): void {
-    void this.#window.call('download', url)
+    this.#window.tell('download', url)
   }
 
   loaded(url: string, title: string): void {
@@ -500,8 +500,13 @@ export class BrowserWindow extends (EventEmitter as unknown as new () => NodeEmi
     if (!this.#resizable) this.#ask('mode', 'fixed')
   }
 
-  #ask(op: string, ...args: unknown[]): void {
+  /** a call on the page that nobody waits for: a page that goes away meanwhile just does not do it */
+  tell(op: string, ...args: unknown[]): void {
     if (this.doc) void this.call(op, ...args).catch(() => undefined)
+  }
+
+  #ask(op: string, ...args: unknown[]): void {
+    this.tell(op, ...args)
   }
 
   #frame(): void {
