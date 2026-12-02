@@ -1,4 +1,5 @@
 mod devd;
+mod fetch;
 mod qemu;
 mod start;
 mod stop;
@@ -14,7 +15,8 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-const HELP: &str = "Usage: acdev vm <start|status|wait|stop|view|screenshot|wake|run|kill> [options]
+const HELP: &str = "Usage: acdev vm <fetch|start|status|wait|stop|view|screenshot|wake|run|kill> [options]
+  fetch [--qcow2]                Fetch a verified Dopame OS image
   start [--image FILE]           Start a QEMU guest
   status                         Show the saved guest state and readiness
   wait [--wait SECONDS]          Wait for the guest agent (default 300 seconds)
@@ -235,6 +237,7 @@ fn command(args: &[String]) -> io::Result<i32> {
     }
     let machine = Machine::open()?;
     match (sub.as_str(), args) {
+        ("fetch", args) => fetch::run(&machine, args),
         ("start", args) => start::run(&machine, args),
         ("status", []) => Ok(machine.status()),
         ("stop", []) => stop::run(&machine),
