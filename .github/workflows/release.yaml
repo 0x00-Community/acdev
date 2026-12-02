@@ -67,6 +67,7 @@ jobs:
           - target: x86_64-unknown-linux-gnu
             runner: ubuntu-24.04
             targets: x86_64-unknown-linux-gnu,x86_64-unknown-linux-musl,aarch64-unknown-linux-musl
+          - { target: aarch64-unknown-linux-gnu, runner: ubuntu-24.04-arm, targets: aarch64-unknown-linux-gnu }
           - { target: x86_64-pc-windows-msvc, runner: windows-2025, targets: x86_64-pc-windows-msvc }
           - { target: aarch64-apple-darwin, runner: macos-15, targets: aarch64-apple-darwin }
           - { target: x86_64-apple-darwin, runner: macos-15-intel, targets: x86_64-apple-darwin }
@@ -103,8 +104,8 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('vendor/libacde-next/js/bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vendor/libacde-next/js/bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
@@ -114,19 +115,22 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends clang libclang-dev pkg-config libglib2.0-dev \
+          sudo apt-get install -y -q --no-install-recommends clang lld libclang-dev pkg-config libglib2.0-dev \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libpipewire-0.3-dev libspa-0.2-dev libfontconfig-dev
       - name: libacde's page bundle needs its js/ packages
         run: bun install --frozen-lockfile --cwd vendor/libacde-next/js
       - name: acdev (dist profile) and acdevtool
         run: |
           case $T in *-windows-*) exe=.exe ;; *) exe= ;; esac
+          if [ "$T" = aarch64-unknown-linux-gnu ]; then
+            export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C link-arg=-fuse-ld=lld"
+          fi
           cargo build --profile dist -p acdev --target "$T"
           cargo build --release --manifest-path crates/acdevtool/Cargo.toml --target "$T"
           mkdir -p "built/$T"
           cp "target/$T/dist/acdev$exe" "target/$T/release/acdevtool$exe" "built/$T/"
       - name: acdevd and acdev-agent for both guest architectures (static musl)
-        if: runner.os == 'Linux'
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: |
           mkdir -p built/vm
           for arch in x86_64 aarch64; do
@@ -149,7 +153,7 @@ jobs:
     env:
       V: ${{ needs.plan.outputs.version }}
       SHA: ${{ needs.plan.outputs.sha }}
-      TARGETS: x86_64-unknown-linux-gnu,x86_64-pc-windows-msvc,aarch64-apple-darwin,x86_64-apple-darwin
+      TARGETS: x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu,x86_64-pc-windows-msvc,aarch64-apple-darwin,x86_64-apple-darwin
     steps:
       - name: the private libacde-next submodule over HTTPS with the read-only token
         env:

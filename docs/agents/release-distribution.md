@@ -11,18 +11,19 @@
 - **触发**: 推送标签 `vX.Y.Z`; 或手动 `workflow_dispatch`, 输入一个已有的标签, 用这个工作流 (默认分支上的) 构建并发布那个标签的提交
   (给工作流出现之前的标签用, 如 v1.2.2). 普通推送和 PR 不跑.
 - **plan**: 标签必须是 `vX.Y.Z`, 并且等于那个提交里 `Cargo.toml` 的 `[workspace.package] version` 和 `npm/package.json` 的 `version`, 否则整个流程停下.
-- **build** (四个平台各在自己的系统上原生编, 不交叉编译; 一个失败就取消其余, `fail-fast`): `x86_64-unknown-linux-gnu` 在 `ubuntu-24.04`
-  (glibc 2.39, 同本地构建), `x86_64-pc-windows-msvc` 在 `windows-2025`, `aarch64-apple-darwin` 在 `macos-15`, `x86_64-apple-darwin` 在
+- **build** (五个平台各在自己的系统上原生编, 不交叉编译; 一个失败就取消其余, `fail-fast`): `x86_64-unknown-linux-gnu` 在 `ubuntu-24.04`,
+  `aarch64-unknown-linux-gnu` 在 `ubuntu-24.04-arm` (Linux 两格都是 glibc 2.39), `x86_64-pc-windows-msvc` 在 `windows-2025`, `aarch64-apple-darwin` 在 `macos-15`, `x86_64-apple-darwin` 在
   `macos-15-intel` (GitHub 仍提供的 Intel 镜像; `macos-13` 2025-12 退役, `macos-14` 2026-11-02 退役). 各平台编 `acdev` (`--profile dist`) 和
-  `acdevtool` (`--release`), Linux 那一格另编客户机的 `acdevd`、`acdev-agent` (x86_64、aarch64 musl), 按 `<triple>/`、`vm/` 交出 (同本地构建输出的布局).
+  `acdevtool` (`--release`), Linux x86_64 那一格另编客户机的 `acdevd`、`acdev-agent` (x86_64、aarch64 musl), 按 `<triple>/`、`vm/` 交出 (同本地构建输出的布局).
+  Linux ARM64 用 lld 链接 libacde, GNU ld 拒绝它的两个版本脚本.
   缓存: `Swatinem/rust-cache` (按目标分开, 所有 crate 共用一个 `CARGO_TARGET_DIR`) 和 bun 的安装缓存, macOS 按 10 倍计费, 靠它少编依赖.
   macOS 的 `MACOSX_DEPLOYMENT_TARGET` 是 11.0. Rust 版本和 bun 版本写在工作流的 `env` 里.
 - **私有依赖**: libacde-next 子模块、它的 blitz 子模块、Cargo 的 git 依赖 acde-scene、acss 都是私有仓库. 工作流用一个只读令牌 (secret
   `RELEASE_DEPS_TOKEN`) 取它们: 检出用它, 另把 `ssh://git@github.com/`、`git@github.com:`、`https://github.com/` 改写成带令牌的 HTTPS 地址
   (`git config --global url.*.insteadOf`), Cargo 照 `.cargo/config.toml` 用 git 命令行取, 也走这条. 不依赖 gitea.
-- **publish** (四个都成功才跑): 检出发布的那个提交 (dist.ts、release-guard.ts 用它的), 另检出工作流所在提交的 `scripts/release/`
+- **publish** (五个都成功才跑): 检出发布的那个提交 (dist.ts、release-guard.ts 用它的), 另检出工作流所在提交的 `scripts/release/`
   (pack.sh、publish.sh 用这一份, 手动重发旧标签时它比那个提交新); `pack.sh` 把各平台程序打成归档, `dist.ts --runtime` 放进版本目录并写
-  `SHA256SUMS`、`latest`、`latest.json`; 从归档起 CLI (`--help`、`acdev check`), `release-guard.ts` 查四个平台; 最后 `publish.sh` 上传.
+  `SHA256SUMS`、`latest`、`latest.json`; 从归档起 CLI (`--help`、`acdev check`), `release-guard.ts` 查五个平台; 最后 `publish.sh` 上传.
   只有上传那一步拿 R2 的密钥 (secrets `R2_ACCOUNT_ID`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`, 变量 `R2_BUCKET`). 同一时间只跑一个发布 (`concurrency: release`).
 - **`scripts/release/pack.sh VERSION BUILT OUT`**: `BUILT` 里每个 `<triple>/` 的 `acdev[.exe]`、`acdevtool[.exe]` 各打一个 `acdevrt-<triple>`、
   `acdevtools-<triple>` (格式按 triple, 见下「压缩格式」), `BUILT/vm/` 的四个客户机程序打成 `acdev-guest-<版本>.tar.gz`; ustar、属主 0、
@@ -35,7 +36,7 @@
   单个 PUT 传整个文件: R2 的 S3 单次上传上限是 5 GiB 少 5 MiB (Cloudflare R2 文档「Limits」), 运行时最大的约 180 MB; wrangler 的 300 MiB 上限与此无关.
   版本目录的文件 `Cache-Control: public, max-age=3600` (还没当过 latest 时可能被替换), 根上的文件 `public, max-age=0, must-revalidate`.
 
-一次发布、一个版本号, 把四个平台的 `acdevrt-<triple>` (运行时)、`acdevtools-<triple>` (宿主小工具 `acdevtool`)、客户机程序
+一次发布、一个版本号, 把五个平台的 `acdevrt-<triple>` (运行时)、`acdevtools-<triple>` (宿主小工具 `acdevtool`)、客户机程序
 `acdev-guest-<版本>.tar.gz` (两个架构的 acdevd 和客户机代理)、SDK `acde-api-<版本>.tar.gz`、`acdev` 命令行和安装器一起放进
 `dl.0x00.community/agentcomputer/acdev/<版本>/`. 版本号是提交在仓库里的那个: `Cargo.toml` 的 `[workspace.package]` (crates/hostwin 跟着走) 和
 `npm/package.json`, 两处必须一样. libacde 和它的 `acde-scene` 等小包保留自己的版本号 (blitz 要的是 `acde-scene` 0.1).
