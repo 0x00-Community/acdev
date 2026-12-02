@@ -127,7 +127,11 @@
 - **同步调用不排队**: `sendSync` 和同步的 Node 调用阻塞页面线程, 它之前发的异步消息可能还没真正发出去; hub 不让它们等前面的序号 (`#inOrder` 的 `blocking`), 到了就处理,
   序号记为已处理, 之后到的照旧按序. 否则会死锁 (Heynote 启动时就是这样卡住的).
   `window.open` 和 `target="_blank"` 的链接交给主进程 (`setWindowOpenHandler`). 菜单按 acde 的两层菜单栏摊平 (更深的子菜单折成 `父 › 子`), 加速键换成 acde 的组合键
-  (`CmdOrCtrl` → `mod`); `Menu.popup` 和消息框在页面里画.
+  (`CmdOrCtrl` → `mod`); `Menu.popup` 和消息框在页面里画. 加速键同 Electron 在页面之后: 键先给页面, 页面没拦 (`preventDefault`)、
+  也不是它的编辑键 (文本框里打字、复制粘贴等) 时才选中菜单项 (libacde `docs/agents/runtime/layout.md`「菜单快捷键」), 主进程和宿主都不先截.
+  `registerAccelerator: false` 的项照样显示加速键, 但菜单项带 `registerShortcut: false`, 按键不选中它; 这个选项同 Electron 只在 Linux / Windows
+  生效 (`electron.d.ts` 标 `@platform linux,win32`), 主进程在 macOS 上 (`process.platform`) 仍登记 (`MenuItem.registers`). 标准编辑的 role 项
+  (复制、粘贴、撤销、全选) 在文本框里由页面的编辑默认动作做 (结果同 role 项), 别处才走 role 项的 `edit` 调用.
 - **几何和显隐** (libacde 的 `acde.window.setBounds` / `setSizeLimits` / `center` / `show` / `hide` / `bounds`): 包的清单写 `window.hidden: true`, 新窗口也带
   `hidden: true` 开, 所以每个窗口都藏着开. 第一个应用文档接上时 (`#placeFirst`, 不在启动页上做: 启动页还没接上 SSE 就跳走了, 发过去的调用会丢) 按选项发
   尺寸限制、`width` / `height` (当内容区尺寸, 窗框由 acde 另加)、`x` / `y` (没给就 `center`)、`resizable: false`; 之后 `show !== false` 的窗口在页面载完时

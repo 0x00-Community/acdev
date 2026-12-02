@@ -2,7 +2,8 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { Codec } from '../../src/electron/runtime/codec.ts'
 import { Places } from '../../src/electron/runtime/main/config.ts'
 import { LISTENING, electronModule, originalFs, packagedArgv } from '../../src/electron/runtime/main/index.ts'
-import { appMenus, shortcutOf } from '../../src/electron/runtime/menus.ts'
+import { appMenus, shortcutOf, type AppMenuItemWire } from '../../src/electron/runtime/menus.ts'
+import { MenuItem } from '../../src/electron/runtime/main/menu.ts'
 import { ElectronShim } from '../../src/electron/shim.ts'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -62,7 +63,7 @@ describe('menus and accelerators', () => {
 
   test('the menu bar keeps two levels: deeper submenus fold into their parent with a › path', () => {
     const node = (id: string, label: string, more: Partial<MenuNode> = {}): MenuNode => ({
-      id, label, type: 'normal', accelerator: null, enabled: true, visible: true, checked: false, role: null, submenu: null, ...more,
+      id, label, type: 'normal', accelerator: null, registerAccelerator: true, enabled: true, visible: true, checked: false, role: null, submenu: null, ...more,
     })
     const picked: string[] = []
     const menus = appMenus([
@@ -85,6 +86,24 @@ describe('menus and accelerators', () => {
     ;(file[0] as { onSelect(): void }).onSelect()
     expect(picked).toEqual(['open'])
   })
+
+  test('an accelerator that is not registered is shown but takes no key', () => {
+    const node = (id: string, more: Partial<MenuNode> = {}): MenuNode => ({
+      id, label: id, type: 'normal', accelerator: 'CmdOrCtrl+K', registerAccelerator: true, enabled: true, visible: true, checked: false, role: null, submenu: null, ...more,
+    })
+    const [menu] = appMenus([{ ...node('m'), type: 'submenu', accelerator: null, submenu: [node('bound'), node('shown', { registerAccelerator: false })] }], 'Probe', () => {})
+    const [bound, shown] = menu!.items as readonly AppMenuItemWire[]
+    expect([bound!.shortcut, bound!.registerShortcut]).toEqual(['mod+k', undefined])
+    expect([shown!.shortcut, shown!.registerShortcut]).toEqual(['mod+k', false])
+  })
+
+  test('registerAccelerator: false holds on Linux and Windows; macOS registers every accelerator, as Electron does', () => {
+    expect([MenuItem.registers(false, 'linux'), MenuItem.registers(false, 'win32'), MenuItem.registers(false, 'darwin'), MenuItem.registers(true, 'linux')])
+      .toEqual([false, false, true, true])
+    const item = new MenuItem({ label: 'Shown', accelerator: 'CmdOrCtrl+K', registerAccelerator: false })
+    expect(item.node().registerAccelerator).toBe(process.platform === 'darwin')
+  })
+
 })
 
 describe('where the app\'s files are for its windows', () => {

@@ -86,6 +86,7 @@ export interface MenuNode {
   readonly label: string
   readonly type: 'normal' | 'separator' | 'submenu' | 'checkbox' | 'radio'
   readonly accelerator: string | null
+  readonly registerAccelerator: boolean
   readonly enabled: boolean
   readonly visible: boolean
   readonly checked: boolean

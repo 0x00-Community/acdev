@@ -53,12 +53,17 @@ export class MenuItem {
     if (this.submenu) this.submenu.parentItem = this
   }
 
+  static registers(registerAccelerator: boolean, platform: string): boolean {
+    return registerAccelerator || platform === 'darwin'
+  }
+
   node(): MenuNode {
     return {
       id: this.id,
       label: this.label,
       type: this.type,
       accelerator: this.accelerator,
+      registerAccelerator: MenuItem.registers(this.registerAccelerator, process.platform),
       enabled: this.enabled,
       visible: this.visible,
       checked: this.checked,

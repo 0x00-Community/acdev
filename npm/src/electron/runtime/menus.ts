@@ -4,6 +4,7 @@ export interface AppMenuItemWire {
   readonly id: string
   readonly label: string
   readonly shortcut?: string
+  readonly registerShortcut?: boolean
   readonly checked?: boolean
   readonly disabled?: boolean
   onSelect?(): void
@@ -65,6 +66,7 @@ function flatten(nodes: readonly MenuNode[], prefix: string, pick: (id: string) 
       id: node.id,
       label,
       ...(shortcut && { shortcut }),
+      ...(shortcut && !node.registerAccelerator && { registerShortcut: false }),
       ...((node.type === 'checkbox' || node.type === 'radio') && { checked: node.checked }),
       ...(!node.enabled && { disabled: true }),
       onSelect: () => pick(node.id),
