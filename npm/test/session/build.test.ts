@@ -30,7 +30,7 @@ describe('acdev dev with a stand-in acdert', () => {
       expect(dev.entries().find((e) => e.got)?.got).toEqual({ type: 'hello', role: 'dev' })
       const started = await until('the stand-in', () => dev.entries().find((e) => e.argv))
       expect(started.argv).toEqual(['desktop', 'dopame'])
-      expect(started.path).toBe([join(alpha, '.acde'), join(beta, '.acde'), '/inherited'].join(delimiter))
+      expect(started.path).toBe([dev.out(alpha), dev.out(beta), '/inherited'].join(delimiter))
 
       const webs = await dev.tool(['webs'], alpha)
       expect(webs.stdout).toContain('alpha#7  app      alpha  7       Alpha')
@@ -142,7 +142,7 @@ describe('acdev dev with a stand-in acdert', () => {
       await Bun.sleep(400)
       const reloads = dev.entries().filter((e) => e.got?.['type'] === 'reload').map((e) => e.got)
       expect(reloads).toEqual([{ type: 'reload', app: 'alpha', backend: false }])
-      expect(readFileSync(join(alpha, '.acde/web/index.html'), 'utf8')).toContain('changed')
+      expect(readFileSync(join(dev.out(alpha), 'web/index.html'), 'utf8')).toContain('changed')
       const marked = await until('the reload mark', () =>
         (JSON.parse(readFileSync(file, 'utf8')) as Session).reloaded)
       expect(marked).toEqual({ console: 2, network: 1 })
@@ -301,7 +301,7 @@ describe('acdev dev with a stand-in acdert', () => {
     }
   }, 60_000)
 
-  test('a build that fails in the bundler leaves the last good build in .acde and nothing beside it; the failure '
+  test('a build that fails in the bundler leaves the last good build in its build folder and nothing beside it; the failure '
     + 'does not set off another build', async () => {
     const base = tmp()
     const page = '<!doctype html><title>x</title><script type="module" src="./main.js"></script><p>x</p>'
@@ -309,7 +309,7 @@ describe('acdev dev with a stand-in acdert', () => {
     writeFileSync(join(alpha, 'index.html'), page)
     const dev = start([], alpha)
     const builds = () => dev.entries().filter((e) => e.got?.['type'] === 'build').map((e) => e.got!)
-    const out = join(alpha, '.acde')
+    const out = dev.out(alpha)
     try {
       await until('the session file', () => existsSync(dev.file))
       const good = readdirSync(join(out, 'web')).sort()

@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { devOut } from '../../src/paths.ts'
 import { DevClient, type Message } from '../../src/session/ipc.ts'
 import type { Session } from '../../src/session/sessions.ts'
 import { env, fakeAcdert, tmp, WINDOWS } from '../helpers.ts'
@@ -20,11 +22,14 @@ export function start(args: string[], cwd: string, extra: Record<string, string>
   const acdert = fakeAcdert(root)
   writeFileSync(log, '')
   const vars = {
-    TMPDIR: root, XDG_RUNTIME_DIR: root, ACDEV_RUNTIME: acdert, FAKE_ACDERT_LOG: log, ACDE_PATH: '/inherited', ...extra,
+    TMPDIR: root, XDG_RUNTIME_DIR: root, XDG_CACHE_HOME: join(root, 'cache'), ACDEV_RUNTIME: acdert, FAKE_ACDERT_LOG: log,
+    ACDE_PATH: '/inherited', ...extra,
   }
+  const childEnv = env(vars)
   const child = Bun.spawn([process.execPath, CLI, 'dev', ...args], {
-    cwd, env: env(vars), stdout: 'pipe', stderr: 'pipe',
+    cwd, env: childEnv, stdout: 'pipe', stderr: 'pipe',
   })
+  const out = (dir: string) => devOut(dir, { platform: process.platform, env: childEnv, home: homedir() })
   const output = Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])
     .then(([o, e]) => o + e)
   const entries = () =>
@@ -57,5 +62,5 @@ export function start(args: string[], cwd: string, extra: Record<string, string>
     }
     return child.exited
   }
-  return { child, output, entries, tool, root, sessions, file, stop }
+  return { child, output, entries, tool, root, sessions, file, stop, out }
 }
