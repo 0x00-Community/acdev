@@ -203,7 +203,7 @@
   (`present.rs` `framed`) 把 render 的 `Decoration` 场景和下移了窗框高度的页面画进同一张纹理, 合成器只看到一层. 命中在窗框上
   (`Hit.bar`) 时页面收不到指针 (收 `pointerleave`); 三个按钮按下和松开在同一个上时发 `framebutton`; 标题栏 (按钮区外) 移动、四边 4 px /
   四角 10 px 改大小, 由 `Entry::grab_hints(&State.theme)` 和页面的 hint (下移窗框高度) 合成, 窗框的优先. `contentOffset` 是 `[0, H]`, 输入法候选框也加 `H`.
-  **窗框上的菜单** (单应用会话, 没有桌面显示菜单时; Broker 的 `framesMenus` 是 `options.standalone`): 应用 `setMenus` 时 Broker 绑定菜单项的快捷键 (menu 级, 见「全局快捷键」), 并把整份菜单
+  **窗框上的菜单** (单应用会话, 没有桌面显示菜单时; Broker 的 `framesMenus` 是 `options.standalone`): 应用 `setMenus` 时 Broker 把整份菜单
   (JSON) 交给 `Shell::set_menus` (`shell/menu.rs` 解析; 没有 `onSelect` 的项当禁用), 存在 `Entry.menus`. `Bar.menus` 是各菜单名, 画在按钮后面
   (`Bar::menus_start`: Mac 样式在三个圆点后, Windows 样式在左边), 标题让到菜单右边 (居中的标题放不下时往右挪, 再不行截断). 出帧线程画标题栏时
   算出各菜单名的矩形写回 `Entry.menu_labels` (需要字体排版, 只有出帧线程有 `Decoration`); 标题栏的移动 hint 从最后一个菜单名右边开始, 按在菜单名上
@@ -213,6 +213,7 @@
   就选中 (`menuselect {window, key: 菜单 id, title: 项 id}` → Broker 调应用窗口的 `menu`, 和桌面的 `invokeMenu` 一样); 按在打开的菜单名上或别处关上
   (这一下不给页面); 指针移到另一个菜单名上换过去; 上下键在可选的项间移动 (跳过分隔线和禁用项, 首尾相接), 左右键换菜单, 回车 / 空格选中, Esc 关上;
   开着时键、滚轮、指针移动都不给页面; 宿主窗口失焦时关上. `Shell::menus(window)` 是给 inspect 的 JSON (菜单名和打开的列表, 窗口坐标).
+  菜单项的快捷键不在宿主登记: 键先给页面, 页面没处理的才由页面线程选中菜单项 (libacde `docs/agents/runtime/layout.md`「菜单快捷键」), 所以这里画的菜单和桌面画的菜单按键规则相同.
   **双击标题栏**: 左键按在最上面的 hint 是「没有 edges」的地方 (运行时的标题栏, 或 `frame: false` 页面自己给的标题区) 时由 `State::press` 数次数
   (src/model `Clicks`: 同一个窗口、平台双击时间内、平台双击矩形内; Windows 是 `GetDoubleClickTime` / `SM_CXDOUBLECLK`, headless 和 winit 是
   500 ms、4 × 4); 第二下按照桌面声明的动作 (`State.double_click`, model `DoubleClick`: `fill` 铺满 / 还原, `minimize`, `none`; 默认 `fill`)

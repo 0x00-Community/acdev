@@ -129,9 +129,10 @@ interface AppMenuItem {
   id: string
   label: string
   shortcut?: string
+  registerShortcut?: boolean
   checked?: boolean
   disabled?: boolean
-  onSelect?(): void | Promise<void>
+  onSelect?(event: { shortcut: boolean }): void | Promise<void>
 }
 
 interface WindowApp {
