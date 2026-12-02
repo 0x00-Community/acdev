@@ -129,3 +129,12 @@ LICENSE                           CLI 许可证
 `cargo install --locked --root "$prefix" --version '=2.0.0' acdev`，从仓库以外运行安装的程序，
 检查 `--version`、应用目录里的 `check` 和 `run` 执行的模块输出。v2 包图里的裸模块导入要检查结果文本：
 运行时可能在打印未处理异常之后以 0 退出。无 Node/Bun 的源码安装也要通过。标签与 R2 安装包仍按上面的流程验证。
+
+Cargo 安装两个程序到同一 `bin/`：`acdev` 调用旁边的 `acde cli`，`acde` 是运行时。
+两者都不需要安装源目录。模板、schema、SDK 和 check 校验器嵌在运行时里。SDK 清单版本跟 R2 的 SDK 一样取本次发布版本。
+修改模板、SDK 子模块或 validator 输入后，指定锁定版本的 `ACDEV_ESBUILD` 并运行
+`python3 scripts/cli/package-assets.py`，提交生成的两份压缩资源。`--check` 校验解压后的内容。
+
+从 Cargo 归档验证本地安装（默认 target 目录）：`cargo package --workspace` 之后运行
+`python3 scripts/release/test-cargo-install.py target/package/acdev-2.0.0.crate target/package/acde-hostwin-2.0.0.crate`。
+测试只把 hostwin 指向同批归档，在删除解包目录后验证命令行。

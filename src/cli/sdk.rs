@@ -121,15 +121,16 @@ fn version(file: &Path) -> Result<Option<String>, String> {
     Ok(json(file)?["version"].as_str().map(str::to_owned))
 }
 
-fn show(root: &Path, dir: &Path) -> Result<String, String> {
+fn show(assets: &crate::assets::Assets, dir: &Path) -> Result<String, String> {
     let file = dir.join("package.json");
     if !file.exists() {
         return Err(format!("sdk: no package.json in {}: run it in a project directory, or pass one (acdev new <name> creates a project)", dir.display()));
     }
     let pkg = json(&file)?;
-    let sdk = paired(root)?;
+    let sdk = paired(&assets.root)?;
     let paired = version(&sdk.join("package.json"))?.unwrap_or_else(|| "undefined".into());
-    let here = format!("this acdev: {paired} ({}, copied into the project as {LOCAL})", shown(&sdk));
+    let source = if assets.is_embedded() && setting("ACDEV_SDK").is_none() { "embedded SDK".into() } else { shown(&sdk) };
+    let here = format!("this acdev: {paired} ({source}, copied into the project as {LOCAL})");
     let spec = ["devDependencies", "dependencies"].iter().find_map(|key| pkg[*key][NAME].as_str());
     let Some(spec) = spec else {
         return Ok(format!("project: none\n{here}\nrun acdev sdk update to add it"));
@@ -177,8 +178,8 @@ pub(crate) fn run(args: &[String]) -> i32 {
         {
             return Err(format!("sdk: {arg} is not a subcommand or a directory: use acdev sdk show [directory]"));
         }
-        let root = normalized(&setting("ACDEV_CLI_ROOT").ok_or("acdev sdk requires the acdev launcher")?);
-        show(&root, &dir)
+        let assets = crate::assets::Assets::load().map_err(|e| e.to_string())?;
+        show(&assets, &dir)
     })();
     match result {
         Ok(text) => {

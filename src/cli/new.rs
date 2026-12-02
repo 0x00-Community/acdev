@@ -330,16 +330,10 @@ fn create(mut opts: Options) -> Result<()> {
     if ask && !opts.git && !in_repo(&dir) && Command::new("git").arg("--version").output().is_ok() {
         opts.git = confirm("Start a git repository?", true)?;
     }
-    let root = if let Some(root) = env::var_os("ACDEV_CLI_ROOT") {
-        PathBuf::from(root)
-    } else {
-        let exe = env::current_exe()?;
-        let installed = exe.parent().and_then(Path::parent).ok_or("cannot locate acdev templates")?.join("lib/acdev");
-        if installed.is_dir() { installed } else { PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("npm") }
-    };
+    let assets = crate::assets::Assets::load()?;
     let staging = tempfile::tempdir()?;
     let stage = staging.path().join(dir.file_name().ok_or("a project directory needs a name")?);
-    builtin(&root, &stage, template, id, label, pm, opts.backend)?;
+    builtin(&assets.root, &stage, template, id, label, pm, opts.backend)?;
     publish(&stage, &dir)?;
     if install {
         for action in ["lock", "install"] {

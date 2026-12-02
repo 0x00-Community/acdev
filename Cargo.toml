@@ -22,7 +22,7 @@ license.workspace = true
 repository.workspace = true
 description = "Developer CLI and native host runtime for Dopame OS applications"
 publish = ["crates-io"]
-include = ["/src/**", "/scripts/pm/install.mjs", "/LICENSE", "/README.md"]
+include = ["/src/**", "/scripts/pm/install.mjs", "/scripts/cli/build.mjs", "/scripts/cli/assets.tar.gz", "/scripts/cli/check.mjs.gz", "/LICENSE", "/README.md"]
 # the build script lives in src/ so the repository root stays small
 build = "src/build.rs"
 
@@ -30,7 +30,13 @@ build = "src/build.rs"
 name = "acde"
 path = "src/main.rs"
 
+[[bin]]
+name = "acdev"
+path = "src/cli/launcher.rs"
+
 [dependencies]
+flate2 = "1"
+tar = "0.4"
 libacde = "=1.1.2"
 acde-hostwin = { path = "crates/hostwin", version = "=2.0.0" }
 # doctor.rs: draws a test frame on the GPU

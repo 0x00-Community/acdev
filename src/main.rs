@@ -1,3 +1,5 @@
+#[path = "cli/assets.rs"]
+mod assets;
 #[path = "cli/build.rs"]
 mod build;
 #[cfg(target_os = "macos")]
