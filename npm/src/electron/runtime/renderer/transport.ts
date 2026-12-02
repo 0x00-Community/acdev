@@ -138,8 +138,8 @@ export class Transport {
     return (await this.#post({ op: 'close', doc: this.doc })) === true
   }
 
-  menu(item: string): void {
-    void this.#post({ op: 'menu', doc: this.doc, item }).catch(() => undefined)
+  menu(item: string, accelerator: boolean): void {
+    void this.#post({ op: 'menu', doc: this.doc, item, accelerator }).catch(() => undefined)
   }
 
   async #post(message: FromPage): Promise<unknown> {

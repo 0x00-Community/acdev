@@ -72,7 +72,7 @@ export type FromPage =
   | { readonly op: 'reply'; readonly doc: string; readonly id: number; readonly ok: boolean; readonly value: string }
   | { readonly op: 'event'; readonly doc: string; readonly name: string; readonly data: string }
   | { readonly op: 'close'; readonly doc: string }
-  | { readonly op: 'menu'; readonly doc: string; readonly item: string }
+  | { readonly op: 'menu'; readonly doc: string; readonly item: string; readonly accelerator?: boolean }
   | { readonly op: 'node'; readonly doc: string; readonly seq: number; readonly module: string; readonly member: string; readonly args: string; readonly blocking?: true }
 
 export type ToPage =

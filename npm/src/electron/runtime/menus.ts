@@ -7,7 +7,7 @@ export interface AppMenuItemWire {
   readonly registerShortcut?: boolean
   readonly checked?: boolean
   readonly disabled?: boolean
-  onSelect?(): void
+  onSelect?(event?: { readonly shortcut: boolean }): void
 }
 
 export interface AppMenuWire {
@@ -46,7 +46,7 @@ export function cleanLabel(label: string): string {
   return label.replace(/&&/g, '\u0000').replace(/&/g, '').replace(/\u0000/g, '&')
 }
 
-function flatten(nodes: readonly MenuNode[], prefix: string, pick: (id: string) => void): AppMenuWire['items'] {
+function flatten(nodes: readonly MenuNode[], prefix: string, pick: (id: string, accelerator: boolean) => void): AppMenuWire['items'] {
   const out: (AppMenuWire['items'][number])[] = []
   for (const node of nodes) {
     if (!node.visible) continue
@@ -69,14 +69,14 @@ function flatten(nodes: readonly MenuNode[], prefix: string, pick: (id: string) 
       ...(shortcut && !node.registerAccelerator && { registerShortcut: false }),
       ...((node.type === 'checkbox' || node.type === 'radio') && { checked: node.checked }),
       ...(!node.enabled && { disabled: true }),
-      onSelect: () => pick(node.id),
+      onSelect: (event) => pick(node.id, event?.shortcut === true),
     })
   }
   while (out.length > 0 && 'type' in out[out.length - 1]!) out.pop()
   return out
 }
 
-export function appMenus(nodes: readonly MenuNode[], appName: string, pick: (id: string) => void): AppMenuWire[] {
+export function appMenus(nodes: readonly MenuNode[], appName: string, pick: (id: string, accelerator: boolean) => void): AppMenuWire[] {
   const menus: AppMenuWire[] = []
   const loose: MenuNode[] = []
   for (const node of nodes) {

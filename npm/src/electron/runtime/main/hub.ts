@@ -28,7 +28,7 @@ export interface HubOwner {
   sync(doc: Doc, channel: string, args: unknown[]): unknown
   event(doc: Doc, name: string, data: unknown): void
   close(doc: Doc): Promise<boolean>
-  menu(doc: Doc, item: string): void
+  menu(doc: Doc, item: string, accelerator: boolean): void
   disconnected(doc: Doc): void
   protocol(scheme: string, request: Request): Promise<Response> | null
   node(doc: Doc, module: string, member: string, args: unknown[]): Promise<unknown>
@@ -298,7 +298,7 @@ export class Hub {
         return answer(true, await this.#owner.close(doc))
       case 'menu':
         answer(true, null)
-        return this.#owner.menu(doc, message.item)
+        return this.#owner.menu(doc, message.item, message.accelerator === true)
     }
   }
 }

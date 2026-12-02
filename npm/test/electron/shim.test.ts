@@ -3,7 +3,7 @@ import { Codec } from '../../src/electron/runtime/codec.ts'
 import { Places } from '../../src/electron/runtime/main/config.ts'
 import { LISTENING, electronModule, originalFs, packagedArgv } from '../../src/electron/runtime/main/index.ts'
 import { appMenus, shortcutOf, type AppMenuItemWire } from '../../src/electron/runtime/menus.ts'
-import { MenuItem } from '../../src/electron/runtime/main/menu.ts'
+import { Menu, MenuItem } from '../../src/electron/runtime/main/menu.ts'
 import { ElectronShim } from '../../src/electron/shim.ts'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -87,14 +87,19 @@ describe('menus and accelerators', () => {
     expect(picked).toEqual(['open'])
   })
 
-  test('an accelerator that is not registered is shown but takes no key', () => {
+  test('an accelerator that is not registered is shown but takes no key, and a shortcut tells main it was one', () => {
     const node = (id: string, more: Partial<MenuNode> = {}): MenuNode => ({
       id, label: id, type: 'normal', accelerator: 'CmdOrCtrl+K', registerAccelerator: true, enabled: true, visible: true, checked: false, role: null, submenu: null, ...more,
     })
-    const [menu] = appMenus([{ ...node('m'), type: 'submenu', accelerator: null, submenu: [node('bound'), node('shown', { registerAccelerator: false })] }], 'Probe', () => {})
+    const picked: [string, boolean][] = []
+    const [menu] = appMenus([{ ...node('m'), type: 'submenu', accelerator: null, submenu: [node('bound'), node('shown', { registerAccelerator: false })] }], 'Probe',
+      (id, accelerator) => picked.push([id, accelerator]))
     const [bound, shown] = menu!.items as readonly AppMenuItemWire[]
     expect([bound!.shortcut, bound!.registerShortcut]).toEqual(['mod+k', undefined])
     expect([shown!.shortcut, shown!.registerShortcut]).toEqual(['mod+k', false])
+    bound!.onSelect!({ shortcut: true })
+    shown!.onSelect!({ shortcut: false })
+    expect(picked).toEqual([['bound', true], ['shown', false]])
   })
 
   test('registerAccelerator: false holds on Linux and Windows; macOS registers every accelerator, as Electron does', () => {
@@ -104,6 +109,13 @@ describe('menus and accelerators', () => {
     expect(item.node().registerAccelerator).toBe(process.platform === 'darwin')
   })
 
+  test('a click from a shortcut reaches main with triggeredByAccelerator', () => {
+    const seen: boolean[] = []
+    const menu = Menu.buildFromTemplate([{ id: 'go', label: 'Go', accelerator: 'F6', click: (_i: unknown, _w: unknown, event: { triggeredByAccelerator: boolean }) => seen.push(event.triggeredByAccelerator) }])
+    menu.click('go', null, true)
+    menu.click('go', null)
+    expect(seen).toEqual([true, false])
+  })
 })
 
 describe('where the app\'s files are for its windows', () => {

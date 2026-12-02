@@ -141,7 +141,7 @@ export async function start(world: IsolatedWorld | null): Promise<void> {
   }
 
   function setMenus(nodes: readonly MenuNode[]): void {
-    acde.setMenus(appMenus(nodes, document.title || welcome.appId, (id) => transport.menu(id)))
+    acde.setMenus(appMenus(nodes, document.title || welcome.appId, (id, accelerator) => transport.menu(id, accelerator)))
   }
 
   function edit(command: string): unknown {

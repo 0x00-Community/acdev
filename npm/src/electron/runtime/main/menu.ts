@@ -183,7 +183,7 @@ export class Menu extends (EventEmitter as unknown as new () => NodeEmitter) imp
     return Menu.getApplicationMenu()
   }
 
-  click(id: string, window: BrowserWindow | null): boolean {
+  click(id: string, window: BrowserWindow | null, accelerator = false): boolean {
     const item = this.getMenuItemById(id)
     if (!item || !item.enabled) return false
     if (item.type === 'checkbox') item.checked = !item.checked
@@ -193,7 +193,7 @@ export class Menu extends (EventEmitter as unknown as new () => NodeEmitter) imp
     }
     if (item.click) {
       try {
-        item.click(item, window ?? undefined, { triggeredByAccelerator: false, shiftKey: false, ctrlKey: false, altKey: false, metaKey: false })
+        item.click(item, window ?? undefined, { triggeredByAccelerator: accelerator, shiftKey: false, ctrlKey: false, altKey: false, metaKey: false })
       } catch (error) {
         note(`menu item ${JSON.stringify(item.label)}: ${(error as Error).stack ?? error}`)
       }

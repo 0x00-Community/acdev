@@ -21,7 +21,7 @@ export interface IpcHandlers {
 }
 
 export interface MenuHost {
-  applicationMenu(): { nodes(): MenuNode[]; click(id: string, window: BrowserWindow | null): boolean } | null
+  applicationMenu(): { nodes(): MenuNode[]; click(id: string, window: BrowserWindow | null, accelerator?: boolean): boolean } | null
 }
 
 export interface AppHost {
@@ -941,10 +941,10 @@ export class BrowserWindow extends (EventEmitter as unknown as new () => NodeEmi
     return this.#windows.menus.applicationMenu()?.nodes() ?? []
   }
 
-  menuClick(id: string): boolean {
-    const own = this.#menu as { click(id: string, window: BrowserWindow | null): boolean } | null | undefined
-    if (own) return own.click(id, this)
-    return this.#windows.menus.applicationMenu()?.click(id, this) ?? false
+  menuClick(id: string, accelerator = false): boolean {
+    const own = this.#menu as { click(id: string, window: BrowserWindow | null, accelerator?: boolean): boolean } | null | undefined
+    if (own) return own.click(id, this, accelerator)
+    return this.#windows.menus.applicationMenu()?.click(id, this, accelerator) ?? false
   }
 
   pushMenu(): void {
@@ -1348,9 +1348,9 @@ export class Windows implements HubOwner {
     return true
   }
 
-  menu(doc: Doc, item: string): void {
+  menu(doc: Doc, item: string, accelerator: boolean): void {
     const window = this.#of(doc)
-    if (window && !window.menuClick(item)) this.#app.emitApp('menu-item', item, window)
+    if (window && !window.menuClick(item, accelerator)) this.#app.emitApp('menu-item', item, window)
   }
 
   disconnected(doc: Doc): void {
