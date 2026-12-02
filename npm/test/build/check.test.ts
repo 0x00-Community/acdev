@@ -382,7 +382,7 @@ test.skipIf(WINDOWS)('a built package keeps links inside it and refuses links ou
   expect(AppPackage.linksLeaving(dir).map((line) => line.split(' ')[0]).sort()).toEqual([join('backend', 'absolute'), join('backend', 'away')])
 })
 
-test('native addons Bun cannot load are reported with what to use instead; N-API addons pass', () => {
+test('native addons the backend cannot load are reported with what to use instead; N-API addons pass, either way they register', () => {
   const dir = tmp()
   const pkg = (at: string, json: object, files: Record<string, string | Buffer> = {}) => {
     mkdirSync(at, { recursive: true })
@@ -393,14 +393,16 @@ test('native addons Bun cannot load are reported with what to use instead; N-API
     }
   }
   const modules = join(dir, 'node_modules')
-  pkg(dir, { dependencies: { knex: '1', sharp: '1', legacy: '1' } })
+  pkg(dir, { dependencies: { knex: '1', sharp: '1', legacy: '1', keychain: '1' } })
   pkg(join(modules, 'knex'), { optionalDependencies: { 'better-sqlite3': '1' } })
   pkg(join(modules, 'better-sqlite3'), {}, { 'build/Release/better_sqlite3.node': 'ELF' })
   pkg(join(modules, 'sharp'), {}, { 'build/Release/sharp.node': Buffer.from('ELF napi_register_module_v1') })
   pkg(join(modules, 'legacy'), { dependencies: { nan: '2' } })
+  // node-addon-api's NAPI_MODULE with older headers registers from a constructor (keytar 7): N-API all the same
+  pkg(join(modules, 'keychain'), { dependencies: { 'node-addon-api': '4' } }, { 'build/Release/keychain.node': Buffer.from('Mach-O _napi_module_register') })
   expect(unloadableAddons(dir)).toEqual([
-    'backend dependency better-sqlite3 (through knex) is a native addon Bun cannot load; use bun:sqlite or node:sqlite instead',
-    'backend dependency legacy is a native addon Bun cannot load; use a pure JavaScript, WebAssembly or N-API package instead',
+    'backend dependency better-sqlite3 (through knex) is a native addon built against one runtime\'s V8 ABI rather than N-API, which the backend cannot load; use bun:sqlite or node:sqlite instead',
+    'backend dependency legacy is a native addon built against one runtime\'s V8 ABI rather than N-API, which the backend cannot load; use a pure JavaScript, WebAssembly or N-API package instead',
   ])
 })
 
