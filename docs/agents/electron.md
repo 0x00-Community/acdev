@@ -53,10 +53,21 @@
   被页面量尺寸逼着一次次在页面线程上做. 还慢的, 按大小 (采样和 V8 剖析, 原生对照): 页面线程上逼出来的重算和排版约 1 s (`RUST_LOG=perf=debug` 的
   `perf::resolve` 一次启动 60 多次 ≥ 4 ms; 一半来自 ResizeObserver 在每个改了 DOM 的任务末尾量尺寸, libacde 33f5613b 有意这样做, 一半是 VS Code 自己读排版;
   每次都整页重算, 因为 VS Code 的 `:nth-last-child(1 of …)` 让 acss 对任何 DOM 改动都整页重算); 21 MB 的 workbench.desktop.main.js 没有代码缓存,
-  经 hub 同步取回后几次整串拷贝和转码, 开发模式还要给检查器算哈希 (载入加求值约 0.8 s, 原生 0.18 s); 窗口出来之前约 1.2 s (主进程到开窗口 0.6 s, 原生 0.16 s;
-  从开窗口到 workbench.html 开始导航 0.6 s: 启动页、预加载、hello 后再跳); 隔离世界把端口消息深拷到页面 (`toMain`, 剖析里约 0.2 s, 细节没查);
-  hub 的往返只数了没计时: 一次启动页面发主进程 1800 多个 POST (端口消息 930、`ipc` 860, 没有同步的), 主进程经 SSE 回 1500 条共 15 MB, 一条消息一个请求、
-  带 base64 的 JSON. 量法: `acdev dev` 起会话, 记下调 `acde:open` 的时刻, 再用 `acdev eval vscodium` 读
+  经 hub 同步取回后几次整串拷贝和转码, 开发模式还要给检查器算哈希 (载入加求值约 0.8 s, 原生 0.18 s); 隔离世界把端口消息深拷到页面 (`toMain`, 剖析里约 0.2 s, 细节没查).
+- **窗口出来之前** (12-02 晚, 同一台机器, 负载 20–60 下交替跑, 中位数 [最小–最大]; 原生 5 次): 主进程 app ready → `willOpenNewWindow` 669 ms [555–6410] (5 次) → 206 ms [101–566] (11 次)
+  (原生 159), `willOpenNewWindow` → 渲染进程的 `code/didStartRenderer` (`code/timeOrigin` 现在是开窗口的时刻, 不再是 workbench.html 开始导航, 所以两边都看这个) 811 ms [699–2894] → 243 ms [161–558] (原生 120). 前者原来几乎全是 `dlopen`:
+  macOS 头一次载入一个新写的 Mach-O 时查它 (签名, 带 provenance 的还过 XProtect), 记住的是这个文件不是内容, `acdev dev` 每次重新打包, VSCodium 的
+  policy-watcher、spdlog、sqlite3、native-keymap 四个插件每次各要 230–450 ms, 前两个卡在 app ready 和开窗口之间, 后两个卡在开窗口之后、workbench.html
+  回给页面之前 (主进程忙着); 重新打包时留下没变的原生二进制 (`build/verified.ts`) 后每个 15–30 ms (只改这一条时开窗口那两段 193 / 363 ms, 11 次中位数).
+  后者另外少了启动页: 窗口直接开在 workbench.html 上 (见「窗口身份」), 不再停起一次页面线程. 工作台出来和扩展宿主就绪这两个总数这一轮被机器负载淹没
+  (同配置 1.5–7.6 s), 没有可比的结论.
+- **hub 的流量** (同一轮, 每次启动): 原来页面发主进程 1760–1815 个 POST (`ipc` 863、端口消息 860–914) 共 3.9–4.2 MB, 主进程经 SSE 回 1400–1505 条共 16.0 MB,
+  一条消息一个请求、带 base64 的 JSON. 现在 1415–1459 条套接字消息 (1760–1810 条, 一批平均 1.2 条) 共 2.85–3.08 MB, 回 977–1021 条消息 (1430–1500 条) 共 13.5–13.6 MB,
+  没有同步调用. 回的 13.6 MB 里 9.2 MB 是端口消息的字节 (扩展宿主和共享进程经 MessagePort 发给工作台的帧)、2.4 MB 是 `vscode:message` 的字节、1.6 MB 是
+  一个 `invoke` 的回答 (窗口配置的 JSON), 不是通道自己的开销. 单看通道 (探针应用, 单应用会话, 6 次中位数, 原来 → 现在): 300 次 100 B 的 `invoke` 79 → 42 ms,
+  每任务一个的 300 次 `send` 30 → 5 ms, 页面 ↔ utility 进程 1000 条 1 KB 端口消息 126 → 63 ms、100 条 256 KB 642 → 136 ms, 主进程连发 1000 条 10 KB 184 → 43 ms,
+  10 次 4 MB 的 `invoke` 3.4 s → 0.27 s.
+- 量法: `acdev dev` 起会话, 记下调 `acde:open` 的时刻, 再用 `acdev eval vscodium` 读
   `MonacoPerformanceMarks.getMarks()` (渲染进程) 和 `vscode.context.configuration().perfMarks` (主进程), 标记都是墙上时间; 原生的用 `--remote-debugging-port`
   从 CDP 读同样两份, `--user-data-dir` / `--extensions-dir` 指到别处.
 - **后端运行时**: 清单 `backend.runtime: 'node'` (libacde `docs/agents/web/backend.md`), 两个都有时用 Node.js 起主进程: Electron 主进程就是 Node, VS Code 要
