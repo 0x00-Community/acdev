@@ -94,8 +94,13 @@ describe('where the app\'s files are for its windows', () => {
     expect(places.pageUrl('https://example.com/')).toBeNull()
   })
 
-  test('webContents.getURL answers with the file: URL the app gave', () => {
+  test('webContents.getURL answers with the file: URL the app gave, or the URL of the app\'s own protocol', () => {
     expect(places.fileUrl('http://acde.local/sub%20dir/a.html?x=1')).toBe('file:///pkg/web/sub%20dir/a.html?x=1')
+    const served = places.fileUrl('http://acde.local/__acde_electron/protocol/vscode-file/vscode-app/out/index.html?a=1#b')
+    expect(served).toBe('vscode-file://vscode-app/out/index.html?a=1#b')
+    expect([Places.originOf(served), Places.originOf('file:///pkg/web/index.html'), Places.originOf('https://x.dev/a')]).toEqual([
+      'vscode-file://vscode-app', 'file://', 'https://x.dev',
+    ])
   })
 })
 

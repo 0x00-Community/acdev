@@ -56,6 +56,16 @@ export class Places {
     return null
   }
 
+  static originOf(url: string): string {
+    try {
+      const parsed = new URL(url)
+      if (parsed.protocol === 'file:') return 'file://'
+      return parsed.origin !== 'null' ? parsed.origin : `${parsed.protocol}//${parsed.host}`
+    } catch {
+      return ''
+    }
+  }
+
   fileUrl(page: string): string {
     let url: URL
     try {
@@ -64,6 +74,8 @@ export class Places {
       return page
     }
     if (url.origin !== ORIGIN) return page
+    const served = /^\/__acde_electron\/protocol\/([a-z][a-z0-9+.-]*)\/([^/]*)(\/.*)?$/i.exec(url.pathname)
+    if (served) return `${served[1]}://${served[2]}${served[3] ?? '/'}${url.search}${url.hash}`
     const file = pathToFileURL(path.join(this.#root, decodeURIComponent(url.pathname)))
     file.search = url.search
     file.hash = url.hash

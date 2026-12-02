@@ -65,8 +65,12 @@ export class WebContents extends (EventEmitter as unknown as new () => NodeEmitt
     const contents = this
     this.mainFrame = {
       get url() { return contents.getURL() },
-      routingId: 1, processId: window.id, frameTreeNodeId: 1, name: '', top: null, parent: null, frames: [], framesInSubtree: [],
+      get origin() { return Places.originOf(contents.getURL()) },
+      get top() { return contents.mainFrame },
+      get framesInSubtree() { return [contents.mainFrame] },
+      routingId: 1, processId: window.id, frameTreeNodeId: 1, frameToken: 'main', name: '', parent: null, frames: [], detached: false,
       send: (channel: string, ...args: unknown[]) => contents.send(channel, ...args),
+      postMessage: (channel: string, message: unknown, transfer?: unknown[]) => contents.postMessage(channel, message, transfer),
       executeJavaScript: (code: string) => contents.executeJavaScript(code),
       isDestroyed: () => contents.isDestroyed(),
     }
@@ -1135,7 +1139,7 @@ export class Windows implements HubOwner {
     const contents = window.webContents
     return {
       sender: contents,
-      senderFrame: { url: this.places.fileUrl(doc.url), processId: window.id, routingId: 1, frameTreeNodeId: 1, top: null, name: '', origin: 'file://' },
+      senderFrame: this.#frame(window, doc),
       frameId: 1,
       processId: window.id,
       ports: [],
@@ -1144,6 +1148,33 @@ export class Windows implements HubOwner {
       preventDefault() {},
       defaultPrevented: false,
     }
+  }
+
+  #frame(window: BrowserWindow, doc: Doc): object {
+    const url = this.places.fileUrl(doc.url)
+    const contents = window.webContents
+    const frame = {
+      url,
+      origin: Places.originOf(url),
+      processId: window.id,
+      routingId: 1,
+      frameTreeNodeId: 1,
+      frameToken: 'main',
+      name: '',
+      top: null as unknown,
+      parent: null,
+      frames: [],
+      framesInSubtree: [] as unknown[],
+      detached: false,
+      visibilityState: 'visible',
+      isDestroyed: () => contents.isDestroyed(),
+      send: (channel: string, ...args: unknown[]) => contents.send(channel, ...args),
+      postMessage: (channel: string, message: unknown, transfer?: unknown[]) => contents.postMessage(channel, message, transfer),
+      executeJavaScript: (code: string) => contents.executeJavaScript(code),
+    }
+    frame.top = frame
+    frame.framesInSubtree = [frame]
+    return frame
   }
 
   #of(doc: Doc): BrowserWindow | null {
