@@ -52,7 +52,7 @@ export class ElectronShim {
     }
     const one = async (entry: string, target: 'node' | 'browser', external: string[]) => {
       const built = await Bun.build({
-        entrypoints: [join(here, 'runtime', entry)], target, format: 'esm', external, minify: { syntax: true },
+        entrypoints: [join(here, 'runtime', entry)], target, format: 'esm', external, minify: { syntax: true, whitespace: true },
         plugins: target === 'browser' ? [browserNode] : [],
         define: target === 'browser' ? { process: 'globalThis.__acdeElectronProcess' } : {},
       })
