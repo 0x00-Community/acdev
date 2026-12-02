@@ -203,7 +203,29 @@ export function electronModule(config: ShimConfig): Record<string, unknown> {
   return electron
 }
 
+function originalFs(): void {
+  const hooks = process.getBuiltinModule('node:module') as unknown as {
+    registerHooks?: (hooks: { resolve(specifier: string, context: unknown, next: (specifier: string, context: unknown) => unknown): unknown }) => void
+  }
+  const named = (specifier: string) => specifier === 'original-fs' || specifier === 'node:original-fs'
+  if (hooks.registerHooks) {
+    hooks.registerHooks({
+      resolve: (specifier, context, next) => (named(specifier) ? { url: 'node:fs', format: 'builtin', shortCircuit: true } : next(specifier, context)),
+    })
+    return
+  }
+  const bun = (globalThis as unknown as { Bun?: { plugin(plugin: object): void } }).Bun
+  const fs = process.getBuiltinModule('node:fs')
+  bun?.plugin({
+    name: 'electron-original-fs',
+    setup(build: { module(name: string, load: () => object): void }) {
+      for (const name of ['original-fs', 'node:original-fs']) build.module(name, () => ({ exports: fs, loader: 'object' }))
+    },
+  })
+}
+
 export async function start(config: ShimConfig): Promise<void> {
+  originalFs()
   const electron = electronModule(config)
   ;(globalThis as Record<symbol, unknown>)[Symbol.for(GLOBAL)] = electron
   process.on('uncaughtException', (error) => note(`uncaught exception in the main process: ${error.stack ?? error}`))
