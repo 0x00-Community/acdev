@@ -176,6 +176,8 @@ pub(crate) enum HostEvent {
 }
 
 pub(crate) trait Handler {
+    #[cfg(target_os = "linux")]
+    fn app_id(&self) -> &str;
     fn size(&mut self, monitor: Option<&Monitor>) -> [f64; 2];
     fn started(&mut self, host: &dyn Host, proxy: Proxy, monitor: Option<Monitor>, size: (u32, u32), scale: f64);
     fn event(&mut self, host: &dyn Host, event: HostEvent);

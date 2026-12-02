@@ -220,6 +220,8 @@ struct Lock {
 
 #[derive(Default)]
 struct App {
+    #[cfg(target_os = "linux")]
+    app_id: String,
     main: Option<Main>,
     pointer: (f64, f64),
     hover: Option<u32>,
@@ -250,7 +252,7 @@ enum MenuHit {
     Outside,
 }
 
-pub(crate) fn run(main: impl FnOnce() -> i32 + Send + 'static) -> i32 {
+pub(crate) fn run(app_id: String, main: impl FnOnce() -> i32 + Send + 'static) -> i32 {
     let gpu = match Gpu::open() {
         Ok(g) => Arc::new(g),
         Err(e) => {
@@ -273,7 +275,15 @@ pub(crate) fn run(main: impl FnOnce() -> i32 + Send + 'static) -> i32 {
         log::error!("host window: already started");
         return 1;
     }
-    let app = App { main: Some(Box::new(main)), devtools: crate::dev::DevtoolsKey::from_env(), ..App::default() };
+    #[cfg(not(target_os = "linux"))]
+    let _ = app_id;
+    let app = App {
+        #[cfg(target_os = "linux")]
+        app_id,
+        main: Some(Box::new(main)),
+        devtools: crate::dev::DevtoolsKey::from_env(),
+        ..App::default()
+    };
     let code = match platform::run(Box::new(app)) {
         Ok(code) => code,
         Err(e) => {
@@ -300,6 +310,11 @@ pub(crate) fn size_from_env() -> Option<[f64; 2]> {
 }
 
 impl Handler for App {
+    #[cfg(target_os = "linux")]
+    fn app_id(&self) -> &str {
+        &self.app_id
+    }
+
     fn size(&mut self, monitor: Option<&Monitor>) -> [f64; 2] {
         size_from_env().unwrap_or_else(|| monitor.map_or(DESKTOP, |m| [DESKTOP[0].min(m.size[0] * 0.9), DESKTOP[1].min(m.size[1] * 0.85)]))
     }

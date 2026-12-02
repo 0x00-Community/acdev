@@ -59,9 +59,36 @@ fn outer() -> bool {
     std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var_os("DISPLAY").is_some() || acde_hostwin::headless()
 }
 
+#[cfg(target_os = "linux")]
+fn is_app_id(id: &str) -> bool {
+    id.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && id.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'))
+}
+
+#[cfg(target_os = "linux")]
+fn hosted_app_id(args: &[String]) -> Option<String> {
+    let [command, target, ..] = args else { return None };
+    let entries = match command.as_str() {
+        "app" => "apps",
+        "desktop" | "lock" => "desktops",
+        _ => return None,
+    };
+    let path = std::path::Path::new(target);
+    if path.is_absolute() || target.starts_with('.') {
+        let manifest: serde_json::Value = serde_json::from_slice(&std::fs::read(path.join("package.json")).ok()?).ok()?;
+        let id = manifest["acde"][entries].as_array()?.first()?["id"].as_str()?;
+        return is_app_id(id).then(|| id.to_owned());
+    }
+    is_app_id(target).then(|| target.clone())
+}
+
 fn hosted(args: &[String], platform: acde::Shared) -> i32 {
+    #[cfg(target_os = "linux")]
+    let app_id = hosted_app_id(args).unwrap_or_else(|| "acdev".into());
+    #[cfg(not(target_os = "linux"))]
+    let app_id = String::new();
     let args = args.to_vec();
-    acde_hostwin::run(move || acde::start(acde::Entry::Broker, &args, platform))
+    acde_hostwin::run(app_id, move || acde::start(acde::Entry::Broker, &args, platform))
 }
 
 fn main() {

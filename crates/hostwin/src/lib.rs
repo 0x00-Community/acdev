@@ -23,8 +23,8 @@ pub use system::assoc::Handler as FileHandler;
 use system::handoff;
 pub use system::handoff::OpenError;
 
-pub fn run(main: impl FnOnce() -> i32 + Send + 'static) -> i32 {
-    app::run(main)
+pub fn run(app_id: String, main: impl FnOnce() -> i32 + Send + 'static) -> i32 {
+    app::run(app_id, main)
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
