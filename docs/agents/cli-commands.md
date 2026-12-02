@@ -61,6 +61,8 @@ stderr 输出 (`src/output.ts` `Output`): `cli.ts` 一开始 `Output.install()` 
 `acde:<名字> is optional (…): import it dynamically, await import('acde:<名字>') …`, 动态 `import()` 放行 (平台没有时它 reject;
 SDK 只有声明, 没有 `load()`, 动态导入就是可选模块的写法).
 - 谁的源码: 工程的应用从 `entry` (默认 `index.html`) 起; 框架应用 (没有单一入口) 是工程里除 `SKIPPED` 目录、e2e 文件、`.d.ts` 外的全部源码;
+  框架认出的「已经构建好的应用」(`Project.prebuilt`, 如打包好的 Electron 应用的 `resources/app`) 一个都不查: 那是别人构建好的产物, 照原样打包
+  (VSCodium 的内置扩展有 54 MB 打包过的 JS, 逐个分词要几秒, 里面不会有 `acde:`);
   桌面工程是 `apps` 各自的 `entry`, 都是系统应用 (`system: true`); 手写的包按 `assets` 把应用的 `entry` URL 换成文件, 有 `desktops` 的包是系统应用.
   桌面页 (`app` 为 null, 什么都许) 和桌面服务 (经 `ctx.import`, 按桌面清单的 `services` 授权) 不查;
   服务里的 `acde:` 导入由构建拒绝 (见 `acde-build.md`).

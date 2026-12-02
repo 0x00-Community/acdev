@@ -117,6 +117,13 @@ export class Project {
     return Frameworks.detect(this.#detecting, config.framework)?.name ?? null
   }
 
+  /** The folder is a framework's build output (a packaged app): its code is not ours to bundle or check */
+  get prebuilt(): boolean {
+    const config = this.config
+    if (config.type !== 'app') return false
+    return Frameworks.detect(this.#detecting, config.framework)?.built?.(this.dir, this.pkg) === true
+  }
+
   get #detecting(): { pkg: Readonly<Record<string, unknown>>; entry: boolean; dir: string } {
     return { pkg: this.pkg, entry: this.entryGiven, dir: this.dir }
   }

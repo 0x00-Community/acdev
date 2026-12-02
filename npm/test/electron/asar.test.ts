@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, readlinkSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { Asar } from '../../src/electron/asar.ts'
+import { AppPackage } from '../../src/package.ts'
 import { ElectronApp } from '../../src/electron/framework.ts'
 import { Frameworks } from '../../src/build/frameworks.ts'
 import { cleanup, tmp, WINDOWS } from '../helpers.ts'
@@ -159,6 +160,16 @@ describe('a packaged Electron app (resources/app) as an acde app', () => {
     expect(Frameworks.detect({ pkg, dir })?.name).toBe('electron')
     expect(ElectronApp.detect(new Set(), { main: 'index.js' }, tmp())).toBe(false)
     expect(ElectronApp.detect(new Set(), {}, dir)).toBe(false)
+  })
+
+  test('its code is not scanned for acde: imports: a built app is not ours to check', () => {
+    const { dir, pkg } = packaged()
+    write(join(dir, 'extensions', 'x', 'main.js'), "export const fs = await import('acde:fs')\n")
+    expect(new AppPackage(dir).imports().errors).toEqual([])
+    const source = join(tmp(), 'source')
+    write(join(source, 'package.json'), JSON.stringify({ ...pkg, devDependencies: { electron: '43.7.7' } }))
+    write(join(source, 'src', 'main.js'), "export const fs = await import('acde:fs')\n")
+    expect(new AppPackage(source).imports().errors.join('\n')).toMatch(/acde:fs|fs/)
   })
 
   test('builds with its archives extracted in place, the bundle Electron version and a Node.js backend', async () => {
