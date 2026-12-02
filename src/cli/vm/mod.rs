@@ -28,8 +28,8 @@ use sha2::{Digest, Sha256};
 
 const HELP: &str =
     "Usage: acdev vm <fetch|start|status|wait|stop|view|screenshot|wake|run|shell|dev|kill|logs|push|pull|mount|console|login|smoke|provision|usb> [options]
-  fetch [--qcow2]                Fetch a verified Dopame OS image
-  start [--image FILE]           Start a QEMU guest
+  fetch [--qcow2|--from-iso]     Fetch a verified Dopame OS image
+  start [options]                Start a QEMU guest (waits 300 seconds by default)
   status                         Show the saved guest state and readiness
   wait [SECONDS]          Wait for the guest agent (default 300 seconds)
   stop                           Stop the QEMU guest
@@ -273,6 +273,35 @@ fn command(args: &[String]) -> io::Result<i32> {
     };
     if matches!(sub.as_str(), "-h" | "--help" | "help") {
         println!("{HELP}");
+        return Ok(0);
+    }
+    if matches!(args, [flag] if flag == "--help" || flag == "-h") {
+        let usage = match sub.as_str() {
+            "fetch" => "acdev vm fetch [--qcow2 | --from-iso]",
+            "start" => {
+                "acdev vm start [--image FILE] [--fresh] [--share DIR] [--wait SECONDS] [--headless | --vnc | --viewer | --sdl | --gtk] [--outputs N] [--resolution WIDTHxHEIGHT] [--3d auto|off|virgl|venus] [--vga virtio|std] [--audio host|none|wav]"
+            }
+            "wait" => "acdev vm wait [SECONDS]",
+            "screenshot" => "acdev vm screenshot FILE [--output N]",
+            "run" => "acdev vm run [--detach] -- COMMAND",
+            "shell" => "acdev vm shell [-- COMMAND]",
+            "dev" => "acdev vm dev [DIR] [--bin NAME,...] [--run COMMAND] [--profile PROFILE]",
+            "logs" => "acdev vm logs [SOURCE] [--follow] [--grep REGEX] [--lines N]",
+            "kill" => "acdev vm kill PID [--force]",
+            "push" => "acdev vm push LOCAL [REMOTE]",
+            "pull" => "acdev vm pull REMOTE [LOCAL]",
+            "login" => "acdev vm login [USER]",
+            "usb" => "acdev vm usb <add IMAGE [--size SIZE] | remove [IMAGE or ID] | list>",
+            "provision" => {
+                "acdev vm provision [--acdes DIR] [--acdes-bin FILE | --acdes-bins DIR] [--libacde DIR] [--system-agent-bin FILE] [--manager-node FILE] [--proxy-bin FILE] [--harness FILE] [--kernel-pkgs DIR] [--pkgs DIR] [--user USER] [--no-restart] [--no-wifi] [--no-bluetooth] [--no-battery] [--btvirt FILE]"
+            }
+            "status" | "stop" | "view" | "wake" | "mount" | "console" | "smoke" => {
+                println!("Usage: acdev vm {sub}");
+                return Ok(0);
+            }
+            _ => return Err(io::Error::other(format!("unknown subcommand {sub}"))),
+        };
+        println!("Usage: {usage}");
         return Ok(0);
     }
     let machine = Machine::open()?;
