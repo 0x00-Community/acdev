@@ -145,3 +145,31 @@ pub(super) fn run(machine: &Machine, iso: &Path, image: &Path) -> io::Result<()>
     )?;
     fs::rename(converted, image)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn installer_selects_only_an_unpartitioned_virtual_disk() {
+        let probe = json!({"disks":[
+            {"path":"/dev/vda","busy":false,"partitions":[]},
+            {"path":"/dev/sr0","busy":false,"partitions":[]},
+            {"path":"/dev/sda","busy":false,"partitions":[{"path":"/dev/sda1"}]}
+        ]});
+        assert_eq!(empty_disk(&probe.to_string()).unwrap(), "/dev/vda");
+    }
+
+    #[test]
+    fn installer_refuses_an_ambiguous_or_busy_target() {
+        for probe in [
+            json!({"disks":[{"path":"/dev/vda","busy":true,"partitions":[]}]}),
+            json!({"disks":[
+                {"path":"/dev/vda","busy":false,"partitions":[]},
+                {"path":"/dev/sda","busy":false,"partitions":[]}
+            ]}),
+        ] {
+            assert!(empty_disk(&probe.to_string()).is_err());
+        }
+    }
+}

@@ -117,3 +117,23 @@ pub(super) fn run(machine: &Machine, args: &[String]) -> io::Result<i32> {
     println!("{}", images.join(name).display());
     Ok(0)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_are_flat_and_architecture_specific() {
+        assert!(valid("dopameos-20261203T000000Z-aarch64.iso", "aarch64", ".iso"));
+        assert!(!valid("../dopameos-aarch64.iso", "aarch64", ".iso"));
+        assert!(!valid("dopameos-x86_64.iso", "aarch64", ".iso"));
+    }
+
+    #[test]
+    fn iso_priority_uses_the_utc_build_timestamp() {
+        let iso = "dopameos-20261203T000000Z-x86_64.iso";
+        let qcow = "dopameos-20261202T235959Z-x86_64.qcow2";
+        assert!(timestamp(iso) > timestamp(qcow));
+        assert_eq!(timestamp("old.qcow2"), None);
+    }
+}
