@@ -59,7 +59,7 @@ acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (�
 | `{type: "quit"}` | `dev.act({action: "end"})`, 不回 |
 | `{type: "build", app?, ok, error?}` | 不转, 忽略: 客户机里还没有构建失败的横幅和 console 的 build 条目 (宿主窗口的见 `hostwin.md`「构建失败的横幅」) |
 
-## 应用操作 (`src/ops/action.rs`, acdev-next#54)
+## 应用操作 (`src/ops/action.rs`, Akira-TL/acdev-next#54)
 
 `acdev action --session vm` 的开发请求 `action {app, action, args?, call}` 走管家开发通道的 `apps.operate` (acdes#79, acdes `docs/agents/manager/dev.md`):
 只在开发者模式下放行, 管家自己填调用方 (`acdev`), 系统总管照常审 `app.operate`.

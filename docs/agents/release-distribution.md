@@ -2,7 +2,7 @@
 
 > CLI 相关路径相对 `npm/`, 安装器在仓库根 `scripts/`。
 
-发布由 GitHub Actions 的 `.github/workflows/release.yaml` 做 (acdev-next#56, 见下「发布工作流」). 下面记的是打包脚本 (`npm/scripts/dist.ts`、
+发布由 GitHub Actions 的 `.github/workflows/release.yaml` 做 (#14, 见下「发布工作流」). 下面记的是打包脚本 (`npm/scripts/dist.ts`、
 `scripts/release/pack.sh`)、上传脚本 (`scripts/release/publish.sh`)、安装器 (`scripts/release/install.sh`、`scripts/release/install.ps1`)、
 发布检查 (`scripts/release/release-guard.ts`) 和安装后的目录布局.
 

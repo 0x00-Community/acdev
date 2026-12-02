@@ -56,11 +56,11 @@ acdev 是 Dopame 的开发仓库, 方向是多平台模拟器: 内部用各平�
 - `Cargo.lock` 不入库, 按子模块里的 libacde 解析; acde-scene 以 git 依赖钉和子模块里 libacde 同一个提交. 升 libacde 就是把子模块指到新提交, 同时对齐 acde-scene 的 `rev`. 更新依赖见 `docs/agents/runtime-build.md`「依赖与 Cargo.lock」. `npm/bun.lock` 进 git, 改依赖时放在同一个提交里.
 - 诊断用 `log` 的宏, 不用 `eprintln!` (测试、命令行输出除外).
 - 格式化: Rust 只格式化自己改的文件: `rustfmt --edition 2024 --config-path rustfmt.toml <文件...>` (宽 160). 不跑不带参数的 `cargo fmt` / `cargo fmt --all`: 路径依赖 (子模块 `vendor/libacde-next` 和它的 `vendor/blitz`) 会被一起改写.
-- Cargo.toml / package.json 里的仓库地址写 `https://github.com/0x00-Community/acdev-next`.
+- Cargo.toml / package.json 里的仓库地址写 `https://github.com/0x00-Community/acdev`.
 
 ## 提交与推送
 
-- 仓库在 GitHub [0x00-Community/acdev-next](https://github.com/0x00-Community/acdev-next). 远端只有 `main` (V8) 和 `for-j8` (只有 j8) 两个分支, 不推别的分支; 不 force push, 不 amend / rebase 已推送的提交.
+- 仓库在 GitHub [0x00-Community/acdev](https://github.com/0x00-Community/acdev). 远端只有 `main` (V8) 和 `for-j8` (只有 j8) 两个分支, 不推别的分支; 不 force push, 不 amend / rebase 已推送的提交.
 - 提交信息英文 Conventional Commits, 每行不超过 72 字符, 正文写原因和验证情况 (性能数字注明负载), 不加 Co-Authored-By. 只提交自己改的路径, 推前 `git show --stat HEAD` 和 `git log origin/main..HEAD` 看一眼.
 - 提交前格式化自己改的文件; 改了 `npm/` 时在 `npm/` 跑 `bun run typecheck`. 测试: 命令行在 `npm/` 跑 `bun test`; 运行时见 libacde 的 `docs/agents/dev/testing.md`. 提交信息写清已验证 / 未验证.
 - 两个分支怎么同步: 和引擎无关的功能与修复进 `main`; j8 相关的只进 `for-j8`. 每推一波 `main`, 就把 `main` 合进 `for-j8`,

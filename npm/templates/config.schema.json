@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/0x00-Community/acdev-next/npm/templates/config.schema.json",
+  "$id": "https://github.com/0x00-Community/acdev/npm/templates/config.schema.json",
   "title": "acde.config.jsonc",
   "description": "An acde project's configuration: a window app (type app) or a desktop (type desktop); acdev build turns it into the package's package.json manifest",
   "oneOf": [

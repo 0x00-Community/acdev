@@ -17,7 +17,7 @@
   (`-accel whpx -cpu max`), macOS 上 HVF (`-accel hvf -cpu host`). WHPX / HVF 起不来 (QEMU 马上退出, 输出里提到它) 时说一句原因,
   退回 TCG 重起一次; 慢得多. `start` 和 `status` 会说.
 - WHPX 下客户机重启 (`systemctl reboot`、QMP `system_reset`) 会让 QEMU 卡住: 串口停在 `reboot: Restarting system`, QEMU 还在但不再占
-  CPU (Windows 实测, acdev-next#53). 上游修复 ("target/i386/whpx: handle processor reset") 2026-08 发到 qemu-devel, 还没合入, 而且要用
+  CPU (Windows 实测, #13). 上游修复 ("target/i386/whpx: handle processor reset") 2026-08 发到 qemu-devel, 还没合入, 而且要用
   Windows 10 没有的 `WHvResetPartition`, 所以不等新版 QEMU: WHPX 的参数多一个 `-action reboot=shutdown` (`accelArgs`), 重启时 QEMU
   干净地退出 (实测重启命令后 22 s 退出), 再由看守进程用同一条命令行重新起 QEMU, 见 [../vm.md](../vm.md) 看守进程一条.
   KVM、HVF 原地重置, 不加这些.
@@ -78,14 +78,14 @@
   - 起的时候打一行 `3D: …` 说走了哪条路和原因, 同一行写进 `run/gl` 的第二行, `acdev vm status` 原样打出来; 第一行是 `off`、`virgl` 或 `venus`.
   - 客户机一侧: Mesa 的 venus 驱动 (Arch 的 `vulkan-virtio`) 已在镜像里, 客户机内核要 5.16 以上, Mesa 24.2 以上. `vulkaninfo --summary` 里
     看到 `Virtio-GPU Venus (…)` 就是开了; acdes 日志里 `render: wgpu vulkan on /dev/dri/renderD128` 是选中了它.
-- Windows 宿主上的 3D (virgl, acdev-next#37): QEMU 的 Windows 安装包 (Stefan Weil, 11.1.0 起查过) 带着 `virtio-vga-gl`、
+- Windows 宿主上的 3D (virgl, Akira-TL/acdev-next#37): QEMU 的 Windows 安装包 (Stefan Weil, 11.1.0 起查过) 带着 `virtio-vga-gl`、
   `-display sdl,gl=on|core|es`、`gtk,gl=on`、virglrenderer 和 ANGLE 的 `libEGL.dll` / `libGLESv2.dll`. acdev 在 Windows 上有窗口时用显卡
   `virtio-vga-gl`、窗口 `gtk,gl=on` (和不带 3D 时一样是 gtk 窗口, 只多了 GL).
   - 实测 (Windows, QEMU 11.1.0 weilnetz 20260811, WHPX, RTX 2080 Ti): `gtk,gl=on` 下客户机是 `+virgl`, acdes 的合成器和
     网页光栅都走 OpenGL ES (virgl), 画面正常 (窗口一开始 640×480, 同 Linux 的 gtk), 起机和 `acdev vm stop` 5/5 正常 (关机 18 到 19 秒).
   - 不用 SDL 窗口: `sdl,gl=es` (经 ANGLE) 起机即崩 (0xc0000005, 空函数指针), 设 `SDL_OPENGL_ES_DRIVER` 等变量也一样; `sdl,gl=core` 和
     `sdl,gl=on` 能起、客户机也是 `+virgl`, 但 `vm stop` 10/10 关不了机 (客户机关了, QEMU 不退, acdev 等满超时后 SIGTERM), 另见过 2 次起机卡在
-    UEFI 引导菜单. 不开 3D 时 SDL 没有这些问题 (acdev-next#41).
+    UEFI 引导菜单. 不开 3D 时 SDL 没有这些问题 (Akira-TL/acdev-next#41).
   - `auto` 开、`virgl` 指定开; 不行时 `auto` 说一句不开, `virgl` 报错: `--headless` (`egl-headless` 要 Linux 的渲染节点, Windows 上没有);
     `-display help` 里没有 `gtk`; `-device help` 里没有 `virtio-vga-gl`. `--outputs` 大于 1 (在 Windows 上, QEMU 的 GTK GL 窗口只接上第一个输出: 实测带 3D 时客户机里第二个输出 `Virtual-2 disconnected`, 不带 3D 时两个都正常). 不查渲染节点.
   - 只有 OpenGL / OpenGL ES: 客户机里的 Vulkan 要 venus, 它要宿主的 blob 内存共享, QEMU 文档只列了 Linux 宿主的条件, 所以 `--3d venus` 在
