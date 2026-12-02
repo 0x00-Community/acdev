@@ -45,98 +45,104 @@ export function nodeModules(transport: Transport, platform: string): Record<stri
   const sync = (module: string, member: string, args: unknown[]) => stats(transport.nodeSync(module, member, args))
   const later = async (module: string, member: string, args: unknown[]) => stats(await transport.node(module, member, args))
 
-  const fs: Record<string, unknown> = {}
-  const promises: Record<string, unknown> = {}
-  for (const name of FS_CALLS) {
-    fs[`${name}Sync`] = (...args: unknown[]) => sync('fs', `${name}Sync`, args)
-    promises[name] = (...args: unknown[]) => later('fs', `promises.${name}`, args)
-    fs[name] = (...given: unknown[]) => {
+  const fsModule = (module: 'fs' | 'original-fs') => {
+    const fs: Record<string, unknown> = {}
+    const promises: Record<string, unknown> = {}
+    for (const name of FS_CALLS) {
+      fs[`${name}Sync`] = (...args: unknown[]) => sync(module, `${name}Sync`, args)
+      promises[name] = (...args: unknown[]) => later(module, `promises.${name}`, args)
+      fs[name] = (...given: unknown[]) => {
+        const [args, callback] = splitCallback(given)
+        later(module, `promises.${name}`, args).then(
+          (result) => callback?.(null, result),
+          (error) => callback?.(error),
+        )
+      }
+    }
+    for (const name of FS_SYNC_ONLY) fs[name] = (...args: unknown[]) => sync(module, name, args)
+    for (const name of FS_FD_CALLS) {
+      fs[`${name}Sync`] = (...args: unknown[]) => sync(module, `${name}Sync`, args)
+      fs[name] = (...given: unknown[]) => {
+        const [args, callback] = splitCallback(given)
+        later(module, `${name}Sync`, args).then(
+          (result) => callback?.(null, result),
+          (error) => callback?.(error),
+        )
+      }
+    }
+    const readArgs = (args: unknown[]): [Uint8Array, number, number, number | bigint | null] => {
+      const [buffer, offsetOrOptions, length, position] = args as [Uint8Array, unknown, number | undefined, number | bigint | null | undefined]
+      if (offsetOrOptions && typeof offsetOrOptions === 'object') {
+        const options = offsetOrOptions as { offset?: number; length?: number; position?: number | bigint | null }
+        const offset = options.offset ?? 0
+        return [buffer, offset, options.length ?? buffer.byteLength - offset, options.position ?? null]
+      }
+      const offset = typeof offsetOrOptions === 'number' ? offsetOrOptions : 0
+      return [buffer, offset, length ?? buffer.byteLength - offset, position ?? null]
+    }
+    const readInto = (fd: number, args: unknown[], answer: unknown) => {
+      const [buffer, offset] = readArgs(args)
+      const { bytesRead, bytes } = answer as { bytesRead: number; bytes: Uint8Array }
+      buffer.set(bytes, offset)
+      return bytesRead
+    }
+    fs['readSync'] = (fd: number, ...args: unknown[]) => {
+      const [, , length, position] = readArgs(args)
+      return readInto(fd, args, sync(module, 'readInto', [fd, length, position]))
+    }
+    fs['read'] = (fd: number, ...given: unknown[]) => {
       const [args, callback] = splitCallback(given)
-      later('fs', `promises.${name}`, args).then(
-        (result) => callback?.(null, result),
+      const [buffer, , length, position] = readArgs(args)
+      later(module, 'readInto', [fd, length, position]).then(
+        (answer) => callback?.(null, readInto(fd, args, answer), buffer),
         (error) => callback?.(error),
       )
     }
-  }
-  for (const name of FS_SYNC_ONLY) fs[name] = (...args: unknown[]) => sync('fs', name, args)
-  for (const name of FS_FD_CALLS) {
-    fs[`${name}Sync`] = (...args: unknown[]) => sync('fs', `${name}Sync`, args)
-    fs[name] = (...given: unknown[]) => {
+    fs['writeSync'] = (...args: unknown[]) => sync(module, 'writeSync', args)
+    fs['write'] = (fd: number, ...given: unknown[]) => {
       const [args, callback] = splitCallback(given)
-      later('fs', `${name}Sync`, args).then(
-        (result) => callback?.(null, result),
+      later(module, 'writeSync', [fd, ...args]).then(
+        (written) => callback?.(null, written, args[0]),
         (error) => callback?.(error),
       )
     }
-  }
-  const readArgs = (args: unknown[]): [Uint8Array, number, number, number | bigint | null] => {
-    const [buffer, offsetOrOptions, length, position] = args as [Uint8Array, unknown, number | undefined, number | bigint | null | undefined]
-    if (offsetOrOptions && typeof offsetOrOptions === 'object') {
-      const options = offsetOrOptions as { offset?: number; length?: number; position?: number | bigint | null }
-      const offset = options.offset ?? 0
-      return [buffer, offset, options.length ?? buffer.byteLength - offset, options.position ?? null]
+    fs['exists'] = (path: string, callback: (found: boolean) => void) => {
+      later(module, 'existsSync', [path]).then((found) => callback(found === true), () => callback(false))
     }
-    const offset = typeof offsetOrOptions === 'number' ? offsetOrOptions : 0
-    return [buffer, offset, length ?? buffer.byteLength - offset, position ?? null]
+    fs['promises'] = promises
+    fs['constants'] = sync(module, 'constants', [])
+    fs['watch'] = () => {
+      unsupported('fs.watch in a window')
+      return Object.assign(new EventEmitter(), { close() {} })
+    }
+    fs['watchFile'] = () => unsupported('fs.watchFile in a window')
+    fs['unwatchFile'] = () => {}
+    fs['createReadStream'] = (path: string, options?: unknown) => {
+      const stream = new Readable({ read() {} })
+      later(module, 'promises.readFile', [path, options]).then(
+        (data) => {
+          stream.push(data)
+          stream.push(null)
+        },
+        (error) => stream.destroy(error as Error),
+      )
+      return stream
+    }
+    fs['createWriteStream'] = (path: string, options?: { flags?: string }) => {
+      let first = options?.flags !== 'a'
+      return new Writable({
+        write(chunk: unknown, _encoding: string, done: (error?: Error | null) => void) {
+          const member = first ? 'promises.writeFile' : 'promises.appendFile'
+          first = false
+          later(module, member, [path, chunk]).then(() => done(), (error) => done(error as Error))
+        },
+      })
+    }
+
+    return { fs, promises }
   }
-  const readInto = (fd: number, args: unknown[], answer: unknown) => {
-    const [buffer, offset] = readArgs(args)
-    const { bytesRead, bytes } = answer as { bytesRead: number; bytes: Uint8Array }
-    buffer.set(bytes, offset)
-    return bytesRead
-  }
-  fs['readSync'] = (fd: number, ...args: unknown[]) => {
-    const [, , length, position] = readArgs(args)
-    return readInto(fd, args, sync('fs', 'readInto', [fd, length, position]))
-  }
-  fs['read'] = (fd: number, ...given: unknown[]) => {
-    const [args, callback] = splitCallback(given)
-    const [buffer, , length, position] = readArgs(args)
-    later('fs', 'readInto', [fd, length, position]).then(
-      (answer) => callback?.(null, readInto(fd, args, answer), buffer),
-      (error) => callback?.(error),
-    )
-  }
-  fs['writeSync'] = (...args: unknown[]) => sync('fs', 'writeSync', args)
-  fs['write'] = (fd: number, ...given: unknown[]) => {
-    const [args, callback] = splitCallback(given)
-    later('fs', 'writeSync', [fd, ...args]).then(
-      (written) => callback?.(null, written, args[0]),
-      (error) => callback?.(error),
-    )
-  }
-  fs['exists'] = (path: string, callback: (found: boolean) => void) => {
-    later('fs', 'existsSync', [path]).then((found) => callback(found === true), () => callback(false))
-  }
-  fs['promises'] = promises
-  fs['constants'] = sync('fs', 'constants', [])
-  fs['watch'] = () => {
-    unsupported('fs.watch in a window')
-    return Object.assign(new EventEmitter(), { close() {} })
-  }
-  fs['watchFile'] = () => unsupported('fs.watchFile in a window')
-  fs['unwatchFile'] = () => {}
-  fs['createReadStream'] = (path: string, options?: unknown) => {
-    const stream = new Readable({ read() {} })
-    later('fs', 'promises.readFile', [path, options]).then(
-      (data) => {
-        stream.push(data)
-        stream.push(null)
-      },
-      (error) => stream.destroy(error as Error),
-    )
-    return stream
-  }
-  fs['createWriteStream'] = (path: string, options?: { flags?: string }) => {
-    let first = options?.flags !== 'a'
-    return new Writable({
-      write(chunk: unknown, _encoding: string, done: (error?: Error | null) => void) {
-        const member = first ? 'promises.writeFile' : 'promises.appendFile'
-        first = false
-        later('fs', member, [path, chunk]).then(() => done(), (error) => done(error as Error))
-      },
-    })
-  }
+  const fs = fsModule('fs')
+  const originalFs = fsModule('original-fs')
 
   const os: Record<string, unknown> = { EOL: platform === 'win32' ? '\r\n' : '\n', devNull: platform === 'win32' ? '\\\\.\\nul' : '/dev/null' }
   for (const name of OS_CALLS) os[name] = (...args: unknown[]) => sync('os', name, args)
@@ -212,8 +218,9 @@ export function nodeModules(transport: Transport, platform: string): Record<stri
   }
 
   return {
-    fs: () => fs,
-    'fs/promises': () => promises,
+    fs: () => fs.fs,
+    'fs/promises': () => fs.promises,
+    'original-fs': () => originalFs.fs,
     os: () => os,
     crypto: () => crypto,
     child_process: () => childProcess,

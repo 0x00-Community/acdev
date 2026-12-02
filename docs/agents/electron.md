@@ -149,7 +149,7 @@
   (npm 的 `util` / `assert` / `stream-browserify` / `string_decoder`; 打包插件 `acde-electron-node-polyfills` 把这些名字指到 npm 包, 不用 Bun 自带的浏览器替身, 那个
   `util` 引用了没定义的变量; 它们读的 `process` 由 `define` 换成 `globalThis.__acdeElectronProcess`, 不往页面全局上挂; 设这个对象的 `polyfill-process.ts` 登记在
   `package.json` 的 `sideEffects` 里, 否则被摇掉). `fs`、`fs/promises`、`os`、`crypto` 的散列和 HMAC、`child_process` 的 `exec*` / `spawnSync` 在主进程里执行
-  (`main/node-bridge.ts`, hub 的 `node` 操作): `*Sync` 和 `os` 走同步 XHR (libacde 让页面的同步 XHR 到得了自己的后端), 回调和 promise 的走异步请求.
+  (`main/node-bridge.ts`, hub 的 `node` 操作; 窗口的 `original-fs` 同 `fs` 一样转过去, 在主进程里用 `original-fs`, 看不进归档, 同 Electron 的渲染进程; Obsidian 读写库全用它): `*Sync` 和 `os` 走同步 XHR (libacde 让页面的同步 XHR 到得了自己的后端), 回调和 promise 的走异步请求.
   文件描述符在主进程里 (`open` / `write` / `fsync` / `close` 的回调版调主进程的 `*Sync`; `read` / `readSync` 由主进程读出再拷回页面的 buffer). `Stats` / `Dirent`
   带着 `isFile()` 这些结果过来, 在页面里还原成方法. 沙箱窗口 (`sandbox` 默认为真) 调不到 (主进程按窗口的 `webPreferences` 拒绝). 没有: `fs.watch`、
   `child_process.spawn` / `fork`、`http` / `net`; `createReadStream` 一次读完, `createWriteStream` 每块一次追加.

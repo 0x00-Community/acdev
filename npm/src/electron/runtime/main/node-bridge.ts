@@ -3,8 +3,13 @@ const os = process.getBuiltinModule('node:os')
 const crypto = process.getBuiltinModule('node:crypto')
 const childProcess = process.getBuiltinModule('node:child_process')
 
+const ORIGINAL_FS = Symbol.for('acde.electron.original-fs')
+
 const MODULES: Record<string, Record<string, unknown>> = {
   fs: fs as unknown as Record<string, unknown>,
+  get 'original-fs'(): Record<string, unknown> {
+    return ((globalThis as Record<symbol, unknown>)[ORIGINAL_FS] ?? fs) as Record<string, unknown>
+  },
   os: os as unknown as Record<string, unknown>,
   child_process: childProcess as unknown as Record<string, unknown>,
 }
@@ -30,7 +35,7 @@ function wire(value: unknown): unknown {
 export class NodeBridge {
   async call(module: string, member: string, args: unknown[]): Promise<unknown> {
     if (module === 'crypto') return NodeBridge.#crypto(member, args)
-    if (module === 'fs' && member === 'readInto') {
+    if ((module === 'fs' || module === 'original-fs') && member === 'readInto') {
       const [fd, length, position] = args as [number, number, number | bigint | null]
       const bytes = Buffer.alloc(length)
       const bytesRead = fs.readSync(fd, bytes, 0, length, position)

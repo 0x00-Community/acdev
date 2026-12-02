@@ -335,6 +335,7 @@ export async function start(world: IsolatedWorld | null): Promise<void> {
           string_decoder: () => stringDecoder,
           fs: fromMain('fs'),
           'fs/promises': fromMain('fs/promises'),
+          'original-fs': fromMain('original-fs'),
           os: fromMain('os'),
           crypto: fromMain('crypto'),
           child_process: fromMain('child_process'),

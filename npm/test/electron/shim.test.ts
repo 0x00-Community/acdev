@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { Codec } from '../../src/electron/runtime/codec.ts'
 import { ElectronBindings } from '../../src/electron/runtime/bindings.ts'
+import { NodeBridge } from '../../src/electron/runtime/main/node-bridge.ts'
 import { Places } from '../../src/electron/runtime/main/config.ts'
 import { LISTENING, electronModule, originalFs, packagedArgv } from '../../src/electron/runtime/main/index.ts'
 import { appMenus, shortcutOf, type AppMenuItemWire } from '../../src/electron/runtime/menus.ts'
@@ -178,6 +179,21 @@ describe('Electron\'s builtin modules', () => {
     ].join('\n')
     const run = Bun.spawnSync([node, '--input-type=module', '-e', script])
     expect(run.stdout.toString().trim()).toBe('function function function')
+  })
+
+  test('a window\'s original-fs calls reach the main process\'s original-fs, its fs calls the wrapped fs', async () => {
+    const key = Symbol.for('acde.electron.original-fs')
+    const store = globalThis as Record<symbol, unknown>
+    const before = store[key]
+    store[key] = { readFileSync: (file: string) => `original ${file}`, constants: { F_OK: 0 } }
+    try {
+      const bridge = new NodeBridge()
+      expect(await bridge.call('original-fs', 'readFileSync', ['/x.asar'])).toBe('original /x.asar')
+      expect(await bridge.call('original-fs', 'constants', [])).toEqual({ F_OK: 0 })
+      expect(await bridge.call('fs', 'existsSync', [import.meta.path])).toBe(true)
+    } finally {
+      store[key] = before
+    }
   })
 
   test('original-fs is Node\'s fs, on the runtime the tests run on', async () => {
