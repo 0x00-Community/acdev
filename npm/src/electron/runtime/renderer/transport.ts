@@ -115,6 +115,10 @@ export class Transport {
     void this.#post({ op: 'event', doc: this.doc, name, data: this.codec.encode(data) }).catch(() => undefined)
   }
 
+  async prefs(window: number): Promise<{ readonly contextIsolation: boolean } | null> {
+    return (await this.#post({ op: 'prefs', doc: this.doc, window })) as { readonly contextIsolation: boolean } | null
+  }
+
   async askClose(): Promise<boolean> {
     return (await this.#post({ op: 'close', doc: this.doc })) === true
   }

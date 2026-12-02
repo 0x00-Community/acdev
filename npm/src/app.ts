@@ -291,7 +291,12 @@ export class Project {
           }),
         }
         const manifest = Project.#manifestOf(merged, id, { ...placed, icon: this.#icon(config.icon, join(out, 'web'), base) })
-        const window = { ...manifest.window, ...(extra.preload && { preload: base + extra.preload }), ...(extra.hidden && { hidden: true }) }
+        const window = {
+          ...manifest.window,
+          ...(extra.preload && { preload: base + extra.preload }),
+          ...(extra.preload && extra.world && { world: extra.world }),
+          ...(extra.hidden && { hidden: true }),
+        }
         return extra.preload || extra.hidden ? { ...manifest, window } : manifest
       } finally {
         rmSync(scratch, { recursive: true, force: true })

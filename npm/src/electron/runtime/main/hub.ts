@@ -29,6 +29,7 @@ export interface HubOwner {
   disconnected(doc: Doc): void
   protocol(scheme: string, request: Request): Promise<Response> | null
   node(doc: Doc, module: string, member: string, args: unknown[]): Promise<unknown>
+  prefs(window: number): { readonly contextIsolation: boolean } | null
 }
 
 export class Hub {
@@ -184,6 +185,10 @@ export class Hub {
     }
     const sender = Hub.sender(request)
     if (sender === null) return answer(false, new Error('the request names no window (the runtime sets acde-window)'))
+    if (message.op === 'prefs') {
+      if (message.window !== sender) return answer(false, new Error(`the page says window ${message.window}, the runtime says ${sender}`))
+      return answer(true, this.#owner.prefs(sender))
+    }
     if (message.op === 'hello') {
       if (this.docs.has(message.doc)) return answer(false, new Error(`document ${message.doc} said hello already`))
       if (message.window !== sender) return answer(false, new Error(`the page says window ${message.window}, the runtime says ${sender}`))

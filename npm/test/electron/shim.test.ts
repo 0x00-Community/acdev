@@ -256,6 +256,12 @@ describe('the main process and its windows', async () => {
     expect(twice.map((r) => r.status)).toEqual(['rejected', 'rejected'])
   }, 15_000)
 
+  test('a world asks, without a document, whether its window keeps the preload apart (contextIsolation)', async () => {
+    expect(await rpc({ op: 'prefs', doc: '', window: 7 }, 7)).toEqual({ contextIsolation: true })
+    expect(await rpc({ op: 'prefs', doc: '', window: 404 }, 404)).toBeNull()
+    await expect(rpc({ op: 'prefs', doc: '', window: 7 }, 9)).rejects.toThrow('the page says window 7, the runtime says 9')
+  })
+
   test('only a window that is not sandboxed reaches Node.js in the main process', async () => {
     const codec = new Codec()
     const boot = await events('boot2')

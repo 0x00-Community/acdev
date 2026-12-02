@@ -17,6 +17,7 @@ export interface Output {
   readonly server: { readonly dir: string; readonly entry: string } | null
   readonly app?: {
     readonly preload?: string
+    readonly world?: 'main' | 'isolated'
     readonly requests?: readonly string[]
     readonly port?: number
     readonly lifetime?: 'window' | 'app'

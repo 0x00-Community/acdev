@@ -57,6 +57,7 @@ export interface Welcome {
 
 export type FromPage =
   | Hello
+  | { readonly op: 'prefs'; readonly doc: string; readonly window: number }
   | { readonly op: 'ipc'; readonly doc: string; readonly seq: number; readonly channel: string; readonly args: string }
   | { readonly op: 'invoke'; readonly doc: string; readonly seq: number; readonly channel: string; readonly args: string }
   | { readonly op: 'sync'; readonly doc: string; readonly seq: number; readonly channel: string; readonly args: string }

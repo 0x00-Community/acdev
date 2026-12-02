@@ -48,15 +48,22 @@ export class IpcRenderer extends EventEmitter {
   }
 }
 
-export function contextBridge(target: Record<string, unknown>): object {
+export interface WorldBridge {
+  exposeInMainWorld(key: string, value: unknown): void
+  executeInMainWorld(script: { func: (...args: never[]) => unknown; args?: unknown[] }): unknown
+}
+
+export function contextBridge(target: Record<string, unknown>, world: WorldBridge | null): object {
   const expose = (key: string, api: unknown) => {
+    if (world) return world.exposeInMainWorld(key, api)
     if (Object.hasOwn(target, key)) throw new Error(`Cannot bind an API on top of an existing property on the window object`)
     Object.defineProperty(target, key, { value: api, enumerable: true, configurable: false, writable: false })
   }
   return {
     exposeInMainWorld: (key: string, api: unknown) => expose(String(key), api),
     exposeInIsolatedWorld: (_world: number, key: string, api: unknown) => expose(String(key), api),
-    executeInMainWorld: ({ func, args = [] }: { func: (...args: unknown[]) => unknown; args?: unknown[] }) => func(...args),
+    executeInMainWorld: ({ func, args = [] }: { func: (...args: unknown[]) => unknown; args?: unknown[] }) =>
+      world ? world.executeInMainWorld({ func, args }) : func(...args),
   }
 }
 

@@ -24,6 +24,7 @@ export interface ElectronOutput {
   readonly server: { readonly dir: string; readonly entry: string }
   readonly app: {
     readonly preload: string
+    readonly world: 'isolated'
     readonly requests: readonly string[]
     readonly port: number
     readonly lifetime: 'app'
@@ -82,7 +83,10 @@ export class ElectronApp {
       web,
       page: BOOT_PAGE.slice(1),
       server: { dir: backend, entry: 'server.js' },
-      app: { preload: PRELOAD_MODULE.slice(1), requests: [REQUEST_KIND], port: PORT, lifetime: 'app', multiple: true, opensItself: true, hostPaths: true, hidden: true, label: productName },
+      app: {
+        preload: PRELOAD_MODULE.slice(1), world: 'isolated', requests: [REQUEST_KIND], port: PORT, lifetime: 'app', multiple: true,
+        opensItself: true, hostPaths: true, hidden: true, label: productName,
+      },
     }
   }
 

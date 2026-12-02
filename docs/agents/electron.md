@@ -35,10 +35,13 @@
   页面改不了, 见 libacde `docs/agents/web/backend.md`), hub 只认它 (`Hub.sender`): 没有这个头的请求拒绝; hello 里自报的窗口号和它不同拒绝; 别的操作和 SSE 的
   文档必须属于这个窗口. 新窗口只能由主进程正在开的那个 `BrowserWindow` (`#opening`) 的启动页认领, 开窗口的页面回报的窗口号不用; 一个已经属于某个
   `BrowserWindow` 的窗口再说自己是启动页也认领不了别的. Node.js 调用按窗口的 `webPreferences` 放行. 同一个 `doc` 号只能 hello 一次.
-- **preload 和页面不隔离**: Electron 的 `contextIsolation` 让 preload 跑在另一个 JS 世界里; 这里 preload (清单 `window.preload`) 和页面脚本是同一个全局.
-  所以 `sandbox: false` 时 Node.js 给的是窗口, 不只是 preload: 页面脚本理论上也能借 preload 的通道调到它. 门槛: 一个窗口同时只认一个活着的文档
-  (hello 时同一窗口还有没断的文档就等它走, 3 秒后拒绝; 10 秒内没接上 SSE 的文档作废), 页面脚本没法另起一个; 通道用的 `fetch`、`XMLHttpRequest`、`EventSource`、
-  `JSON` 在 preload 求值时就存下 (`renderer/transport.ts`), 页面之后改写这些全局也截不到 `doc` 号. 真正隔离要运行时给 preload 一个独立的 realm (隔离世界), 还没有.
+- **preload 在隔离世界里** (清单 `window.world: 'isolated'`, 见 libacde `docs/agents/runtime/realms.md`「隔离世界」): `renderer.js` 和应用的 preload、我们的
+  `ipcRenderer` / 通道 / Node 桥都在这个窗口的隔离世界里, 有自己的全局和内建; 页面改 `fetch`、`JSON`、`Array.prototype` 也看不到通道上的东西, 拿不到 `doc` 号.
+  `contextBridge.exposeInMainWorld` 用 `acde:world` 的 `exposeInMainWorld` (抄数据, 函数变成页面的函数, promise 和错误两边都过; 类实例抄成普通对象, 同 Electron),
+  `executeInMainWorld` 同理; `window.open` 由 `executeInMainWorld` 在页面里换掉. `contextIsolation: false` 的窗口: 世界里的 `renderer.js` 先用不建文档的
+  `prefs` 问主进程 (按 `acde-window` 认窗口), 是 false 就 `importInMainWorld` 自己, 在页面的世界里照旧跑 (Electron 也把这种 preload 放在页面的世界里);
+  `nodeIntegration` 时页面才看得到 `require` / `process`, 而且只在页面的世界里. 启动页不问, 总在世界里. 没有隔离世界的引擎 (j8) 上一律在页面的世界里跑, 门槛照旧:
+  一个窗口同时只认一个活着的文档 (页面自己发 hello 被拒), 通道用的 `fetch` 等在 preload 求值时存下.
 - 页面发来的 `ipc` / `invoke` / `sync` 带序号, hub 按序号开始处理 (`#inOrder`), 保住同一页面 `send` 的先后 (几个 fetch 可能走不同连接、乱序到达);
   `invoke` 只按序开始, 不等前一个做完.
 - 值经 `Codec` (带标记的 JSON): undefined、NaN、-0、BigInt、Date、RegExp、Map、Set、各种 TypedArray / ArrayBuffer / Buffer、Error (含自有字段)、共享和循环引用都保留, 函数丢掉.
@@ -91,6 +94,8 @@
   后端目录就变, acdev dev 重起主进程 (共享后端只起一次); 只改页面的文件时主进程不动, 各窗口重载回自己的页面 (启动页回来时主进程让它回到窗口当前的地址).
   主进程重起后, 原来窗口的页面对新主进程是没认领的 (`#unbound`), 第一个 `BrowserWindow` 收养一个, 2 秒后还没人要的关掉, 同 Electron 开发时整个应用重起.
 - 不支持: electron-vite 的 `bytecodePlugin` (把主进程编成只有 Electron 自己的 V8 能跑的字节码), 构建前就报错说明.
+- 隔离世界实测 (探针 + Heynote, 桌面会话): 页面里改掉 `Array.prototype.map`、`JSON.stringify`、`window.fetch` 后 `invoke` 和 `sendSync` 照常, 页面一个都没看到;
+  页面伪造的 hello 被拒; 页面没有 `require`、`process`; Heynote 的编辑器照常, 页面经暴露的 `heynote.buffer.save` 存的笔记落到磁盘.
 - 真机: electron-quick-start (版本号由 preload 填进页面)、electron-vite 的 Vue 模板 (去掉 `bytecodePlugin`; 页面、preload 的版本号、`Send IPC` 到主进程)、Heynote (vite-plugin-electron + Vue + CodeMirror 6, `nodeIntegration` 的 preload 里跑 electron-store,
   不改代码: 编辑器、笔记列表、数学块都在, 配置和笔记写进应用的数据目录) 和一个覆盖 IPC、菜单、子窗口的探针应用, 在 Dopame 桌面会话 (`acdev dev <dopame 包> <应用>`) 里
   两个窗口共用一个主进程. 在探针里实测过: 菜单点击 (桌面 `windows.invokeMenu`) 跑主进程的 `click` 并 `webContents.send` 回页面、勾选项切换;

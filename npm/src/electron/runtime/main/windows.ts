@@ -1272,6 +1272,11 @@ export class Windows implements HubOwner {
     return `http://acde.local/__acde_electron/protocol/${scheme}/${url.host}${url.pathname}${url.search}${url.hash}`
   }
 
+  prefs(window: number): { readonly contextIsolation: boolean } | null {
+    const found = this.#byWindow.get(window)
+    return found ? { contextIsolation: found.prefs.contextIsolation } : null
+  }
+
   node(doc: Doc, module: string, member: string, args: unknown[]): Promise<unknown> {
     const window = this.#of(doc)
     if (!window) return Promise.reject(new Error('the window is gone'))
