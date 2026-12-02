@@ -156,6 +156,10 @@ const calls: Record<string, (...args: never[]) => unknown> = {
     return { window: opened.window ?? null }
   },
   clipboardWrite: (text: string) => navigator.clipboard.writeText(text),
+  choose: async (options: object) => {
+    const fs = ((await import('acde:fs')) as { fs: { choose(options: object): Promise<{ paths: string[] } | null> } }).fs
+    return fs.choose(options)
+  },
   shortcut: (accelerator: string) => {
     const combo = shortcutOf(accelerator)
     if (!combo) return undefined

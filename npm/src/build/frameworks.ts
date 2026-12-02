@@ -22,6 +22,7 @@ export interface Output {
     readonly lifetime?: 'window' | 'app'
     readonly multiple?: boolean
     readonly opensItself?: boolean
+    readonly hostPaths?: boolean
     readonly label?: string
   }
 }

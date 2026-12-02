@@ -23,8 +23,26 @@ function pageCall(windows: Windows, window: BrowserWindow | null, op: string, ar
 }
 
 export function dialogModule(windows: Windows): object {
-  const unpicked = (what: string) => {
-    unsupported(`dialog.${what}`, 'acde never hands file paths to apps; the dialog reports canceled')
+  const sync = (what: string) => {
+    unsupported(`dialog.${what}`, 'the main process cannot wait on a window; use the promise form, the answer is undefined')
+  }
+  const chooser = (a: unknown, b: unknown, save: boolean) => {
+    const [window, options] = windowAndOptions<Record<string, unknown>>(windows, a, b)
+    const properties = Array.isArray(options['properties']) ? options['properties'].map(String) : []
+    const folder = !save && properties.includes('openDirectory') && !properties.includes('openFile')
+    const filters = (Array.isArray(options['filters']) ? options['filters'] : []).flatMap((filter: { name?: unknown; extensions?: unknown }) => {
+      const extensions = Array.isArray(filter?.extensions) ? filter.extensions.map(String) : []
+      if (extensions.length === 0 || extensions.includes('*')) return []
+      return [{ name: String(filter?.name ?? ''), globs: extensions.map((extension: string) => `*.${extension.replace(/^\./, '')}`) }]
+    })
+    const defaultPath = typeof options['defaultPath'] === 'string' ? options['defaultPath'] : ''
+    return pageCall(windows, window, 'choose', [{
+      kind: save ? 'save' : folder ? 'folder' : 'open',
+      ...(typeof options['title'] === 'string' && options['title'] && { title: options['title'] }),
+      multiple: properties.includes('multiSelections'),
+      name: save ? path.basename(defaultPath) : '',
+      filters,
+    }]) as Promise<{ paths: string[] } | null>
   }
   return {
     async showMessageBox(a: unknown, b?: unknown) {
@@ -52,20 +70,21 @@ export function dialogModule(windows: Windows): object {
       note(`error box: ${title}: ${content}`)
       void pageCall(windows, windows.focused, 'messageBox', [{ type: 'error', title, message: title, detail: content, buttons: ['OK'], defaultId: 0, cancelId: 0, checkboxLabel: '', checkboxChecked: false }]).catch(() => undefined)
     },
-    async showOpenDialog() {
-      unpicked('showOpenDialog')
-      return { canceled: true, filePaths: [], bookmarks: [] }
+    async showOpenDialog(a: unknown, b?: unknown) {
+      const chosen = await chooser(a, b, false)
+      return chosen ? { canceled: false, filePaths: chosen.paths, bookmarks: [] } : { canceled: true, filePaths: [], bookmarks: [] }
     },
     showOpenDialogSync() {
-      unpicked('showOpenDialogSync')
+      sync('showOpenDialogSync')
       return undefined
     },
-    async showSaveDialog() {
-      unpicked('showSaveDialog')
-      return { canceled: true, filePath: '', bookmark: '' }
+    async showSaveDialog(a: unknown, b?: unknown) {
+      const chosen = await chooser(a, b, true)
+      const filePath = chosen?.paths[0]
+      return filePath ? { canceled: false, filePath, bookmark: '' } : { canceled: true, filePath: '', bookmark: '' }
     },
     showSaveDialogSync() {
-      unpicked('showSaveDialogSync')
+      sync('showSaveDialogSync')
       return undefined
     },
     showCertificateTrustDialog() {

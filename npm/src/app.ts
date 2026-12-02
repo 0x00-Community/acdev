@@ -279,7 +279,9 @@ export class Project {
           ...(extra.label && config.label === undefined && { label: extra.label }),
           ...(extra.requests && { requests: [...new Set([...((config as AppConfig).requests ?? []), ...extra.requests])] }),
           ...(extra.multiple !== undefined && config.multiple === undefined && { multiple: extra.multiple }),
-          ...(extra.opensItself && { capabilities: Project.#opening(config.capabilities, id) }),
+          ...((extra.opensItself || extra.hostPaths) && {
+            capabilities: Project.#widened(config.capabilities, id, extra.opensItself === true, extra.hostPaths === true),
+          }),
           ...((extra.port !== undefined || extra.lifetime !== undefined) && {
             backend: {
               ...(config.backend || {}),
@@ -346,11 +348,17 @@ export class Project {
     return `${base}backend/${[...at.split(sep).filter(Boolean), 'server.js'].join('/')}`
   }
 
-  static #opening(capabilities: WindowAppConfig['capabilities'], id: string): NonNullable<WindowAppConfig['capabilities']> {
+  static #widened(
+    capabilities: WindowAppConfig['capabilities'], id: string, opensItself: boolean, hostPaths: boolean,
+  ): NonNullable<WindowAppConfig['capabilities']> {
+    const out: Record<string, unknown> = { ...capabilities }
     const open = capabilities?.open
-    if (open === true) return capabilities!
-    const listed = Array.isArray(open) ? open : []
-    return { ...capabilities, open: [...new Set([...listed, id])] }
+    if (opensItself && open !== true) out['open'] = [...new Set([...(Array.isArray(open) ? open : []), id])]
+    if (hostPaths) {
+      const fs = capabilities?.fs
+      out['fs'] = { ...(typeof fs === 'object' && fs !== null ? fs : {}), paths: true }
+    }
+    return out as NonNullable<WindowAppConfig['capabilities']>
   }
 
   static #size(path: string): number {

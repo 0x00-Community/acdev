@@ -15,7 +15,11 @@
   符号链接解开, 同名不同版本的放进依赖它的包的 `node_modules`), 加 `web/node_modules/electron` (换成 acdev 的: `index.js` / `index.mjs` 都取
   `globalThis[Symbol.for('acde.electron')]`, `index.mjs` 逐个导出 `ElectronShim.EXPORTS`), 加 `web/__acde_electron/` (`boot.html` 启动页、`renderer.js` 预加载模块).
   `backend/` 是 `server.js` (把工程信息交给 `start`)、`electron-main.js` (主进程一侧) 和 acde-listen.js. 清单: `entry` 是启动页, `window.preload` 是
-  `renderer.js`, `backend` 端口 39517、`lifetime: 'app'`, `multiple: true`, `requests: ['electron-window']`, `capabilities.open` 加上自己 (开自己的新窗口要它).
+  `renderer.js`, `backend` 端口 39517、`lifetime: 'app'`, `multiple: true`, `requests: ['electron-window']`, `capabilities.open` 加上自己 (开自己的新窗口要它),
+  `capabilities.fs.paths: true` (文件对话框要宿主路径).
+- **文件对话框**: `dialog.showOpenDialog` / `showSaveDialog` 请一个窗口调 `acde:fs.choose` (libacde `docs/agents/web/fs.md`「选路径」: 宿主的选择面板, 交回绝对路径, 只给有后端、
+  声明了 `fs.paths` 的应用): `properties` 的 `openDirectory` (没有 `openFile`) 选文件夹、`multiSelections` 多选, `filters` 的扩展名换成 `*.ext`, 保存时 `defaultPath` 的文件名当建议名.
+  `*Sync` 版回 `undefined` 并提示: 主进程等不了窗口.
 - **运行时代码** (`src/electron/runtime/`, `ElectronShim.build` 用 Bun.build 打包; 从源码跑时现打, 发版时 `scripts/dist.ts` 以 `ACDEV_ELECTRON_JSON` 嵌进 CLI):
   `main/` 是主进程的 `electron` 模块 (bun 和 node 都要能跑, 内建模块走 `process.getBuiltinModule`), `renderer/` 是页面里的预加载 (DOM 库, 自己的
   `tsconfig.json`, `typecheck` 脚本单独查它), `codec.ts` 和 `protocol.ts` 两边共用.
@@ -69,7 +73,6 @@
 
 ## 缺口 (要改运行时的)
 
-- 文件对话框: 运行时从不把用户选的路径交给 JS, 而 `dialog.showOpenDialog` 要路径; 现在回答取消.
 - 窗口尺寸、位置、隐藏: 页面没有改自己窗口尺寸、位置、显隐的接口 (宿主窗口的授权支持 `hidden`); 第一个窗口用清单的 `size`.
 - 每个 `BrowserWindow` 在桌面上是一个应用实例 (Dock 里各一个).
 

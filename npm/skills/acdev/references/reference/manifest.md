@@ -76,7 +76,7 @@ A package the runtime refuses is not in the app list or the desktop list. Rebuil
 
 | Key | Value | Grants | Asks the user |
 | --- | --- | --- | --- |
-| `fs` | `true` \| `{roots: string[]}` | `acde:fs`: the private folder and picked folders; `roots` names shared places (`desktop`, `documents`, `downloads`, `music`, `pictures`, `videos`) | |
+| `fs` | `true` \| `{roots?: string[], paths?: true}` | `acde:fs`: the private folder and picked folders; `roots` names shared places (`desktop`, `documents`, `downloads`, `music`, `pictures`, `videos`); `paths` (only for an app with a backend) adds `acde:fs.choose()`, the host's file chooser answering absolute paths | |
 | `terminal` | `true` | `acde:terminal` | |
 | `network` | `true` | `acde:network` | |
 | `system` | `true` | [`acde:system`](modules.md#acdesystem) (Linux only) | |
