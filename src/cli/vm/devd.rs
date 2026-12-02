@@ -69,7 +69,7 @@ impl Devd {
             Link::Vsock => {
                 let hash = Sha256::digest(machine.dir.to_string_lossy().as_bytes());
                 let cid = 3 + u32::from_le_bytes([hash[0], hash[1], hash[2], hash[3]]) % 0xffff0;
-                let binary = std::env::var_os("ACDEVD").map(std::path::PathBuf::from).or_else(|| {
+                let binary = std::env::var_os("ACDEV_DEVD").map(std::path::PathBuf::from).or_else(|| {
                     let path = std::env::current_exe().ok()?.with_file_name(format!("acdevd-{}", machine.arch));
                     path.is_file().then_some(path)
                 });

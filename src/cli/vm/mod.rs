@@ -1,5 +1,6 @@
 mod devd;
 mod qemu;
+mod stop;
 
 use std::env;
 use std::fs;
@@ -12,15 +13,17 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-const HELP: &str = "Usage: acdev vm <status|wait|view|screenshot|wake|run|kill> [options]
+const HELP: &str = "Usage: acdev vm <status|wait|stop|view|screenshot|wake|run|kill> [options]
   status                         Show the saved guest state and readiness
   wait [--wait SECONDS]          Wait for the guest agent (default 300 seconds)
+  stop                           Stop the QEMU guest
   view                           Open the viewer for a running QEMU guest
   screenshot FILE [--output N]   Take a PNG screenshot (output 0 by default)
   wake                           Wake a suspended guest
   run [--detach] -- COMMAND      Execute a command in the guest
   kill PID [--force]             Stop a guest process group";
 
+#[derive(Clone)]
 struct Machine {
     dir: PathBuf,
     arch: String,
@@ -63,7 +66,11 @@ impl Machine {
     }
 
     fn pid(&self) -> Option<u32> {
-        let pid = read_trim(&self.state("qemu.pid"))?.parse().ok().filter(|&pid| pid > 0)?;
+        self.saved_pid("qemu.pid")
+    }
+
+    fn saved_pid(&self, name: &str) -> Option<u32> {
+        let pid = read_trim(&self.state(name))?.parse().ok().filter(|&pid| pid > 0)?;
         process_exists(pid).then_some(pid)
     }
 
@@ -227,6 +234,7 @@ fn command(args: &[String]) -> io::Result<i32> {
     let machine = Machine::open()?;
     match (sub.as_str(), args) {
         ("status", []) => Ok(machine.status()),
+        ("stop", []) => stop::run(&machine),
         ("wait", []) => machine.wait(300),
         ("wait", [flag, seconds]) if flag == "--wait" => machine.wait(seconds.parse().map_err(io::Error::other)?),
         ("view", []) => machine.view(),

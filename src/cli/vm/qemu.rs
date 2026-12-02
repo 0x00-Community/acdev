@@ -68,15 +68,24 @@ impl Channel {
     }
 
     pub(super) fn ping(path: &Path, timeout: Duration) -> io::Result<()> {
+        Self::guest(path, timeout).map(|_| ())
+    }
+
+    fn guest(path: &Path, timeout: Duration) -> io::Result<Self> {
         let mut channel = Self::open(path, timeout)?;
         // A unique payload distinguishes a reply from an earlier guest-agent connection.
         let token = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_micros() as u64;
         channel.send(&json!({"execute":"guest-sync", "arguments":{"id":token}}))?;
         loop {
             if channel.read()?.get("return").and_then(Value::as_u64) == Some(token) {
-                return Ok(());
+                return Ok(channel);
             }
         }
+    }
+
+    pub(super) fn powerdown(path: &Path) -> io::Result<()> {
+        let mut agent = Self::guest(path, Duration::from_secs(5))?;
+        agent.send(&json!({"execute":"guest-shutdown","arguments":{"mode":"powerdown"}}))
     }
 }
 
