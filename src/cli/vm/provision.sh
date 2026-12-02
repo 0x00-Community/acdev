@@ -209,4 +209,3 @@ if [ -s "$warned" ]; then
   exit 4
 fi
 step "done: log in as $user"
-
