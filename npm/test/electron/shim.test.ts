@@ -538,6 +538,23 @@ describe('the main process and its windows', async () => {
     expect([got[0]!.length, Buffer.compare(Buffer.from(got[0]!), Buffer.from(big))]).toEqual([3 << 20, 0])
   }, 15_000)
 
+  test('a main-process listener that throws is its uncaught exception; the page\'s socket stays', async () => {
+    const thrown: unknown[] = []
+    const caught = (error: unknown) => thrown.push(error)
+    process.on('uncaughtException', caught)
+    electron['ipcMain'].on('throws', () => {
+      throw new Error('listener failed')
+    })
+    try {
+      page.send([{ op: 'ipc', seq: seq++, channel: 'throws' }, []])
+      expect(await page.request({ op: 'invoke', seq: seq++, channel: 'twice' }, [4])).toBe(8)
+      await settle()
+      expect(thrown.map((error) => (error as Error).message)).toEqual(['listener failed'])
+    } finally {
+      process.off('uncaughtException', caught)
+    }
+  })
+
   test('the first thing a socket hears is whether its window keeps the preload apart (contextIsolation)', async () => {
     const own = await TestPage.open(7)
     const stranger = await TestPage.open(404)

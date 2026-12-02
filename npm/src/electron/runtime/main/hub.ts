@@ -221,7 +221,7 @@ export class Hub {
       if (!next) break
       doc.held.delete(doc.expected)
       doc.expected++
-      next()
+      Hub.#guarded(next)
     }
     return true
   }
@@ -264,13 +264,16 @@ export class Hub {
       quiet.unref?.()
       ws.on('message', (data, binary) => {
         if (socket.closed) return
+        let items: Item<Up>[]
         try {
           if (!binary) throw new TypeError('a document\'s socket carries binary batches')
           const batch = socket.reassembly.push(Hub.#bytes(data))
-          if (batch) for (const item of Wire.decode<Up>(batch)) this.#item(socket, item)
+          if (!batch) return
+          items = Wire.decode<Up>(batch)
         } catch (error) {
-          this.#cut(socket, 1007, (error as Error).message)
+          return this.#cut(socket, 1007, (error as Error).message)
         }
+        for (const item of items) Hub.#guarded(() => this.#item(socket, item))
       })
       ws.on('error', () => this.#cut(socket, 1011, 'socket error'))
       ws.on('close', () => {
@@ -286,6 +289,21 @@ export class Hub {
   /** how long a socket may stay open without saying hello */
   static readonly GREETING_MS = 10_000
 
+  /**
+   * an app's listener that throws is the main process's uncaught exception, as in Electron: its `uncaughtException`
+   * listeners hear it (as Node hands them one), or with none it is thrown again outside; it does not cut the page's socket
+   */
+  static #guarded(run: () => void): void {
+    try {
+      run()
+    } catch (error) {
+      if (process.listenerCount('uncaughtException') > 0) process.emit('uncaughtException', error as Error, 'uncaughtException')
+      else
+        queueMicrotask(() => {
+          throw error
+        })
+    }
+  }
 
   static #bytes(data: Buffer | ArrayBuffer | Buffer[]): Uint8Array {
     if (Array.isArray(data)) return Buffer.concat(data)
