@@ -218,6 +218,14 @@
 ## 缺口 (要改运行时的)
 
 - 每个 `BrowserWindow` 在桌面上是一个应用实例 (Dock 里各一个).
+- Obsidian 1.15.1 (12-02, 桌面会话) 还差的, 都在运行时: (1) 没有 Navigation API, 启动页和库窗口一开就 `window.navigation.addEventListener` 抛错
+  (libacde `js/dom` 要有 `navigation`、`NavigateEvent`, 且主进程的 `loadURL` / `reload` 走浏览器发起的导航, 页面拦不住; 现在 shim 经 `location.replace` 导航).
+  临时在页面里放一个空 `navigation` 试过: 选库页出来, 用应用自己的 `vault-open` 建库后库窗口、新建笔记、CodeMirror 编辑、存盘都正常.
+  (2) 主进程的同步对话框: 选库页经 @electron/remote 的 `sendSync` 调 `dialog.showOpenDialogSync`, 页面卡在同步请求里, 主进程借不到页面开选择面板, 只能回
+  `undefined`; 要运行时让后端 (不经页面线程) 开宿主的选择面板. (3) `protocol.registerFileProtocol` 的页面在 `/__acde_electron/protocol/<scheme>/~<host>/` 下,
+  `location.pathname` 不是应用以为的 `/index.html`, 以 `/` 开头的地址 (非英语界面的 `/i18n/…`) 落到 `acde.local` 根上 404; 要运行时给自定义 scheme 的文档
+  它自己的源. (4) 窗口里没有 `fs.watch` (库外改的文件看不到). (5) 标签栏的圆角遮罩画成白圆 (渲染). `app.getPath('documents')` 等指宿主家目录, Quick start
+  会在 `~/Documents/Obsidian Vault` 建库, 试的时候别点.
 - 没有窗口的应用: Electron 应用关掉最后一个窗口后可以接着跑再开窗口 (Zettlr 第一次启动, 引导窗口关掉后才起启动屏和主窗口); 运行时在应用最后一个窗口关掉时
   停掉 `lifetime: 'app'` 的后端, 主进程就没了. 要运行时让后端 (主进程) 决定什么时候结束, 或让后端自己开窗口.
 - `MessagePort` 交给页面里的 Worker 不行 (libacde 的 Worker 还不收端口); utility 进程里没有 `MessageChannelMain` (Electron 也没有), 它的 `parentPort.postMessage` 不带端口.
