@@ -292,6 +292,7 @@ export async function start(world: IsolatedWorld | null): Promise<void> {
     const process = processObject(welcome, prefs.sandbox, prefs.contextIsolation, prefs.additionalArguments, contextId, bindings)
     bindings.v8Util.setHiddenValue(page, 'contextId', contextId)
     if ((globalThis as object) !== page) bindings.v8Util.setHiddenValue(globalThis, 'contextId', contextId)
+    addEventListener('pagehide', () => process.emit('exit', 0))
     const electron = {
       ipcRenderer,
       contextBridge: contextBridge(page, world),

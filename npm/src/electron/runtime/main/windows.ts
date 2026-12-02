@@ -86,6 +86,30 @@ export class WebContents extends (EventEmitter as unknown as new () => NodeEmitt
     return this.#window
   }
 
+  getOwnerBrowserWindow(): BrowserWindow | null {
+    return this.#window.isDestroyed() ? null : this.#window
+  }
+
+  getLastWebPreferences(): Prefs | null {
+    return this.#window.isDestroyed() ? null : this.#window.prefs
+  }
+
+  get zoomFactor(): number {
+    return this.getZoomFactor()
+  }
+
+  set zoomFactor(factor: number) {
+    this.setZoomFactor(factor)
+  }
+
+  get zoomLevel(): number {
+    return this.getZoomLevel()
+  }
+
+  set zoomLevel(level: number) {
+    this.setZoomLevel(level)
+  }
+
   getURL(): string {
     return this.#url ? this.#windows.places.fileUrl(this.#url) : ''
   }
@@ -582,6 +606,7 @@ export class BrowserWindow extends (EventEmitter as unknown as new () => NodeEmi
     this.#destroyed = true
     this.left()
     this.emit('closed')
+    this.webContents.emit('render-view-deleted', new PreventableEvent(), this.id)
     this.webContents.emit('destroyed')
     this.#windows.forget(this)
   }

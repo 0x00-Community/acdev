@@ -300,6 +300,9 @@ describe('the main process and its windows', async () => {
     expect(page.versions['electron']).toBe('39.2.0')
     expect(page.userAgent).toMatch(/ probe\/1\.2\.3 Chrome\/142\.0\.0\.0 Electron\/39\.2\.0 /)
     expect(window.webContents.isOffscreen()).toBe(false)
+    expect(window.webContents.getOwnerBrowserWindow()).toBe(window)
+    expect(window.webContents.getLastWebPreferences()?.contextIsolation).toBe(true)
+    expect([window.webContents.zoomLevel, window.webContents.zoomFactor]).toEqual([0, 1])
     window.webContents.setUserAgent('Custom/1')
     expect(window.webContents.getUserAgent()).toBe('Custom/1')
     pageStream = await events('page-1')
@@ -607,6 +610,16 @@ describe('the main process and its windows', async () => {
     expect(await rpc({ op: 'close', doc: 'page-1' })).toBe(true)
     expect(electron['app'].getPath('userData')).toBe(process.env['ACDE_APP_DATA'])
     expect([electron['app'].getName(), electron['app'].getVersion(), process.versions.electron]).toEqual(['Probe', '1.2.3', '39.2.0'])
+  })
+
+  test('a window that goes away tells @electron/remote\'s registry: render-view-deleted with its id, then destroyed', () => {
+    const window = new electron['BrowserWindow']({ show: false })
+    const seen: unknown[] = []
+    window.webContents.on('render-view-deleted', (_event: unknown, id: unknown) => seen.push(['render-view-deleted', id]))
+    window.webContents.on('destroyed', () => seen.push('destroyed'))
+    window.destroy()
+    expect(seen).toEqual([['render-view-deleted', window.id], 'destroyed'])
+    expect(window.webContents.getOwnerBrowserWindow()).toBeNull()
   })
 
   test('net.fetch reads file: URLs, asks the app\'s schemes unless told to bypass them, and a handler\'s Response.error fails the page\'s request', async () => {

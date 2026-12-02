@@ -202,6 +202,9 @@
   `requestGarbageCollectionForTesting`; `electron_common_features` 的 `is…Enabled` 照这一层有什么回答 (桌面采集、PDF、打印、扩展等都是 false). 别的名字交回
   运行时自己的 `_linkedBinding` (Node 的报 `No such binding was linked`), 窗口里没有就照这句报错. @electron/remote 靠它们: 主进程用 `v8_util` 认
   「简单对象」, 窗口用全局上的隐藏值 `contextId` (也是 `process.contextId`), 格式同 Electron `<进程号>-<序号>`, 这里是 `<BrowserWindow 号>-<文档 id>`.
+  @electron/remote 主进程一侧还用到 `webContents.getOwnerBrowserWindow()`、`getLastWebPreferences()`、`sendToFrame`、`render-view-deleted`
+  (窗口没了时带 BrowserWindow 号发, 再发 `destroyed`); 窗口一侧在 `pagehide` 时 `process.emit('exit')`, 它借此发 `CONTEXT_RELEASE` 放掉这个文档借的对象.
+  `webContents.zoomLevel` / `zoomFactor` 是属性, 同 Electron (Obsidian 读 `zoomLevel` 再交给 `webFrame.setZoomLevel`).
 - **未实现的接口** 不抛错, 第一次用时在 stderr 打 `[electron] <接口>: …` (`main/report.ts` `unsupported`, `inert`), 跑真实应用时收集缺口.
 
 ## 缺口 (要改运行时的)
