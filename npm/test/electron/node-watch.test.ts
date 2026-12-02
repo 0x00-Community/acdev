@@ -57,6 +57,21 @@ describe('fs.watch and fs.watchFile of a window with Node.js run in the main pro
     expect(['rename', 'change']).toContain(doc.watched('w1')[0]!.args[0] as string)
   })
 
+  test('the page makes its watcher with a blocking call (a synchronous XHR to /rpc), as fs.watch is synchronous', async () => {
+    const blocking = async (message: Record<string, unknown>) => {
+      const response = await fetch(`http://127.0.0.1:${port}/__acde_electron/rpc`, { method: 'POST', body: JSON.stringify(message), headers: { 'acde-window': '5' } })
+      const { ok, value } = (await response.json()) as { ok: boolean; value: string }
+      const decoded = codec.decode(value)
+      if (!ok) throw decoded
+      return decoded
+    }
+    const seq = 100
+    await blocking({ op: 'node', doc: 'p1-x', seq, module: 'fs', member: 'watch', args: codec.encodeArgs(['w7', dir, {}]) })
+    writeFileSync(join(dir, 'blocked.md'), 'x')
+    expect(await doc.until(() => doc.watched('w7').some((m) => m.args[1] === 'blocked.md'))).toBe(true)
+    await doc.node('fs', 'unwatch', ['w7'])
+  })
+
   test('watching a path that is not there throws ENOENT at once, as Node does', async () => {
     const error = (await doc.node('fs', 'watch', ['w9', join(dir, 'missing'), {}]).catch((e) => e)) as { code?: string }
     expect(error.code).toBe('ENOENT')
