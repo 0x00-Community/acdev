@@ -76,6 +76,7 @@ jobs:
       T: ${{ matrix.target }}
       CARGO_TARGET_DIR: ${{ github.workspace }}/target
       CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
+      CARGO_PROFILE_DIST_LTO: thin
       MACOSX_DEPLOYMENT_TARGET: '11.0'
     steps:
       - uses: actions/checkout@v5
@@ -113,7 +114,7 @@ jobs:
           case $T in *-windows-*) exe=.exe ;; *) exe= ;; esac
           if [ "$T" = aarch64-unknown-linux-gnu ]; then
             export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C link-arg=-fuse-ld=lld"
-            export CARGO_PROFILE_DIST_LTO=thin CARGO_BUILD_JOBS=2
+            export CARGO_BUILD_JOBS=2
           fi
           cargo build --profile dist -p acdev --bin acde --target "$T"
           cargo build --release --manifest-path crates/acdevtool/Cargo.toml --target "$T"
