@@ -13,6 +13,7 @@ import { Bundler, type PublicRules } from './build/bundler.ts'
 import { CONFIGS } from './configs.ts'
 import { Frameworks, type Output } from './build/frameworks.ts'
 import { unloadableAddons } from './build/natives.ts'
+import { VerifiedBinaries } from './build/verified.ts'
 import { contains } from './paths.ts'
 import { Output as CliOutput } from './output.ts'
 import { Jsonc } from './session/runtime.ts'
@@ -233,6 +234,7 @@ export class Project {
     try {
       const built = await this.#build(stage)
       options.verify?.(stage, built.acde)
+      if (existsSync(out)) VerifiedBinaries.keep(out, stage)
       rmSync(out, { recursive: true, force: true })
       renameSync(stage, out)
       return built
