@@ -94,13 +94,15 @@ export async function start(world: IsolatedWorld | null): Promise<void> {
     else report(welcome.userAgent)
   }
   // file:, http: and https: handlers intercept the web's own schemes, which the page already loads (its file: URLs map to the origin)
-  for (const scheme of (welcome.schemes ?? []).filter((scheme) => !['file', 'http', 'https'].includes(scheme))) {
+  const aliasScheme = (scheme: string) => {
+    if (['file', 'http', 'https'].includes(scheme)) return
     try {
       acde.alias?.(`${scheme}://`, `${PROTOCOL_PREFIX}${scheme}/~`)
     } catch (error) {
       console.warn(`[electron] ${scheme}: URLs of this scheme will not load: ${(error as Error).message}`)
     }
   }
+  for (const scheme of welcome.schemes ?? []) aliasScheme(scheme)
   const popup = new MenuPopup()
   const ports = new PagePorts(transport)
   const ipcRenderer = new IpcRenderer(transport, ports)
@@ -188,6 +190,7 @@ export async function start(world: IsolatedWorld | null): Promise<void> {
       inserted.delete(key)
     },
     zoom: (factor: number) => document.documentElement.style.setProperty('zoom', String(factor)),
+    alias: (scheme: string) => aliasScheme(String(scheme)),
     edit: (command: string) => edit(command),
     messageBox: (options: MessageBox) => messageBox(options),
     notify: (options: { title: string; body: string; silent: boolean }) =>

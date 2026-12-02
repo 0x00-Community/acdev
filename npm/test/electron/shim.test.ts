@@ -259,6 +259,19 @@ describe('the main process and its windows', async () => {
     expect(shown).toEqual(['show', 'hide', 'show', 'resize', 'move'])
   })
 
+  test('a scheme handled after the page said hello is aliased there too (not file:, http: or https:)', async () => {
+    electron['protocol'].handle('late-app', () => new Response('late'))
+    electron['protocol'].handle('https', () => new Response('web'))
+    electron['protocol'].handle('late-app2', () => new Response('late'))
+    const calls: unknown[][] = []
+    while (calls.length < 2) {
+      const call = (await pageStream!.next()) as Extract<ToPage, { t: 'call' }>
+      calls.push([call.op, ...new Codec().decodeArgs(call.args)])
+    }
+    expect(calls).toEqual([['alias', 'late-app'], ['alias', 'late-app2']])
+    for (const scheme of ['late-app', 'https', 'late-app2']) electron['protocol'].unhandle(scheme)
+  })
+
   test('send and invoke reach ipcMain in the order the page sent them; handlers answer, errors come back', async () => {
     const seen: unknown[] = []
     electron['ipcMain'].on('note', (_event: unknown, n: number) => seen.push(n))

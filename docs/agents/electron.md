@@ -130,7 +130,8 @@
 - 每个 `BrowserWindow` 在桌面上是一个应用实例 (Dock 里各一个).
 - `MessagePort` 交给页面里的 Worker 不行 (libacde 的 Worker 还不收端口); utility 进程里没有 `MessageChannelMain` (Electron 也没有), 它的 `parentPort.postMessage` 不带端口.
 - 应用自己的 scheme 的绝对地址: 预加载按欢迎消息的 `schemes` (主进程注册过 handler 的, 不含 file/http/https) 设 `acde:window` `alias(<scheme>://, /__acde_electron/protocol/<scheme>/~)`,
-  模块、fetch、样式表、字体、图片、Worker 都从 hub 取 (libacde `docs/agents/web/web-apps.md`「地址别名」). 主进程之后才注册的 scheme 要等下一页才有别名.
+  模块、fetch、样式表、字体、图片、Worker 都从 hub 取 (libacde `docs/agents/web/web-apps.md`「地址别名」). 主进程之后才注册的 scheme (`Windows.registerProtocol`
+  第一次见到它时) 由 hub 对每个还在的文档发 `alias` 调用, 页面照样设上别名; file / http / https 不发.
 - `test/electron/shim.test.ts`: 编解码、加速键、菜单摊平、地址换算, 以及主进程 hub 的端到端 (启动页认领、`send` 的顺序、`invoke` 的报错、第二个窗口的 `open` 调用、
   `close` 的拦截、`webContents.postMessage` 的端口在页面一侧收发和关闭、`event.ports`、`webContents.ipc` 优先、utility 进程的 `parentPort` / argv / 页面交来的端口).
   `test/electron/ports.test.ts`: `PortRouter` 本身 (排队到 `start`、端口随端口转移、关闭、跨链路的端点). `test/electron/framework.test.ts`: 认框架、包里有什么、没什么.

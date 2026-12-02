@@ -964,6 +964,7 @@ export class Windows implements HubOwner {
   readonly #opening = new Set<BrowserWindow>()
   readonly #unbound: { doc: Doc; since: number }[] = []
   readonly #protocols = new Map<string, unknown>()
+  static readonly WEB_SCHEMES: ReadonlySet<string> = new Set(['file', 'http', 'https'])
   readonly #node = new NodeBridge()
   readonly #links = new Map<Doc, PortLink>()
   readonly ports: PortRouter
@@ -1360,7 +1361,10 @@ export class Windows implements HubOwner {
   }
 
   registerProtocol(scheme: string, handler: unknown): void {
+    const fresh = !this.#protocols.has(scheme)
     this.#protocols.set(scheme, handler)
+    if (!fresh || Windows.WEB_SCHEMES.has(scheme)) return
+    for (const doc of this.hub.docs.values()) if (!doc.gone) void this.hub.call(doc, 'alias', [scheme]).catch(() => undefined)
   }
 
   unregisterProtocol(scheme: string): void {
