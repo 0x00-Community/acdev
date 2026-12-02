@@ -1,3 +1,5 @@
+import { APP_ORIGIN as ORIGIN, appFileUrl } from '../protocol.ts'
+
 export interface CjsModule {
   exports: unknown
   readonly id: string
@@ -11,7 +13,6 @@ export interface CjsModule {
 
 type Builtins = Record<string, () => unknown>
 
-const ORIGIN = 'http://acde.local'
 
 export class CjsLoader {
   readonly #builtins: Builtins
@@ -104,7 +105,7 @@ export class CjsLoader {
     let text: string | null = null
     try {
       const request = new XMLHttpRequest()
-      request.open('GET', url, false)
+      request.open('GET', appFileUrl(url, location.origin), false)
       request.send()
       text = request.status >= 200 && request.status < 300 ? request.responseText : null
     } catch {

@@ -124,7 +124,7 @@ describe('menus and accelerators', () => {
 })
 
 describe('where the app\'s files are for its windows', () => {
-  const places = new Places('/pkg/web', (scheme) => scheme === 'vscode-file')
+  const places = new Places('/pkg/web')
 
   test('loadFile and file: URLs inside the app map to the page origin, outside ones do not', () => {
     expect(places.urlOfFile('index.html')).toBe('http://acde.local/index.html')
@@ -134,31 +134,19 @@ describe('where the app\'s files are for its windows', () => {
     expect(places.pageUrl('https://example.com/')).toBeNull()
   })
 
-  test('webContents.getURL answers with the file: URL the app gave, or the URL of the app\'s own protocol', () => {
+  test('webContents.getURL answers with the file: URL the app gave; a page of the app\'s own scheme is at that URL itself', () => {
     expect(places.fileUrl('http://acde.local/sub%20dir/a.html?x=1')).toBe('file:///pkg/web/sub%20dir/a.html?x=1')
-    const served = places.fileUrl('http://acde.local/__acde_electron/protocol/vscode-file/~vscode-app/out/index.html?a=1#b')
+    const served = places.fileUrl('vscode-file://vscode-app/out/index.html?a=1#b')
     expect(served).toBe('vscode-file://vscode-app/out/index.html?a=1#b')
-    expect([Places.originOf(served), Places.originOf('file:///pkg/web/index.html'), Places.originOf('https://x.dev/a')]).toEqual([
-      'vscode-file://vscode-app', 'file://', 'https://x.dev',
+    expect([Places.originOf(served), Places.originOf('file:///pkg/web/index.html'), Places.originOf('https://x.dev/a'), Places.originOf('nonsense')]).toEqual([
+      'vscode-file://vscode-app', 'file://', 'https://x.dev', '',
     ])
   })
 
-  test('a page under a scheme the app does not handle keeps its acde URL, so it names no other origin', () => {
-    const page = 'http://acde.local/__acde_electron/protocol/https/~bank.example/login'
-    expect(places.fileUrl(page)).toBe(page)
-    expect(Places.originOf(places.fileUrl(page))).toBe('http://acde.local')
-  })
-
-  test('a page of a scheme the app handles answers with that URL, and its frame has the scheme\'s origin', () => {
-    const given = 'vscode-file://vscode-app/pkg/web/out/work%20bench.html?x=1#y'
-    const page = Places.protocolPage(new URL(given))
-    expect(page).toBe('http://acde.local/__acde_electron/protocol/vscode-file/~vscode-app/pkg/web/out/work%20bench.html?x=1#y')
-    const serving = new Places('/pkg/web', (scheme) => ['vscode-file', 'app'].includes(scheme))
-    expect(serving.fileUrl(page)).toBe(given)
-    expect(serving.fileUrl(Places.protocolPage(new URL('app://./index.html')))).toBe('app://./index.html')
-    expect(serving.fileUrl(Places.protocolPage(new URL('app:///index.html')))).toBe('app:///index.html')
-    expect(Places.protocolTarget('/__acde_electron/protocol/app/x/y')).toBeNull()
-    expect([Places.originOf(given), Places.originOf('nonsense')]).toEqual(['vscode-file://vscode-app', ''])
+  test('the old protocol path is just a path of the app\'s origin now, naming no other origin', () => {
+    const page = 'http://acde.local/__acde_electron/protocol/vscode-file/~vscode-app/login'
+    expect(places.fileUrl(page)).toBe('file:///pkg/web/__acde_electron/protocol/vscode-file/%7Evscode-app/login')
+    expect(Places.originOf(page)).toBe('http://acde.local')
   })
 })
 
@@ -288,7 +276,7 @@ describe('the main process and its windows', async () => {
       window.id, null, 'http://acde.local/preload.js', true, true,
     ])
     expect([welcome.appPath, welcome.resourcesPath]).toEqual(['/pkg/web', '/pkg/resources'])
-    expect(welcome.schemes).toContain('probe-app')
+    expect(welcome.schemes).toContainEqual({ scheme: 'probe-app', standard: false })
     expect(welcome.versions['electron']).toBe('39.2.0')
     expect(welcome.userAgent).toMatch(/ probe\/1\.2\.3 Chrome\/142\.0\.0\.0 Electron\/39\.2\.0 /)
     electron['protocol'].unhandle('probe-app')
@@ -347,11 +335,12 @@ describe('the main process and its windows', async () => {
     expect(page.batches.at(-1)![1]!.value!.bins.map((bin) => [...bin])).toEqual([[1, 2, 3]])
   })
 
-  test('a scheme handled after the page said hello is aliased there too (not file:, http: or https:)', async () => {
+  test('a scheme handled after the page said hello is served there too, standard as registered (not file:, http: or https:)', async () => {
+    electron['protocol'].registerSchemesAsPrivileged([{ scheme: 'late-app2', privileges: { standard: true, secure: true } }])
     electron['protocol'].handle('late-app', () => new Response('late'))
     electron['protocol'].handle('https', () => new Response('web'))
     electron['protocol'].handle('late-app2', () => new Response('late'))
-    expect(await page.calls(2)).toEqual([['alias', 'late-app'], ['alias', 'late-app2']])
+    expect(await page.calls(2)).toEqual([['scheme', 'late-app', false], ['scheme', 'late-app2', true]])
     for (const scheme of ['late-app', 'https', 'late-app2']) electron['protocol'].unhandle(scheme)
   })
 
@@ -599,7 +588,7 @@ describe('the main process and its windows', async () => {
     const before = window.webContents.getURL()
     electron['protocol'].handle('probe-scheme', () => new Response('x'))
     try {
-      page.send([{ op: 'event', name: 'loaded' }, { url: 'http://acde.local/__acde_electron/protocol/probe-scheme/~h/', title: 'Probe' }])
+      page.send([{ op: 'event', name: 'loaded' }, { url: 'probe-scheme://h/', title: 'Probe' }])
       await settle()
       expect(window.webContents.getURL()).toBe(before)
       page.send([{ op: 'event', name: 'loaded' }, { url: 'http://acde.local/index.html#moved', title: 'Probe' }])
@@ -776,7 +765,7 @@ describe('the main process and its windows', async () => {
     expect(window.webContents.getOwnerBrowserWindow()).toBeNull()
   })
 
-  test('net.fetch reads file: URLs, asks the app\'s schemes unless told to bypass them, and a handler\'s Response.error fails the page\'s request', async () => {
+  test('net.fetch reads file: URLs, asks the app\'s schemes unless told to bypass them; the runtime\'s acde-scheme requests reach the handler, a path never does', async () => {
     const dir = tmp()
     writeFileSync(join(dir, 'page.html'), '<p>hi</p>')
     const file = pathToFileURL(join(dir, 'page.html')).href
@@ -788,8 +777,13 @@ describe('the main process and its windows', async () => {
     electron['protocol'].handle('probe-res', (request: Request) =>
       new URL(request.url).pathname === '/refused' ? Response.error() : electron['net'].fetch(file, { bypassCustomProtocolHandlers: true }))
     expect(await (await electron['net'].fetch('probe-res://app/page.html')).text()).toBe('<p>hi</p>')
-    expect(await (await fetch(`${base}/protocol/probe-res/~app/page.html`)).text()).toBe('<p>hi</p>')
-    await expect(fetch(`${base}/protocol/probe-res/~app/refused`)).rejects.toThrow()
+    const page = (path: string, scheme: string | null, window = '7') =>
+      fetch(`http://127.0.0.1:${port}${path}`, { headers: { 'acde-window': window, ...(scheme && { 'acde-scheme': scheme }) } })
+    const served = await page('/page.html?x=1', 'probe-res')
+    expect([served.status, await served.text()]).toEqual([200, '<p>hi</p>'])
+    await expect(page('/refused', 'probe-res')).rejects.toThrow()
+    expect((await page('/page.html', null)).status).toBe(404)
+    expect((await fetch(`${base}/protocol/probe-res/~app/page.html`, { headers: { 'acde-window': '7' } })).status).toBe(404)
     electron['protocol'].unhandle('probe-res')
   })
 
@@ -889,4 +883,13 @@ describe('the main process and its windows', async () => {
     expect(told).toEqual([])
     spare.close()
   }, 15_000)
+})
+
+describe('a page of the app\'s own scheme reads the app\'s files through the main process', () => {
+  test('require reads the hub\'s package files from another origin, and the app\'s files themselves on the app\'s origin', async () => {
+    const { appFileUrl } = await import('../../src/electron/runtime/protocol.ts')
+    expect(appFileUrl('http://acde.local/node_modules/x/index.js', 'app://obsidian.md')).toBe('/__acde_electron/app/node_modules/x/index.js')
+    expect(appFileUrl('http://acde.local/preload.js', 'http://acde.local')).toBe('http://acde.local/preload.js')
+    expect(appFileUrl('app://obsidian.md/x.js', 'app://obsidian.md')).toBe('app://obsidian.md/x.js')
+  })
 })

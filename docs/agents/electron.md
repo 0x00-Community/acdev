@@ -193,10 +193,21 @@
     (`hasVisibleWindows` 按有没有显示着的窗口). 应用第一次起来、还没建过窗口时等第一个 `BrowserWindow`. 主进程开窗口时没有页面可借, 只在已经有页面来过
     (`#greeted`) 之后才请运行时开: 第一次启动时运行时自己开的窗口还在路上, 要等它.
 - **地址**: 应用目录挂在 `http://acde.local/`; `loadFile`、`file:` URL 换成这个地址, `webContents.getURL()` 和 IPC 事件的 `senderFrame.url` 再换回 `file:` URL.
-  `protocol.handle` 等注册的 scheme 换成 `/__acde_electron/protocol/<scheme>/…` 由 hub 调处理函数, 往回报时 (`getURL`、`senderFrame.url` / `origin`,
-  `Places.fileUrl` / `originOf`) 再换回 `<scheme>://<host>/…` (VS Code 按 `senderFrame.url` 的 host 是不是 `vscode-app` 认 IPC). 别的远程地址不进窗口 (`did-fail-load`).
-  只换回应用注册了的 scheme, 没注册的仍报 `http://acde.local/…`, 页面没法借这条路径冒充别的源. 文档的地址由隔离世界里的 preload 在页面脚本之前的 hello 报上来;
-  之后 `loaded` 报的新地址 (pushState 等) 只在换算后同源时采用, 跟 Chromium 里文档的源不变一致.
+  `protocol.handle` 等注册的 scheme (file / http / https 以外) 是窗口自己的 scheme (libacde `docs/agents/web/web-apps.md`「应用自己的 scheme」): 欢迎消息的
+  `schemes` 带上主进程注册过的 scheme 和它是不是标准的 (`registerSchemesAsPrivileged` 的 `standard`, `Windows.privileged`), 预加载对每个调
+  `acde:window` 的 `serveScheme(scheme, {standard})`; 主进程之后才注册的 (`Windows.registerProtocol` 第一次见到它时) 由 hub 对每个还在的文档发 `scheme` 调用.
+  这样 `loadURL('app://obsidian.md/index.html')` 的页面就在这个地址上 (`location.pathname` 是 `/index.html`, `/i18n/…` 落在 `app://obsidian.md/` 上, 源是
+  `app://obsidian.md`), 文档和它的一切载入都由运行时发到后端, 带运行时写的 `acde-scheme: <scheme>` 和地址的 `Host`; hub (`#serve`) 见到这个头就把
+  `<scheme>://<Host><路径>` 交给处理函数 (`#protocol`, 去掉 `acde-window`、`acde-scheme`、`host` 这几个运行时的头), 没有这个头的请求不进处理函数.
+  所以 `http://acde.local` 的页面拿不到 scheme 的内容 (跨源, 照 CORS), 以前的 `/__acde_electron/protocol/<scheme>/~<host>/…` 路径没有了. 例外: hub 自己的
+  `/__acde_electron/rpc`、`/app/` 在每个源上都答 (预加载按相对地址用它们, scheme 的页面也是同源请求, 不用预检), 所以 scheme 下这两个路径到不了处理函数;
+  套接字总连 `ws://acde.local/__acde_electron/socket` (`SOCKET_URL`: scheme 的页面不能相对地写出 ws: 地址; 运行时照样给升级请求写上 `acde-window`,
+  跨源的升级带页面自己的源、不带 cookie). 窗口的入口 (`/`) 不把窗口直接送到 scheme 的地址: 第一个文档还没登记过 scheme, 所以给启动页, 它 hello 时登记再过去.
+  `getURL`、`senderFrame.url` / `origin` 就是这个地址 (VS Code 按 `senderFrame.url` 的 host 是不是 `vscode-app` 认 IPC). 别的远程地址不进窗口 (`did-fail-load`).
+  `nodeIntegration` 的页面的 `require` 在 scheme 的页面上从应用目录找 (`http://acde.local/`, 同 Electron 对非 `file:` 页面从应用路径找). 包里的文件对 scheme 的
+  页面是别的源的 (libacde 不许跨源读), 所以 `CjsLoader` (preload 和 `require`) 在别的源上改从 hub 的 `/__acde_electron/app/<应用里的路径>` 读 (`appFileUrl`;
+  hub 的 `#appFile` 要有 `acde-window`, 由主进程 `Windows.appFile` 读应用目录里的文件, 解开链接后仍要在应用目录里, 同 Electron 由浏览器进程从盘上读 preload). 文档的地址由隔离世界里的
+  preload 在页面脚本之前的 hello 报上来; 之后 `loaded` 报的新地址 (pushState 等) 只在换算后同源时采用, 跟 Chromium 里文档的源不变一致.
   文档 id 由页面生成 (`<时间>-<随机>`), hub 只收 `[0-9a-z]+-[0-9a-z]+`: 页面的 MessagePort id 是 `<文档 id>.<n>`, 主进程是 `m<n>`, utility 进程是 `u<n>.…`, 三者不会互相占名.
 - **IPC 的接收方**: 页面的 `ipc` / `sync` 先给 `webContents.ipc` (每个 `WebContents` 一个 `IpcMain`) 再给 `ipcMain`; `invoke` 在 `webContents.ipc` 有处理函数时用它,
   否则用 `ipcMain` 的, 同 Electron. 事件的 `senderFrame` 有 `url`、`origin`、`processId`、`routingId`、`frameToken`、`top`、`send` / `postMessage`, `ports` 见下.
@@ -306,15 +317,11 @@
 
 - 每个 `BrowserWindow` 在桌面上是一个应用实例 (Dock 里各一个).
 - Obsidian 1.15.1 (12-02, 桌面会话) 还差的, 都在运行时: (1) Navigation API 已有 (libacde `dom/navigation.ts`), 不改代码选库页就出来.
-  (2) (已有主进程的同步对话框, 见「文件对话框和消息框」). (3) `protocol.registerFileProtocol` 的页面在 `/__acde_electron/protocol/<scheme>/~<host>/` 下,
-  `location.pathname` 不是应用以为的 `/index.html`, 以 `/` 开头的地址 (非英语界面的 `/i18n/…`) 落到 `acde.local` 根上 404; 要运行时给自定义 scheme 的文档
-  它自己的源. (4) (已有窗口里的 `fs.watch`, 见上). (5) 标签栏的圆角遮罩画成白圆 (渲染). Quick start 的库在 `app.getPath('documents')` 下, 即会话的位置目录 (见「应用的路径」).
+  (2) (已有主进程的同步对话框, 见「文件对话框和消息框」). (3) 自定义 scheme 的页面已在它自己的地址和源上 (`app://obsidian.md/…`, 见「地址」).
+  (4) (已有窗口里的 `fs.watch`, 见上). (5) 标签栏的圆角遮罩画成白圆 (渲染). Quick start 的库在 `app.getPath('documents')` 下, 即会话的位置目录 (见「应用的路径」).
 - 没有窗口的应用只在本地会话 (桌面会话、Dopame.app) 里有: 单应用会话只有一个窗口, 关掉它进程就结束, 主进程随之停; acdes 会话每个实例一个进程, 也还没有.
 - 调用通道和宿主消息框只在 unix 宿主上: Windows 后端的 fd 3 / 4 是控制帧, 那里 `*Sync` 对话框照旧回 `undefined`; Linux 宿主窗口还没有消息框 (`showMessageBoxSync` 回 `defaultId`).
 - `MessagePort` 交给页面里的 Worker 不行 (libacde 的 Worker 还不收端口); utility 进程里没有 `MessageChannelMain` (Electron 也没有), 它的 `parentPort.postMessage` 不带端口.
-- 应用自己的 scheme 的绝对地址: 预加载按欢迎消息的 `schemes` (主进程注册过 handler 的, 不含 file/http/https) 设 `acde:window` `alias(<scheme>://, /__acde_electron/protocol/<scheme>/~)`,
-  模块、fetch、样式表、字体、图片、Worker 都从 hub 取 (libacde `docs/agents/web/web-apps.md`「地址别名」). 主进程之后才注册的 scheme (`Windows.registerProtocol`
-  第一次见到它时) 由 hub 对每个还在的文档发 `alias` 调用, 页面照样设上别名; file / http / https 不发.
 - `test/electron/wire.test.ts`: 打包的值 (字节旁放、打包时拷贝、坏序号、不构造别的类型)、通道格式 (先后、分块拼回、各种坏批).
 - `test/electron/shim.test.ts`: 编解码、加速键、菜单摊平、地址换算, 以及主进程 hub 的端到端 (页面一侧是带 `acde-window` 的 WebSocket: 入口的扣住与重定向、启动页的认领、
   一个任务的消息一批到、`send` 的顺序、`invoke` 的报错、阻塞调用、第二个窗口经 `?bw=` 直接到页面、拒收 (没有窗口头、别的窗口号、hello 两次、hello 之前的条目、坏批、超长消息)、

@@ -1,6 +1,6 @@
 import { Buffer } from 'buffer'
 import * as events from 'events'
-import { BOOT_PAGE, PROTOCOL_PREFIX, REQUEST_KIND, START, type MenuNode, type Welcome, type WindowInfo } from '../protocol.ts'
+import { APP_ORIGIN, BOOT_PAGE, REQUEST_KIND, START, type MenuNode, type Welcome, type WindowInfo } from '../protocol.ts'
 import { CjsLoader } from './cjs.ts'
 import { ElectronBindings } from '../bindings.ts'
 import { IpcRenderer, contextBridge, pathModule, processObject, unsupported, webFrame, webUtils } from './electron.ts'
@@ -29,7 +29,7 @@ interface AcdeWindow {
   hide?(): void
   setTitle(title: string): void
   setMenus(menus: readonly unknown[]): void
-  alias?(from: string, to: string): void
+  serveScheme(name: string, options?: { standard?: boolean }): void
   load(url: string, options?: { history?: 'push' | 'replace' }): void
   reload(): void
   close(): Promise<boolean>
@@ -101,16 +101,14 @@ export async function start(world: IsolatedWorld | null, transport: Transport): 
     if (world) world.executeInMainWorld({ func: report, args: [welcome.userAgent] })
     else report(welcome.userAgent)
   }
-  // file:, http: and https: handlers intercept the web's own schemes, which the page already loads (its file: URLs map to the origin)
-  const aliasScheme = (scheme: string) => {
-    if (['file', 'http', 'https'].includes(scheme)) return
+  const serveScheme = (scheme: string, standard: boolean) => {
     try {
-      acde.alias?.(`${scheme}://`, `${PROTOCOL_PREFIX}${scheme}/~`)
+      acde.serveScheme(scheme, { standard })
     } catch (error) {
       console.warn(`[electron] ${scheme}: URLs of this scheme will not load: ${(error as Error).message}`)
     }
   }
-  for (const scheme of welcome.schemes ?? []) aliasScheme(scheme)
+  for (const { scheme, standard } of welcome.schemes ?? []) serveScheme(scheme, standard)
   const popup = new MenuPopup()
   const ports = new PagePorts(transport)
   const ipcRenderer = new IpcRenderer(transport, ports)
@@ -205,7 +203,7 @@ export async function start(world: IsolatedWorld | null, transport: Transport): 
       inserted.delete(key)
     },
     zoom: (factor: number) => setZoom(factor),
-    alias: (scheme: string) => aliasScheme(String(scheme)),
+    scheme: (scheme: string, standard: boolean) => serveScheme(String(scheme), standard === true),
     edit: (command: string) => edit(command),
     messageBox: (options: MessageBox) => messageBox(options),
     notify: (options: { title: string; body: string; silent: boolean }) =>
@@ -359,7 +357,7 @@ export async function start(world: IsolatedWorld | null, transport: Transport): 
       page['setImmediate'] ??= setImmediate
       page['clearImmediate'] ??= clearImmediate
     }
-    if (!world && prefs.nodeIntegration) page['require'] = loader.requireFrom(location.href)
+    if (!world && prefs.nodeIntegration) page['require'] = loader.requireFrom(location.origin === APP_ORIGIN ? location.href : `${APP_ORIGIN}/`)
     if (prefs.preload) {
       try {
         loader.run(prefs.preload)

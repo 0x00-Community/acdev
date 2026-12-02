@@ -10,11 +10,12 @@ import { IpcMain, DELIVER, INVOKE, HANDLES } from './ipc-main.ts'
 import { MessagePortMain, PortRouter, type PortLink } from './ports.ts'
 import { WindowChrome } from './chrome.ts'
 import type { Packed } from '../codec.ts'
-import { BOOT_PAGE, REQUEST_KIND, START, type Hello, type MenuNode, type Prefs, type WindowInfo, type Welcome } from '../protocol.ts'
+import { BOOT_PAGE, REQUEST_KIND, START, type Hello, type MenuNode, type Prefs, type ServedScheme, type WindowInfo, type Welcome } from '../protocol.ts'
 
 const { EventEmitter } = process.getBuiltinModule('node:events')
 const os = process.getBuiltinModule('node:os')
 const path = process.getBuiltinModule('node:path')
+const fs = process.getBuiltinModule('node:fs')
 
 type Listener = (...args: unknown[]) => unknown
 type OpenHandler = (details: { url: string; frameName: string; features: string; disposition: string }) => { action: string }
@@ -1059,6 +1060,7 @@ export class Windows implements HubOwner {
   /** launch windows no BrowserWindow took (the app made fewer windows than it had, a reload of the main process): they close */
   readonly #spare = new Set<number>()
   readonly #protocols = new Map<string, unknown>()
+  readonly #standard = new Set<string>()
   static readonly WEB_SCHEMES: ReadonlySet<string> = new Set(['file', 'http', 'https'])
   readonly #node = new NodeBridge()
   readonly #watches: NodeWatches
@@ -1080,7 +1082,7 @@ export class Windows implements HubOwner {
     this.link = options.link ?? null
     this.#serveProtocol = options.serveProtocol
     this.config = options.config
-    this.places = new Places(options.config.appPath, (scheme) => this.#protocols.has(scheme))
+    this.places = new Places(options.config.appPath)
     this.#ipc = options.ipc
     this.menus = options.menus
     this.#app = options.app
@@ -1437,7 +1439,7 @@ body{display:flex;align-items:center;justify-content:center}p{opacity:.5}</style
       resourcesPath: this.config.resourcesPath,
       title: window?.title ?? null,
       menu: window && !doc.boot ? window.menuNodes() : null,
-      schemes: [...this.#protocols.keys()],
+      schemes: this.servedSchemes(),
       userAgent: window?.webContents.getUserAgent() ?? null,
     }
   }
@@ -1675,7 +1677,17 @@ body{display:flex;align-items:center;justify-content:center}p{opacity:.5}</style
     const fresh = !this.#protocols.has(scheme)
     this.#protocols.set(scheme, handler)
     if (!fresh || Windows.WEB_SCHEMES.has(scheme)) return
-    for (const doc of this.hub.docs.values()) if (!doc.gone) void this.hub.call(doc, 'alias', [scheme]).catch(() => undefined)
+    const standard = this.#standard.has(scheme)
+    for (const doc of this.hub.docs.values()) if (!doc.gone) void this.hub.call(doc, 'scheme', [scheme, standard]).catch(() => undefined)
+  }
+
+  /** `protocol.registerSchemesAsPrivileged`: which schemes are standard (their URLs have an origin of their own, like http's) */
+  privileged(schemes: readonly { scheme?: unknown; privileges?: { standard?: unknown } }[]): void {
+    for (const { scheme, privileges } of schemes) if (typeof scheme === 'string' && privileges?.standard === true) this.#standard.add(scheme)
+  }
+
+  servedSchemes(): ServedScheme[] {
+    return [...this.#protocols.keys()].filter((scheme) => !Windows.WEB_SCHEMES.has(scheme)).map((scheme) => ({ scheme, standard: this.#standard.has(scheme) }))
   }
 
   unregisterProtocol(scheme: string): void {
@@ -1690,13 +1702,36 @@ body{display:flex;align-items:center;justify-content:center}p{opacity:.5}</style
       return null
     }
     const scheme = url.protocol.slice(0, -1)
-    if (!this.#protocols.has(scheme)) return null
-    return Places.protocolPage(url)
+    if (!this.#protocols.has(scheme) || Windows.WEB_SCHEMES.has(scheme)) return null
+    return url.href
   }
 
   prefs(window: number): { readonly contextIsolation: boolean } | null {
     const found = this.#byWindow.get(window)
     return found ? { contextIsolation: found.prefs.contextIsolation } : null
+  }
+
+  /** A file of the app's package, for a window's preload and `require` on a page of the app's own scheme, which may not read
+   * `http://acde.local` itself (another origin); null outside the package. */
+  async appFile(pathname: string): Promise<Uint8Array | null> {
+    let inside: string
+    try {
+      inside = decodeURIComponent(pathname)
+    } catch {
+      return null
+    }
+    const root = this.places.root
+    const file = path.resolve(root, `.${path.posix.normalize(`/${inside}`)}`)
+    const relative = path.relative(root, file)
+    if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) return null
+    try {
+      const [realRoot, real] = await Promise.all([fs.promises.realpath(root), fs.promises.realpath(file)])
+      const within = path.relative(realRoot, real)
+      if (!within || within.startsWith('..') || path.isAbsolute(within)) return null
+      return new Uint8Array(await fs.promises.readFile(real))
+    } catch {
+      return null
+    }
   }
 
   node(doc: Doc, module: string, member: string, args: unknown[]): Promise<unknown> {

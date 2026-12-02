@@ -411,7 +411,7 @@ export function protocolModule(windows: Windows): object {
     return true
   }
   return {
-    registerSchemesAsPrivileged() {},
+    registerSchemesAsPrivileged: (schemes: unknown) => windows.privileged(Array.isArray(schemes) ? schemes : []),
     handle: (scheme: string, handler: (request: Request) => Response | Promise<Response>) => register(scheme, { kind: 'handle', handler }),
     unhandle: (scheme: string) => windows.unregisterProtocol(scheme),
     isProtocolHandled: (scheme: string) => windows.protocolHandler(scheme) !== null,

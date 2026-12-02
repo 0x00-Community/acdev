@@ -1,5 +1,5 @@
 import type { Codec, Packed } from '../codec.ts'
-import { BASE, SOCKET, type Blocking, type Down, type Hello, type Up, type Welcome } from '../protocol.ts'
+import { BASE, SOCKET_URL, type Blocking, type Down, type Hello, type Up, type Welcome } from '../protocol.ts'
 import { Reassembly, Wire, type Item } from '../wire.ts'
 import type { WatchSink } from './watch.ts'
 
@@ -68,7 +68,7 @@ export class Transport {
 
   static connect(codec: Codec): Promise<Transport> {
     return new Promise((resolve, reject) => {
-      const socket = new NativeSocket(SOCKET)
+      const socket = new NativeSocket(SOCKET_URL)
       socket.binaryType = 'arraybuffer'
       const reassembly = new Reassembly(Wire.MAIN_LIMIT)
       let transport: Transport | null = null

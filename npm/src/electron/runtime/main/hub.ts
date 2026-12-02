@@ -2,9 +2,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { Codec, type Packed } from '../codec.ts'
-import { BASE, BOOT_PAGE, SOCKET, START, WINDOW_HEADER, type Blocking, type Down, type Hello, type Up, type Welcome } from '../protocol.ts'
+import { APP_FILES, APP_ORIGIN, BASE, BOOT_PAGE, SCHEME_HEADER, SOCKET, START, WINDOW_HEADER, type Blocking, type Down, type Hello, type Up, type Welcome } from '../protocol.ts'
 import { Reassembly, Wire, type Item } from '../wire.ts'
-import { Places } from './config.ts'
 import { note } from './report.ts'
 
 const http = process.getBuiltinModule('node:http')
@@ -41,6 +40,7 @@ export interface HubOwner {
   /** the page a window that asks for the entry opens at, once it has one; null: the boot page */
   start(window: number, bw: number | null, left: AbortSignal): Promise<string | null>
   bootPage(): string
+  appFile(pathname: string): Promise<Uint8Array | null>
 }
 
 interface Socket {
@@ -118,12 +118,14 @@ export class Hub {
 
   async #serve(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const url = new URL(request.url ?? '/', 'http://acde.local')
+    const scheme = request.headers[SCHEME_HEADER]
     try {
       if (url.pathname === `${BASE}/rpc` && request.method === 'POST') return await this.#rpc(request, response)
       const reading = request.method === 'GET' || request.method === 'HEAD'
+      if (url.pathname.startsWith(APP_FILES) && reading) return await this.#appFile(url, request, response)
+      if (typeof scheme === 'string' && scheme) return await this.#protocol(scheme, `${scheme}://${request.headers.host ?? ''}${url.pathname}${url.search}`, request, response)
       if (url.pathname === START && reading) return await this.#start(url, request, response)
       if (url.pathname === BOOT_PAGE && reading) return this.#boot(response)
-      if (url.pathname.startsWith(`${BASE}/protocol/`)) return await this.#protocol(url, request, response)
       response.writeHead(404, { 'content-type': 'text/plain' }).end(`${url.pathname}: not an Electron endpoint`)
     } catch (error) {
       if (!response.headersSent) response.writeHead(500, { 'content-type': 'application/json' })
@@ -149,8 +151,10 @@ export class Hub {
     if (request.headers['acde-document'] !== '1') return this.#boot(response)
     const target = await this.#owner.start(sender, bw, left.signal)
     if (left.signal.aborted) return
-    // the entry itself is not a page a window can show (a BrowserWindow that loads the app's folder): no redirect to it
-    const page = target && new URL(target).pathname !== START ? target : `http://acde.local${BOOT_PAGE}`
+    // the entry itself is not a page a window can show (a BrowserWindow that loads the app's folder): no redirect to it; a page of
+    // the app's own scheme opens through the boot page, whose hello registers the app's schemes with the window first
+    const home = target !== null && target.startsWith(`${APP_ORIGIN}/`)
+    const page = home && new URL(target).pathname !== START ? target : `${APP_ORIGIN}${BOOT_PAGE}`
     response.writeHead(302, { location: page, 'cache-control': 'no-store' }).end()
   }
 
@@ -158,17 +162,21 @@ export class Hub {
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(this.#owner.bootPage())
   }
 
-  async #protocol(url: URL, request: IncomingMessage, response: ServerResponse): Promise<void> {
-    const found = Places.protocolTarget(url.pathname, url.search)
+  async #appFile(url: URL, request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const found = Hub.sender(request) === null ? null : await this.#owner.appFile(url.pathname.slice(APP_FILES.length - 1))
     if (!found) {
-      response.writeHead(404, { 'content-type': 'text/plain' }).end('not a page of an app scheme')
+      response.writeHead(404, { 'content-type': 'text/plain' }).end('no such file in the app')
       return
     }
-    const { scheme, url: target } = found
+    response.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': String(found.length) })
+    response.end(request.method === 'HEAD' ? undefined : found)
+  }
+
+  async #protocol(scheme: string, target: string, request: IncomingMessage, response: ServerResponse): Promise<void> {
     const chunks: Buffer[] = []
     for await (const chunk of request) chunks.push(chunk as Buffer)
     const headers = new Headers()
-    for (const [key, value] of Object.entries(request.headers)) if (typeof value === 'string') headers.set(key, value)
+    for (const [key, value] of Object.entries(request.headers)) if (typeof value === 'string' && !Hub.RUNTIME_HEADERS.has(key)) headers.set(key, value)
     const method = request.method ?? 'GET'
     const body = method === 'GET' || method === 'HEAD' ? null : Buffer.concat(chunks)
     const answer = this.#owner.protocol(scheme, new Request(target, { method, headers, body }))
@@ -197,6 +205,7 @@ export class Hub {
     return live().length === 0
   }
 
+  static readonly RUNTIME_HEADERS: ReadonlySet<string> = new Set([WINDOW_HEADER, SCHEME_HEADER, 'host'])
   static readonly LEAVE_MS = 3000
   /**
    * a page's document id: no dots, so `${id}.` names that document's MessagePorts and no other's,

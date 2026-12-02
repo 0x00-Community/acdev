@@ -3,6 +3,8 @@ import type { Packed } from './codec.ts'
 export const ELECTRON_VERSION = '39.2.0'
 export const CHROME_VERSION = '142.0.7444.59'
 export const BASE = '/__acde_electron'
+/** where the app's files are for its windows (file: URLs of the app map here) */
+export const APP_ORIGIN = 'http://acde.local'
 /**
  * the entry of every window (the package's entry is server-rendered): the hub answers it with a redirect to the
  * page of the window's BrowserWindow, or the boot page when none takes the window (or the runtime does not take a
@@ -11,13 +13,22 @@ export const BASE = '/__acde_electron'
 export const START = '/'
 /** the page a window shows until a BrowserWindow takes it, which says hello and navigates later (the hub serves it) */
 export const BOOT_PAGE = `${BASE}/boot.html`
-/** a page of a scheme the main process serves: `<scheme>/~<host><path>` follows */
-export const PROTOCOL_PREFIX = `${BASE}/protocol/`
+/** the app's package files, which the hub serves to its windows on every origin of the app: `<path in the app>` follows */
+export const APP_FILES = `${BASE}/app/`
+
+/** Where a page of origin `origin` reads `url`, a file of the app: itself on the app's origin; on a page of the app's own scheme, which
+ * may not read `http://acde.local` (another origin), the hub's package files, same-origin there. */
+export function appFileUrl(url: string, origin: string): string {
+  if (origin === APP_ORIGIN || !url.startsWith(`${APP_ORIGIN}/`)) return url
+  return `${APP_FILES}${url.slice(APP_ORIGIN.length + 1)}`
+}
 export const PRELOAD_MODULE = `${BASE}/renderer.js`
 export const REQUEST_KIND = 'electron-window'
 export const PORT = 39_517
 export const GLOBAL = 'acde.electron'
 export const WINDOW_HEADER = 'acde-window'
+/** the scheme of the app's own a request is for, which the runtime writes (with the URL's host in Host) and a page cannot */
+export const SCHEME_HEADER = 'acde-scheme'
 
 export interface WindowInfo {
   readonly x: number
@@ -35,6 +46,8 @@ export interface WindowInfo {
 
 /** a document's socket to the main process (WebSocket, binary batches: `wire.ts`); the runtime stamps the upgrade with `acde-window` */
 export const SOCKET = `${BASE}/socket`
+/** the socket's whole URL: the app's home origin from every page of the app, as a page of its own scheme cannot name a ws: URL relatively */
+export const SOCKET_URL = `ws://acde.local${SOCKET}`
 
 export interface Hello {
   readonly op: 'hello'
@@ -45,6 +58,11 @@ export interface Hello {
   readonly boot: boolean
   readonly bw: number | null
   readonly info: WindowInfo
+}
+
+export interface ServedScheme {
+  readonly scheme: string
+  readonly standard: boolean
 }
 
 export interface Prefs {
@@ -69,8 +87,9 @@ export interface Welcome {
   readonly resourcesPath: string
   readonly title: string | null
   readonly menu: unknown
-  /** the schemes the main process serves (`protocol.handle` and the older register*Protocol): the page loads their URLs from the hub */
-  readonly schemes: readonly string[]
+  /** the schemes the main process serves (`protocol.handle` and the older register*Protocol), and whether each is standard
+   * (`registerSchemesAsPrivileged`): the window serves their URLs from the hub (acde:window serveScheme) */
+  readonly schemes: readonly ServedScheme[]
   /** the window's webContents user agent, which the page's navigator (and its workers) report */
   readonly userAgent: string | null
 }
