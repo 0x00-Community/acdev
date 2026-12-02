@@ -95,7 +95,7 @@ pub(super) fn login(machine: &Machine, user: &str) -> io::Result<i32> {
     let script = format!(
         "faillock --user {user_arg} --reset 2>/dev/null || true\n\
          code=0\n\
-         acdes greeter login {user_arg} < {filename} || code=$?\n\
+         timeout --kill-after=5s 35s acdes greeter login {user_arg} < {filename} || code=$?\n\
          rm -f -- {filename}\n\
          [ \"$code\" = 0 ] || faillock --user {user_arg} --reset 2>/dev/null || true\n\
          exit \"$code\""
@@ -114,6 +114,7 @@ pub(super) fn login(machine: &Machine, user: &str) -> io::Result<i32> {
                 2 => "acdes refused: this is not a development guest or acdes does not support greeter login",
                 3 => "no login page is waiting",
                 127 => "this acdes has no greeter login command",
+                124 | 137 => "acdes did not finish the greeter request within 35 s",
                 _ => return Err(io::Error::other(format!("login: acdes returned {code}"))),
             };
             return Err(io::Error::other(format!("login: {reason}")));
