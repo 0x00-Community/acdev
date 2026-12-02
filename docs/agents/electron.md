@@ -31,6 +31,10 @@
   `process.versions.modules`, 载不了的打警告 (要为 Node.js 重编的会说). `ACDEV_ELECTRON_LOAD_ADDONS=1` 时另外用运行时 `process.dlopen` 每个看着能载的 (缺依赖库这类只有载了才知道).
   `<x>.asar.unpacked` 和解好的 `<x>.asar` 里是同一批文件, 只看后者. VSCodium 1.143 的 13 个: 11 个 N-API; `@vscode/deviceid` 在 macOS 上不注册模块 (只在 Windows 用);
   kerberos 是 N-API, 但要 `libgssapi_krb5.so.2`, 只有加载时才发现 (Electron 里也是用时才载). 不自动重编.
+- **VS Code (VSCodium 1.143) 现状** (12-02, 桌面会话): 包里放 `acde.config.jsonc` `{ "type": "app", "backend": { "env": { "VSCODE_PORTABLE": "${ACDE_APP_DATA}" } } }`
+  (否则它按家目录写 `~/.vscode-oss`、`~/.vscode-oss-shared`、`~/Library/Application Support/VSCodium`; 便携模式要目录已存在, 所以直接指数据目录).
+  主进程在 Node 上起完 (共享存储、窗口、`protocol.handle('vscode-file')`), workbench.html 和 workbench.js 由主进程经 hub 供, 预加载的
+  `window.vscode` (ipcRenderer、context、process…) 在; 停在 `import()` 绝对 `vscode-file:` 地址的 workbench.desktop.main.js (见「缺口」).
 - **后端运行时**: 清单 `backend.runtime: 'node'` (libacde `docs/agents/web/backend.md`), 两个都有时用 Node.js 起主进程: Electron 主进程就是 Node, VS Code 要
   `module.registerHooks` (Bun 没有). 主进程起来先挂 `original-fs` / `node:original-fs` → `node:fs` (Node 用 `registerHooks` 的 resolve, Bun 用 `Bun.plugin` 的虚拟模块).
 - **文件对话框**: `dialog.showOpenDialog` / `showSaveDialog` 请一个窗口调 `acde:fs.choose` (libacde `docs/agents/web/fs.md`「选路径」: 宿主的选择面板, 交回绝对路径, 只给有后端、
@@ -125,6 +129,11 @@
 
 - 每个 `BrowserWindow` 在桌面上是一个应用实例 (Dock 里各一个).
 - `MessagePort` 交给页面里的 Worker 不行 (libacde 的 Worker 还不收端口); utility 进程里没有 `MessageChannelMain` (Electron 也没有), 它的 `parentPort.postMessage` 不带端口.
+- **应用自己的 scheme 的绝对地址** (VS Code 卡在这里): 页面是 `http://acde.local/__acde_electron/protocol/<scheme>/~<host>/…` (`Places.protocolPage`),
+  相对地址都回到这条路径由主进程的 `protocol.handle` 供; 但页面自己拼出的 `vscode-file://vscode-app/<appRoot>/out/…` (VS Code 的 `_VSCODE_FILE_ROOT`、
+  `import()` workbench.desktop.main.js、CSS 的 `<link>`、导入映射里的 CSS 模块) 运行时不认: 模块报 `module vscode-file://… is not a local file`,
+  fetch / link / img 走不到后端. 要运行时给一张按窗口的地址别名表 (`<scheme>://<host>/` → 同源某前缀, 模块加载 `served_source`、`core/net` `route`、
+  资源加载都查), 由 Electron 预加载 (隔离世界) 按主进程注册过的 scheme 设上; 或者让页面的 origin 就是 `<scheme>://<host>` (改运行时的 origin 模型, 大).
 
 ## 验收
 
