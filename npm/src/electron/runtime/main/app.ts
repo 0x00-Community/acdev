@@ -104,12 +104,17 @@ export class App extends (EventEmitter as unknown as new () => NodeEmitter) impl
       return
     }
     this.emit('quit', new PreventableEvent(), 0)
-    this.#windows?.closeAll()
+    this.#end(0)
   }
 
-  exit(_code = 0): void {
+  exit(code = 0): void {
     this.#quitting = true
+    this.#end(code)
+  }
+
+  #end(code: number): void {
     this.#windows?.closeAll()
+    if (this.#windows?.link) setImmediate(() => process.exit(code))
   }
 
   relaunch(): void {

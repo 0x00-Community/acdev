@@ -24,7 +24,7 @@ export interface Output {
     readonly world?: 'main' | 'isolated'
     readonly requests?: readonly string[]
     readonly port?: number
-    readonly lifetime?: 'window' | 'app'
+    readonly lifetime?: 'window' | 'app' | 'self'
     readonly multiple?: boolean
     readonly opensItself?: boolean
     readonly hostPaths?: boolean

@@ -23,70 +23,111 @@ function pageCall(windows: Windows, window: BrowserWindow | null, op: string, ar
   return windows.hub.call(doc, op, args)
 }
 
-export function dialogModule(windows: Windows): object {
-  const sync = (what: string) => {
-    unsupported(`dialog.${what}`, 'the main process cannot wait on a window; use the promise form, the answer is undefined')
+type Choice = { kind: 'open' | 'save' | 'folder'; title?: string; multiple: boolean; name: string; filters: { name: string; globs: string[] }[] }
+type Box = {
+  type: string; title: string; message: string; detail: string; buttons: string[]; defaultId: number; cancelId: number; checkboxLabel: string; checkboxChecked: boolean
+}
+type Chosen = { paths: string[] } | null
+
+function pageFree(windows: Windows, window: BrowserWindow | null): boolean {
+  return (window?.doc !== null && window?.doc !== undefined && !window.doc.gone) || windows.anyDoc() !== null
+}
+
+function choiceOf(options: Record<string, unknown>, save: boolean): Choice {
+  const properties = Array.isArray(options['properties']) ? options['properties'].map(String) : []
+  const folder = !save && properties.includes('openDirectory') && !properties.includes('openFile')
+  const filters = (Array.isArray(options['filters']) ? options['filters'] : []).flatMap((filter: { name?: unknown; extensions?: unknown }) => {
+    const extensions = Array.isArray(filter?.extensions) ? filter.extensions.map(String) : []
+    if (extensions.length === 0 || extensions.includes('*')) return []
+    return [{ name: String(filter?.name ?? ''), globs: extensions.map((extension: string) => `*.${extension.replace(/^\./, '')}`) }]
+  })
+  const defaultPath = typeof options['defaultPath'] === 'string' ? options['defaultPath'] : ''
+  return {
+    kind: save ? 'save' : folder ? 'folder' : 'open',
+    ...(typeof options['title'] === 'string' && options['title'] && { title: options['title'] }),
+    multiple: properties.includes('multiSelections'),
+    name: save ? path.basename(defaultPath) : '',
+    filters,
   }
-  const chooser = (a: unknown, b: unknown, save: boolean) => {
+}
+
+function boxOf(options: Record<string, unknown>): Box {
+  const buttons = Array.isArray(options['buttons']) && options['buttons'].length > 0 ? options['buttons'].map(String) : ['OK']
+  return {
+    type: String(options['type'] ?? 'none'),
+    title: String(options['title'] ?? ''),
+    message: String(options['message'] ?? ''),
+    detail: String(options['detail'] ?? ''),
+    buttons,
+    defaultId: typeof options['defaultId'] === 'number' ? options['defaultId'] : 0,
+    cancelId: typeof options['cancelId'] === 'number' ? options['cancelId'] : buttons.length - 1,
+    checkboxLabel: typeof options['checkboxLabel'] === 'string' ? options['checkboxLabel'] : '',
+    checkboxChecked: options['checkboxChecked'] === true,
+  }
+}
+
+export function dialogModule(windows: Windows): object {
+  const waits = (what: string) => {
+    unsupported(`dialog.${what}`, 'the main process cannot wait on a window without the runtime\'s call link; use the promise form, the answer is undefined')
+  }
+  const chooser = (a: unknown, b: unknown, save: boolean): Promise<Chosen> => {
     const [window, options] = windowAndOptions<Record<string, unknown>>(windows, a, b)
-    const properties = Array.isArray(options['properties']) ? options['properties'].map(String) : []
-    const folder = !save && properties.includes('openDirectory') && !properties.includes('openFile')
-    const filters = (Array.isArray(options['filters']) ? options['filters'] : []).flatMap((filter: { name?: unknown; extensions?: unknown }) => {
-      const extensions = Array.isArray(filter?.extensions) ? filter.extensions.map(String) : []
-      if (extensions.length === 0 || extensions.includes('*')) return []
-      return [{ name: String(filter?.name ?? ''), globs: extensions.map((extension: string) => `*.${extension.replace(/^\./, '')}`) }]
-    })
-    const defaultPath = typeof options['defaultPath'] === 'string' ? options['defaultPath'] : ''
-    return pageCall(windows, window, 'choose', [{
-      kind: save ? 'save' : folder ? 'folder' : 'open',
-      ...(typeof options['title'] === 'string' && options['title'] && { title: options['title'] }),
-      multiple: properties.includes('multiSelections'),
-      name: save ? path.basename(defaultPath) : '',
-      filters,
-    }]) as Promise<{ paths: string[] } | null>
+    const choice = choiceOf(options, save)
+    if (!pageFree(windows, window) && windows.link) return windows.link.call('choose', choice) as Promise<Chosen>
+    return pageCall(windows, window, 'choose', [choice]) as Promise<Chosen>
+  }
+  const chosenNow = (a: unknown, b: unknown, save: boolean): Chosen | undefined => {
+    const [, options] = windowAndOptions<Record<string, unknown>>(windows, a, b)
+    if (!windows.link) return undefined
+    return windows.link.callSync('choose', choiceOf(options, save)) as Chosen
   }
   return {
     async showMessageBox(a: unknown, b?: unknown) {
       const [window, options] = windowAndOptions<Record<string, unknown>>(windows, a, b)
-      const buttons = Array.isArray(options['buttons']) && options['buttons'].length > 0 ? options['buttons'].map(String) : ['OK']
-      const answer = (await pageCall(windows, window, 'messageBox', [{
-        type: String(options['type'] ?? 'none'),
-        title: String(options['title'] ?? ''),
-        message: String(options['message'] ?? ''),
-        detail: String(options['detail'] ?? ''),
-        buttons,
-        defaultId: typeof options['defaultId'] === 'number' ? options['defaultId'] : 0,
-        cancelId: typeof options['cancelId'] === 'number' ? options['cancelId'] : buttons.length - 1,
-        checkboxLabel: typeof options['checkboxLabel'] === 'string' ? options['checkboxLabel'] : '',
-        checkboxChecked: options['checkboxChecked'] === true,
-      }])) as { response: number; checkboxChecked: boolean }
-      return answer
+      const box = boxOf(options)
+      if (!pageFree(windows, window) && windows.link) return (await windows.link.call('messageBox', box)) as { response: number; checkboxChecked: boolean }
+      return (await pageCall(windows, window, 'messageBox', [box])) as { response: number; checkboxChecked: boolean }
     },
     showMessageBoxSync(a: unknown, b?: unknown) {
       const [, options] = windowAndOptions<Record<string, unknown>>(windows, a, b)
-      unsupported('dialog.showMessageBoxSync', 'the main process cannot wait on a window; it answers the default button')
-      return typeof options['defaultId'] === 'number' ? options['defaultId'] : 0
+      const box = boxOf(options)
+      if (windows.link) {
+        try {
+          return (windows.link.callSync('messageBox', box) as { response: number }).response
+        } catch (error) {
+          if ((error as { code?: string }).code !== 'unsupported') throw error
+        }
+      }
+      unsupported('dialog.showMessageBoxSync', 'this runtime shows no message box for the main process; it answers the default button')
+      return box.defaultId
     },
     showErrorBox(title: string, content: string) {
       note(`error box: ${title}: ${content}`)
-      void pageCall(windows, windows.focused, 'messageBox', [{ type: 'error', title, message: title, detail: content, buttons: ['OK'], defaultId: 0, cancelId: 0, checkboxLabel: '', checkboxChecked: false }]).catch(() => undefined)
+      const box = { type: 'error', title, message: title, detail: content, buttons: ['OK'], defaultId: 0, cancelId: 0, checkboxLabel: '', checkboxChecked: false }
+      if (pageFree(windows, windows.focused)) void pageCall(windows, windows.focused, 'messageBox', [box]).catch(() => undefined)
+      else if (windows.link) void windows.link.call('messageBox', box).catch(() => undefined)
     },
     async showOpenDialog(a: unknown, b?: unknown) {
       const chosen = await chooser(a, b, false)
       return chosen ? { canceled: false, filePaths: chosen.paths, bookmarks: [] } : { canceled: true, filePaths: [], bookmarks: [] }
     },
-    showOpenDialogSync() {
-      sync('showOpenDialogSync')
-      return undefined
+    showOpenDialogSync(a: unknown, b?: unknown) {
+      const chosen = chosenNow(a, b, false)
+      if (chosen === undefined) waits('showOpenDialogSync')
+      return chosen?.paths.length ? chosen.paths : undefined
     },
     async showSaveDialog(a: unknown, b?: unknown) {
       const chosen = await chooser(a, b, true)
       const filePath = chosen?.paths[0]
       return filePath ? { canceled: false, filePath, bookmark: '' } : { canceled: true, filePath: '', bookmark: '' }
     },
-    showSaveDialogSync() {
-      sync('showSaveDialogSync')
-      return undefined
+    showSaveDialogSync(a: unknown, b?: unknown) {
+      const chosen = chosenNow(a, b, true)
+      if (chosen === undefined) {
+        waits('showSaveDialogSync')
+        return undefined
+      }
+      return chosen?.paths[0] ?? ''
     },
     showCertificateTrustDialog() {
       unsupported('dialog.showCertificateTrustDialog')

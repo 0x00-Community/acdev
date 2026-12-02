@@ -16,6 +16,7 @@ import { GLOBAL, PORT } from '../protocol.ts'
 import { ElectronBindings } from '../bindings.ts'
 import { originalFs } from '../original-fs.ts'
 import { asarSupport } from '../asar/modules.ts'
+import { RuntimeLink } from './runtime-link.ts'
 
 export { originalFs }
 
@@ -112,7 +113,7 @@ function setProcess(config: ShimConfig): void {
   extra['getBlinkMemoryInfo'] = () => ({ allocated: 0, total: 0 })
 }
 
-export function electronModule(config: ShimConfig): Record<string, unknown> {
+export function electronModule(config: ShimConfig, link: RuntimeLink | null = RuntimeLink.open()): Record<string, unknown> {
   setProcess(config)
   const app = new App(config)
   const ipcMain = new IpcMain()
@@ -142,6 +143,7 @@ export function electronModule(config: ShimConfig): Record<string, unknown> {
     session: session.defaultSession,
     nativeImage,
     serveProtocol: protocolResponse,
+    link,
   })
   windowsRef = windows
   protocol = protocolModule(windows)

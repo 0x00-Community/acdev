@@ -16,7 +16,7 @@
   `globalThis[Symbol.for('acde.electron')]`, `index.mjs` 逐个导出 `ElectronShim.EXPORTS`), 加 `web/__acde_electron/renderer.js` (预加载模块).
   `backend/` 是 `server.js` (把工程信息交给 `start`)、`electron-main.js` (主进程一侧)、`electron-utility.js` (utility 进程一侧) 和 acde-listen.js. 清单: `entry` 是后端渲染的 `/` (框架输出 `page: null`,
   窗口的第一个请求由 hub 回答, 见下面「窗口身份」), `window.preload` 是
-  `renderer.js`, `backend` 端口 39517、`lifetime: 'app'`, `multiple: true`, `requests: ['electron-window']`, `capabilities.open` 加上自己 (开自己的新窗口要它),
+  `renderer.js`, `backend` 端口 39517、`lifetime: 'self'`, `multiple: true`, `requests: ['electron-window']`, `capabilities.open` 加上自己 (开自己的新窗口要它),
   `capabilities.fs.paths: true` (文件对话框要宿主路径).
 - **打包好的应用** (`ElectronApp.packaged`): 没有 `electron` 依赖、但 `main` 是字符串, 且目录里有 `*.asar` / `*.asar.unpacked`, 或上一级 (`Resources/`) 有 `electron.asar` /
   `default_app.asar`, 或 `../Frameworks/Electron Framework.framework` 在 (macOS `.app` 的 `Contents/Resources/app`) 时, `Frameworks.detect` 也认成 electron
@@ -99,17 +99,27 @@
     `package.json` `main` 和 `index`、往上逐级的 `node_modules`、`exports` / `imports` 的条件和 `*` 模式), 归档里的 `electron` 解析到 shim (同 Electron
     的内建模块); load 读源码, 格式按扩展名和最近的 `package.json` 的 `type`. 归档里的原生模块: `process.dlopen` 换成 `.unpacked` 里的真文件, 打包在里面的抄出来再载.
     没有 `registerHooks` 的运行时 (Bun、Node 22.15 之前) 只有 fs 这层; 主进程或 utility 进程的入口在归档里时起动就报错说明.
-- **文件对话框**: `dialog.showOpenDialog` / `showSaveDialog` 请一个窗口调 `acde:fs.choose` (libacde `docs/agents/web/fs.md`「选路径」: 宿主的选择面板, 交回绝对路径, 只给有后端、
-  声明了 `fs.paths` 的应用): `properties` 的 `openDirectory` (没有 `openFile`) 选文件夹、`multiSelections` 多选, `filters` 的扩展名换成 `*.ext`, 保存时 `defaultPath` 的文件名当建议名.
-  `*Sync` 版回 `undefined` 并提示: 主进程等不了窗口.
+- **运行时的调用通道** (`main/runtime-link.ts` `RuntimeLink`, libacde `docs/agents/web/backend.md`「后端的调用通道」): 环境里有 `ACDE_APP_CALLS=fd` 时主进程拿 fd 3 / 4 / 5
+  跟运行时说话, 不经页面; 读到就从 `process.env` 删掉这个变量 (子进程用不上, fd 本来也不传下去). `call(name, args)` 是异步的: 一行 JSON 同步写进 4 (`fs.writeSync`, 阻塞的 fd),
+  回答从 3 来 (Node 用 `net.Socket({fd})`, `unref` 不拖住进程; Bun 的 `net.Socket` 收不到 fd 上的数据, 用 `fs.createReadStream({fd})`; Node 上不用后者, 它在线程池里阻塞读, 进程退出时
+  libuv 等那条线程, 退不出去). `callSync` 写同样一行带 `wait: true`, 然后在主线程 `fs.readSync(5)` 一直读到换行: 主进程整个停住, 同 Electron 浏览器进程里的同步对话框.
+  通道断了以后的调用都报错.
+- **文件对话框和消息框**: `dialog.showOpenDialog` / `showSaveDialog` 有页面时请一个窗口调 `acde:fs.choose` (libacde `docs/agents/web/fs.md`「选路径」: 宿主的选择面板, 交回绝对路径, 只给有后端、
+  声明了 `fs.paths` 的应用), 一个能借的页面都没有 (应用没有窗口) 时走调用通道的 `choose`: `properties` 的 `openDirectory` (没有 `openFile`) 选文件夹、`multiSelections` 多选,
+  `filters` 的扩展名换成 `*.ext`, 保存时 `defaultPath` 的文件名当建议名 (`choiceOf`). `showOpenDialogSync` / `showSaveDialogSync` 一律走 `callSync('choose')`: 调它的页面多半正卡在
+  `sendSync` 里 (Obsidian 的选库页经 @electron/remote 调 `remote.dialog.showOpenDialogSync`), 借页面必然等不到; 取消时前者回 `undefined`, 后者回 `''`, 同 Electron. 没有通道
+  (旧运行时、Windows) 时照旧回 `undefined` 并提示. `showMessageBox` 有页面时在页面里画 (`renderer/ui.ts`), 没有页面时走通道的 `messageBox`; `showMessageBoxSync` 走
+  `callSync('messageBox')` (宿主的消息框, macOS 上是挂在宿主窗口上的 NSAlert sheet: `defaultId` 的按钮回车、`cancelId` 的按钮 Esc, `checkboxLabel` 是抑制勾选框), 运行时说这个
+  宿主没有消息框 (`unsupported`, Linux / Windows 宿主窗口还没有) 时退回旧做法 (提示, 回 `defaultId`). `showErrorBox` 同 `showMessageBox`, 不等回答. 测试和 Agent 用
+  `acdev choose button <n> [--checked]` / driver 的 `chooseButton` / MCP 的 `choose_button` 预先回答下一个消息框 (宿主窗口的 `answerMessage`), 同 `acdev choose open`.
 - **运行时代码** (`src/electron/runtime/`, `ElectronShim.build` 用 Bun.build 打包; 从源码跑时现打, 发版时 `scripts/dist.ts` 以 `ACDEV_ELECTRON_JSON` 嵌进 CLI):
   `main/` 是主进程的 `electron` 模块 (bun 和 node 都要能跑, 内建模块走 `process.getBuiltinModule`), `renderer/` 是页面里的预加载 (DOM 库, 自己的
   `tsconfig.json`, `typecheck` 脚本单独查它), `utility/child.ts` 是 utility 进程里先跑的那段, `codec.ts` 和 `protocol.ts` 几边共用.
 
 ## 主进程和窗口
 
-- 主进程是应用的后端 (`backend.lifetime: 'app'`: 本地会话里这个应用的窗口共用一个, 页面导航、重载不重起, 最后一个窗口关掉才停, 见 libacde
-  `docs/agents/web/backend.md`「后端的寿命」). 它在后端端口上起一个 HTTP 服务 (`main/hub.ts`), 页面经同源路径 `/__acde_electron/` 连它:
+- 主进程是应用的后端 (`backend.lifetime: 'self'`: 本地会话里这个应用的窗口共用一个, 页面导航、重载不重起; 最后一个窗口关掉后照样在跑, 主进程自己退出才算应用结束,
+  见 libacde `docs/agents/web/backend.md`「后端的寿命」). 它在后端端口上起一个 HTTP 服务 (`main/hub.ts`), 页面经同源路径 `/__acde_electron/` 连它:
   每个文档一条 WebSocket (`/__acde_electron/socket`, `wire.ts`), 两个方向都走它; 另有 `GET /` (窗口的入口, 见「窗口身份」)、`GET /__acde_electron/boot.html`
   (启动页)、`POST /rpc` (只给阻塞页面线程的调用, 见「同步调用不排队」) 和 `protocol/` (应用的 scheme). 套接字关了算文档没了.
 - **通道的格式** (`wire.ts` `Wire`): 一条消息是一批 (一个任务里攒下的都在一批里, 按序): `u32` 条数, 每条是头 (JSON, 操作和序号等)、值 (codec 的 JSON, 可无) 和
@@ -168,8 +178,18 @@
     已销毁的窗口, 照没认领的启动页处理 (下一个排队的 `BrowserWindow` 收养, 没人要 2 秒后关).
   - 应用已经在跑时用户再开它: 多出来的启动页发 `second-instance` 和 `activate`, 两秒内没有 `BrowserWindow` 认领就关掉.
 - **关窗口**: 用户点关闭 → 页面的 `beforeclose` 问主进程 → `close` 事件 (可 `preventDefault`). 主进程 `win.close()` 先在主进程发 `close`, 没拦下才让页面关
-  (页面自己调 `acde.window.close()` 运行时不再问 `beforeclose`). 最后一个窗口关掉: 有 `window-all-closed` 监听就发它, 否则 `app.quit()`; 运行时随后停掉后端.
-  `app.exit()` 只关窗口, 不 `process.exit` (后端被当作崩溃重起).
+  (页面自己调 `acde.window.close()` 运行时不再问 `beforeclose`). 最后一个窗口关掉: 有 `window-all-closed` 监听就发它 (macOS 上的应用照例不退, 别的系统上的照例 `app.quit()`),
+  否则 `app.quit()`. 应用没有窗口时照样在跑, 桌面的 Dock 上还亮着 (运行时推 `apprunning`). `app.quit()` (没被 `before-quit` / `will-quit` 拦下) 和 `app.exit(code)` 关掉所有窗口,
+  有调用通道时 (新运行时, `lifetime: 'self'`) 在下一轮 `setImmediate` 里 `process.exit` (之前排的 `destroy` 先发出去), 运行时把后端退出当作应用结束, 还开着的窗口也关掉.
+- **没有窗口的应用** (Zettlr 第一次启动先关引导窗口再开主窗口; macOS 习惯关掉窗口应用还在):
+  - 开 `BrowserWindow` 时一个能借的页面都没有, 有调用通道就请运行时开 (`#openAlone`: 通道的 `open`, 请求和选项同页面开窗口时的 `{kind: 'electron-window', bw}`、`path: /?bw=<号>`, 带尺寸、父窗口、
+    `hidden: true`), 新窗口的启动页照常带着 `bw` 认领; 没有通道时照旧排队等下一个页面.
+  - 用户在 Dock 上再点它 (`apps.open(id)`): 会话开一个窗口, 它向入口要页面 (`Windows.start`). 曾经有过窗口、现在一个都没有时, 这就是用户激活了应用:
+    主进程发 `activate` (`hasVisibleWindows` 为 false, 不发 `second-instance`), 应用照 Electron 的习惯在 `activate` 里建的 `BrowserWindow` 拿走这个窗口 (`#activatedWith`,
+    等 `SPARE_MS` 2 秒, 不是第一次启动的 `START_MS`); 没人要就记成多余的, 它的启动页一来就关掉 (`#spare`). 从旧运行时的启动页来的同样处理: hello 时发 `activate`,
+    2 秒没人认领就关 (`#sweepLater` 在曾经有过窗口时都扫, 原来窗口数为 0 时不扫). 还有窗口时同原来: `second-instance` 加 `activate`
+    (`hasVisibleWindows` 按有没有显示着的窗口). 应用第一次起来、还没建过窗口时等第一个 `BrowserWindow`. 主进程开窗口时没有页面可借, 只在已经有页面来过
+    (`#greeted`) 之后才请运行时开: 第一次启动时运行时自己开的窗口还在路上, 要等它.
 - **地址**: 应用目录挂在 `http://acde.local/`; `loadFile`、`file:` URL 换成这个地址, `webContents.getURL()` 和 IPC 事件的 `senderFrame.url` 再换回 `file:` URL.
   `protocol.handle` 等注册的 scheme 换成 `/__acde_electron/protocol/<scheme>/…` 由 hub 调处理函数, 往回报时 (`getURL`、`senderFrame.url` / `origin`,
   `Places.fileUrl` / `originOf`) 再换回 `<scheme>://<host>/…` (VS Code 按 `senderFrame.url` 的 host 是不是 `vscode-app` 认 IPC). 别的远程地址不进窗口 (`did-fail-load`).
@@ -286,12 +306,11 @@
 - Obsidian 1.15.1 (12-02, 桌面会话) 还差的, 都在运行时: (1) 没有 Navigation API, 启动页和库窗口一开就 `window.navigation.addEventListener` 抛错
   (libacde `js/dom` 要有 `navigation`、`NavigateEvent`, 且主进程的 `loadURL` / `reload` 走浏览器发起的导航, 页面拦不住; 现在 shim 经 `location.replace` 导航).
   临时在页面里放一个空 `navigation` 试过: 选库页出来, 用应用自己的 `vault-open` 建库后库窗口、新建笔记、CodeMirror 编辑、存盘都正常.
-  (2) 主进程的同步对话框: 选库页经 @electron/remote 的 `sendSync` 调 `dialog.showOpenDialogSync`, 页面卡在同步请求里, 主进程借不到页面开选择面板, 只能回
-  `undefined`; 要运行时让后端 (不经页面线程) 开宿主的选择面板. (3) `protocol.registerFileProtocol` 的页面在 `/__acde_electron/protocol/<scheme>/~<host>/` 下,
+  (2) (已有主进程的同步对话框, 见「文件对话框和消息框」). (3) `protocol.registerFileProtocol` 的页面在 `/__acde_electron/protocol/<scheme>/~<host>/` 下,
   `location.pathname` 不是应用以为的 `/index.html`, 以 `/` 开头的地址 (非英语界面的 `/i18n/…`) 落到 `acde.local` 根上 404; 要运行时给自定义 scheme 的文档
   它自己的源. (4) (已有窗口里的 `fs.watch`, 见上). (5) 标签栏的圆角遮罩画成白圆 (渲染). Quick start 的库在 `app.getPath('documents')` 下, 即会话的位置目录 (见「应用的路径」).
-- 没有窗口的应用: Electron 应用关掉最后一个窗口后可以接着跑再开窗口 (Zettlr 第一次启动, 引导窗口关掉后才起启动屏和主窗口); 运行时在应用最后一个窗口关掉时
-  停掉 `lifetime: 'app'` 的后端, 主进程就没了. 要运行时让后端 (主进程) 决定什么时候结束, 或让后端自己开窗口.
+- 没有窗口的应用只在本地会话 (桌面会话、Dopame.app) 里有: 单应用会话只有一个窗口, 关掉它进程就结束, 主进程随之停; acdes 会话每个实例一个进程, 也还没有.
+- 调用通道和宿主消息框只在 unix 宿主上: Windows 后端的 fd 3 / 4 是控制帧, 那里 `*Sync` 对话框照旧回 `undefined`; Linux 宿主窗口还没有消息框 (`showMessageBoxSync` 回 `defaultId`).
 - `MessagePort` 交给页面里的 Worker 不行 (libacde 的 Worker 还不收端口); utility 进程里没有 `MessageChannelMain` (Electron 也没有), 它的 `parentPort.postMessage` 不带端口.
 - 应用自己的 scheme 的绝对地址: 预加载按欢迎消息的 `schemes` (主进程注册过 handler 的, 不含 file/http/https) 设 `acde:window` `alias(<scheme>://, /__acde_electron/protocol/<scheme>/~)`,
   模块、fetch、样式表、字体、图片、Worker 都从 hub 取 (libacde `docs/agents/web/web-apps.md`「地址别名」). 主进程之后才注册的 scheme (`Windows.registerProtocol`

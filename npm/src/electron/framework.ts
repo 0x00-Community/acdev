@@ -31,7 +31,7 @@ export interface ElectronOutput {
     readonly world: 'isolated'
     readonly requests: readonly string[]
     readonly port: number
-    readonly lifetime: 'app'
+    readonly lifetime: 'self'
     readonly multiple: true
     readonly opensItself: true
     readonly hostPaths: true
@@ -176,7 +176,7 @@ export class ElectronApp {
       // Electron Forge builds the main script and the pages into .webpack or .vite
       dotDirs: mainTop.startsWith('.') && main.includes('/') ? [mainTop] : [],
       app: {
-        preload: PRELOAD_MODULE.slice(1), world: 'isolated', requests: [REQUEST_KIND], port: PORT, lifetime: 'app', multiple: true,
+        preload: PRELOAD_MODULE.slice(1), world: 'isolated', requests: [REQUEST_KIND], port: PORT, lifetime: 'self', multiple: true,
         opensItself: true, hostPaths: true, hidden: true, runtime: 'node', label: productName,
       },
     }

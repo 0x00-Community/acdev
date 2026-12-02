@@ -66,7 +66,7 @@ describe('an Electron project as an acde app', () => {
     const server = readFileSync(join(built.server.dir, built.server.entry), 'utf8')
     expect(server).toContain('"main":"src/main.js"')
     expect(server).toContain('"productName":"Notes"')
-    expect(built.app).toMatchObject({ requests: ['electron-window'], lifetime: 'app', multiple: true, opensItself: true, hostPaths: true, label: 'Notes' })
+    expect(built.app).toMatchObject({ requests: ['electron-window'], lifetime: 'self', multiple: true, opensItself: true, hostPaths: true, label: 'Notes' })
   })
 
   test('the build script runs up to its packager step; a main script it still does not make is an error', async () => {

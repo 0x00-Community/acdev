@@ -5,11 +5,12 @@ import { note, unsupported } from './report.ts'
 import { NodeBridge } from './node-bridge.ts'
 import { NodeWatches, type WatchMember } from './node-watch.ts'
 import { AppPaths } from './paths.ts'
+import type { RuntimeLink } from './runtime-link.ts'
 import { IpcMain, DELIVER, INVOKE, HANDLES } from './ipc-main.ts'
 import { MessagePortMain, PortRouter, type PortLink } from './ports.ts'
 import { WindowChrome } from './chrome.ts'
 import type { Packed } from '../codec.ts'
-import { BOOT_PAGE, START, type Hello, type MenuNode, type Prefs, type WindowInfo, type Welcome } from '../protocol.ts'
+import { BOOT_PAGE, REQUEST_KIND, START, type Hello, type MenuNode, type Prefs, type WindowInfo, type Welcome } from '../protocol.ts'
 
 const { EventEmitter } = process.getBuiltinModule('node:events')
 const os = process.getBuiltinModule('node:os')
@@ -1068,11 +1069,15 @@ export class Windows implements HubOwner {
   #next = 1
   #info: WindowInfo | null = null
   #everOpened = false
+  readonly link: RuntimeLink | null
+  #greeted = false
 
   constructor(options: {
     config: ShimConfig; ipc: IpcHandlers; menus: MenuHost; app: AppHost; session: unknown; nativeImage: { createEmpty(): unknown }
     serveProtocol: (record: unknown, request: Request, root: string) => Promise<Response>
+    link?: RuntimeLink | null
   }) {
+    this.link = options.link ?? null
     this.#serveProtocol = options.serveProtocol
     this.config = options.config
     this.places = new Places(options.config.appPath, (scheme) => this.#protocols.has(scheme))
@@ -1144,6 +1149,7 @@ export class Windows implements HubOwner {
 
   #open(window: BrowserWindow): void {
     const opener = this.#opener()
+    if (!opener && this.link && this.#greeted) return this.#openAlone(window, this.link)
     if (!opener) {
       this.#waiting.push(window)
       return
@@ -1164,6 +1170,19 @@ export class Windows implements HubOwner {
       })
   }
 
+  #openAlone(window: BrowserWindow, link: RuntimeLink): void {
+    const parent = window.getParentWindow()?.window ?? null
+    const options = {
+      size: window.getSize(), hidden: true, path: `${START}?bw=${window.id}`, ...(parent !== null && { parent, modal: window.options['modal'] === true }),
+    }
+    this.#opening.add(window)
+    link.call('open', { request: { kind: REQUEST_KIND, bw: window.id }, options }).catch((error: Error) => {
+      if (!this.#opening.delete(window) || window.isDestroyed()) return
+      note(`opening window ${window.id} without a page to open it from failed: ${error.message}`)
+      window.closed()
+    })
+  }
+
   #opener(): Doc | null {
     const usable = (doc: Doc | null | undefined): doc is Doc => !!doc && !doc.gone && !doc.leaving
     const focused = this.#focused && !this.#focused.isDestroyed() ? this.#focused.doc : null
@@ -1181,13 +1200,18 @@ export class Windows implements HubOwner {
     if (!Windows.isBoot(doc.url)) return
     queueMicrotask(() => {
       this.#app.emitApp('second-instance', new PreventableEvent(), [process.execPath], this.config.appPath, {})
-      this.#app.emitApp('activate', new PreventableEvent(), true)
+      this.#app.emitApp('activate', new PreventableEvent(), this.all().some((window) => window.isVisible()))
     })
+  }
+
+  #activated(doc: Doc): void {
+    if (doc.url.endsWith('/__acde_electron/boot.html') === false) return
+    queueMicrotask(() => this.#app.emitApp('activate', new PreventableEvent(), false))
   }
 
   #sweepLater(): void {
     setTimeout(() => {
-      if (this.#windows.size === 0) return
+      if (!this.#everOpened) return
       for (const left of this.#unbound.filter((entry) => Date.now() - entry.since >= Windows.SPARE_MS)) {
         this.#unbound.splice(this.#unbound.indexOf(left), 1)
         left.doc.closing = true
@@ -1245,6 +1269,7 @@ export class Windows implements HubOwner {
     if (!target) {
       const waiting = this.#waiting.shift()
       if (waiting) target = this.#bindStart(waiting, window)
+      else if (this.#windows.size === 0 && this.#everOpened) target = await this.#activatedWith(window, left)
       else if (this.#windows.size === 0) target = await this.#firstWindow(window, left)
       if (!target) return null
     }
@@ -1300,7 +1325,14 @@ export class Windows implements HubOwner {
     return target
   }
 
-  #firstWindow(window: number, left: AbortSignal): Promise<BrowserWindow | null> {
+  async #activatedWith(window: number, left: AbortSignal): Promise<BrowserWindow | null> {
+    queueMicrotask(() => this.#app.emitApp('activate', new PreventableEvent(), false))
+    const target = await this.#firstWindow(window, left, Windows.SPARE_MS)
+    if (!target) this.#spare.add(window)
+    return target
+  }
+
+  #firstWindow(window: number, left: AbortSignal, ms = Windows.START_MS): Promise<BrowserWindow | null> {
     return new Promise((take) => {
       const entry = { window, take }
       this.#launching.push(entry)
@@ -1311,7 +1343,7 @@ export class Windows implements HubOwner {
         take(null)
       }
       left.addEventListener('abort', drop)
-      setTimeout(drop, Windows.START_MS).unref?.()
+      setTimeout(drop, ms).unref?.()
     })
   }
 
@@ -1347,6 +1379,7 @@ body{display:flex;align-items:center;justify-content:center}p{opacity:.5}</style
   }
 
   async hello(doc: Doc, hello: Hello): Promise<Welcome> {
+    this.#greeted = true
     this.#info = hello.info
     let window = this.#unbind(doc.window)
     if (!window && doc.boot && hello.bw !== null) {
@@ -1373,10 +1406,9 @@ body{display:flex;align-items:center;justify-content:center}p{opacity:.5}</style
         void this.hub.call(doc, 'destroy').catch(() => undefined)
       } else {
         this.#unbound.push({ doc, since: Date.now() })
-        if (this.#windows.size > 0) {
-          this.#secondInstance(doc)
-          this.#sweepLater()
-        }
+        if (this.#windows.size > 0) this.#secondInstance(doc)
+        else if (this.#everOpened) this.#activated(doc)
+        if (this.#everOpened) this.#sweepLater()
       }
     }
     if (window) this.#sweepLater()
