@@ -176,6 +176,20 @@ describe('backends', () => {
     expect(await answer(out, '/')).toBe('hi')
   })
 
+  test('backend.env and backend.runtime reach the manifest as written', async () => {
+    const dir = tmp()
+    writeFileSync(join(dir, 'package.json'), '{"name": "envs"}')
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><title>envs</title>')
+    writeFileSync(join(dir, 'server.ts'), 'export default { fetch: () => new Response(process.env.MODE) }\n')
+    const backend = { entry: 'server.ts', runtime: 'node', env: { MODE: 'portable', DATA: '${ACDE_APP_DATA}/x' } }
+    writeFileSync(join(dir, 'acde.config.jsonc'), JSON.stringify({ type: 'app', id: 'envs', label: 'Envs', icon: 'application-x-executable', backend }))
+    const out = join(dir, '.acde')
+    const built = await cli(['build', '--out', out], dir)
+    expect(built.code).toBe(0)
+    const manifest = JSON.parse(readFileSync(join(out, 'package.json'), 'utf8'))
+    expect(manifest.acde.apps[0].backend).toMatchObject({ runtime: 'node', env: { MODE: 'portable', DATA: '${ACDE_APP_DATA}/x' } })
+  })
+
   test('backend.files travel at their paths, the bundle sits where its source is, so relative reads still work', async () => {
     const dir = tmp()
     writeFileSync(join(dir, 'package.json'), '{"name": "files"}')

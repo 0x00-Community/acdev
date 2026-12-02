@@ -406,6 +406,7 @@ export class Project {
           entry: placed.backend, port,
           ...(config.backend && config.backend.lifetime && { lifetime: config.backend.lifetime }),
           ...(config.backend && config.backend.runtime && { runtime: config.backend.runtime }),
+          ...(config.backend && config.backend.env && Object.keys(config.backend.env).length > 0 && { env: config.backend.env }),
         },
       }),
     }
