@@ -1,0 +1,79 @@
+export const ELECTRON_VERSION = '39.2.0'
+export const CHROME_VERSION = '142.0.7444.59'
+export const BASE = '/__acde_electron'
+export const BOOT_PAGE = `${BASE}/boot.html`
+export const PRELOAD_MODULE = `${BASE}/renderer.js`
+export const REQUEST_KIND = 'electron-window'
+export const PORT = 39_517
+export const GLOBAL = 'acde.electron'
+
+export interface WindowInfo {
+  readonly width: number
+  readonly height: number
+  readonly screen: { readonly width: number; readonly height: number; readonly availWidth: number; readonly availHeight: number }
+  readonly scale: number
+  readonly dark: boolean
+  readonly state: string
+  readonly focused: boolean
+  readonly title: string
+}
+
+export interface Hello {
+  readonly op: 'hello'
+  readonly window: number
+  readonly doc: string
+  readonly url: string
+  readonly boot: boolean
+  readonly bw: number | null
+  readonly info: WindowInfo
+}
+
+export interface Prefs {
+  readonly preload: string | null
+  readonly sandbox: boolean
+  readonly nodeIntegration: boolean
+  readonly contextIsolation: boolean
+  readonly additionalArguments: readonly string[]
+  readonly zoomFactor: number
+}
+
+export interface Welcome {
+  readonly bw: number | null
+  readonly navigate: string | null
+  readonly webContents: number | null
+  readonly prefs: Prefs | null
+  readonly appId: string
+  readonly platform: string
+  readonly arch: string
+  readonly versions: Record<string, string>
+  readonly appPath: string
+  readonly title: string | null
+  readonly menu: unknown
+}
+
+export type FromPage =
+  | Hello
+  | { readonly op: 'ipc'; readonly doc: string; readonly seq: number; readonly channel: string; readonly args: string }
+  | { readonly op: 'invoke'; readonly doc: string; readonly seq: number; readonly channel: string; readonly args: string }
+  | { readonly op: 'sync'; readonly doc: string; readonly seq: number; readonly channel: string; readonly args: string }
+  | { readonly op: 'reply'; readonly doc: string; readonly id: number; readonly ok: boolean; readonly value: string }
+  | { readonly op: 'event'; readonly doc: string; readonly name: string; readonly data: string }
+  | { readonly op: 'close'; readonly doc: string }
+  | { readonly op: 'menu'; readonly doc: string; readonly item: string }
+  | { readonly op: 'opened'; readonly doc: string; readonly bw: number; readonly window: number }
+
+export type ToPage =
+  | { readonly t: 'ipc'; readonly channel: string; readonly args: string }
+  | { readonly t: 'call'; readonly id: number; readonly op: string; readonly args: string }
+
+export interface MenuNode {
+  readonly id: string
+  readonly label: string
+  readonly type: 'normal' | 'separator' | 'submenu' | 'checkbox' | 'radio'
+  readonly accelerator: string | null
+  readonly enabled: boolean
+  readonly visible: boolean
+  readonly checked: boolean
+  readonly role: string | null
+  readonly submenu: readonly MenuNode[] | null
+}

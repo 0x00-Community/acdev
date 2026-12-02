@@ -4,6 +4,7 @@ acdev doesn't ask you to change your framework's config. At build time it recogn
 
 | Dependency | Build command | Output |
 | --- | --- | --- |
+| `electron` (or `electron-nightly`) | `electron-vite build` with `electron-vite`; else the `build` script when the `main` script is missing; else nothing | The Electron app itself; see [Electron apps](#electron-apps) |
 | `next` | `next build` (standalone) | `.next/standalone` as the backend; static `out/` with `output: 'export'` |
 | `nuxt` (or `nuxt3`) | `nuxt build` (`node-server` preset) | `.output/server/index.mjs` as the backend, `.output/public` |
 | `@sveltejs/kit` | `vite build` | The server is wrapped as the backend; `client` is the static assets |
@@ -31,7 +32,7 @@ Pages made by `acdev new --template react` (and the other Vite templates) say "s
 Use `framework` in `acde.config.jsonc`:
 
 - `auto` (default): detect using the table above.
-- `next`, `nuxt`, `sveltekit`, `astro`, `react-router`, `remix`, `angular`, `vite`, `cra`, `script`: use this one.
+- `electron`, `next`, `nuxt`, `sveltekit`, `astro`, `react-router`, `remix`, `angular`, `vite`, `cra`, `script`: use this one.
 - `none`: no framework; acdev bundles `entry` itself.
 
 When `entry` is set, acdev doesn't pick up Vite or a `build` script (the built-in templates depend on Vite only so acdev can bundle with it, and a `build` script often does something else). To build with one of them, remove `entry` or set `"framework": "vite"` or `"framework": "script"`.
@@ -70,3 +71,13 @@ If the same code needs to run both in a browser and in acdev, import the module 
 const fs = await import('acde:fs').then((m) => m.default, () => null)
 if (fs) console.log(await fs.roots())
 ```
+
+## Electron apps
+
+An Electron project (one that depends on `electron`) builds and runs without code changes: `acdev build` / `acdev dev` in its folder.
+
+- **What goes in the package**: the project's files (no `node_modules`, `.git`, dot folders or packager output such as electron-builder's `dist/`), its production dependencies (`dependencies` and `optionalDependencies` with theirs, not `devDependencies`), and acdev's `electron` module in place of the real one. Install does not download the Electron binary.
+- **How it runs**: the main process (`main` in `package.json`) runs as the app's backend on Bun or Node.js, one process for all the app's windows (`backend.lifetime: 'app'`). Each `BrowserWindow` is a window of the app (`multiple: true`; the desktop shows each one), its page runs in acde's engine, and `webPreferences.preload` runs before the page's scripts with `contextBridge`, `ipcRenderer` and a sandboxed `require`. `loadFile` and `file:` URLs inside the app open in the window; `invoke`, `send`, `on`, `executeJavaScript`, menus (the window's menu bar and `Menu.popup`), `dialog.showMessageBox`, `shell.openExternal`, `Notification`, `app.getPath` (`userData` is the app's data folder), `nativeTheme` and window state (minimize, maximize, full screen, close with `close` events) work.
+- **Not yet**: `ipcRenderer.sendSync` (sent, but answers `undefined`), file dialogs (`showOpenDialog` / `showSaveDialog` report canceled: acde never hands file paths to apps), `setBounds` / `setSize` / `setPosition` and `show: false` (windows open at their size and stay shown), the size of the first window (it opens at the manifest's `size`), `Tray`, global shortcuts outside the app's windows, remote pages in a window (`loadURL('https://…')`), `<webview>`, `BrowserView`, `MessagePort`s, `safeStorage`, `nodeIntegration` beyond `path` and `os`. Each prints `[electron] <api>: …` once in the dev log.
+- **Differences**: `process.platform` in the main process is the host's, while pages say Linux (as every acde page does). The renderer is acde's engine, not Chromium: apps that need the newest Chromium features may draw differently. Native modules built for Electron's ABI must be rebuilt for Bun or Node.js.
+- **Dev servers**: `acdev dev` builds and runs the packaged app; it does not use `electron-vite dev` or other dev servers.

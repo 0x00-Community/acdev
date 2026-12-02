@@ -24,7 +24,7 @@
     "acdev": "bun bin/acdev.mjs",
     "test": "bun test",
     "test:host": "ACDEV_HOST_E2E=1 bun test test/host",
-    "typecheck": "tsc --noEmit -p .",
+    "typecheck": "tsc --noEmit -p . && tsc --noEmit -p src/electron/runtime/renderer",
     "dist": "bun scripts/dist.ts",
     "startup": "bun scripts/startup.ts"
   },
@@ -39,6 +39,8 @@
   "devDependencies": {
     "@modelcontextprotocol/client": "2.4.0",
     "@types/bun": "^1.4.4",
+    "buffer": "6",
+    "events": "3",
     "javascript-obfuscator": "5.9.0",
     "typescript": "5.9.3",
     "vite": "8"

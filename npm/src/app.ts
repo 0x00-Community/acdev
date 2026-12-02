@@ -271,9 +271,25 @@ export class Project {
       await Frameworks.install(this.dir)
       const scratch = mkdtempSync(join(tmpdir(), 'acde-'))
       try {
-        const built = await framework.build({ dir: this.dir, pkg: this.pkg, scratch, bundler: this.#bundler, dev: this.#dev })
+        const built = await framework.build({ id, dir: this.dir, pkg: this.pkg, scratch, bundler: this.#bundler, dev: this.#dev })
         const placed = await this.#place(built, config, out, base, assets)
-        return Project.#manifestOf(config, id, { ...placed, icon: this.#icon(config.icon, join(out, 'web'), base) })
+        const extra = built.app ?? {}
+        const merged: AppConfig = {
+          ...config,
+          ...(extra.label && config.label === undefined && { label: extra.label }),
+          ...(extra.requests && { requests: [...new Set([...((config as AppConfig).requests ?? []), ...extra.requests])] }),
+          ...(extra.multiple !== undefined && config.multiple === undefined && { multiple: extra.multiple }),
+          ...(extra.opensItself && { capabilities: Project.#opening(config.capabilities, id) }),
+          ...((extra.port !== undefined || extra.lifetime !== undefined) && {
+            backend: {
+              ...(config.backend || {}),
+              ...(extra.port !== undefined && { port: extra.port }),
+              ...(extra.lifetime !== undefined && { lifetime: extra.lifetime }),
+            } as WindowAppConfig['backend'],
+          }),
+        }
+        const manifest = Project.#manifestOf(merged, id, { ...placed, icon: this.#icon(config.icon, join(out, 'web'), base) })
+        return extra.preload ? { ...manifest, window: { ...manifest.window, preload: base + extra.preload } } : manifest
       } finally {
         rmSync(scratch, { recursive: true, force: true })
       }
@@ -308,7 +324,7 @@ export class Project {
     cpSync(built.server.dir, backend, { recursive: true, verbatimSymlinks: true })
     await this.#bundler.preload(dirname(join(backend, built.server.entry)))
     assets[`${base}backend/`] = ['backend']
-    return { entry: base, backend: `${base}backend/${built.server.entry}` }
+    return { entry: built.page ? base + built.page : base, backend: `${base}backend/${built.server.entry}` }
   }
 
   async #ownBackend(
@@ -328,6 +344,13 @@ export class Project {
       console.error(`warning: app ${config.id ?? this.id}: its backend is ${Math.round(size / 2 ** 20)} MB; is backend.files carrying only what it uses?`)
     assets[`${base}backend/`] = [`${dir}backend`]
     return `${base}backend/${[...at.split(sep).filter(Boolean), 'server.js'].join('/')}`
+  }
+
+  static #opening(capabilities: WindowAppConfig['capabilities'], id: string): NonNullable<WindowAppConfig['capabilities']> {
+    const open = capabilities?.open
+    if (open === true) return capabilities!
+    const listed = Array.isArray(open) ? open : []
+    return { ...capabilities, open: [...new Set([...listed, id])] }
   }
 
   static #size(path: string): number {
@@ -360,7 +383,7 @@ export class Project {
       ...(config.mimeTypes && { mimeTypes: config.mimeTypes }),
       ...(config.schemes && config.schemes.length > 0 && { schemes: config.schemes }),
       ...(config.requests && config.requests.length > 0 && { requests: config.requests }),
-      ...(placed.backend && { backend: { entry: placed.backend, port } }),
+      ...(placed.backend && { backend: { entry: placed.backend, port, ...(config.backend && config.backend.lifetime && { lifetime: config.backend.lifetime }) } }),
     }
   }
 

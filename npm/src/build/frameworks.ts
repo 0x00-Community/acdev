@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { which } from 'acdev/launcher'
 import acdeVite from './vite-plugin.ts'
 import { ViteBundler, type Bundler } from './bundler.ts'
+import { ElectronApp } from '../electron/framework.ts'
 import { up } from '../paths.ts'
 import { PackageManager } from '../pm.ts'
 import { Runtime } from '../session/runtime.ts'
@@ -14,9 +15,19 @@ export interface Output {
   readonly web: string | null
   readonly page: string | null
   readonly server: { readonly dir: string; readonly entry: string } | null
+  readonly app?: {
+    readonly preload?: string
+    readonly requests?: readonly string[]
+    readonly port?: number
+    readonly lifetime?: 'window' | 'app'
+    readonly multiple?: boolean
+    readonly opensItself?: boolean
+    readonly label?: string
+  }
 }
 
 export interface Build {
+  readonly id: string
   readonly dir: string
   readonly pkg: Readonly<Record<string, unknown>>
   readonly scratch: string
@@ -42,6 +53,7 @@ export class Frameworks {
   static readonly ENV = { NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', NUXT_TELEMETRY_DISABLED: '1', ASTRO_TELEMETRY_DISABLED: '1', CI: '1' }
 
   static readonly LIST: readonly Framework[] = [
+    { name: 'electron', label: 'Electron', detect: (deps) => ElectronApp.detect(deps), build: (b) => Frameworks.#electron(b) },
     { name: 'next', label: 'Next.js', detect: (deps) => deps.has('next'), build: (b) => Frameworks.#next(b) },
     { name: 'nuxt', label: 'Nuxt', detect: (deps) => deps.has('nuxt') || deps.has('nuxt3'), build: (b) => Frameworks.#nuxt(b) },
     { name: 'sveltekit', label: 'SvelteKit', detect: (deps) => deps.has('@sveltejs/kit'), build: (b) => Frameworks.#sveltekit(b) },
@@ -78,7 +90,8 @@ export class Frameworks {
     if (up(dir, (at) => existsSync(join(at, 'node_modules')))) return
     const pm = PackageManager.of(dir)
     console.log(`acdev: no node_modules: ${pm.name} install`)
-    const code = await Runtime.spawn(pm.install, { cwd: dir, stdio: ['ignore', 'inherit', 'inherit'] }).exited
+    const env = { ...process.env, ELECTRON_SKIP_BINARY_DOWNLOAD: '1' }
+    const code = await Runtime.spawn(pm.install, { cwd: dir, env, stdio: ['ignore', 'inherit', 'inherit'] }).exited
     if (code !== 0) throw new Error(`${pm.name} install failed (exit ${code})`)
   }
 
@@ -201,6 +214,13 @@ export class Frameworks {
       if (page) return { web: path, page, server: null }
     }
     throw new Error(`the build made no page: no .html in ${dirs.join(', ')}`)
+  }
+
+  static #electron(b: Build): Promise<Output> {
+    return ElectronApp.build({ dir: b.dir, pkg: b.pkg, scratch: b.scratch, appId: b.id }, {
+      tool: (name, args) => Frameworks.#tool(b, name, args),
+      script: (name) => Frameworks.#spawn(b.dir, Runtime.bun ? [process.execPath, '--bun', 'run', name] : PackageManager.of(b.dir).run(name)),
+    })
   }
 
   static async #next(b: Build): Promise<Output> {

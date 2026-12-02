@@ -1,0 +1,684 @@
+import type { EventEmitter as NodeEmitter } from 'node:events'
+import { inert, note, unsupported } from './report.ts'
+import { BrowserWindow, type Windows } from './windows.ts'
+import { NativeImage, nativeImage } from './native-image.ts'
+
+const { EventEmitter } = process.getBuiltinModule('node:events')
+const path = process.getBuiltinModule('node:path')
+const fs = process.getBuiltinModule('node:fs')
+const { fileURLToPath, pathToFileURL } = process.getBuiltinModule('node:url')
+
+const Emitter = EventEmitter as unknown as new () => NodeEmitter
+
+function windowAndOptions<T>(windows: Windows, a: unknown, b: unknown): [BrowserWindow | null, T] {
+  if (a instanceof BrowserWindow) return [a, (b ?? {}) as T]
+  return [windows.focused ?? windows.all()[0] ?? null, (a ?? {}) as T]
+}
+
+function pageCall(windows: Windows, window: BrowserWindow | null, op: string, args: unknown[]): Promise<unknown> {
+  if (window?.doc && !window.doc.gone) return window.call(op, ...args)
+  const doc = windows.anyDoc()
+  if (!doc) return Promise.reject(new Error(`no window to show ${op} in`))
+  return windows.hub.call(doc, op, args)
+}
+
+export function dialogModule(windows: Windows): object {
+  const unpicked = (what: string) => {
+    unsupported(`dialog.${what}`, 'acde never hands file paths to apps; the dialog reports canceled')
+  }
+  return {
+    async showMessageBox(a: unknown, b?: unknown) {
+      const [window, options] = windowAndOptions<Record<string, unknown>>(windows, a, b)
+      const buttons = Array.isArray(options['buttons']) && options['buttons'].length > 0 ? options['buttons'].map(String) : ['OK']
+      const answer = (await pageCall(windows, window, 'messageBox', [{
+        type: String(options['type'] ?? 'none'),
+        title: String(options['title'] ?? ''),
+        message: String(options['message'] ?? ''),
+        detail: String(options['detail'] ?? ''),
+        buttons,
+        defaultId: typeof options['defaultId'] === 'number' ? options['defaultId'] : 0,
+        cancelId: typeof options['cancelId'] === 'number' ? options['cancelId'] : buttons.length - 1,
+        checkboxLabel: typeof options['checkboxLabel'] === 'string' ? options['checkboxLabel'] : '',
+        checkboxChecked: options['checkboxChecked'] === true,
+      }])) as { response: number; checkboxChecked: boolean }
+      return answer
+    },
+    showMessageBoxSync(a: unknown, b?: unknown) {
+      const [, options] = windowAndOptions<Record<string, unknown>>(windows, a, b)
+      unsupported('dialog.showMessageBoxSync', 'the main process cannot wait on a window; it answers the default button')
+      return typeof options['defaultId'] === 'number' ? options['defaultId'] : 0
+    },
+    showErrorBox(title: string, content: string) {
+      note(`error box: ${title}: ${content}`)
+      void pageCall(windows, windows.focused, 'messageBox', [{ type: 'error', title, message: title, detail: content, buttons: ['OK'], defaultId: 0, cancelId: 0, checkboxLabel: '', checkboxChecked: false }]).catch(() => undefined)
+    },
+    async showOpenDialog() {
+      unpicked('showOpenDialog')
+      return { canceled: true, filePaths: [], bookmarks: [] }
+    },
+    showOpenDialogSync() {
+      unpicked('showOpenDialogSync')
+      return undefined
+    },
+    async showSaveDialog() {
+      unpicked('showSaveDialog')
+      return { canceled: true, filePath: '', bookmark: '' }
+    },
+    showSaveDialogSync() {
+      unpicked('showSaveDialogSync')
+      return undefined
+    },
+    showCertificateTrustDialog() {
+      unsupported('dialog.showCertificateTrustDialog')
+      return Promise.resolve()
+    },
+  }
+}
+
+export function shellModule(windows: Windows): object {
+  return {
+    async openExternal(url: string) {
+      await windows.openExternal(url)
+    },
+    async openPath(file: string) {
+      try {
+        await windows.openExternal(pathToFileURL(path.resolve(file)).href)
+        return ''
+      } catch (error) {
+        return (error as Error).message
+      }
+    },
+    showItemInFolder(file: string) {
+      void windows.openExternal(pathToFileURL(path.dirname(path.resolve(file))).href).catch(() => undefined)
+    },
+    async trashItem(file: string) {
+      unsupported('shell.trashItem', 'the file is not moved')
+      throw new Error(`trashItem(${file}) is not supported on acde`)
+    },
+    beep() {},
+    writeShortcutLink() {
+      return false
+    },
+    readShortcutLink() {
+      throw new Error('readShortcutLink is not supported on acde')
+    },
+  }
+}
+
+export function clipboardModule(windows: Windows): object {
+  let text = ''
+  const push = (value: string) => {
+    text = value
+    const doc = windows.anyDoc()
+    if (doc) void windows.hub.call(doc, 'clipboardWrite', [value]).catch(() => undefined)
+  }
+  return {
+    readText: () => {
+      unsupported('clipboard.readText', 'the main process reads what it last wrote; read the clipboard in the window')
+      return text
+    },
+    writeText: (value: string) => push(String(value)),
+    readHTML: () => '',
+    writeHTML: (html: string) => push(String(html).replace(/<[^>]*>/g, '')),
+    readRTF: () => '',
+    writeRTF: () => {},
+    readImage: () => nativeImage.createEmpty(),
+    writeImage: () => unsupported('clipboard.writeImage'),
+    readBookmark: () => ({ title: '', url: '' }),
+    writeBookmark: (_title: string, url: string) => push(url),
+    readFindText: () => '',
+    writeFindText: () => {},
+    clear: () => push(''),
+    availableFormats: () => (text ? ['text/plain'] : []),
+    has: (format: string) => format === 'text/plain' && text !== '',
+    read: () => text,
+    readBuffer: () => Buffer.from(text),
+    writeBuffer: () => unsupported('clipboard.writeBuffer'),
+    write: (data: { text?: string; html?: string }) => push(data.text ?? data.html ?? ''),
+  }
+}
+
+export class NativeTheme extends Emitter {
+  #source: 'system' | 'light' | 'dark' = 'system'
+  #dark: boolean
+
+  constructor(dark: boolean) {
+    super()
+    this.#dark = dark
+  }
+
+  get shouldUseDarkColors(): boolean {
+    return this.#source === 'system' ? this.#dark : this.#source === 'dark'
+  }
+
+  get shouldUseHighContrastColors(): boolean {
+    return false
+  }
+
+  get shouldUseDarkColorsForSystemIntegratedUI(): boolean {
+    return this.shouldUseDarkColors
+  }
+
+  get shouldUseInvertedColorScheme(): boolean {
+    return false
+  }
+
+  get inForcedColorsMode(): boolean {
+    return false
+  }
+
+  get prefersReducedTransparency(): boolean {
+    return false
+  }
+
+  get themeSource(): 'system' | 'light' | 'dark' {
+    return this.#source
+  }
+
+  set themeSource(source: 'system' | 'light' | 'dark') {
+    if (source !== 'system') unsupported('nativeTheme.themeSource', 'pages follow the system scheme; the value is only reported back')
+    const before = this.shouldUseDarkColors
+    this.#source = source
+    if (before !== this.shouldUseDarkColors) this.emit('updated')
+  }
+
+  system(dark: boolean): void {
+    if (dark === this.#dark) return
+    this.#dark = dark
+    if (this.#source === 'system') this.emit('updated')
+  }
+}
+
+export class Screen extends Emitter {
+  readonly #windows: Windows
+
+  constructor(windows: Windows) {
+    super()
+    this.#windows = windows
+  }
+
+  #display(): object {
+    const info = this.#windows.info
+    const width = info?.screen.width ?? 1440
+    const height = info?.screen.height ?? 900
+    const availWidth = info?.screen.availWidth ?? width
+    const availHeight = info?.screen.availHeight ?? height
+    return {
+      id: 1, label: 'Display', rotation: 0, scaleFactor: info?.scale ?? 1, touchSupport: 'unknown', monochrome: false,
+      accelerometerSupport: 'unknown', colorSpace: '', colorDepth: 24, depthPerComponent: 8, displayFrequency: 60, internal: true,
+      bounds: { x: 0, y: 0, width, height }, size: { width, height },
+      workArea: { x: 0, y: height - availHeight, width: availWidth, height: availHeight }, workAreaSize: { width: availWidth, height: availHeight },
+      detected: true,
+    }
+  }
+
+  getPrimaryDisplay(): object {
+    return this.#display()
+  }
+
+  getAllDisplays(): object[] {
+    return [this.#display()]
+  }
+
+  getDisplayNearestPoint(): object {
+    return this.#display()
+  }
+
+  getDisplayMatching(): object {
+    return this.#display()
+  }
+
+  getCursorScreenPoint(): { x: number; y: number } {
+    return { x: 0, y: 0 }
+  }
+
+  screenToDipPoint(point: object): object {
+    return point
+  }
+
+  dipToScreenPoint(point: object): object {
+    return point
+  }
+
+  screenToDipRect(_window: unknown, rect: object): object {
+    return rect
+  }
+
+  dipToScreenRect(_window: unknown, rect: object): object {
+    return rect
+  }
+}
+
+export function notificationClass(windows: Windows): unknown {
+  return class Notification extends Emitter {
+    readonly title: string
+    readonly body: string
+    readonly silent: boolean
+    readonly subtitle: string
+
+    constructor(options: Record<string, unknown> = {}) {
+      super()
+      this.title = String(options['title'] ?? '')
+      this.body = String(options['body'] ?? '')
+      this.subtitle = String(options['subtitle'] ?? '')
+      this.silent = options['silent'] === true
+    }
+
+    static isSupported(): boolean {
+      return true
+    }
+
+    show(): void {
+      const doc = windows.anyDoc()
+      if (!doc) return unsupported('Notification.show with no window open')
+      void windows.hub
+        .call(doc, 'notify', [{ title: this.title, body: this.subtitle ? `${this.subtitle}\n${this.body}` : this.body, silent: this.silent }])
+        .then((answer) => {
+          this.emit('show', {})
+          if (answer === 'click') this.emit('click', {})
+          this.emit('close', {})
+        })
+        .catch((error) => this.emit('failed', {}, (error as Error).message))
+    }
+
+    close(): void {}
+  }
+}
+
+export function globalShortcutModule(windows: Windows): object {
+  const registered = new Map<string, () => void>()
+  const register = (accelerator: string, callback: () => void): boolean => {
+    registered.set(accelerator, callback)
+    unsupported('globalShortcut.register', 'shortcuts work only while one of the app\'s windows has focus')
+    for (const window of windows.all()) if (window.doc) void window.call('shortcut', accelerator).catch(() => undefined)
+    return true
+  }
+  const unregister = (accelerator: string): void => {
+    registered.delete(accelerator)
+    for (const window of windows.all()) if (window.doc) void window.call('unshortcut', accelerator).catch(() => undefined)
+  }
+  return {
+    register,
+    registerAll: (accelerators: string[], callback: () => void) => {
+      for (const accelerator of accelerators) register(accelerator, callback)
+    },
+    isRegistered: (accelerator: string) => registered.has(accelerator),
+    unregister,
+    unregisterAll: () => {
+      for (const accelerator of [...registered.keys()]) unregister(accelerator)
+    },
+    fire: (accelerator: string): boolean => {
+      const callback = registered.get(accelerator)
+      callback?.()
+      return callback !== undefined
+    },
+  }
+}
+
+export class Tray extends Emitter {
+  #title = ''
+  #tooltip = ''
+
+  constructor(_image: unknown) {
+    super()
+    unsupported('Tray', 'acde has no status area for apps; the tray icon is not shown')
+  }
+
+  setImage(): void {}
+  setPressedImage(): void {}
+  setToolTip(tooltip: string): void { this.#tooltip = tooltip }
+  setTitle(title: string): void { this.#title = title }
+  getTitle(): string { return this.#title }
+  setIgnoreDoubleClickEvents(): void {}
+  getIgnoreDoubleClickEvents(): boolean { return false }
+  displayBalloon(): void {}
+  removeBalloon(): void {}
+  focus(): void {}
+  popUpContextMenu(): void {}
+  closeContextMenu(): void {}
+  setContextMenu(): void {}
+  getBounds(): object { return { x: 0, y: 0, width: 0, height: 0 } }
+  getGUID(): null { return null }
+  isDestroyed(): boolean { return false }
+  destroy(): void {}
+  override toString(): string { return this.#tooltip }
+}
+
+export function protocolModule(windows: Windows): object {
+  const register = (scheme: string, handler: unknown) => {
+    windows.registerProtocol(scheme, handler)
+    return true
+  }
+  return {
+    registerSchemesAsPrivileged() {},
+    handle: (scheme: string, handler: (request: Request) => Response | Promise<Response>) => register(scheme, { kind: 'handle', handler }),
+    unhandle: (scheme: string) => windows.unregisterProtocol(scheme),
+    isProtocolHandled: (scheme: string) => windows.protocolHandler(scheme) !== null,
+    registerFileProtocol: (scheme: string, handler: unknown) => register(scheme, { kind: 'file', handler }),
+    registerBufferProtocol: (scheme: string, handler: unknown) => register(scheme, { kind: 'buffer', handler }),
+    registerStringProtocol: (scheme: string, handler: unknown) => register(scheme, { kind: 'string', handler }),
+    registerHttpProtocol: (scheme: string) => {
+      unsupported('protocol.registerHttpProtocol')
+      return false
+    },
+    registerStreamProtocol: (scheme: string, handler: unknown) => register(scheme, { kind: 'stream', handler }),
+    unregisterProtocol: (scheme: string) => windows.unregisterProtocol(scheme),
+    isProtocolRegistered: (scheme: string) => windows.protocolHandler(scheme) !== null,
+    interceptFileProtocol: () => false,
+    interceptStringProtocol: () => false,
+    interceptBufferProtocol: () => false,
+    interceptHttpProtocol: () => false,
+    interceptStreamProtocol: () => false,
+    uninterceptProtocol: () => false,
+    isProtocolIntercepted: () => false,
+  }
+}
+
+export function sessionModule(windows: () => Windows | null, protocol: () => object): { defaultSession: object; fromPartition(): object; fromPath(): object } {
+  const listeners = () => ({
+    onBeforeRequest() {}, onBeforeSendHeaders() {}, onSendHeaders() {}, onHeadersReceived() {}, onResponseStarted() {},
+    onBeforeRedirect() {}, onCompleted() {}, onErrorOccurred() {},
+  })
+  const cookies = Object.assign(new Emitter(), {
+    get: async () => [], set: async () => unsupported('session.cookies.set'), remove: async () => {}, flushStore: async () => {},
+  })
+  const make = (partition: string): object => {
+    const session = Object.assign(new Emitter(), {
+      partition,
+      webRequest: listeners(),
+      cookies,
+      get protocol() { return protocol() },
+      netLog: { startLogging: async () => {}, stopLogging: async () => '', currentlyLogging: false },
+      serviceWorkers: Object.assign(new Emitter(), { getAllRunning: () => ({}), getInfoFromVersionID: () => null }),
+      extensions: { loadExtension: async () => unsupported('session.loadExtension'), getAllExtensions: () => [] },
+      setPermissionRequestHandler() {},
+      setPermissionCheckHandler() {},
+      setDevicePermissionHandler() {},
+      setDisplayMediaRequestHandler() {},
+      setCertificateVerifyProc() {},
+      setProxy: async () => {},
+      resolveProxy: async () => 'DIRECT',
+      closeAllConnections: async () => {},
+      forceReloadProxyConfig: async () => {},
+      setUserAgent() {},
+      getUserAgent: () => windows()?.all()[0]?.webContents.getUserAgent() ?? '',
+      setSpellCheckerEnabled() {},
+      isSpellCheckerEnabled: () => false,
+      setSpellCheckerLanguages() {},
+      getSpellCheckerLanguages: () => [],
+      availableSpellCheckerLanguages: [],
+      addWordToSpellCheckerDictionary: () => false,
+      listWordsInSpellCheckerDictionary: async () => [],
+      getCacheSize: async () => 0,
+      clearCache: async () => {},
+      clearStorageData: async () => {},
+      clearHostResolverCache: async () => {},
+      clearAuthCache: async () => {},
+      flushStorageData() {},
+      setDownloadPath() {},
+      getStoragePath: () => windows()?.userPath() ?? null,
+      getPreloads: () => [],
+      setPreloads: () => unsupported('session.setPreloads'),
+      registerPreloadScript: () => unsupported('session.registerPreloadScript'),
+      loadExtension: async () => unsupported('session.loadExtension'),
+      removeExtension() {},
+      getAllExtensions: () => [],
+      setSSLConfig() {},
+      fetch: (input: Parameters<typeof fetch>[0], init?: RequestInit) => fetch(input, init),
+      isPersistent: () => !partition || partition.startsWith('persist:'),
+      setCodeCachePath() {},
+      clearCodeCaches: async () => {},
+      preconnect() {},
+    })
+    return session
+  }
+  const defaultSession = make('')
+  const partitions = new Map<string, object>()
+  return {
+    defaultSession,
+    fromPartition: (partition = '') => {
+      if (!partition) return defaultSession
+      let found = partitions.get(partition)
+      if (!found) partitions.set(partition, (found = make(partition)))
+      return found
+    },
+    fromPath: () => defaultSession,
+  }
+}
+
+export class PowerMonitor extends Emitter {
+  onBatteryPower = false
+
+  getSystemIdleState(): string {
+    return 'active'
+  }
+
+  getSystemIdleTime(): number {
+    return 0
+  }
+
+  getCurrentThermalState(): string {
+    return 'nominal'
+  }
+
+  isOnBatteryPower(): boolean {
+    return false
+  }
+}
+
+export function powerSaveBlockerModule(): object {
+  let next = 1
+  const live = new Set<number>()
+  return {
+    start: () => {
+      const id = next++
+      live.add(id)
+      return id
+    },
+    stop: (id: number) => live.delete(id),
+    isStarted: (id: number) => live.has(id),
+  }
+}
+
+export function systemPreferencesModule(theme: NativeTheme): object {
+  return Object.assign(new Emitter(), {
+    isDarkMode: () => theme.shouldUseDarkColors,
+    isInvertedColorScheme: () => false,
+    isHighContrastColorScheme: () => false,
+    isAeroGlassEnabled: () => false,
+    isSwipeTrackingFromScrollEventsEnabled: () => false,
+    getAccentColor: () => '0a84ffff',
+    getColor: () => '#000000',
+    getSystemColor: () => '#0a84ff',
+    getEffectiveAppearance: () => (theme.shouldUseDarkColors ? 'dark' : 'light'),
+    getUserDefault: () => undefined,
+    setUserDefault() {},
+    removeUserDefault() {},
+    registerDefaults() {},
+    subscribeNotification: () => 0,
+    unsubscribeNotification() {},
+    subscribeLocalNotification: () => 0,
+    unsubscribeLocalNotification() {},
+    subscribeWorkspaceNotification: () => 0,
+    unsubscribeWorkspaceNotification() {},
+    postNotification() {},
+    postLocalNotification() {},
+    postWorkspaceNotification() {},
+    getMediaAccessStatus: () => 'granted',
+    askForMediaAccess: async () => true,
+    canPromptTouchID: () => false,
+    promptTouchID: async () => { throw new Error('Touch ID is not available on acde') },
+    isTrustedAccessibilityClient: () => false,
+    getAnimationSettings: () => ({ shouldRenderRichAnimation: true, scrollAnimationsEnabledBySystem: true, prefersReducedMotion: false }),
+    appLevelAppearance: null,
+    accessibilityDisplayShouldReduceTransparency: false,
+  })
+}
+
+export function autoUpdaterModule(): object {
+  return Object.assign(new Emitter(), {
+    setFeedURL() {},
+    getFeedURL: () => '',
+    checkForUpdates() {
+      unsupported('autoUpdater', 'updates come with the package')
+    },
+    quitAndInstall() {},
+  })
+}
+
+export function crashReporterModule(): object {
+  return {
+    start() {},
+    getLastCrashReport: () => null,
+    getUploadedReports: () => [],
+    getUploadToServer: () => false,
+    setUploadToServer() {},
+    addExtraParameter() {},
+    removeExtraParameter() {},
+    getParameters: () => ({}),
+  }
+}
+
+export function safeStorageModule(): object {
+  return {
+    isEncryptionAvailable: () => false,
+    encryptString: () => {
+      throw new Error('safeStorage: encryption is not available on acde')
+    },
+    decryptString: () => {
+      throw new Error('safeStorage: encryption is not available on acde')
+    },
+    setUsePlainTextEncryption() {},
+    getSelectedStorageBackend: () => 'basic_text',
+  }
+}
+
+export function utilityProcessModule(): object {
+  const { fork } = process.getBuiltinModule('node:child_process')
+  return {
+    fork(modulePath: string, args: string[] = [], options: Record<string, unknown> = {}) {
+      const child = fork(modulePath, args, {
+        cwd: options['cwd'] as string | undefined,
+        env: (options['env'] as NodeJS.ProcessEnv | undefined) ?? process.env,
+        stdio: options['stdio'] === 'pipe' ? 'pipe' : 'inherit',
+        serialization: 'advanced',
+      })
+      return Object.assign(child, {
+        postMessage: (message: unknown) => child.send(message as never),
+      })
+    },
+  }
+}
+
+export function desktopCapturerModule(): object {
+  return {
+    getSources: async () => {
+      unsupported('desktopCapturer.getSources')
+      return []
+    },
+  }
+}
+
+export function netModule(): object {
+  return {
+    fetch: (input: Parameters<typeof fetch>[0], init?: RequestInit) => fetch(input, init),
+    request: () => {
+      unsupported('net.request', 'use net.fetch')
+      throw new Error('net.request is not supported on acde; use net.fetch')
+    },
+    isOnline: () => true,
+    online: true,
+    resolveHost: async () => ({ endpoints: [] }),
+  }
+}
+
+export function contentsViewClasses(): Record<string, unknown> {
+  class View extends Emitter {
+    constructor() {
+      super()
+      unsupported('BrowserView/WebContentsView', 'embedded views are not supported on acde')
+    }
+    setBounds() {}
+    getBounds() { return { x: 0, y: 0, width: 0, height: 0 } }
+    setAutoResize() {}
+    setBackgroundColor() {}
+    setVisible() {}
+    addChildView() {}
+    removeChildView() {}
+    get webContents() { return inert('webContents') }
+    get children() { return [] }
+  }
+  return { BrowserView: View, WebContentsView: View, View, ImageView: View }
+}
+
+export function shareMenuClass(): unknown {
+  return class ShareMenu {
+    popup() {
+      unsupported('ShareMenu')
+    }
+    closePopup() {}
+  }
+}
+
+export function touchBarClass(): unknown {
+  const Item = class {
+    constructor() {}
+  }
+  return Object.assign(class TouchBar {
+    constructor() {}
+  }, {
+    TouchBarButton: Item, TouchBarColorPicker: Item, TouchBarGroup: Item, TouchBarLabel: Item, TouchBarPopover: Item,
+    TouchBarScrubber: Item, TouchBarSegmentedControl: Item, TouchBarSlider: Item, TouchBarSpacer: Item, TouchBarOtherItemsProxy: Item,
+  })
+}
+
+export function messageChannelClass(): unknown {
+  return class MessageChannelMain {
+    constructor() {
+      unsupported('MessageChannelMain')
+      const { MessageChannel } = process.getBuiltinModule('node:worker_threads')
+      return new MessageChannel()
+    }
+  }
+}
+
+export function resolveFile(given: string): string {
+  return given.startsWith('file:') ? fileURLToPath(given) : given
+}
+
+export function protocolResponse(record: unknown, request: Request, root: string): Promise<Response> {
+  const entry = record as { kind: string; handler: (...args: unknown[]) => unknown }
+  if (entry.kind === 'handle') return Promise.resolve(entry.handler(request) as Response | Promise<Response>)
+  return new Promise((resolve) => {
+    const answer = (result: unknown) => {
+      const value = (typeof result === 'object' && result !== null && !(result instanceof Uint8Array) ? result : { data: result }) as Record<string, unknown>
+      const headers = { 'content-type': String(value['mimeType'] ?? 'application/octet-stream'), ...((value['headers'] ?? {}) as Record<string, string>) }
+      const status = Number(value['statusCode'] ?? 200)
+      if (entry.kind === 'file') {
+        const file = typeof result === 'string' ? result : String(value['path'] ?? '')
+        const absolute = path.isAbsolute(file) ? file : path.join(root, file)
+        fs.readFile(absolute, (error, data) => resolve(error ? new Response(null, { status: 404 }) : new Response(data, { status, headers: { 'content-type': mimeOf(absolute), ...((value['headers'] ?? {}) as Record<string, string>) } })))
+        return
+      }
+      const data = value['data']
+      resolve(new Response((data ?? null) as ConstructorParameters<typeof Response>[0], { status, headers }))
+    }
+    const headers: Record<string, string> = {}
+    request.headers.forEach((value, key) => (headers[key] = value))
+    const plain = { url: request.url, method: request.method, headers, referrer: request.referrer }
+    entry.handler(plain, answer)
+  })
+}
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html', '.htm': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp',
+  '.ico': 'image/x-icon', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf', '.wasm': 'application/wasm',
+  '.mp3': 'audio/mpeg', '.mp4': 'video/mp4', '.webm': 'video/webm', '.txt': 'text/plain', '.md': 'text/markdown',
+}
+
+export function mimeOf(file: string): string {
+  return TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream'
+}
+
+export { NativeImage, nativeImage }

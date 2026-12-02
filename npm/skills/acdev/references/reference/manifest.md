@@ -64,13 +64,13 @@ A package the runtime refuses is not in the app list or the desktop list. Rebuil
 | `size` | `[width, height]`, defaults to 800 × 600 |
 | `multiple` | Defaults to `false` |
 | `frame` | Defaults to `true` |
-| `window` | `{material}`: the material a window opens with, a name (`glass`, `blur`, `none`) or `{name, role?, group?, spacing?, overrides?, region?}`; same as `setMaterial` (see [Window material](../guide/window.md#window-material)). A badly shaped value is an error |
+| `window` | `{material?, preload?}`. `material`: the material a window opens with, a name (`glass`, `blur`, `none`) or `{name, role?, group?, spacing?, overrides?, region?}`; same as `setMaterial` (see [Window material](../guide/window.md#window-material)). `preload`: a `.js` / `.mjs` URL under assets, a module each document of the app's windows imports and finishes (top-level `await` included) before its own scripts run; desktop pages and iframes don't run it. A badly shaped value is an error |
 | `lifecycle` | `{suspendable?, endsAnytime?}`, both false by default: whether the system may freeze the app when it suspends it, and whether it may end it without asking |
 | `actions` | The app's declared operations, `{name, description, inputSchema, outputSchema?, annotations?, longRunning?, target?}` each; see `actions` in [Configuration](config.md) |
 | `mimeTypes` | File types the app can open: `type/subtype` or `type/*` |
 | `schemes` | URL schemes of the links the app can open: lowercase, without the colon, not `file` |
 | `requests` | Request kinds the app accepts from other apps: lowercase words, not `open-file` or `open-link` |
-| `backend` | `{entry, port?}`: `entry` is a `.js` / `.mjs` URL under assets; `port` defaults to 3000 |
+| `backend` | `{entry, port?, lifetime?}`: `entry` is a `.js` / `.mjs` URL under assets; `port` defaults to 3000; `lifetime` is `window` (default: each window has its own backend, restarted when the page reloads) or `app` (the app's windows share one backend that page reloads and navigations leave running; it stops with the last window; host sessions only, an acdes session keeps one per window) |
 
 ## Capabilities
 

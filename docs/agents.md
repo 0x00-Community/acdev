@@ -22,6 +22,7 @@
 | 加改命令行的命令或参数, 改帮助、颜色、stderr 格式、退出码、`check --platform` 或 `acde:` 导入检查 | [agents/cli-commands.md](agents/cli-commands.md) |
 | 改 `acdev new`、模板、包管理器选择、SDK 依赖写法或 `acdev sdk` | [agents/acde-new.md](agents/acde-new.md) |
 | 改 `acdev build` / `install`: 工程与包、框架识别、打包器、`public/`、后端和 preload (含 Windows 通道模式) | [agents/acde-build.md](agents/acde-build.md) |
+| 改 Electron 应用的支持: 认 Electron 工程、打包、主进程的 `electron` 模块、页面里的 preload 和 IPC | [agents/electron.md](agents/electron.md) |
 | 改 `acdev doctor` 的检查项、修法文字或 `--fix`, 或运行时自检 `acdev runtime doctor` (`src/doctor.rs`) | [agents/acde-doctor.md](agents/acde-doctor.md) |
 | 改 `acdev dev`: 契约级别检查、stderr 过滤、监听重建、热重载、信号、一个工程一个会话、会话文件、dev IPC 连接 | [agents/acde-dev.md](agents/acde-dev.md) |
 | 改 `webs` / `eval` / `shot` / `inspect` / `act` 等会话命令、批准命令、devtools、driver、截图、trace、MCP 工具或 `acdev test` | [agents/devtools-driver-mcp.md](agents/devtools-driver-mcp.md) |

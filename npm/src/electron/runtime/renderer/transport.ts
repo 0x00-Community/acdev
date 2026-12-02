@@ -1,0 +1,109 @@
+import { Codec } from '../codec.ts'
+import { BASE, type FromPage, type Hello, type ToPage, type Welcome } from '../protocol.ts'
+
+type Call = (op: string, args: unknown[]) => unknown
+
+export class Transport {
+  readonly doc: string
+  readonly codec: Codec
+  #seq = 1
+  #source: EventSource | null = null
+  #calls: Call = () => undefined
+  #ipc: (channel: string, args: unknown[]) => void = () => {}
+
+  constructor(codec: Codec) {
+    this.codec = codec
+    this.doc = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+  }
+
+  async hello(hello: Omit<Hello, 'op' | 'doc'>): Promise<Welcome> {
+    return (await this.#post({ op: 'hello', doc: this.doc, ...hello })) as Welcome
+  }
+
+  listen(calls: Call, ipc: (channel: string, args: unknown[]) => void): void {
+    this.#calls = calls
+    this.#ipc = ipc
+    const source = new EventSource(`${BASE}/events?doc=${encodeURIComponent(this.doc)}`)
+    source.onmessage = (event) => this.#message(JSON.parse(String(event.data)) as ToPage)
+    this.#source = source
+  }
+
+  close(): void {
+    this.#source?.close()
+    this.#source = null
+  }
+
+  #message(message: ToPage): void {
+    if (message.t === 'ipc') {
+      this.#ipc(message.channel, this.codec.decodeArgs(message.args))
+      return
+    }
+    const id = message.id
+    let result: unknown
+    try {
+      result = this.#calls(message.op, this.codec.decodeArgs(message.args))
+    } catch (error) {
+      void this.#reply(id, false, error)
+      return
+    }
+    Promise.resolve(result).then(
+      (value) => this.#reply(id, true, value),
+      (error) => this.#reply(id, false, error),
+    )
+  }
+
+  #reply(id: number, ok: boolean, value: unknown): Promise<unknown> {
+    return this.#post({ op: 'reply', doc: this.doc, id, ok, value: this.codec.encode(value) }).catch(() => undefined)
+  }
+
+  send(channel: string, args: unknown[]): void {
+    void this.#post({ op: 'ipc', doc: this.doc, seq: this.#seq++, channel, args: this.codec.encodeArgs(args) }).catch(() => undefined)
+  }
+
+  invoke(channel: string, args: unknown[]): Promise<unknown> {
+    return this.#post({ op: 'invoke', doc: this.doc, seq: this.#seq++, channel, args: this.codec.encodeArgs(args) })
+  }
+
+  sendSync(channel: string, args: unknown[]): unknown {
+    const message: FromPage = { op: 'sync', doc: this.doc, seq: this.#seq++, channel, args: this.codec.encodeArgs(args) }
+    const request = new XMLHttpRequest()
+    try {
+      request.open('POST', `${BASE}/rpc`, false)
+      request.setRequestHeader('content-type', 'application/json')
+      request.send(JSON.stringify(message))
+    } catch (error) {
+      void this.#post(message).catch(() => undefined)
+      console.warn(`[electron] ipcRenderer.sendSync(${JSON.stringify(channel)}): ${(error as Error).message}; sent without waiting, the answer is undefined`)
+      return undefined
+    }
+    return this.#answer(request.responseText)
+  }
+
+  event(name: string, data: unknown = null): void {
+    void this.#post({ op: 'event', doc: this.doc, name, data: this.codec.encode(data) }).catch(() => undefined)
+  }
+
+  async askClose(): Promise<boolean> {
+    return (await this.#post({ op: 'close', doc: this.doc })) === true
+  }
+
+  menu(item: string): void {
+    void this.#post({ op: 'menu', doc: this.doc, item }).catch(() => undefined)
+  }
+
+  opened(bw: number, window: number): void {
+    void this.#post({ op: 'opened', doc: this.doc, bw, window }).catch(() => undefined)
+  }
+
+  async #post(message: FromPage): Promise<unknown> {
+    const response = await fetch(`${BASE}/rpc`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(message) })
+    return this.#answer(await response.text())
+  }
+
+  #answer(text: string): unknown {
+    const { ok, value } = JSON.parse(text) as { ok: boolean; value: string }
+    const decoded = this.codec.decode(value)
+    if (!ok) throw decoded instanceof Error ? decoded : new Error(String(decoded))
+    return decoded
+  }
+}

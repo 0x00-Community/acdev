@@ -27,6 +27,7 @@
     "bin"
   ],
   "exclude": [
-    "test/fixtures"
+    "test/fixtures",
+    "src/electron/runtime/renderer"
   ]
 }

@@ -11,6 +11,7 @@ import { parseArgs } from 'node:util'
 import JavaScriptObfuscator from 'javascript-obfuscator'
 import ts from 'typescript'
 import { Bundler } from '../src/build/bundler.ts'
+import { ElectronShim } from '../src/electron/shim.ts'
 import { API_LEVEL, MIN_API_LEVEL } from '../src/manifest/level.ts'
 import { Pkgs } from '../src/pkgs.ts'
 import { CSS_WASM, shipLeaks } from './shipped.ts'
@@ -98,6 +99,7 @@ copyFileSync(join(ROOT, 'LICENSE'), join(top, 'LICENSE'))
 copyFileSync(join(ROOT, 'LICENSE'), join(lib, 'LICENSE'))
 const preload = {
   ACDEV_LISTEN_JSON: JSON.stringify(JSON.stringify(await Bundler.buildPreload())),
+  ACDEV_ELECTRON_JSON: JSON.stringify(JSON.stringify(await ElectronShim.build())),
   ACDEV_SDK_VERSION: JSON.stringify(sdkVersion),
   ACDEV_API_LEVEL: String(API_LEVEL),
   ACDEV_MIN_API_LEVEL: String(MIN_API_LEVEL),

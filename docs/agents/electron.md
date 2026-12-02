@@ -1,0 +1,61 @@
+# Electron 应用 (`src/electron/`)
+
+> 路径相对 CLI 包根 `npm/`。
+
+不改代码把 Electron 工程跑成 acde 应用. 对外的用法在 skill `skills/acdev/references/guide/frameworks.md`「Electron apps」.
+
+## 分工
+
+- **构建** (`src/electron/framework.ts` `ElectronApp`, 在 `src/build/frameworks.ts` 的框架表里排第一): 依赖里有 `electron` / `electron-nightly` 就是它. 有 `electron-vite` 跑
+  `electron-vite build`; 否则 `main` 指的文件不在时跑 `build` 脚本 (脚本里是 electron-builder / forge / packager 这类打包器时报错, 让开发者先跑打包前那一步);
+  装依赖时设 `ELECTRON_SKIP_BINARY_DOWNLOAD=1` (`Frameworks.install`), 不下 Electron 本体.
+- **包的布局**: `web/` 是工程本身 (去掉 `node_modules`、`.git`、点开头的目录、打包器输出: electron-builder 的 `directories.output` (缺省 `dist`) 里有
+  `builder-effective-config.yaml` 或安装包时、`release`、`out/make`), 加生产依赖 (`dependencies` + `optionalDependencies` 的闭包, 按 Node 的查找从工程目录往上找,
+  符号链接解开, 同名不同版本的放进依赖它的包的 `node_modules`), 加 `web/node_modules/electron` (换成 acdev 的: `index.js` / `index.mjs` 都取
+  `globalThis[Symbol.for('acde.electron')]`, `index.mjs` 逐个导出 `ElectronShim.EXPORTS`), 加 `web/__acde_electron/` (`boot.html` 启动页、`renderer.js` 预加载模块).
+  `backend/` 是 `server.js` (把工程信息交给 `start`)、`electron-main.js` (主进程一侧) 和 acde-listen.js. 清单: `entry` 是启动页, `window.preload` 是
+  `renderer.js`, `backend` 端口 39517、`lifetime: 'app'`, `multiple: true`, `requests: ['electron-window']`, `capabilities.open` 加上自己 (开自己的新窗口要它).
+- **运行时代码** (`src/electron/runtime/`, `ElectronShim.build` 用 Bun.build 打包; 从源码跑时现打, 发版时 `scripts/dist.ts` 以 `ACDEV_ELECTRON_JSON` 嵌进 CLI):
+  `main/` 是主进程的 `electron` 模块 (bun 和 node 都要能跑, 内建模块走 `process.getBuiltinModule`), `renderer/` 是页面里的预加载 (DOM 库, 自己的
+  `tsconfig.json`, `typecheck` 脚本单独查它), `codec.ts` 和 `protocol.ts` 两边共用.
+
+## 主进程和窗口
+
+- 主进程是应用的后端 (`backend.lifetime: 'app'`: 本地会话里这个应用的窗口共用一个, 页面导航、重载不重起, 最后一个窗口关掉才停, 见 libacde
+  `docs/agents/web/backend.md`「后端的寿命」). 它在后端端口上起一个 HTTP 服务 (`main/hub.ts`), 页面经同源路径 `/__acde_electron/` 连它:
+  `POST /rpc` (JSON) 是页面发给主进程的, `GET /events?doc=` (SSE) 是主进程发给页面的. 每个文档一个 `doc` 号; SSE 断了算文档没了.
+- 页面发来的 `ipc` / `invoke` / `sync` 带序号, hub 按序号开始处理 (`#inOrder`), 保住同一页面 `send` 的先后 (几个 fetch 可能走不同连接、乱序到达);
+  `invoke` 只按序开始, 不等前一个做完.
+- 值经 `Codec` (带标记的 JSON): undefined、NaN、-0、BigInt、Date、RegExp、Map、Set、各种 TypedArray / ArrayBuffer / Buffer、Error (含自有字段)、共享和循环引用都保留, 函数丢掉.
+- **窗口身份**: 一个 `BrowserWindow` 是应用的一个 acde 窗口 (实例). 页面的 `acde.window.id` 是窗口号, hello 时报给主进程.
+  - 应用一启动, 运行时开的第一个窗口是启动页; 它没有 `electron-window` 请求, 主进程把它交给第一个 `BrowserWindow` (还没建就排队等, `#unbound` / `#waiting`).
+  - 之后的 `BrowserWindow` 由主进程请一个开着的页面调 `acde.open(<自己>, {kind: 'electron-window', bw}, {newWindow, size, parent, modal})`; 新窗口的启动页从
+    请求里拿到 `bw`, 开窗口的页面也回报窗口号, 两条路哪条先到都行.
+  - 启动页拿到要载入的地址 (`loadFile` / `loadURL`) 后 `location.replace`; 换了文档 SSE 会断, 15 秒内同一窗口号的新文档 hello 上来就接上, 否则算渲染进程没了.
+  - 应用已经在跑时用户再开它: 多出来的启动页发 `second-instance` 和 `activate`, 两秒内没有 `BrowserWindow` 认领就关掉.
+- **关窗口**: 用户点关闭 → 页面的 `beforeclose` 问主进程 → `close` 事件 (可 `preventDefault`). 主进程 `win.close()` 先在主进程发 `close`, 没拦下才让页面关
+  (页面自己调 `acde.window.close()` 运行时不再问 `beforeclose`). 最后一个窗口关掉: 有 `window-all-closed` 监听就发它, 否则 `app.quit()`; 运行时随后停掉后端.
+  `app.exit()` 只关窗口, 不 `process.exit` (后端被当作崩溃重起).
+- **地址**: 应用目录挂在 `http://acde.local/`; `loadFile`、`file:` URL 换成这个地址, `webContents.getURL()` 和 IPC 事件的 `senderFrame.url` 再换回 `file:` URL.
+  `protocol.handle` 等注册的 scheme 换成 `/__acde_electron/protocol/<scheme>/…` 由 hub 调处理函数. 别的远程地址不进窗口 (`did-fail-load`).
+- **页面一侧** (`renderer/index.ts`, 清单 `window.preload`, 每个文档在自己的脚本前跑完): 沙箱语义同 Electron 20 起的默认: preload 的 `require` 只有
+  `electron` / `events` / `timers` / `url` / `buffer` / `process` 和应用包里的文件 (`CjsLoader` 用同步 XHR 读包里的文件, 按 Node 的规则找 `.js` / `.json` /
+  `index.js` / `package.json` 的 `main` 和 `exports`); `sandbox: false` 再加 `path`、`os`; `contextBridge.exposeInMainWorld` 直接挂到 `window` 上 (同一个
+  全局, 没有隔离世界); `contextIsolation: false` 或 `nodeIntegration` 时页面也看得到 `process`、`Buffer`、`global`, 后者还有 `require`.
+  `window.open` 和 `target="_blank"` 的链接交给主进程 (`setWindowOpenHandler`). 菜单按 acde 的两层菜单栏摊平 (更深的子菜单折成 `父 › 子`), 加速键换成 acde 的组合键
+  (`CmdOrCtrl` → `mod`); `Menu.popup` 和消息框在页面里画.
+- **未实现的接口** 不抛错, 第一次用时在 stderr 打 `[electron] <接口>: …` (`main/report.ts` `unsupported`, `inert`), 跑真实应用时收集缺口.
+
+## 缺口 (要改运行时的)
+
+- `ipcRenderer.sendSync`: 运行时的同步 XHR 只给包里的文件, 到后端的同步请求报错; 现在照样异步发出 (主进程收到, 顺序不乱), 页面拿到 `undefined`.
+- 文件对话框: 运行时从不把用户选的路径交给 JS, 而 `dialog.showOpenDialog` 要路径; 现在回答取消.
+- 窗口尺寸、位置、隐藏: 页面没有改自己窗口尺寸、位置、显隐的接口 (宿主窗口的授权支持 `hidden`); 第一个窗口用清单的 `size`.
+- 每个 `BrowserWindow` 在桌面上是一个应用实例 (Dock 里各一个).
+
+## 验收
+
+- `test/electron/shim.test.ts`: 编解码、加速键、菜单摊平、地址换算, 以及主进程 hub 的端到端 (启动页认领、`send` 的顺序、`invoke` 的报错、第二个窗口的 `open` 调用、
+  `close` 的拦截). `test/electron/framework.test.ts`: 认框架、包里有什么、没什么.
+- 真机: electron-quick-start (版本号由 preload 填进页面) 和一个覆盖 IPC、菜单、子窗口的探针应用, 在 Dopame 桌面会话 (`acdev dev <dopame 包> <应用>`) 里
+  两个窗口共用一个主进程. 单应用的 `acdev dev` 会话没有 `apps.open`, 开不了第二个窗口.

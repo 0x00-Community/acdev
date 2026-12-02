@@ -21,6 +21,7 @@ Node 上 `node` 跑. 配置写了 `entry` 时不认 Vite 和 `build` 脚本 (`Fr
 
 | 依赖 | 构建 | 产物 |
 | --- | --- | --- |
+| `electron` / `electron-nightly` | 有 `electron-vite` 时 `electron-vite build`, 否则 `main` 不在时跑 `build` 脚本 | 工程本身加生产依赖和替换的 `electron` 模块, 主进程是后端; 见 [electron.md](electron.md) |
 | `next` | `next build`, `NEXT_PRIVATE_STANDALONE=1` | `.next/standalone` 是后端 (补 `.next/static`、`public`); `output: 'export'` 时 `out/` |
 | `nuxt` | `nuxt build`, `NITRO_PRESET=node-server` | `.output/server/index.mjs` 后端, `.output/public` |
 | `@sveltejs/kit` | `vite build` | `Server` 包成 `export default {fetch}` 照后端规则打; `client` |

@@ -1,0 +1,76 @@
+import { afterAll, describe, expect, test } from 'bun:test'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { ElectronApp } from '../../src/electron/framework.ts'
+import { Frameworks } from '../../src/build/frameworks.ts'
+import { cleanup, tmp } from '../helpers.ts'
+
+afterAll(cleanup)
+
+function write(file: string, text: string): void {
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(file, text)
+}
+
+function project(): { dir: string; pkg: Record<string, unknown> } {
+  const dir = tmp()
+  const pkg = {
+    name: 'notes', productName: 'Notes', version: '2.0.0', main: 'src/main.js',
+    dependencies: { left: '1.0.0' }, devDependencies: { electron: '^39.2.0', tool: '1.0.0' },
+  }
+  write(join(dir, 'package.json'), JSON.stringify(pkg))
+  write(join(dir, 'src', 'main.js'), "require('electron')\n")
+  write(join(dir, 'src', 'index.html'), '<!doctype html><title>Notes</title>')
+  write(join(dir, '.git', 'HEAD'), 'ref')
+  write(join(dir, 'dist', 'builder-effective-config.yaml'), 'packaged')
+  write(join(dir, 'dist', 'Notes-2.0.0.dmg'), 'dmg')
+  for (const [name, deps] of [['left', { right: '1.0.0' }], ['right', {}], ['tool', {}], ['electron', {}]] as const) {
+    write(join(dir, 'node_modules', name, 'package.json'), JSON.stringify({ name, version: '1.0.0', main: 'index.js', dependencies: deps }))
+    write(join(dir, 'node_modules', name, 'index.js'), `module.exports = ${JSON.stringify(name)}\n`)
+  }
+  write(join(dir, 'node_modules', 'electron', 'package.json'), JSON.stringify({ name: 'electron', version: '39.2.4' }))
+  return { dir, pkg }
+}
+
+describe('an Electron project as an acde app', () => {
+  test('is detected by its electron dependency, ahead of the build tools it also uses', () => {
+    expect(Frameworks.detect({ pkg: { devDependencies: { electron: '39', vite: '8' } } })?.name).toBe('electron')
+    expect(Frameworks.detect({ pkg: { devDependencies: { vite: '8' } } })?.name).toBe('vite')
+  })
+
+  test('packages the app with its production dependencies and the shim, without dev dependencies or packager output', async () => {
+    const { dir, pkg } = project()
+    const scratch = tmp()
+    const built = await ElectronApp.build({ dir, pkg, scratch, appId: 'notes' }, {
+      tool: async () => {
+        throw new Error('no tool expected')
+      },
+      script: async () => {
+        throw new Error('no script expected')
+      },
+    })
+    const web = built.web
+    expect(existsSync(join(web, 'src', 'main.js'))).toBe(true)
+    expect(existsSync(join(web, 'node_modules', 'left', 'index.js'))).toBe(true)
+    expect(existsSync(join(web, 'node_modules', 'right', 'index.js'))).toBe(true)
+    expect(existsSync(join(web, 'node_modules', 'tool'))).toBe(false)
+    expect(existsSync(join(web, '.git'))).toBe(false)
+    expect(existsSync(join(web, 'dist'))).toBe(false)
+    expect(readFileSync(join(web, 'node_modules', 'electron', 'index.js'), 'utf8')).toContain("Symbol.for(\"acde.electron\")")
+    expect(JSON.parse(readFileSync(join(web, 'node_modules', 'electron', 'package.json'), 'utf8')).version).toBe('39.2.4')
+    expect(existsSync(join(web, built.page))).toBe(true)
+    expect(existsSync(join(web, built.app.preload))).toBe(true)
+    const server = readFileSync(join(built.server.dir, built.server.entry), 'utf8')
+    expect(server).toContain('"main":"src/main.js"')
+    expect(server).toContain('"productName":"Notes"')
+    expect(built.app).toMatchObject({ requests: ['electron-window'], lifetime: 'app', multiple: true, opensItself: true, label: 'Notes' })
+  })
+
+  test('a missing main script built by a packager script is refused with what to do', async () => {
+    const { dir, pkg } = project()
+    const packaged = { ...pkg, main: 'out/main.js', scripts: { build: 'tsc && electron-builder --mac' } }
+    await expect(
+      ElectronApp.build({ dir, pkg: packaged, scratch: tmp(), appId: 'notes' }, { tool: async () => {}, script: async () => {} }),
+    ).rejects.toThrow(/the build script packages the app/)
+  })
+})

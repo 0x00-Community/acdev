@@ -1,0 +1,1226 @@
+import type { EventEmitter as NodeEmitter } from 'node:events'
+import { Hub, type Doc, type HubOwner } from './hub.ts'
+import { Places, type ShimConfig } from './config.ts'
+import { note, unsupported } from './report.ts'
+import type { Hello, MenuNode, Prefs, WindowInfo, Welcome } from '../protocol.ts'
+
+const { EventEmitter } = process.getBuiltinModule('node:events')
+const os = process.getBuiltinModule('node:os')
+const path = process.getBuiltinModule('node:path')
+
+type Listener = (...args: unknown[]) => unknown
+type OpenHandler = (details: { url: string; frameName: string; features: string; disposition: string }) => { action: string }
+
+export interface IpcHandlers {
+  deliver(channel: string, event: object, args: unknown[]): boolean
+  invoke(channel: string, event: object, args: unknown[]): Promise<unknown>
+}
+
+export interface MenuHost {
+  applicationMenu(): { nodes(): MenuNode[]; click(id: string, window: BrowserWindow | null): boolean } | null
+}
+
+export interface AppHost {
+  readonly ready: boolean
+  emitApp(name: string, ...args: unknown[]): boolean
+  allClosed(): void
+}
+
+export class PreventableEvent {
+  defaultPrevented = false
+  preventDefault(): void {
+    this.defaultPrevented = true
+  }
+}
+
+interface Bounds {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export class WebContents extends (EventEmitter as unknown as new () => NodeEmitter) {
+  readonly id: number
+  readonly #window: BrowserWindow
+  readonly #windows: Windows
+  #url = ''
+  #title = ''
+  #loading = false
+  #zoom = 1
+  #openHandler: OpenHandler | null = null
+  #queue: [string, unknown[]][] = []
+  readonly session: unknown
+  readonly debugger: unknown
+  readonly mainFrame: unknown
+
+  constructor(window: BrowserWindow, windows: Windows) {
+    super()
+    this.id = window.id
+    this.#window = window
+    this.#windows = windows
+    this.session = windows.session
+    this.debugger = { attach: () => unsupported('webContents.debugger'), isAttached: () => false, detach() {}, sendCommand: async () => unsupported('webContents.debugger') }
+    const contents = this
+    this.mainFrame = {
+      get url() { return contents.getURL() },
+      routingId: 1, processId: window.id, frameTreeNodeId: 1, name: '', top: null, parent: null, frames: [], framesInSubtree: [],
+      send: (channel: string, ...args: unknown[]) => contents.send(channel, ...args),
+      executeJavaScript: (code: string) => contents.executeJavaScript(code),
+      isDestroyed: () => contents.isDestroyed(),
+    }
+  }
+
+  get browserWindow(): BrowserWindow {
+    return this.#window
+  }
+
+  getURL(): string {
+    return this.#url ? this.#windows.places.fileUrl(this.#url) : ''
+  }
+
+  getTitle(): string {
+    return this.#title
+  }
+
+  isLoading(): boolean {
+    return this.#loading
+  }
+
+  isLoadingMainFrame(): boolean {
+    return this.#loading
+  }
+
+  isDestroyed(): boolean {
+    return this.#window.isDestroyed()
+  }
+
+  isCrashed(): boolean {
+    return false
+  }
+
+  getType(): string {
+    return 'window'
+  }
+
+  getOSProcessId(): number {
+    return process.pid
+  }
+
+  getProcessId(): number {
+    return this.id
+  }
+
+  loadURL(url: string): Promise<void> {
+    return this.#window.loadURL(url)
+  }
+
+  loadFile(file: string, options?: { query?: Record<string, string>; search?: string; hash?: string }): Promise<void> {
+    return this.#window.loadFile(file, options)
+  }
+
+  reload(): void {
+    void this.#window.call('reload')
+  }
+
+  reloadIgnoringCache(): void {
+    this.reload()
+  }
+
+  stop(): void {}
+
+  canGoBack(): boolean {
+    return false
+  }
+
+  canGoForward(): boolean {
+    return false
+  }
+
+  goBack(): void {
+    void this.executeJavaScript('history.back()')
+  }
+
+  goForward(): void {
+    void this.executeJavaScript('history.forward()')
+  }
+
+  get navigationHistory(): object {
+    return {
+      canGoBack: () => false, canGoForward: () => false, goBack: () => this.goBack(), goForward: () => this.goForward(),
+      clear() {}, length: () => 1, getActiveIndex: () => 0, getEntryAtIndex: () => ({ url: this.getURL(), title: this.#title }),
+    }
+  }
+
+  send(channel: string, ...args: unknown[]): void {
+    if (this.isDestroyed()) throw new Error('Object has been destroyed')
+    const doc = this.#window.doc
+    if (!doc || doc.boot) {
+      this.#queue.push([channel, args])
+      return
+    }
+    this.#windows.hub.send(doc, { t: 'ipc', channel, args: this.#windows.hub.codec.encodeArgs(args) })
+  }
+
+  postMessage(channel: string, message: unknown, transfer?: unknown[]): void {
+    if (transfer && transfer.length > 0) unsupported('webContents.postMessage with MessagePorts')
+    this.send(channel, message)
+  }
+
+  sendToFrame(_frame: unknown, channel: string, ...args: unknown[]): void {
+    this.send(channel, ...args)
+  }
+
+  flush(): void {
+    const doc = this.#window.doc
+    if (!doc || doc.boot) return
+    for (const [channel, args] of this.#queue.splice(0)) this.#windows.hub.send(doc, { t: 'ipc', channel, args: this.#windows.hub.codec.encodeArgs(args) })
+  }
+
+  async executeJavaScript(code: string, _userGesture?: boolean): Promise<unknown> {
+    return this.#window.call('exec', String(code))
+  }
+
+  async executeJavaScriptInIsolatedWorld(_world: number, scripts: { code: string }[]): Promise<unknown> {
+    let last: unknown
+    for (const script of scripts) last = await this.executeJavaScript(script.code)
+    return last
+  }
+
+  async insertCSS(css: string): Promise<string> {
+    return String(await this.#window.call('css', css))
+  }
+
+  async removeInsertedCSS(key: string): Promise<void> {
+    await this.#window.call('uncss', key)
+  }
+
+  setWindowOpenHandler(handler: OpenHandler | null): void {
+    this.#openHandler = handler
+  }
+
+  windowOpen(url: string, frameName: string, features: string): void {
+    const answer = this.#openHandler?.({ url, frameName, features, disposition: 'new-window' }) ?? { action: 'allow' }
+    if (answer.action === 'deny') return
+    const page = this.#windows.places.pageUrl(url)
+    if (!page) {
+      void this.#windows.openExternal(url)
+      return
+    }
+    const options = (answer as { overrideBrowserWindowOptions?: Record<string, unknown> }).overrideBrowserWindowOptions ?? {}
+    const child = this.#windows.create({ ...options })
+    void child.loadURL(page)
+  }
+
+  openDevTools(): void {
+    note('openDevTools: use acdev devtools for this window')
+  }
+
+  closeDevTools(): void {}
+
+  isDevToolsOpened(): boolean {
+    return false
+  }
+
+  isDevToolsFocused(): boolean {
+    return false
+  }
+
+  toggleDevTools(): void {
+    this.openDevTools()
+  }
+
+  setZoomFactor(factor: number): void {
+    this.#zoom = factor
+    void this.#window.call('zoom', factor)
+  }
+
+  getZoomFactor(): number {
+    return this.#zoom
+  }
+
+  setZoomLevel(level: number): void {
+    this.setZoomFactor(1.2 ** level)
+  }
+
+  getZoomLevel(): number {
+    return Math.log(this.#zoom) / Math.log(1.2)
+  }
+
+  setVisualZoomLevelLimits(): Promise<void> {
+    return Promise.resolve()
+  }
+
+  undo(): void { void this.#window.call('edit', 'undo') }
+  redo(): void { void this.#window.call('edit', 'redo') }
+  cut(): void { void this.#window.call('edit', 'cut') }
+  copy(): void { void this.#window.call('edit', 'copy') }
+  paste(): void { void this.#window.call('edit', 'paste') }
+  pasteAndMatchStyle(): void { void this.#window.call('edit', 'paste') }
+  delete(): void { void this.#window.call('edit', 'delete') }
+  selectAll(): void { void this.#window.call('edit', 'selectAll') }
+  unselect(): void { void this.#window.call('edit', 'unselect') }
+
+  focus(): void {
+    this.#window.focus()
+  }
+
+  isFocused(): boolean {
+    return this.#window.isFocused()
+  }
+
+  setAudioMuted(): void {}
+
+  isAudioMuted(): boolean {
+    return false
+  }
+
+  setUserAgent(): void {
+    unsupported('webContents.setUserAgent')
+  }
+
+  getUserAgent(): string {
+    return `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${this.#windows.config.chrome} Electron/${this.#windows.config.electron} Safari/537.36`
+  }
+
+  print(): void {
+    unsupported('webContents.print')
+  }
+
+  async printToPDF(): Promise<Buffer> {
+    unsupported('webContents.printToPDF')
+    throw new Error('printToPDF is not supported on acde')
+  }
+
+  async capturePage(): Promise<unknown> {
+    unsupported('webContents.capturePage')
+    return this.#windows.nativeImage.createEmpty()
+  }
+
+  setBackgroundThrottling(): void {}
+
+  setIgnoreMenuShortcuts(): void {}
+
+  downloadURL(url: string): void {
+    void this.#window.call('download', url)
+  }
+
+  loaded(url: string, title: string): void {
+    this.#url = url
+    this.#title = title
+    this.#loading = false
+  }
+
+  loading(url: string): void {
+    this.#url = url
+    this.#loading = true
+  }
+
+  titled(title: string): void {
+    this.#title = title
+  }
+}
+
+export class BrowserWindow extends (EventEmitter as unknown as new () => NodeEmitter) {
+  readonly id: number
+  readonly webContents: WebContents
+  readonly prefs: Prefs
+  readonly options: Record<string, unknown>
+  window: number | null = null
+  doc: Doc | null = null
+  #windows: Windows
+  #pending: string | null = null
+  #loads: { resolve(): void; reject(error: Error): void }[] = []
+  #destroyed = false
+  #title: string
+  #state = 'normal'
+  #focused = false
+  #visible: boolean
+  #shown = false
+  #bounds: Bounds
+  #parent: BrowserWindow | null
+  #menu: unknown = undefined
+  #menuBarVisible = true
+  #representedFilename = ''
+  #edited = false
+  #opacity = 1
+  #alwaysOnTop = false
+  #minSize: [number, number] = [0, 0]
+  #maxSize: [number, number] = [0, 0]
+  #resizable = true
+
+  constructor(given: Record<string, unknown> = {}) {
+    super()
+    const windows = Windows.current
+    if (!windows) throw new Error('Electron is not running')
+    if (!windows.ready) throw new Error('Cannot create BrowserWindow before app is ready')
+    const options = given ?? {}
+    this.id = windows.nextId()
+    this.options = options
+    this.#windows = windows
+    this.#title = typeof options['title'] === 'string' ? options['title'] : windows.config.productName
+    this.#visible = options['show'] !== false
+    const width = Number(options['width'] ?? 800)
+    const height = Number(options['height'] ?? 600)
+    this.#bounds = { x: Number(options['x'] ?? 0), y: Number(options['y'] ?? 0), width, height }
+    this.#parent = options['parent'] instanceof BrowserWindow ? options['parent'] : null
+    this.#resizable = options['resizable'] !== false
+    if (typeof options['minWidth'] === 'number' || typeof options['minHeight'] === 'number')
+      this.#minSize = [Number(options['minWidth'] ?? 0), Number(options['minHeight'] ?? 0)]
+    if (typeof options['maxWidth'] === 'number' || typeof options['maxHeight'] === 'number')
+      this.#maxSize = [Number(options['maxWidth'] ?? 0), Number(options['maxHeight'] ?? 0)]
+    const web = (options['webPreferences'] ?? {}) as Record<string, unknown>
+    const nodeIntegration = web['nodeIntegration'] === true
+    this.prefs = {
+      preload: typeof web['preload'] === 'string' ? web['preload'] : null,
+      nodeIntegration,
+      sandbox: web['sandbox'] === undefined ? !nodeIntegration : web['sandbox'] === true,
+      contextIsolation: web['contextIsolation'] !== false,
+      additionalArguments: Array.isArray(web['additionalArguments']) ? web['additionalArguments'].map(String) : [],
+      zoomFactor: typeof web['zoomFactor'] === 'number' ? web['zoomFactor'] : 1,
+    }
+    this.webContents = new WebContents(this, windows)
+    windows.register(this)
+  }
+
+  static readonly TOUCH_BAR = class TouchBar {}
+
+  get title(): string {
+    return this.#title
+  }
+
+  set title(title: string) {
+    this.setTitle(title)
+  }
+
+  call(op: string, ...args: unknown[]): Promise<unknown> {
+    if (!this.doc) return Promise.reject(new Error(`window ${this.id} has no page yet`))
+    return this.#windows.hub.call(this.doc, op, args)
+  }
+
+  bind(window: number): void {
+    this.window = window
+  }
+
+  attach(doc: Doc, info: WindowInfo): void {
+    this.doc = doc
+    this.#state = info.state
+    this.#focused = info.focused
+    this.#bounds = { ...this.#bounds, width: info.width, height: info.height }
+    if (!doc.boot) this.webContents.flush()
+  }
+
+  pendingUrl(): string | null {
+    return this.#pending
+  }
+
+  loadFile(file: string, options: { query?: Record<string, string>; search?: string; hash?: string } = {}): Promise<void> {
+    const url = this.#windows.places.urlOfFile(file, options)
+    if (!url) return this.#fail(file, `${file} is outside the app (${this.#windows.places.root})`)
+    return this.#navigate(url)
+  }
+
+  loadURL(given: string, _options?: unknown): Promise<void> {
+    const page = this.#windows.places.pageUrl(given) ?? this.#windows.protocolUrl(given)
+    if (!page) {
+      unsupported(`loadURL(${JSON.stringify(given)})`, 'a window shows the app\'s own files only (no remote pages)')
+      return this.#fail(given, 'ERR_BLOCKED_BY_CLIENT')
+    }
+    return this.#navigate(page)
+  }
+
+  #fail(url: string, why: string): Promise<void> {
+    queueMicrotask(() => this.webContents.emit('did-fail-load', new PreventableEvent(), -20, why, url, true, 0, 0))
+    return Promise.reject(new Error(`ERR_FAILED (-2) loading '${url}': ${why}`))
+  }
+
+  #navigate(url: string): Promise<void> {
+    this.#pending = url
+    this.webContents.loading(url)
+    const loaded = new Promise<void>((resolve, reject) => this.#loads.push({ resolve, reject }))
+    if (this.doc) void this.call('navigate', url).catch(() => undefined)
+    this.webContents.emit('did-start-loading')
+    return loaded
+  }
+
+  arrived(url: string, title: string): void {
+    this.#pending = null
+    this.webContents.loaded(url, title)
+    this.webContents.emit('dom-ready', new PreventableEvent())
+    this.webContents.emit('did-finish-load', new PreventableEvent())
+    this.webContents.emit('did-stop-loading', new PreventableEvent())
+    this.webContents.emit('did-frame-finish-load', new PreventableEvent(), true, 0, 0)
+    for (const load of this.#loads.splice(0)) load.resolve()
+    if (!this.#shown) {
+      this.#shown = true
+      this.emit('ready-to-show')
+      if (this.#visible) this.emit('show')
+    }
+  }
+
+  left(): void {
+    for (const load of this.#loads.splice(0)) load.reject(new Error('ERR_ABORTED (-3) loading the page: the window closed'))
+  }
+
+  setTitle(title: string): void {
+    this.#title = String(title)
+    if (this.doc) void this.call('title', this.#title).catch(() => undefined)
+  }
+
+  getTitle(): string {
+    return this.#title
+  }
+
+  titled(title: string): void {
+    const event = new PreventableEvent()
+    this.emit('page-title-updated', event, title, false)
+    this.webContents.titled(title)
+    this.webContents.emit('page-title-updated', event, title, false)
+    if (!event.defaultPrevented) this.#title = title
+    else if (this.doc) void this.call('title', this.#title).catch(() => undefined)
+  }
+
+  close(): void {
+    if (this.#destroyed) return
+    const event = new PreventableEvent()
+    this.emit('close', event)
+    if (!event.defaultPrevented) this.destroy()
+  }
+
+  destroy(): void {
+    if (this.#destroyed) return
+    if (this.doc) {
+      this.doc.closing = true
+      void this.call('destroy').catch(() => undefined)
+      return
+    }
+    this.closed()
+  }
+
+  closed(): void {
+    if (this.#destroyed) return
+    this.#destroyed = true
+    this.left()
+    this.emit('closed')
+    this.webContents.emit('destroyed')
+    this.#windows.forget(this)
+  }
+
+  isDestroyed(): boolean {
+    return this.#destroyed
+  }
+
+  show(): void {
+    this.#visible = true
+    if (this.doc) void this.call('activate').catch(() => undefined)
+  }
+
+  showInactive(): void {
+    this.#visible = true
+  }
+
+  hide(): void {
+    unsupported('BrowserWindow.hide', 'acde windows cannot hide yet; the window stays')
+  }
+
+  isVisible(): boolean {
+    return this.#visible && this.#state !== 'minimized'
+  }
+
+  focus(): void {
+    if (this.doc) void this.call('activate').catch(() => undefined)
+  }
+
+  blur(): void {}
+
+  isFocused(): boolean {
+    return this.#focused
+  }
+
+  moveTop(): void {
+    this.focus()
+  }
+
+  minimize(): void {
+    if (this.doc) void this.call('minimize').catch(() => undefined)
+  }
+
+  restore(): void {
+    if (this.doc) void this.call('state', 'normal').catch(() => undefined)
+  }
+
+  isMinimized(): boolean {
+    return this.#state === 'minimized'
+  }
+
+  maximize(): void {
+    if (this.doc) void this.call('state', 'filled').catch(() => undefined)
+  }
+
+  unmaximize(): void {
+    if (this.#state === 'filled') this.restore()
+  }
+
+  isMaximized(): boolean {
+    return this.#state === 'filled'
+  }
+
+  setFullScreen(on: boolean): void {
+    if (this.doc) void this.call('state', on ? 'fullscreen' : 'normal').catch(() => undefined)
+  }
+
+  isFullScreen(): boolean {
+    return this.#state === 'fullscreen'
+  }
+
+  setSimpleFullScreen(on: boolean): void {
+    this.setFullScreen(on)
+  }
+
+  isSimpleFullScreen(): boolean {
+    return this.isFullScreen()
+  }
+
+  isNormal(): boolean {
+    return this.#state === 'normal'
+  }
+
+  isFullScreenable(): boolean {
+    return true
+  }
+
+  isModal(): boolean {
+    return this.options['modal'] === true
+  }
+
+  stated(state: string, previous: string): void {
+    this.#state = state
+    if (state === 'minimized') this.emit('minimize')
+    else if (previous === 'minimized') this.emit('restore')
+    if (state === 'filled') this.emit('maximize')
+    else if (previous === 'filled') this.emit('unmaximize')
+    if (state === 'fullscreen') this.emit('enter-full-screen')
+    else if (previous === 'fullscreen') this.emit('leave-full-screen')
+  }
+
+  focused(on: boolean): void {
+    if (this.#focused === on) return
+    this.#focused = on
+    this.emit(on ? 'focus' : 'blur')
+    this.#windows.focusChanged(this, on)
+  }
+
+  resized(width: number, height: number): void {
+    if (width === this.#bounds.width && height === this.#bounds.height) return
+    this.#bounds = { ...this.#bounds, width, height }
+    this.emit('resize')
+    this.emit('resized')
+  }
+
+  getBounds(): Bounds {
+    return { ...this.#bounds }
+  }
+
+  getContentBounds(): Bounds {
+    return this.getBounds()
+  }
+
+  getNormalBounds(): Bounds {
+    return this.getBounds()
+  }
+
+  getSize(): [number, number] {
+    return [this.#bounds.width, this.#bounds.height]
+  }
+
+  getContentSize(): [number, number] {
+    return this.getSize()
+  }
+
+  getPosition(): [number, number] {
+    return [this.#bounds.x, this.#bounds.y]
+  }
+
+  setBounds(bounds: Partial<Bounds>): void {
+    unsupported('BrowserWindow.setBounds', 'acde places windows itself; the size given at creation is used')
+    this.#bounds = { ...this.#bounds, ...bounds }
+  }
+
+  setContentBounds(bounds: Partial<Bounds>): void {
+    this.setBounds(bounds)
+  }
+
+  setSize(width: number, height: number): void {
+    this.setBounds({ width, height })
+  }
+
+  setContentSize(width: number, height: number): void {
+    this.setBounds({ width, height })
+  }
+
+  setPosition(x: number, y: number): void {
+    this.setBounds({ x, y })
+  }
+
+  center(): void {}
+
+  setMinimumSize(width: number, height: number): void {
+    this.#minSize = [width, height]
+  }
+
+  getMinimumSize(): [number, number] {
+    return [...this.#minSize]
+  }
+
+  setMaximumSize(width: number, height: number): void {
+    this.#maxSize = [width, height]
+  }
+
+  getMaximumSize(): [number, number] {
+    return [...this.#maxSize]
+  }
+
+  setResizable(on: boolean): void {
+    this.#resizable = on
+    if (this.doc) void this.call('mode', on ? 'free' : 'fixed').catch(() => undefined)
+  }
+
+  isResizable(): boolean {
+    return this.#resizable
+  }
+
+  setMovable(): void {}
+  isMovable(): boolean { return true }
+  setMinimizable(): void {}
+  isMinimizable(): boolean { return true }
+  setMaximizable(): void {}
+  isMaximizable(): boolean { return true }
+  setFullScreenable(): void {}
+  setClosable(): void {}
+  isClosable(): boolean { return true }
+  setFocusable(): void {}
+  isFocusable(): boolean { return true }
+
+  setAlwaysOnTop(on: boolean): void {
+    this.#alwaysOnTop = on
+    unsupported('BrowserWindow.setAlwaysOnTop')
+  }
+
+  isAlwaysOnTop(): boolean {
+    return this.#alwaysOnTop
+  }
+
+  setSkipTaskbar(): void {}
+  setKiosk(on: boolean): void { this.setFullScreen(on) }
+  isKiosk(): boolean { return this.isFullScreen() }
+  setBackgroundColor(): void {}
+  getBackgroundColor(): string { return String(this.options['backgroundColor'] ?? '#FFFFFF') }
+  setHasShadow(): void {}
+  hasShadow(): boolean { return true }
+  setOpacity(opacity: number): void { this.#opacity = opacity }
+  getOpacity(): number { return this.#opacity }
+  setShape(): void {}
+  setIcon(): void {}
+  setOverlayIcon(): void {}
+  setThumbarButtons(): boolean { return false }
+  setThumbnailClip(): void {}
+  setThumbnailToolTip(): void {}
+  setAppDetails(): void {}
+  setProgressBar(): void {}
+  setVibrancy(): void {}
+  setBackgroundMaterial(): void {}
+  setWindowButtonVisibility(): void {}
+  setWindowButtonPosition(): void {}
+  getWindowButtonPosition(): null { return null }
+  setTrafficLightPosition(): void {}
+  setTitleBarOverlay(): void {}
+  setTouchBar(): void {}
+  setSheetOffset(): void {}
+  setVisibleOnAllWorkspaces(): void {}
+  isVisibleOnAllWorkspaces(): boolean { return false }
+  setIgnoreMouseEvents(): void { unsupported('BrowserWindow.setIgnoreMouseEvents') }
+  setContentProtection(): void {}
+  setAspectRatio(): void {}
+  previewFile(): void {}
+  closeFilePreview(): void {}
+  invalidateShadow(): void {}
+  addTabbedWindow(): void {}
+  mergeAllWindows(): void {}
+  selectNextTab(): void {}
+  selectPreviousTab(): void {}
+  toggleTabBar(): void {}
+  moveTabToNewWindow(): void {}
+  setAutoHideCursor(): void {}
+  setEnabled(): void {}
+  isEnabled(): boolean { return true }
+  getNativeWindowHandle(): Buffer { return Buffer.alloc(8) }
+  getMediaSourceId(): string { return `window:${this.id}:0` }
+  hookWindowMessage(): void {}
+  isWindowMessageHooked(): boolean { return false }
+  unhookWindowMessage(): void {}
+  unhookAllWindowMessages(): void {}
+
+  flashFrame(on: boolean): void {
+    if (on && this.doc) void this.call('attention').catch(() => undefined)
+  }
+
+  setRepresentedFilename(filename: string): void {
+    this.#representedFilename = filename
+  }
+
+  getRepresentedFilename(): string {
+    return this.#representedFilename
+  }
+
+  setDocumentEdited(edited: boolean): void {
+    this.#edited = edited
+  }
+
+  isDocumentEdited(): boolean {
+    return this.#edited
+  }
+
+  setMenu(menu: unknown): void {
+    this.#menu = menu
+    this.pushMenu()
+  }
+
+  removeMenu(): void {
+    this.setMenu(null)
+  }
+
+  setMenuBarVisibility(visible: boolean): void {
+    this.#menuBarVisible = visible
+    this.pushMenu()
+  }
+
+  isMenuBarVisible(): boolean {
+    return this.#menuBarVisible
+  }
+
+  setAutoHideMenuBar(): void {}
+
+  isMenuBarAutoHide(): boolean {
+    return this.options['autoHideMenuBar'] === true
+  }
+
+  menuNodes(): MenuNode[] {
+    if (!this.#menuBarVisible) return []
+    const own = this.#menu as { nodes(): MenuNode[] } | null | undefined
+    if (own === null) return []
+    if (own) return own.nodes()
+    return this.#windows.menus.applicationMenu()?.nodes() ?? []
+  }
+
+  menuClick(id: string): boolean {
+    const own = this.#menu as { click(id: string, window: BrowserWindow | null): boolean } | null | undefined
+    if (own) return own.click(id, this)
+    return this.#windows.menus.applicationMenu()?.click(id, this) ?? false
+  }
+
+  pushMenu(): void {
+    if (this.doc && !this.doc.boot) void this.call('menus', this.menuNodes()).catch(() => undefined)
+  }
+
+  setParentWindow(parent: BrowserWindow | null): void {
+    this.#parent = parent
+  }
+
+  getParentWindow(): BrowserWindow | null {
+    return this.#parent
+  }
+
+  getChildWindows(): BrowserWindow[] {
+    return BrowserWindow.getAllWindows().filter((window) => window.getParentWindow() === this)
+  }
+
+  static getAllWindows(): BrowserWindow[] {
+    return Windows.current?.all() ?? []
+  }
+
+  static getFocusedWindow(): BrowserWindow | null {
+    return Windows.current?.focused ?? null
+  }
+
+  static fromWebContents(contents: unknown): BrowserWindow | null {
+    return contents instanceof WebContents ? contents.browserWindow : null
+  }
+
+  static fromBrowserView(): null {
+    return null
+  }
+
+  static fromId(id: number): BrowserWindow | null {
+    return Windows.current?.byId(id) ?? null
+  }
+}
+
+export class Windows implements HubOwner {
+  static current: Windows | null = null
+  readonly hub: Hub
+  readonly places: Places
+  readonly config: ShimConfig
+  readonly session: unknown
+  readonly nativeImage: { createEmpty(): unknown }
+  readonly #ipc: IpcHandlers
+  readonly menus: MenuHost
+  readonly #app: AppHost
+  readonly #windows = new Map<number, BrowserWindow>()
+  readonly #byWindow = new Map<number, BrowserWindow>()
+  readonly #waiting: BrowserWindow[] = []
+  readonly #unbound: Doc[] = []
+  readonly #protocols = new Map<string, unknown>()
+  readonly #serveProtocol: (record: unknown, request: Request, root: string) => Promise<Response>
+  #focused: BrowserWindow | null = null
+  #next = 1
+  #info: WindowInfo | null = null
+  #everOpened = false
+
+  constructor(options: {
+    config: ShimConfig; ipc: IpcHandlers; menus: MenuHost; app: AppHost; session: unknown; nativeImage: { createEmpty(): unknown }
+    serveProtocol: (record: unknown, request: Request, root: string) => Promise<Response>
+  }) {
+    this.#serveProtocol = options.serveProtocol
+    this.config = options.config
+    this.places = new Places(options.config.appPath)
+    this.#ipc = options.ipc
+    this.menus = options.menus
+    this.#app = options.app
+    this.session = options.session
+    this.nativeImage = options.nativeImage
+    this.hub = new Hub(this)
+    Windows.current = this
+  }
+
+  get focused(): BrowserWindow | null {
+    return this.#focused
+  }
+
+  get info(): WindowInfo | null {
+    return this.#info
+  }
+
+  all(): BrowserWindow[] {
+    return [...this.#windows.values()]
+  }
+
+  byId(id: number): BrowserWindow | null {
+    return this.#windows.get(id) ?? null
+  }
+
+  get ready(): boolean {
+    return this.#app.ready
+  }
+
+  nextId(): number {
+    return this.#next++
+  }
+
+  create(options: Record<string, unknown>): BrowserWindow {
+    return new BrowserWindow(options)
+  }
+
+  register(window: BrowserWindow): void {
+    this.#windows.set(window.id, window)
+    this.#everOpened = true
+    queueMicrotask(() => this.#app.emitApp('browser-window-created', new PreventableEvent(), window))
+    queueMicrotask(() => this.#app.emitApp('web-contents-created', new PreventableEvent(), window.webContents))
+    queueMicrotask(() => {
+      if (window.isDestroyed()) return
+      const launch = this.#unbound.shift()
+      if (launch) this.#adopt(window, launch)
+      else this.#open(window)
+    })
+  }
+
+  #adopt(window: BrowserWindow, doc: Doc): void {
+    window.bind(doc.window)
+    this.#byWindow.set(doc.window, window)
+    window.attach(doc, this.#info ?? Windows.#blank)
+    void window.call('bound', window.id, window.title, window.pendingUrl()).catch(() => undefined)
+  }
+
+  #open(window: BrowserWindow): void {
+    const opener = this.#opener()
+    if (!opener) {
+      this.#waiting.push(window)
+      return
+    }
+    const parent = window.getParentWindow()
+    const size = window.getSize()
+    void this.hub
+      .call(opener, 'open', [window.id, size, parent?.window ?? null, window.options['modal'] === true])
+      .then((answer) => {
+        const opened = answer as { window?: number } | null
+        if (typeof opened?.window === 'number' && !this.#byWindow.has(opened.window)) {
+          window.bind(opened.window)
+          this.#byWindow.set(opened.window, window)
+        }
+      })
+      .catch((error) => {
+        note(`opening window ${window.id} failed: ${(error as Error).message}`)
+        window.closed()
+      })
+  }
+
+  #opener(): Doc | null {
+    const focused = this.#focused?.doc
+    if (focused && !focused.gone && !focused.closing) return focused
+    for (const window of this.#windows.values()) if (window.doc && !window.doc.gone && !window.doc.closing) return window.doc
+    return null
+  }
+
+  static readonly #blank: WindowInfo = {
+    width: 800, height: 600, screen: { width: 1440, height: 900, availWidth: 1440, availHeight: 900 },
+    scale: 1, dark: false, state: 'normal', focused: true, title: '',
+  }
+
+  #secondInstance(doc: Doc): void {
+    queueMicrotask(() => {
+      this.#app.emitApp('second-instance', new PreventableEvent(), [process.execPath], this.config.appPath, {})
+      this.#app.emitApp('activate', new PreventableEvent(), true)
+    })
+    setTimeout(() => {
+      const at = this.#unbound.indexOf(doc)
+      if (at < 0) return
+      this.#unbound.splice(at, 1)
+      doc.closing = true
+      void this.hub.call(doc, 'destroy').catch(() => undefined)
+    }, 2000)
+  }
+
+  async hello(doc: Doc, hello: Hello): Promise<Welcome> {
+    this.#info = hello.info
+    let window = this.#byWindow.get(hello.window) ?? null
+    if (!window && hello.bw !== null) {
+      window = this.#windows.get(hello.bw) ?? null
+      if (window) {
+        window.bind(hello.window)
+        this.#byWindow.set(hello.window, window)
+      }
+    }
+    if (!window && doc.boot && hello.bw === null) {
+      const waiting = this.#waiting.shift()
+      if (waiting) {
+        window = waiting
+        window.bind(hello.window)
+        this.#byWindow.set(hello.window, window)
+      } else {
+        this.#unbound.push(doc)
+        if (this.#windows.size > 0) this.#secondInstance(doc)
+      }
+    }
+    if (window) {
+      const previous = window.doc
+      if (previous && previous !== doc) previous.closing = false
+      window.attach(doc, hello.info)
+      for (const waiting of this.#waiting.splice(0)) this.#open(waiting)
+    }
+    return {
+      bw: window?.id ?? null,
+      webContents: window?.webContents.id ?? null,
+      navigate: window && doc.boot ? window.pendingUrl() : null,
+      prefs: window ? { ...window.prefs, preload: window.prefs.preload ? this.places.urlOfFile(window.prefs.preload) : null } : null,
+      appId: this.config.appId,
+      platform: process.platform,
+      arch: process.arch,
+      versions: { ...process.versions, electron: this.config.electron, chrome: this.config.chrome } as Record<string, string>,
+      appPath: this.config.appPath,
+      title: window?.title ?? null,
+      menu: window && !doc.boot ? window.menuNodes() : null,
+    }
+  }
+
+  ipc(doc: Doc, channel: string, args: unknown[]): void {
+    const window = this.#of(doc)
+    if (!window) return
+    const event = this.#event(window, doc)
+    this.#ipc.deliver(channel, event, args)
+    window.webContents.emit('ipc-message', event, channel, ...args)
+  }
+
+  invoke(doc: Doc, channel: string, args: unknown[]): Promise<unknown> {
+    const window = this.#of(doc)
+    if (!window) return Promise.reject(new Error('the window is gone'))
+    return this.#ipc.invoke(channel, this.#event(window, doc), args)
+  }
+
+  sync(doc: Doc, channel: string, args: unknown[]): unknown {
+    const window = this.#of(doc)
+    if (!window) throw new Error('the window is gone')
+    const event = this.#event(window, doc) as { returnValue: unknown }
+    this.#ipc.deliver(channel, event, args)
+    window.webContents.emit('ipc-message-sync', event, channel, ...args)
+    return event.returnValue
+  }
+
+  #event(window: BrowserWindow, doc: Doc): object {
+    const contents = window.webContents
+    return {
+      sender: contents,
+      senderFrame: { url: this.places.fileUrl(doc.url), processId: window.id, routingId: 1, frameTreeNodeId: 1, top: null, name: '', origin: 'file://' },
+      frameId: 1,
+      processId: window.id,
+      ports: [],
+      returnValue: undefined,
+      reply: (channel: string, ...args: unknown[]) => contents.send(channel, ...args),
+      preventDefault() {},
+      defaultPrevented: false,
+    }
+  }
+
+  #of(doc: Doc): BrowserWindow | null {
+    return this.#byWindow.get(doc.window) ?? null
+  }
+
+  event(doc: Doc, name: string, data: unknown): void {
+    const window = this.#of(doc)
+    if (!window) return
+    const value = (data ?? {}) as Record<string, unknown>
+    switch (name) {
+      case 'loaded':
+        doc.url = String(value['url'] ?? doc.url)
+        window.arrived(doc.url, String(value['title'] ?? ''))
+        return
+      case 'title':
+        window.titled(String(value['title'] ?? ''))
+        return
+      case 'focus':
+        window.focused(value['on'] === true)
+        return
+      case 'state':
+        window.stated(String(value['state']), String(value['previous']))
+        return
+      case 'resize':
+        window.resized(Number(value['width']), Number(value['height']))
+        return
+      case 'navigating':
+        doc.closing = false
+        window.webContents.emit('will-navigate', new PreventableEvent(), this.places.fileUrl(String(value['url'] ?? '')))
+        return
+      case 'open':
+        window.webContents.windowOpen(String(value['url'] ?? ''), String(value['name'] ?? ''), String(value['features'] ?? ''))
+        return
+      case 'dark':
+        this.#info = this.#info ? { ...this.#info, dark: value['on'] === true } : this.#info
+        this.#app.emitApp('theme', value['on'] === true)
+        return
+      case 'shortcut':
+        this.#app.emitApp('global-shortcut', String(value['accelerator'] ?? ''))
+        return
+      case 'console':
+        window.webContents.emit('console-message', new PreventableEvent(), Number(value['level'] ?? 1), String(value['message'] ?? ''), 0, '')
+        return
+    }
+  }
+
+  async close(doc: Doc): Promise<boolean> {
+    const window = this.#of(doc)
+    if (!window) return true
+    const event = new PreventableEvent()
+    window.emit('close', event)
+    if (event.defaultPrevented) return false
+    doc.closing = true
+    return true
+  }
+
+  menu(doc: Doc, item: string): void {
+    const window = this.#of(doc)
+    if (window && !window.menuClick(item)) this.#app.emitApp('menu-item', item, window)
+  }
+
+  opened(_doc: Doc, bw: number, window: number): void {
+    const found = this.#windows.get(bw)
+    if (found && !this.#byWindow.has(window)) {
+      found.bind(window)
+      this.#byWindow.set(window, found)
+    }
+  }
+
+  disconnected(doc: Doc): void {
+    const unbound = this.#unbound.indexOf(doc)
+    if (unbound >= 0) this.#unbound.splice(unbound, 1)
+    const window = this.#of(doc)
+    if (!window || window.doc !== doc) return
+    if (doc.closing) {
+      this.#byWindow.delete(doc.window)
+      window.closed()
+      return
+    }
+    setTimeout(() => {
+      if (window.doc === doc && !window.isDestroyed()) {
+        this.#byWindow.delete(doc.window)
+        window.webContents.emit('render-process-gone', new PreventableEvent(), { reason: 'crashed', exitCode: 0 })
+        window.closed()
+      }
+    }, 15_000)
+  }
+
+  focusChanged(window: BrowserWindow, on: boolean): void {
+    if (on) {
+      this.#focused = window
+      this.#app.emitApp('browser-window-focus', new PreventableEvent(), window)
+    } else if (this.#focused === window) {
+      this.#focused = null
+      this.#app.emitApp('browser-window-blur', new PreventableEvent(), window)
+    }
+  }
+
+  forget(window: BrowserWindow): void {
+    this.#windows.delete(window.id)
+    if (window.window !== null) this.#byWindow.delete(window.window)
+    if (this.#focused === window) this.#focused = null
+    const waiting = this.#waiting.indexOf(window)
+    if (waiting >= 0) this.#waiting.splice(waiting, 1)
+    if (this.#windows.size === 0 && this.#everOpened) this.#app.allClosed()
+  }
+
+  closeAll(): void {
+    for (const window of this.#windows.values()) window.destroy()
+  }
+
+  registerProtocol(scheme: string, handler: unknown): void {
+    this.#protocols.set(scheme, handler)
+  }
+
+  unregisterProtocol(scheme: string): void {
+    this.#protocols.delete(scheme)
+  }
+
+  protocolUrl(given: string): string | null {
+    let url: URL
+    try {
+      url = new URL(given)
+    } catch {
+      return null
+    }
+    const scheme = url.protocol.slice(0, -1)
+    if (!this.#protocols.has(scheme)) return null
+    return `http://acde.local/__acde_electron/protocol/${scheme}/${url.host}${url.pathname}${url.search}${url.hash}`
+  }
+
+  protocol(scheme: string, request: Request): Promise<Response> | null {
+    const record = this.#protocols.get(scheme)
+    return record ? this.#serveProtocol(record, request, this.config.appPath) : null
+  }
+
+  protocolHandler(scheme: string): unknown {
+    return this.#protocols.get(scheme) ?? null
+  }
+
+  async openExternal(url: string): Promise<void> {
+    const doc = this.#opener()
+    if (!doc) throw new Error('no window to open the link from')
+    await this.hub.call(doc, 'external', [url])
+  }
+
+  anyDoc(): Doc | null {
+    return this.#opener()
+  }
+
+  userPath(...parts: string[]): string {
+    return path.join(process.env['ACDE_APP_DATA'] ?? path.join(os.homedir(), '.config', this.config.name), ...parts)
+  }
+}
+
+export type { Listener }

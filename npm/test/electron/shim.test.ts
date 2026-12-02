@@ -1,0 +1,202 @@
+import { afterAll, describe, expect, test } from 'bun:test'
+import { Codec } from '../../src/electron/runtime/codec.ts'
+import { Places } from '../../src/electron/runtime/main/config.ts'
+import { LISTENING, electronModule } from '../../src/electron/runtime/main/index.ts'
+import { appMenus, shortcutOf } from '../../src/electron/runtime/renderer/ui.ts'
+import type { MenuNode, ToPage, Welcome } from '../../src/electron/runtime/protocol.ts'
+import { cleanup, tmp } from '../helpers.ts'
+
+afterAll(cleanup)
+
+describe('the IPC codec', () => {
+  const codec = new Codec({ buffer: (bytes) => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength) })
+  const round = (value: unknown) => codec.decode(codec.encode(value))
+
+  test('keeps what structured clone keeps: undefined, NaN, -0, BigInt, Date, RegExp, Map, Set, typed arrays, Buffer, errors', () => {
+    const back = round({
+      u: undefined, nan: NaN, zero: -0, big: 12n, date: new Date(5), re: /a+/gi,
+      map: new Map([[1, 'one']]), set: new Set(['x']), f32: new Float32Array([1.5]), buffer: Buffer.from('hi'),
+      error: Object.assign(new TypeError('bad'), { code: 'E_BAD' }),
+    }) as Record<string, unknown>
+    expect(Object.hasOwn(back, 'u')).toBe(true)
+    expect(back['u']).toBeUndefined()
+    expect(Number.isNaN(back['nan'])).toBe(true)
+    expect(Object.is(back['zero'], -0)).toBe(true)
+    expect(back['big']).toBe(12n)
+    expect((back['date'] as Date).getTime()).toBe(5)
+    expect(String(back['re'])).toBe('/a+/gi')
+    expect([...(back['map'] as Map<number, string>)]).toEqual([[1, 'one']])
+    expect([...(back['set'] as Set<string>)]).toEqual(['x'])
+    expect(back['f32']).toBeInstanceOf(Float32Array)
+    expect([...(back['f32'] as Float32Array)]).toEqual([1.5])
+    expect(Buffer.isBuffer(back['buffer'])).toBe(true)
+    expect((back['buffer'] as Buffer).toString()).toBe('hi')
+    const error = back['error'] as Error & { code: string }
+    expect([error.name, error.message, error.code]).toEqual(['TypeError', 'bad', 'E_BAD'])
+  })
+
+  test('drops functions, keeps shared and circular references', () => {
+    const shared = { n: 1 }
+    const cyclic: Record<string, unknown> = { a: shared, b: shared, f: () => 1 }
+    cyclic['self'] = cyclic
+    const back = round(cyclic) as Record<string, unknown>
+    expect(back['a']).toBe(back['b'])
+    expect(back['self']).toBe(back)
+    expect(Object.hasOwn(back, 'f')).toBe(false)
+  })
+})
+
+describe('menus and accelerators', () => {
+  test('Electron accelerators become acde shortcuts', () => {
+    expect(shortcutOf('CmdOrCtrl+Shift+Z')).toBe('mod+shift+z')
+    expect(shortcutOf('Command+Plus')).toBe('super+equal')
+    expect(shortcutOf('Control+Alt+F11')).toBe('ctrl+alt+F11')
+    expect(shortcutOf('CommandOrControl++')).toBe('mod+equal')
+    expect(shortcutOf('Alt+Up')).toBe('alt+Up')
+    expect(shortcutOf(null)).toBeUndefined()
+  })
+
+  test('the menu bar keeps two levels: deeper submenus fold into their parent with a › path', () => {
+    const node = (id: string, label: string, more: Partial<MenuNode> = {}): MenuNode => ({
+      id, label, type: 'normal', accelerator: null, enabled: true, visible: true, checked: false, role: null, submenu: null, ...more,
+    })
+    const picked: string[] = []
+    const menus = appMenus([
+      node('file', '&File', {
+        type: 'submenu',
+        submenu: [
+          node('open', '&Open…', { accelerator: 'CmdOrCtrl+O' }),
+          node('sep', '', { type: 'separator' }),
+          node('recent', 'Open Recent', { type: 'submenu', submenu: [node('a', 'a.txt'), node('hidden', 'gone', { visible: false })] }),
+          node('wrap', 'Wrap', { type: 'checkbox', checked: true, enabled: false }),
+        ],
+      }),
+      node('loose', 'Loose'),
+    ], 'Probe', (id) => picked.push(id))
+    expect(menus.map((m) => m.label)).toEqual(['Probe', 'File'])
+    const file = menus[1]!.items as Record<string, unknown>[]
+    expect(file.map((i) => i['type'] ?? i['label'])).toEqual(['Open…', 'separator', 'Open Recent › a.txt', 'separator', 'Wrap'])
+    expect(file[0]!['shortcut']).toBe('mod+o')
+    expect([file[4]!['checked'], file[4]!['disabled']]).toEqual([true, true])
+    ;(file[0] as { onSelect(): void }).onSelect()
+    expect(picked).toEqual(['open'])
+  })
+})
+
+describe('where the app\'s files are for its windows', () => {
+  const places = new Places('/pkg/web')
+
+  test('loadFile and file: URLs inside the app map to the page origin, outside ones do not', () => {
+    expect(places.urlOfFile('index.html')).toBe('http://acde.local/index.html')
+    expect(places.urlOfFile('/pkg/web/sub dir/a.html', { query: { x: '1' }, hash: 'top' })).toBe('http://acde.local/sub%20dir/a.html?x=1#top')
+    expect(places.urlOfFile('/etc/passwd')).toBeNull()
+    expect(places.pageUrl('file:///pkg/web/index.html?a=b#c')).toBe('http://acde.local/index.html?a=b#c')
+    expect(places.pageUrl('https://example.com/')).toBeNull()
+  })
+
+  test('webContents.getURL answers with the file: URL the app gave', () => {
+    expect(places.fileUrl('http://acde.local/sub%20dir/a.html?x=1')).toBe('file:///pkg/web/sub%20dir/a.html?x=1')
+  })
+})
+
+describe('the main process and its windows', async () => {
+  process.env['PORT'] = '0'
+  process.env['ACDE_APP_DATA'] = tmp()
+  const electron = electronModule({
+    appId: 'probe', appPath: '/pkg/web', main: 'main.js', module: false, name: 'probe', productName: 'Probe',
+    version: '1.2.3', electron: '39.2.0', chrome: '142.0.0.0',
+  }) as Record<string, any>
+  const port = await (electron as unknown as Record<symbol, Promise<number>>)[LISTENING]
+  const base = `http://127.0.0.1:${port}/__acde_electron`
+  const info = {
+    width: 800, height: 600, screen: { width: 1440, height: 900, availWidth: 1440, availHeight: 860 },
+    scale: 2, dark: false, state: 'normal', focused: true, title: '',
+  }
+  const rpc = async (message: Record<string, unknown>) => {
+    const response = await fetch(`${base}/rpc`, { method: 'POST', body: JSON.stringify(message) })
+    const { ok, value } = (await response.json()) as { ok: boolean; value: string }
+    const decoded = new Codec().decode(value)
+    if (!ok) throw decoded
+    return decoded
+  }
+  const events = async (doc: string) => {
+    const response = await fetch(`${base}/events?doc=${doc}`)
+    const reader = response.body!.getReader()
+    let text = ''
+    return {
+      async next(): Promise<ToPage> {
+        for (;;) {
+          const at = text.indexOf('\n\n')
+          if (at >= 0) {
+            const block = text.slice(0, at)
+            text = text.slice(at + 2)
+            const data = block.split('\n').find((line) => line.startsWith('data: '))
+            if (data) return JSON.parse(data.slice(6)) as ToPage
+            continue
+          }
+          const { value } = await reader.read()
+          text += new TextDecoder().decode(value)
+        }
+      },
+      close: () => reader.cancel(),
+    }
+  }
+  await electron['app'].whenReady()
+
+  test('the launch window is adopted by the first BrowserWindow and sent to the page it loads', async () => {
+    const welcome = (await rpc({ op: 'hello', doc: 'boot1', window: 7, url: 'http://acde.local/__acde_electron/boot.html', boot: true, bw: null, info })) as Welcome
+    expect(welcome.bw).toBeNull()
+    const stream = await events('boot1')
+    const window = new electron['BrowserWindow']({ width: 640, height: 480, webPreferences: { preload: '/pkg/web/preload.js' } })
+    void window.loadFile('index.html')
+    const bound = (await stream.next()) as Extract<ToPage, { t: 'call' }>
+    expect(bound.op).toBe('bound')
+    expect(new Codec().decodeArgs(bound.args)).toEqual([window.id, 'Probe', 'http://acde.local/index.html'])
+    await stream.close()
+    const page = (await rpc({ op: 'hello', doc: 'page1', window: 7, url: 'http://acde.local/index.html', boot: false, bw: null, info })) as Welcome
+    expect([page.bw, page.prefs?.preload, page.prefs?.sandbox, page.prefs?.contextIsolation]).toEqual([window.id, 'http://acde.local/preload.js', true, true])
+    expect(page.versions['electron']).toBe('39.2.0')
+  })
+
+  test('send and invoke reach ipcMain in the order the page sent them; handlers answer, errors come back', async () => {
+    const seen: unknown[] = []
+    electron['ipcMain'].on('note', (_event: unknown, n: number) => seen.push(n))
+    electron['ipcMain'].handle('twice', (_event: unknown, n: number) => n * 2)
+    electron['ipcMain'].handle('fails', () => {
+      throw new RangeError('nope')
+    })
+    const codec = new Codec()
+    const late = rpc({ op: 'ipc', doc: 'page1', seq: 2, channel: 'note', args: codec.encodeArgs([2]) })
+    await rpc({ op: 'ipc', doc: 'page1', seq: 1, channel: 'note', args: codec.encodeArgs([1]) })
+    await late
+    expect(seen).toEqual([1, 2])
+    expect(await rpc({ op: 'invoke', doc: 'page1', seq: 3, channel: 'twice', args: codec.encodeArgs([21]) })).toBe(42)
+    await expect(rpc({ op: 'invoke', doc: 'page1', seq: 4, channel: 'fails', args: codec.encodeArgs([]) })).rejects.toThrow(
+      "Error invoking remote method 'fails': RangeError: nope",
+    )
+  })
+
+  test('a second BrowserWindow is opened through a page of the app, with its size and parent', async () => {
+    const stream = await events('page1')
+    const parent = electron['BrowserWindow'].fromId(1)
+    const child = new electron['BrowserWindow']({ width: 420, height: 300, parent })
+    let call = (await stream.next()) as Extract<ToPage, { t: 'call' }>
+    while (call.op !== 'open') call = (await stream.next()) as Extract<ToPage, { t: 'call' }>
+    expect(new Codec().decodeArgs(call.args)).toEqual([child.id, [420, 300], 7, false])
+    await rpc({ op: 'reply', doc: 'page1', id: call.id, ok: true, value: new Codec().encode({ window: 9 }) })
+    const opened = (await rpc({ op: 'hello', doc: 'boot2', window: 9, url: 'http://acde.local/__acde_electron/boot.html', boot: true, bw: child.id, info })) as Welcome
+    expect(opened.bw).toBe(child.id)
+    expect(electron['BrowserWindow'].getAllWindows().length).toBe(2)
+  })
+
+  test('a close the main process prevents keeps the window; app paths sit in the app\'s data', async () => {
+    const window = electron['BrowserWindow'].fromId(1)
+    const prevent = (event: { preventDefault(): void }) => event.preventDefault()
+    window.on('close', prevent)
+    expect(await rpc({ op: 'close', doc: 'page1' })).toBe(false)
+    window.off('close', prevent)
+    expect(await rpc({ op: 'close', doc: 'page1' })).toBe(true)
+    expect(electron['app'].getPath('userData')).toBe(process.env['ACDE_APP_DATA'])
+    expect([electron['app'].getName(), electron['app'].getVersion(), process.versions.electron]).toEqual(['Probe', '1.2.3', '39.2.0'])
+  })
+})

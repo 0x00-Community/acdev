@@ -1,0 +1,215 @@
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { Codec } from '../codec.ts'
+import { BASE, type FromPage, type Hello, type ToPage, type Welcome } from '../protocol.ts'
+
+const http = process.getBuiltinModule('node:http')
+
+export interface Doc {
+  readonly id: string
+  readonly window: number
+  readonly boot: boolean
+  url: string
+  stream: ServerResponse | null
+  closing: boolean
+  gone: boolean
+  readonly queue: string[]
+  expected: number
+  readonly held: Map<number, () => void>
+}
+
+export interface HubOwner {
+  hello(doc: Doc, hello: Hello): Promise<Welcome>
+  ipc(doc: Doc, channel: string, args: unknown[]): void
+  invoke(doc: Doc, channel: string, args: unknown[]): Promise<unknown>
+  sync(doc: Doc, channel: string, args: unknown[]): unknown
+  event(doc: Doc, name: string, data: unknown): void
+  close(doc: Doc): Promise<boolean>
+  menu(doc: Doc, item: string): void
+  opened(doc: Doc, bw: number, window: number): void
+  disconnected(doc: Doc): void
+  protocol(scheme: string, request: Request): Promise<Response> | null
+}
+
+export class Hub {
+  readonly codec: Codec
+  readonly docs = new Map<string, Doc>()
+  readonly #owner: HubOwner
+  readonly #calls = new Map<number, { resolve(value: unknown): void; reject(error: unknown): void; doc: Doc }>()
+  #next = 1
+
+  constructor(owner: HubOwner) {
+    this.#owner = owner
+    this.codec = new Codec({ buffer: (bytes) => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength) })
+  }
+
+  listen(port: number): Promise<number> {
+    const server = http.createServer((request, response) => void this.#serve(request, response))
+    server.keepAliveTimeout = 0
+    return new Promise((resolve) => {
+      server.listen(port, () => {
+        const address = server.address()
+        resolve(typeof address === 'object' && address ? address.port : port)
+      })
+    })
+  }
+
+  send(doc: Doc, message: ToPage): boolean {
+    if (doc.gone) return false
+    const line = `data: ${JSON.stringify(message)}\n\n`
+    if (doc.stream) doc.stream.write(line)
+    else doc.queue.push(line)
+    return true
+  }
+
+  call(doc: Doc, op: string, args: readonly unknown[] = []): Promise<unknown> {
+    const id = this.#next++
+    return new Promise((resolve, reject) => {
+      this.#calls.set(id, { resolve, reject, doc })
+      if (!this.send(doc, { t: 'call', id, op, args: this.codec.encodeArgs(args) })) {
+        this.#calls.delete(id)
+        reject(new Error(`the window of ${doc.url} is gone`))
+      }
+    })
+  }
+
+  async #serve(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const url = new URL(request.url ?? '/', 'http://acde.local')
+    try {
+      if (url.pathname === `${BASE}/events`) return this.#events(url, response)
+      if (url.pathname === `${BASE}/rpc` && request.method === 'POST') return await this.#rpc(request, response)
+      if (url.pathname.startsWith(`${BASE}/protocol/`)) return await this.#protocol(url, request, response)
+      response.writeHead(404, { 'content-type': 'text/plain' }).end(`${url.pathname}: not an Electron endpoint`)
+    } catch (error) {
+      if (!response.headersSent) response.writeHead(500, { 'content-type': 'application/json' })
+      response.end(JSON.stringify({ ok: false, value: this.codec.encode(error) }))
+    }
+  }
+
+  async #protocol(url: URL, request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const [scheme = '', ...rest] = url.pathname.slice(`${BASE}/protocol/`.length).split('/')
+    const target = `${scheme}://${rest.join('/')}${url.search}`
+    const chunks: Buffer[] = []
+    for await (const chunk of request) chunks.push(chunk as Buffer)
+    const headers = new Headers()
+    for (const [key, value] of Object.entries(request.headers)) if (typeof value === 'string') headers.set(key, value)
+    const method = request.method ?? 'GET'
+    const body = method === 'GET' || method === 'HEAD' ? null : Buffer.concat(chunks)
+    const answer = this.#owner.protocol(scheme, new Request(target, { method, headers, body }))
+    if (!answer) {
+      response.writeHead(404, { 'content-type': 'text/plain' }).end(`no handler for ${scheme}:`)
+      return
+    }
+    const result = await answer
+    const out: Record<string, string> = {}
+    result.headers.forEach((value, key) => (out[key] = value))
+    response.writeHead(result.status, out)
+    response.end(Buffer.from(await result.arrayBuffer()))
+  }
+
+  #inOrder(doc: Doc, seq: number, run: () => void): void {
+    doc.held.set(seq, run)
+    for (let next = doc.held.get(doc.expected); next; next = doc.held.get(doc.expected)) {
+      doc.held.delete(doc.expected)
+      doc.expected++
+      next()
+    }
+  }
+
+  #events(url: URL, response: ServerResponse): void {
+    const doc = this.docs.get(url.searchParams.get('doc') ?? '')
+    if (!doc) {
+      response.writeHead(404).end()
+      return
+    }
+    response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' })
+    response.write(': open\n\n')
+    doc.stream = response
+    for (const line of doc.queue.splice(0)) response.write(line)
+    response.on('close', () => {
+      if (doc.stream !== response) return
+      doc.stream = null
+      this.#gone(doc)
+    })
+  }
+
+  #gone(doc: Doc): void {
+    if (doc.gone) return
+    doc.gone = true
+    this.docs.delete(doc.id)
+    for (const [id, call] of this.#calls) {
+      if (call.doc !== doc) continue
+      this.#calls.delete(id)
+      call.reject(new Error(`the window of ${doc.url} closed`))
+    }
+    this.#owner.disconnected(doc)
+  }
+
+  async #rpc(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const chunks: Buffer[] = []
+    for await (const chunk of request) chunks.push(chunk as Buffer)
+    const message = JSON.parse(Buffer.concat(chunks).toString('utf8')) as FromPage
+    const answer = (ok: boolean, value: unknown): void => {
+      response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok, value: this.codec.encode(value) }))
+    }
+    if (message.op === 'hello') {
+      const doc: Doc = {
+        id: message.doc, window: message.window, boot: message.boot, url: message.url,
+        stream: null, closing: false, gone: false, queue: [], expected: 1, held: new Map(),
+      }
+      this.docs.set(doc.id, doc)
+      return answer(true, await this.#owner.hello(doc, message))
+    }
+    const doc = this.docs.get(message.doc)
+    if (!doc) return answer(false, new Error(`unknown document ${message.doc}`))
+    switch (message.op) {
+      case 'ipc':
+        answer(true, null)
+        return this.#inOrder(doc, message.seq, () => this.#owner.ipc(doc, message.channel, this.codec.decodeArgs(message.args)))
+      case 'invoke': {
+        const started = new Promise<unknown>((resolve) =>
+          this.#inOrder(doc, message.seq, () => resolve(this.#owner.invoke(doc, message.channel, this.codec.decodeArgs(message.args)))),
+        )
+        try {
+          return answer(true, await started)
+        } catch (error) {
+          return answer(false, error)
+        }
+      }
+      case 'sync': {
+        const done = new Promise<unknown>((resolve, reject) =>
+          this.#inOrder(doc, message.seq, () => {
+            try {
+              resolve(this.#owner.sync(doc, message.channel, this.codec.decodeArgs(message.args)))
+            } catch (error) {
+              reject(error)
+            }
+          }),
+        )
+        try {
+          return answer(true, await done)
+        } catch (error) {
+          return answer(false, error)
+        }
+      }
+      case 'reply': {
+        const call = this.#calls.get(message.id)
+        this.#calls.delete(message.id)
+        answer(true, null)
+        const value = this.codec.decode(message.value)
+        if (call) message.ok ? call.resolve(value) : call.reject(value)
+        return
+      }
+      case 'event':
+        answer(true, null)
+        return this.#owner.event(doc, message.name, this.codec.decode(message.data))
+      case 'close':
+        return answer(true, await this.#owner.close(doc))
+      case 'menu':
+        answer(true, null)
+        return this.#owner.menu(doc, message.item)
+      case 'opened':
+        answer(true, null)
+        return this.#owner.opened(doc, message.bw, message.window)
+    }
+  }
+}
