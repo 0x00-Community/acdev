@@ -203,7 +203,7 @@ export function electronModule(config: ShimConfig): Record<string, unknown> {
   return electron
 }
 
-function originalFs(): void {
+export function originalFs(): void {
   const hooks = process.getBuiltinModule('node:module') as unknown as {
     registerHooks?: (hooks: { resolve(specifier: string, context: unknown, next: (specifier: string, context: unknown) => unknown): unknown }) => void
   }

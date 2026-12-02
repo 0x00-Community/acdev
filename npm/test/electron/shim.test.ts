@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { Codec } from '../../src/electron/runtime/codec.ts'
 import { Places } from '../../src/electron/runtime/main/config.ts'
-import { LISTENING, electronModule } from '../../src/electron/runtime/main/index.ts'
+import { LISTENING, electronModule, originalFs } from '../../src/electron/runtime/main/index.ts'
 import { appMenus, shortcutOf } from '../../src/electron/runtime/menus.ts'
 import { ElectronShim } from '../../src/electron/shim.ts'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -110,6 +110,16 @@ describe('where the app\'s files are for its windows', () => {
     const page = 'http://acde.local/__acde_electron/protocol/https/bank.example/login'
     expect(places.fileUrl(page)).toBe(page)
     expect(Places.originOf(places.fileUrl(page))).toBe('http://acde.local')
+  })
+})
+
+describe('Electron\'s builtin modules', () => {
+  test('original-fs is Node\'s fs, on the runtime the tests run on', async () => {
+    originalFs()
+    const fs = await import('node:fs')
+    const name = 'original-fs'
+    expect(((await import(name)) as typeof fs).readFileSync).toBe(fs.readFileSync)
+    expect(((await import(`node:${name}`)) as typeof fs).readFileSync).toBe(fs.readFileSync)
   })
 })
 
@@ -454,5 +464,14 @@ describe('the main process and its windows', async () => {
     expect(await rpc({ op: 'close', doc: 'page-1' })).toBe(true)
     expect(electron['app'].getPath('userData')).toBe(process.env['ACDE_APP_DATA'])
     expect([electron['app'].getName(), electron['app'].getVersion(), process.versions.electron]).toEqual(['Probe', '1.2.3', '39.2.0'])
+  })
+
+  test('a session\'s protocol is the protocol module, so handlers registered through either serve the windows', async () => {
+    expect(electron['session'].defaultSession.protocol).toBe(electron['protocol'])
+    expect(electron['session'].fromPartition('persist:x').protocol).toBe(electron['protocol'])
+    electron['session'].defaultSession.protocol.handle('probe-file', () => new Response('served'))
+    expect(electron['protocol'].isProtocolHandled('probe-file')).toBe(true)
+    electron['session'].defaultSession.protocol.unhandle('probe-file')
+    expect(electron['protocol'].isProtocolHandled('probe-file')).toBe(false)
   })
 })

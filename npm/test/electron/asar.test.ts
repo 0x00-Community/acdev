@@ -149,6 +149,8 @@ describe('a packaged Electron app (resources/app) as an acde app', () => {
     write(join(dir, 'out', 'main.js'), "import { app } from 'electron'\n")
     write(join(dir, 'out', 'index.html'), '<!doctype html>')
     archive(join(dir, 'node_modules.asar'), { left: { 'package.json': '{"name":"left"}', 'index.js': 'module.exports = 1\n' } })
+    write(join(dir, '.acde', 'web', 'stale.js'), 'an earlier build')
+    write(join(dir, '.git', 'HEAD'), 'ref')
     return { dir, pkg }
   }
 
@@ -170,6 +172,9 @@ describe('a packaged Electron app (resources/app) as an acde app', () => {
     expect(existsSync(join(built.web, 'out', 'main.js'))).toBe(true)
     expect(JSON.parse(readFileSync(join(built.web, 'node_modules', 'electron', 'package.json'), 'utf8')).version).toBe('43.7.7')
     expect(built.app.runtime).toBe('node')
+    expect(existsSync(join(built.web, '.acde'))).toBe(false)
+    expect(existsSync(join(built.web, '.git'))).toBe(false)
+    expect(Frameworks.LIST.find((f) => f.name === 'electron')!.built!(dir, pkg)).toBe(true)
     expect(existsSync(join(dir, 'node_modules.asar'))).toBe(true)
     expect(statSync(join(dir, 'node_modules.asar')).isFile()).toBe(true)
   })
