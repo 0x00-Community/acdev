@@ -26,7 +26,7 @@
 - **运行时的检查** (`Doctor.selfCheck`, 本仓没有 Rust 的 doctor, #17 第 3 节 / #20): `--help` 的 stdout 里有没有 `serve` 判断这个运行时能不能查
   (旧的 acdert / acdev runtime 不认 `serve`; 没有时是一条 `runtime` 警告, 版本号和 SDK 相同时 fix 是换一个更新的构建, 不同时是装配对的那版).
   `display` (`runtime.display`, 只在 Linux): `WAYLAND_DISPLAY` / `DISPLAY` 都没有是警告, fix 是 `acdev dev --headless` 或在图形会话里跑.
-  `gpu` (`runtime.gpu`): 起一个普通的 `acdev-win serve --headless --control-fd 3` (环境里没有我们的变量, 不加任何 doctor 专用参数), 读它就绪时那一行的
+  `gpu` (`runtime.gpu`): 起一个普通的 `acdev-win serve --headless --control-fd 3`, 带上 `acdev dev` 也会从环境换成的参数 (`Serve.args`, 如 `ACDE_GPU_ALLOW_CPU=1` 的 `--gpu-allow-cpu`; 环境里没有我们的变量, 不加任何 doctor 专用参数), 读它就绪时那一行的
   `gpu` (见 `serve.md`「控制描述符」), 读完就结束它. 是 CPU 适配器 (`type: Cpu`) 时警告 (页面在 CPU 上画; WSL 上 fix 指向
   `WGPU_ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER=1`), `ready: false` 时它的 `error` 就是错误内容, 没写那一行就退出时是错误 (带 stderr 的最后一行), 60 s 没写也是错误.
   不再画一帧回读像素: 就绪意味着这块 GPU 上已经建好了窗口 (或 headless 的屏) 和合成器. acdev runtime 没找到或起不来时这项和 `contract` 是 `skip`.

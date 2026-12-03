@@ -90,13 +90,13 @@ describe('acdev doctor', () => {
 
   test('the GPU comes from one headless serve: not ready is an error, a CPU adapter a warning, a runtime without serve a warning', async () => {
     const s = standIn()
-    const gpu = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'gpu' })
+    const gpu = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'gpu', ACDE_GPU_ALLOW_CPU: '1' })
     expect(gpu.code).toBe(1)
     expect(line(gpu.stdout, 'gpu')).toBe('error  gpu: no usable Metal driver was found')
     expect(fixAfter(gpu.stdout, 'gpu')).toBe('update the GPU driver (on Linux its Vulkan driver), or run on a machine with a GPU')
     const started = readFileSync(s.env['FAKE_ACDERT_LOG']!, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as { bare?: string[]; ours?: string[] })
       .find((entry) => entry.bare)!
-    expect(started.bare).toEqual(['--headless', '--control-fd', '3'])
+    expect(started.bare).toEqual(['--control-fd', '3', '--gpu-allow-cpu', '--headless'])
     expect(started.ours).toEqual([])
     const cpu = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'cpu' })
     expect(line(cpu.stdout, 'gpu'))

@@ -230,8 +230,8 @@ export class Doctor {
   }
 
   static async gpu(acdevWin: string, timeout = Doctor.RUNTIME_MS): Promise<Check> {
-    const argv = [acdevWin, 'serve', '--headless', '--control-fd', String(Serve.CONTROL_FD)]
-    const child = Runtime.spawn(argv, { env: Serve.env(process.env), stdio: ['ignore', 'ignore', 'pipe', 'pipe'] })
+    const { argv } = Serve.args({ target: null, headless: true }, process.env)
+    const child = Runtime.spawn([acdevWin, ...argv], { env: Serve.env(process.env), stdio: ['ignore', 'ignore', 'pipe', 'pipe'] })
     let stderr = ''
     child.process.stderr!.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk))
     let timer: ReturnType<typeof setTimeout> | undefined
