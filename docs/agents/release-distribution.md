@@ -8,17 +8,16 @@
 
 ## 发布工作流 (`.github/workflows/release.yaml`)
 
-- 只在推送版本标签 `vX.Y.Z` 时构建并发布。分支推送和 PR 运行 `.github/workflows/test.yaml`，不构建发布包。
-  测试先生成未入库的 Cargo 锁，再用 `ACDEV_TEST_NATIVE_CLI=1 cargo test --locked --workspace` 跑工作区和原生命令测试，
-  复用 Cargo 为集成测试构建的 `acde`。宿主工具和两个客户机 crate 各自运行测试。
+- 只在推送版本标签 `vX.Y.Z` 时构建并发布。默认分支在 Linux x64 和 macOS ARM64 自托管机运行 nextest 与文档测试。PR 和其他分支用 GitHub 托管 Linux 跑测试。原生命令测试复用 Cargo 为集成测试构建的 `acde`。
 - **plan**: 标签必须是 `vX.Y.Z`, 并且等于那个提交里 `Cargo.toml` 的 `[workspace.package] version` 和 `npm/package.json` 的 `version`, 否则整个流程停下.
-- **build** (五个宿主目标在各自系统上原生编译，失败时其余目标继续): `x86_64-unknown-linux-gnu` 在 `ubuntu-24.04`,
-  `aarch64-unknown-linux-gnu` 在 `ubuntu-24.04-arm` (Linux 两格都是 glibc 2.39), `x86_64-pc-windows-msvc` 在 `windows-2025`, `aarch64-apple-darwin` 在 `macos-15`, `x86_64-apple-darwin` 在
+- **build** (五个宿主目标在各自系统上原生编译，失败时其余目标继续): `x86_64-unknown-linux-gnu` 和 `aarch64-apple-darwin` 分别在 `dopame-linux-x64` 和 `dopame-mac-arm64` 自托管机。
+  `aarch64-unknown-linux-gnu` 在 `ubuntu-24.04-arm`，`x86_64-pc-windows-msvc` 在 `windows-2025`，`x86_64-apple-darwin` 在
   `macos-15-intel` (GitHub 仍提供的 Intel 镜像; `macos-13` 2025-12 退役, `macos-14` 2026-11-02 退役). 各平台编 `acde` (`--profile dist`) 和
   `acdevtool` (`--release`), Linux x86_64 那一格另编客户机的 `acdevd`、`acdev-agent` (x86_64、aarch64 musl), 按 `<triple>/`、`vm/` 交出 (同本地构建输出的布局).
-  Linux ARM64 用 lld 链接 libacde, GNU ld 拒绝它的两个版本脚本.
-  每个平台按 libacde 的 `js/acde.lock` 准备原生 esbuild。Rust 版本写在工作流的 `env` 中，Cargo 缓存按目标分开。macOS 部署目标为 11.0。
+  `plan` 生成四份 Cargo 锁供矩阵复用，构建加 `--locked`。Rust 版本写在工作流的 `env` 中。macOS 部署目标为 11.0。
   Linux x86_64 用刚编好的运行时执行 driver、VM、new、SDK 和离线包管理测试。检出与 Cargo 获取源码均使用子模块和清单中的地址；公开发布需要全部依赖可公开获取。
+- 自托管机在用户缓存目录下持久化 Cargo、测试与 dist 产物、esbuild 压缩包和 sccache。GitHub 托管的发布任务从同仓库此前成功的版本标签运行取编译缓存 artifact，保留 14 天。编译缓存匹配 Rust、镜像、目标和编译参数。rusty_v8 校验其缓存文件与来源，esbuild 按锁核对 SHA-512。
+  重跑同一个标签 workflow 时复用该运行已经上传的完整二进制，照常做 CLI smoke、发布检查和校验。`publish` 在 GitHub 托管 runner 上执行。
 - **publish** (五个都成功才跑): 用标签提交里的脚本打包与上传。`pack.sh` 把各平台程序打成归档，
   `dist.ts --runtime` 放进版本目录并写
   `SHA256SUMS`、`latest`、`latest.json`; 从归档拼出 `bin/acdev` 和 `libexec/acde` 后起 CLI (`acdev help`), 本次构建的 `acde run` 执行 `release-guard.ts` 查五个平台; 最后 `publish.sh` 上传.

@@ -35,9 +35,10 @@ jobs:
         run: |
           [[ $TAG =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || { echo "::error::$TAG is not vX.Y.Z"; exit 1; }
           printf 'tag=%s\nversion=%s\n' "$TAG" "${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ github.sha }}
+          submodules: recursive
           persist-credentials: false
       - id: gate
         env:
@@ -51,21 +52,61 @@ jobs:
           [ "$npm" = "$V" ] || { echo "::error::$TAG, but npm/package.json says $npm"; exit 1; }
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "$TAG is $(git log --oneline -1); Cargo.toml and npm/package.json say $V" >> "$GITHUB_STEP_SUMMARY"
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      - id: old-locks
+        if: github.run_attempt != 1
+        continue-on-error: true
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: release-locks
+          path: ${{ runner.temp }}/release-locks
+      - name: Resolve the four release locks
+        id: locks
+        run: |
+          dir="$RUNNER_TEMP/release-locks"
+          if [[ '${{ steps.old-locks.outcome }}' == success && -f "$dir/Cargo.lock" && \
+              -f "$dir/crates/acdev-agent/Cargo.lock" && -f "$dir/crates/acdevd/Cargo.lock" && \
+              -f "$dir/crates/acdevtool/Cargo.lock" ]]; then
+            exit 0
+          fi
+          cargo generate-lockfile
+          mkdir -p "$dir"
+          cp Cargo.lock "$dir/"
+          for crate in acdevd acdev-agent acdevtool; do
+            path="crates/$crate"
+            cargo generate-lockfile --manifest-path "$path/Cargo.toml"
+            mkdir -p "$dir/$path"
+            cp "$path/Cargo.lock" "$dir/$path/"
+          done
+          echo 'save=true' >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: steps.locks.outputs.save == 'true'
+        with:
+          name: release-locks
+          path: ${{ runner.temp }}/release-locks
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
 
   build:
     needs: plan
+    permissions:
+      contents: read
+      actions: read
     strategy:
       fail-fast: false
       matrix:
         include:
           - target: x86_64-unknown-linux-gnu
-            runner: ubuntu-24.04
+            runner: '["self-hosted","Linux","X64","dopame-linux-x64"]'
             targets: x86_64-unknown-linux-gnu,x86_64-unknown-linux-musl,aarch64-unknown-linux-musl
-          - { target: aarch64-unknown-linux-gnu, runner: ubuntu-24.04-arm, targets: aarch64-unknown-linux-gnu }
-          - { target: x86_64-pc-windows-msvc, runner: windows-2025, targets: x86_64-pc-windows-msvc }
-          - { target: aarch64-apple-darwin, runner: macos-15, targets: aarch64-apple-darwin }
-          - { target: x86_64-apple-darwin, runner: macos-15-intel, targets: x86_64-apple-darwin }
-    runs-on: ${{ matrix.runner }}
+          - { target: aarch64-unknown-linux-gnu, runner: '["ubuntu-24.04-arm"]', targets: aarch64-unknown-linux-gnu }
+          - { target: x86_64-pc-windows-msvc, runner: '["windows-2025"]', targets: x86_64-pc-windows-msvc }
+          - { target: aarch64-apple-darwin, runner: '["self-hosted","macOS","ARM64","dopame-mac-arm64"]', targets: aarch64-apple-darwin }
+          - { target: x86_64-apple-darwin, runner: '["macos-15-intel"]', targets: x86_64-apple-darwin }
+    runs-on: ${{ fromJSON(matrix.runner) }}
     timeout-minutes: 180
     env:
       T: ${{ matrix.target }}
@@ -73,16 +114,89 @@ jobs:
       CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
       CARGO_PROFILE_DIST_LTO: thin
       MACOSX_DEPLOYMENT_TARGET: '11.0'
+      SCCACHE_CACHE_SIZE: 768M
+      SCCACHE_IGNORE_SERVER_IO_ERROR: '1'
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ needs.plan.outputs.sha }}
           submodules: recursive
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@master
+      - name: Use the local runner's persistent Cargo cache
+        if: runner.environment == 'self-hosted'
+        run: bash scripts/release/runner-cache.sh release
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        if: runner.environment == 'self-hosted'
+        with:
+          python-version: '3.13'
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: ${{ env.RUST_VERSION }}
           targets: ${{ matrix.targets }}
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: release-locks
+          path: ${{ github.workspace }}
+      - name: Locate artifacts from trusted release runs
+        id: cache
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/release/cache-lookup.sh
+      - id: existing-build
+        if: steps.cache.outputs.build-id != ''
+        continue-on-error: true
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          artifact-ids: ${{ steps.cache.outputs.build-id }}
+          path: built
+      - name: Check the existing build for this exact run
+        id: reused
+        if: steps.existing-build.outcome == 'success'
+        run: |
+          case $T in *-windows-*) exe=.exe ;; *) exe= ;; esac
+          test -s "built/$T/acde$exe" && test -s "built/$T/acdevtool$exe" || exit 0
+          if [[ $T == x86_64-unknown-linux-gnu ]]; then
+            for arch in x86_64 aarch64; do
+              for program in acdevd acdev-agent; do
+                test -s "built/vm/$program-$arch" || exit 0
+              done
+            done
+          fi
+          chmod +x "built/$T/acde$exe" "built/$T/acdevtool$exe"
+          echo "yes=true" >> "$GITHUB_OUTPUT"
+          echo 'Reused binaries from this tag run' >> "$GITHUB_STEP_SUMMARY"
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        if: steps.reused.outputs.yes != 'true'
+        continue-on-error: true
+        with:
+          tool: sccache@0.20.1
+      - name: Configure the release compiler
+        run: |
+          if [[ -z ${RELEASE_CACHE:-} ]]; then
+            dir=$(python3 -c 'import os; from pathlib import Path; print(Path(os.environ["RUNNER_TEMP"]).as_posix())')/acdev-release-cache
+            printf 'RELEASE_CACHE=%s\nACDEV_ESBUILD_ARCHIVE_DIR=%s/esbuild\nSCCACHE_DIR=%s/sccache\n' "$dir" "$dir" "$dir" >> "$GITHUB_ENV"
+          fi
+          if [ "$T" = aarch64-unknown-linux-gnu ]; then
+            echo 'CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-C link-arg=-fuse-ld=lld' >> "$GITHUB_ENV"
+            echo 'CARGO_BUILD_JOBS=2' >> "$GITHUB_ENV"
+          fi
+          if command -v sccache >/dev/null; then echo 'RUSTC_WRAPPER=sccache' >> "$GITHUB_ENV"; fi
+      - id: downloaded-cache
+        if: runner.environment == 'github-hosted' && steps.reused.outputs.yes != 'true' && steps.cache.outputs.cache-id != ''
+        continue-on-error: true
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          artifact-ids: ${{ steps.cache.outputs.cache-id }}
+          run-id: ${{ steps.cache.outputs.cache-run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/acdev-prior-release-cache
+      - name: Restore compiler and tool outputs from the previous tag
+        if: steps.downloaded-cache.outcome == 'success'
+        continue-on-error: true
+        run: |
+          python3 scripts/release/build-cache.py restore "$T" "$RELEASE_CACHE" "$CARGO_TARGET_DIR" \
+            --incoming "$RUNNER_TEMP/acdev-prior-release-cache"
       - name: Prepare locked esbuild
         run: |
           tool=$(bash scripts/release/bootstrap-esbuild.sh)
@@ -90,31 +204,20 @@ jobs:
       - name: Verify embedded Cargo install resources
         if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: python3 scripts/cli/package-assets.py --check
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: ${{ matrix.target }}
-          workspaces: '. -> target'
-          cache-on-failure: true
       - name: Verify render dependencies through libacde
         if: matrix.target == 'x86_64-unknown-linux-gnu'
-        run: python3 scripts/release/check-render-dependencies.py
+        run: python3 scripts/release/check-render-dependencies.py --locked
       - name: the libraries libacde links on Linux
         if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends clang lld libclang-dev pkg-config libglib2.0-dev \
-            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libpipewire-0.3-dev libspa-0.2-dev libfontconfig-dev
+        run: bash scripts/release/linux-ci-deps.sh
       - name: acde (dist profile) and acdevtool
+        if: steps.reused.outputs.yes != 'true'
         run: |
           case $T in *-windows-*) exe=.exe ;; *) exe= ;; esac
-          if [ "$T" = aarch64-unknown-linux-gnu ]; then
-            export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C link-arg=-fuse-ld=lld"
-            export CARGO_BUILD_JOBS=2
-          fi
-          cargo build --profile dist -p acdev --bin acde --target "$T"
-          cargo build --release --manifest-path crates/acdevtool/Cargo.toml --target "$T"
+          cargo build --locked --profile dist -p acdev --bin acde --target "$T"
+          cargo build --locked --release --manifest-path crates/acdevtool/Cargo.toml --target "$T"
           mkdir -p "built/$T"
-          cp "target/$T/dist/acde$exe" "target/$T/release/acdevtool$exe" "built/$T/"
+          cp "$CARGO_TARGET_DIR/$T/dist/acde$exe" "$CARGO_TARGET_DIR/$T/release/acdevtool$exe" "built/$T/"
       - name: Exercise the native CLI and runtime
         if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: |
@@ -125,21 +228,45 @@ jobs:
           export PATH="$tools"
           ACDE="$PWD/built/$T/acde" sh npm/test/run.sh
       - name: acdevd and acdev-agent for both guest architectures (static musl)
-        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        if: matrix.target == 'x86_64-unknown-linux-gnu' && steps.reused.outputs.yes != 'true'
         run: |
           mkdir -p built/vm
           for arch in x86_64 aarch64; do
             for program in acdevd acdev-agent; do
-              (cd "crates/$program" && cargo build --release --target "$arch-unknown-linux-musl")
-              cp "target/$arch-unknown-linux-musl/release/$program" "built/vm/$program-$arch"
+              (cd "crates/$program" && cargo build --locked --release --target "$arch-unknown-linux-musl")
+              cp "$CARGO_TARGET_DIR/$arch-unknown-linux-musl/release/$program" "built/vm/$program-$arch"
             done
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: steps.reused.outputs.yes != 'true'
         with:
           name: built-${{ matrix.target }}
           path: built/
           if-no-files-found: error
+          overwrite: true
           retention-days: 7
+      - name: Report hits and collect eligible compiler outputs
+        if: steps.reused.outputs.yes != 'true'
+        continue-on-error: true
+        run: |
+          if command -v sccache >/dev/null; then
+            sccache --show-stats | tee -a "$GITHUB_STEP_SUMMARY" || true
+            sccache --stop-server || true
+          fi
+          if [[ '${{ runner.environment }}' == github-hosted ]]; then
+            python3 scripts/release/build-cache.py stage "$T" "$RELEASE_CACHE" "$CARGO_TARGET_DIR"
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: runner.environment == 'github-hosted' && steps.reused.outputs.yes != 'true'
+        continue-on-error: true
+        with:
+          name: release-cache-v1-${{ matrix.target }}
+          path: ${{ runner.temp }}/acdev-release-cache/
+          include-hidden-files: true
+          compression-level: 1
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
 
   publish:
     needs: [plan, build]
@@ -151,13 +278,13 @@ jobs:
       TARGETS: x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu,x86_64-pc-windows-msvc,aarch64-apple-darwin,x86_64-apple-darwin
     steps:
       - name: the release's own commit
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ env.SHA }}
           path: src
           submodules: true
           persist-credentials: false
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
           pattern: built-*
           path: built

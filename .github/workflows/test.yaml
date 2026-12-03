@@ -16,26 +16,35 @@ env:
 jobs:
   test:
     if: github.event_name == 'pull_request' || github.event.deleted == false
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && '[{"runner":["self-hosted","Linux","X64","dopame-linux-x64"],"name":"Linux x64"},{"runner":["self-hosted","macOS","ARM64","dopame-mac-arm64"],"name":"macOS ARM64"}]' || '[{"runner":["ubuntu-24.04"],"name":"Linux x64"}]') }}
+    name: test (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}/target
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           submodules: recursive
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@master
+      - name: Use the local runner's persistent Cargo cache
+        if: runner.environment == 'self-hosted'
+        run: bash scripts/release/runner-cache.sh test
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        if: runner.environment == 'self-hosted'
+        with:
+          python-version: '3.13'
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: ${{ env.RUST_VERSION }}
       - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: cargo-nextest@0.9.152
       - name: Install Linux test dependencies
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends clang libclang-dev pkg-config libglib2.0-dev \
-            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libpipewire-0.3-dev libspa-0.2-dev libfontconfig1-dev \
-            libvulkan1 mesa-vulkan-drivers zstd
+        if: runner.os == 'Linux'
+        run: bash scripts/release/linux-ci-deps.sh test
       - name: Prepare locked esbuild
         run: |
           tool=$(bash scripts/release/bootstrap-esbuild.sh)
@@ -47,21 +56,27 @@ jobs:
             cargo generate-lockfile --manifest-path "crates/$crate/Cargo.toml"
           done
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
         with:
           key: linux-test
           workspaces: '. -> target'
+          save-if: false
       - name: Verify embedded resources and render dependencies
         run: |
           python3 scripts/cli/package-assets.py --check
-          python3 scripts/release/check-render-dependencies.py
+          python3 scripts/release/check-render-dependencies.py --locked
       - name: Test R2 release retention
         run: python3 scripts/release/test-publish.py
       - name: Test workspace and native CLI
         env:
           ACDEV_TEST_NATIVE_CLI: '1'
           ACDE_GPU_ALLOW_CPU: '1'
-        run: cargo nextest run --locked --workspace
+        run: |
+          args=()
+          if [[ "$RUNNER_OS" == macOS ]]; then args+=(--test-threads 1); fi
+          cargo nextest run --locked --workspace "${args[@]}"
       - name: Test VM host and guest tools
+        if: runner.os == 'Linux'
         run: |
           for crate in acdevd acdev-agent acdevtool; do
             cargo nextest run --locked --manifest-path "crates/$crate/Cargo.toml"
@@ -69,4 +84,6 @@ jobs:
       - name: Test documentation
         run: |
           cargo test --doc --locked --workspace
-          cargo test --doc --locked --manifest-path crates/acdevd/Cargo.toml
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            cargo test --doc --locked --manifest-path crates/acdevd/Cargo.toml
+          fi

@@ -1,5 +1,6 @@
 """Require acdev's render dependencies to enter Cargo's graph through libacde."""
 
+import argparse
 from collections import deque
 import json
 from pathlib import Path
@@ -13,10 +14,10 @@ ROOT = Path(__file__).resolve().parents[2]
 MANIFESTS = [ROOT / "Cargo.toml", *sorted(ROOT.glob("crates/*/Cargo.toml"))]
 
 
-def metadata(manifest):
+def metadata(manifest, locked):
     result = subprocess.check_output([
         "cargo", "metadata", "--all-features", "--format-version", "1",
-        "--manifest-path", manifest,
+        "--manifest-path", manifest, *(["--locked"] if locked else []),
     ], cwd=manifest.parent)
     return json.loads(result)
 
@@ -52,9 +53,12 @@ def violations(graph):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--locked", action="store_true")
+    args = parser.parse_args()
     failures = set()
     for manifest in MANIFESTS:
-        failures.update(violations(metadata(manifest)))
+        failures.update(violations(metadata(manifest, args.locked)))
     if failures:
         print("\n".join(sorted(failures)), file=sys.stderr)
         return 1
