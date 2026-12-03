@@ -16,6 +16,7 @@
 | 改模拟硬件: 声音、U 盘、睡眠、双屏、Wi-Fi、蓝牙、电池 | [agents/vm/hardware.md](agents/vm/hardware.md) |
 | 不走登录页, 直接把合成器和测试客户端放进客户机跑 | [agents/vm/compositor.md](agents/vm/compositor.md) |
 | 弄清调试运行时在各仓架构里的位置、`src/` 各文件做什么、`acdev` 怎么找运行时 | [agents/architecture.md](agents/architecture.md) |
+| 改窗口模拟器 `acdev-win` 的命令行: `serve` 的参数和 JSON 配置、`--control-fd` 的就绪行、`--version`、它不读的环境变量 | [agents/serve.md](agents/serve.md) |
 | 在本地编译、运行 `acdev runtime`, 或让源码跑的 `acdev dev` 用上它; 选编译配置 (`dev` / `guest` / `release`)、产物目录 `CARGO_TARGET_DIR` | [agents/runtime-build.md](agents/runtime-build.md) |
 | 改宿主窗口、合成、出帧、GPU、输入、窗框、菜单、headless 或系统能力 (`crates/hostwin`) | [agents/hostwin.md](agents/hostwin.md) |
 | 了解命令行的启动速度、仓库脚本、工程与安装目录, 或写要在 bun 和 Node 上都跑的代码 | [agents/cli-overview.md](agents/cli-overview.md) |
@@ -23,7 +24,7 @@
 | 改 `acdev new`、模板、包管理器选择、SDK 依赖写法或 `acdev sdk` | [agents/acde-new.md](agents/acde-new.md) |
 | 改 `acdev build` / `install`: 工程与包、框架识别、打包器、`public/`、后端和 preload (含 Windows 通道模式) | [agents/acde-build.md](agents/acde-build.md) |
 | 改 Electron 应用的支持: 认 Electron 工程、打包、主进程的 `electron` 模块、页面里的 preload 和 IPC | [agents/electron.md](agents/electron.md) |
-| 改 `acdev doctor` 的检查项、修法文字或 `--fix`, 或运行时自检 `acdev runtime doctor` (`src/doctor.rs`) | [agents/acde-doctor.md](agents/acde-doctor.md) |
+| 改 `acdev doctor` 的检查项、修法文字或 `--fix` (运行时的 GPU 由一次 `acdev-win serve --headless` 的就绪行得来) | [agents/acde-doctor.md](agents/acde-doctor.md) |
 | 改 `acdev dev`: 契约级别检查、stderr 过滤、监听重建、热重载、信号、一个工程一个会话、会话文件、dev IPC 连接 | [agents/acde-dev.md](agents/acde-dev.md) |
 | 改 `webs` / `eval` / `shot` / `inspect` / `act` 等会话命令、批准命令、devtools、driver、截图、trace、MCP 工具或 `acdev test` | [agents/devtools-driver-mcp.md](agents/devtools-driver-mcp.md) |
 | 打包, 改 `npm/scripts/dist.ts`、`scripts/release/install.sh` / `install.ps1`、launcher 或安装目录布局 | [agents/release-distribution.md](agents/release-distribution.md) |

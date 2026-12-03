@@ -23,10 +23,14 @@
 有 `error` 退出 1. 输出 `Doctor.format`: 每项 `<状态补到 6 列> <标题>: <内容>`, 有 fix 时下一行 7 个空格加 `fix: …`, 最后一行
 `acdev doctor: N errors, M warnings` / `no errors, M warnings` / `everything acdev needs is here`; `--json` 是 `{ok, checks: [{id, title, status, summary, fix?}]}`.
 
-- **运行时自检**: 运行时的 `acdev runtime doctor --json` (本仓 `src/doctor.rs`, 见下「运行时自检」), 它的每项变成 `runtime.<id>`, 标题、状态、fix 照搬. 支不支持看
-  `acdev runtime --help` 的 stdout 里有没有以 `acdev runtime doctor` (或旧的 `acdert doctor`) 开头的一行, 不按版本号 (同一版本号的开发构建可能有也可能没有). 旧的 acdert 不认 `doctor`, 会把它当成
-  会话参数起桌面, 所以不能盲调. 没有时是一条 `runtime` 警告 (版本号和 SDK 相同时 fix 是换一个更新的构建, 不同时是装配对的那版); 60 s 没结束、stdout 不是
-  报告都是错误. acdev runtime 没找到或起不来时这项和 `contract` 是 `skip`.
+- **运行时的检查** (`Doctor.selfCheck`, 本仓没有 Rust 的 doctor, #17 第 3 节 / #20): `--help` 的 stdout 里有没有 `serve` 判断这个运行时能不能查
+  (旧的 acdert / acdev runtime 不认 `serve`; 没有时是一条 `runtime` 警告, 版本号和 SDK 相同时 fix 是换一个更新的构建, 不同时是装配对的那版).
+  `display` (`runtime.display`, 只在 Linux): `WAYLAND_DISPLAY` / `DISPLAY` 都没有是警告, fix 是 `acdev dev --headless` 或在图形会话里跑.
+  `gpu` (`runtime.gpu`): 起一个普通的 `acdev-win serve --headless --control-fd 3` (环境里没有我们的变量, 不加任何 doctor 专用参数), 读它就绪时那一行的
+  `gpu` (见 `serve.md`「控制描述符」), 读完就结束它. 是 CPU 适配器 (`type: Cpu`) 时警告 (页面在 CPU 上画; WSL 上 fix 指向
+  `WGPU_ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER=1`), `ready: false` 时它的 `error` 就是错误内容, 没写那一行就退出时是错误 (带 stderr 的最后一行), 60 s 没写也是错误.
+  不再画一帧回读像素: 就绪意味着这块 GPU 上已经建好了窗口 (或 headless 的屏) 和合成器. acdev runtime 没找到或起不来时这项和 `contract` 是 `skip`.
+  完整的 JS doctor (两种二进制的来源、版本、契约级别) 是 #26.
 - **工程** (`Doctor.project`): 目录 (参数, 默认当前目录) 里有 `acde.config.jsonc` / `.json` 或 package.json 有 `acde` 字段才算工程; 不是时默认 `skip`,
   给了目录参数就是错误. `project` (`acdev check` 的第一个错误或警告加剩几条, fix `acdev check lists them`)、`platform` (缺必需能力是错误, 可选的写进内容)、
   `dependencies` (工程的包管理器对应的运行时不在 PATH 上是警告; 依赖没装是警告, 像 Node 解析一样往上找 `node_modules/<名字>/package.json`, 所以 workspace
@@ -72,24 +76,3 @@
   Linux (Panther Lake, Mesa Vulkan) 经 SSH 无显示 (`display` 警告)、`WAYLAND_DISPLAY` 设了、`VK_DRIVER_FILES` 指向不存在的 ICD (`gpu` 错误);
   一个不可执行的 `ACDEV_RUNTIME`、退出码 127 加动态库报错的、启动就退出的假运行时. 没在 Windows 上跑.
 
-## 运行时自检 (`acdev runtime doctor`, 仓库根的 `src/doctor.rs`)
-
-`acdev runtime doctor [--json]` 由 `src/main.rs` 直接分派, 不起 V8 也不起 Broker: 查这台机器上 `acdev runtime app` / `acdev runtime desktop` 起得来要的
-东西, 给 `acdev doctor` 用 (acdev 看 `--help` 里有没有 `acdev runtime doctor` (或旧的 `acdert doctor`) 判断支不支持, 不按版本号). 每项 `ok` /
-`warn` / `error`, 可带一条 `fix`:
-
-- `gpu`: 和宿主窗口同一条路打开设备 (`acde::gpu::Gpu::open`: 真 GPU 排在前面, 只有 CPU 适配器 (lavapipe) 时也用它; 一个都没有时的原因和提示就是 `no_adapter` 那句), 再用
-  `acde::vello::Offscreen` 画一张 16x16 的纯色图、回读中心像素和画的颜色比 (每通道差 ≤ 2). 所以着色器编译 (Metal / DXC / Vulkan)、提交、
-  回读都走过一遍. 在 `acde-doctor` 线程上做, 30 s 没结果算错误 (驱动挂住时不卡死), 回读是 doctor 自己要的像素, 不在 GPU 硬约束的禁止之列.
-  打开的是 CPU 适配器时是警告 (页面在 CPU 上画, 整屏动画只有几帧); WSL 上 (`/proc/sys/kernel/osrelease` 含 `microsoft`) fix 指向
-  `WGPU_ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER=1`: wgpu 默认藏起不是一致性实现的 Vulkan 驱动, WSL 的 Dozen 就是, 于是只剩 lavapipe.
-- `display` (只在 Linux): 和起会话同一个判断 (`main.rs` 的 `outer()`: `WAYLAND_DISPLAY` / `DISPLAY` / `ACDE_HEADLESS`); 都没有时是警告:
-  这时 `acdev runtime app` / `desktop` 不开宿主窗口, 而是去试着起 DRM 会话 (按代码的分支读出来的, 没在共用的机器上实测抢屏), fix 是
-  `acdev dev --headless` 或在图形会话里跑.
-
-不查的: 视频解码器 (只影响 `<video>`, 不影响起得来)、存储目录 (位置由 JS 的 `places.ts` 定, Rust 这边重算一份会分叉)、缺动态库 (那时
-acdev runtime 自己就起不来, 由 acdev 从 stderr 读出原因).
-
-输出: 第一行 `acdev runtime <版本> (contract level N): <exe>`, 每项一行 `<状态> <标题>: <内容>`, 有 fix 时下一行 `fix: …`; `--json` 是一个
-对象 `{"acdev runtime": <版本>, level, platform, exe, checks: [{id, title, status, summary, fix}]}` (`fix` 可为 null), stdout 上只有它.
-有 `error` 退出 1, 否则 0; 不认的参数一行原因加用法, 退出 2.

@@ -61,13 +61,13 @@ acdev 是 Dopame 的开发仓库, 目标是多平台模拟器. 它由三块组�
 
 | 文件 | 作用 |
 | --- | --- |
-| `main.rs` | 分发命令. `doctor` 自己处理; `run` / `desktops` / `sessions` / `applications` / `open` 交给 `acde::common`; 其余在 `acde_hostwin::run` 里起 Broker |
+| `main.rs` | 二进制 `acdev-win`: 只认 `serve` 和 `--version` / `--help` ([docs/agents/serve.md](docs/agents/serve.md)) |
+| `serve.rs`、`control.rs` | `serve` 的参数和 JSON 配置变成 libacde 的 `acde::settings` 和 hostwin 的设置; 就绪的那一行 JSON 写到 `--control-fd` |
 | `platform.rs` | `Host`: libacde `Platform` 的宿主窗口实现, 负责 surface、导出、文件选择器 |
 | `hostnative.rs` | 宿主窗口的原生对象 `native.Shell` / Broker 表 (`acde::natives!`) |
 | `hostinput.rs` | 注入序列: 把移动、按键、滚轮等步骤喂给宿主窗口 (测试和 dev IPC 用) |
 | `chooser.rs` | 文件对话框: 先用 `acdev dev` 预设的答案, 再试 Linux portal, 最后用原生对话框 |
-| `doctor.rs` | `acdev runtime doctor [--json]` 自检 |
-| `bundle.rs`、`Info.plist` | macOS 应用包: Info.plist、places 目录、日志 |
+| `bundle.rs`、`Info.plist` | macOS 应用包: 不带参数起时等于 `serve <包里的 acdev-win.json>`, 加 places 目录、日志 |
 | `pm.rs`、`pm/` | `acdev pm` 包管理器: npm registry (`registry.rs`) 和锁文件 `acde.lock` (`lock.rs`) |
 | `build.rs` | 构建脚本: Windows 上把 libacde 的 N-API `.def` 传给链接器 |
 | `cli/` | 原生命令行: `dispatch.rs` 分命令 (`help` / `version` / `new` / `check` / `build` / `sdk` / `vm` / `pm` / `run` / `runtime`)、`launcher.rs` 是 `acdev` 启动器, 另有 `arguments.rs`、`assets.rs`、`new.rs`、`check.rs`、`build.rs`、`sdk.rs`. `assets.rs` / `check.rs` / `build.rs` 用 `include_bytes!` / `include_str!` 嵌入 `scripts/cli/` 的资源 |
@@ -253,7 +253,7 @@ acdev 是 Dopame 的开发仓库, 目标是多平台模拟器. 它由三块组�
 
 ### 运行时, 用户可设 (11)
 
-由 libacde / hostwin 读, `acdev dev` 会替你设好.
+#20 以后 `acdev-win` 不读这一组和下面「宿主窗口调试」「运行时内部」里的运行时设置: 都是 `serve` 的参数 (对照表见 [docs/agents/serve.md](docs/agents/serve.md)), `acdev dev` 读这些变量再换成参数 (留到 #29). `ACDE_DESKTOP`、`ACDE_AUTOSTART` 早就没人读. libacde 只在没给设置的前端 (acdes) 里按这些名字读环境.
 
 | 变量 | 作用 |
 | --- | --- |

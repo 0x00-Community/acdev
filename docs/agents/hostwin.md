@@ -19,7 +19,7 @@
   在它自己的线程上回调, 回调给「想要 vsync」的出帧线程发 `Msg::Vsync`; 出帧线程在页面要帧 (`requestFrame`) 或有动画时想要 vsync
   (`Follower::want(Pacer::wants())`), 收到就 `Pacer::vsync` 出一帧. 没人想要 1 秒后 `acde-vsync` 线程停掉 display link, 有人想要时再开.
   定时器 (`pace`: 显示器刷新率的 0.9 倍周期, 不知道时按 60 Hz) 只在三种情况下出帧: 停了一阵后的第一帧 (不等 vsync), vsync 停了 (4 个周期没来),
-  没有 display link (别的平台、建不出来、`ACDE_NO_VSYNC=1`、设了 `ACDE_WEB_FPS`). 跟 vsync 走时 surface 的 `desired_maximum_frame_latency` 是 1
+  没有 display link (别的平台、建不出来、`serve --no-vsync`、给了 `--web-fps`). 跟 vsync 走时 surface 的 `desired_maximum_frame_latency` 是 1
   (CAMetalLayer 两个 drawable), 否则 2. 只用每 15 ms 一帧的定时器会比 60 Hz 的显示器快 (计时器还会晚 1–3 ms, 实际 55–66 帧/秒不定), 合成线程在
   `nextDrawable` 上等, 三个 drawable 的队列一直是满的, 每帧多等一个刷新周期 (上屏比交出晚 48.7 ms; 跟 vsync 是 32 ms), 还有帧画了没上屏.
   页面 / 面板都走 `Presenter::layered` (没有 layers 的 plane 当成一层, `in_layers`), 照 `acde_gpu::Raster::draw_pass` 用 `Composer` 做
@@ -87,7 +87,7 @@
   再退到 downlevel 默认限制 (保留适配器的纹理尺寸), 每档失败记 warn, 打开时 info 记是哪一档. Linux 会话 `Device::open` 用同一套档位.
   不重建设备: 设备丢失 (`gpu.rs` 的 `on_lost`) 或合成 / 出帧线程 panic (`guarded`) 时记一条 `host window: … exiting` 的 error, 经 `Cmd::Exit`
   照常退出 (丢失退 1, panic 退 101), 5 秒内没退完直接 `process::exit`. 取 surface 纹理时 Outdated / Lost 重新 configure 后当场再取一次,
-  还不行或 Timeout / Occluded 时 50 ms 后再合成一次, 静止的页面不用等下一次输入. `ACDE_HOST_FAULT=outdated|lost|panic` (调试用) 让合成线程
+  还不行或 Timeout / Occluded 时 50 ms 后再合成一次, 静止的页面不用等下一次输入. `serve --host-fault outdated|lost|panic` (调试用) 让合成线程
   在第 3 次合成时把这一帧的 surface 当成过期、`acde_gpu::Gpu::destroy` 或 panic. 设备丢失后 (丢失回调或 `destroy`, `Gpu::gone`) wgpu 报的未捕获错误
   只记 debug, 不再 panic.
   wgpu 在出错调用所在的线程上回调未捕获错误: 设了 `acde_gpu::set_error_sink` 的线程 (WebGPU 所在的 web) 交给当前设备的错误作用域或
@@ -96,12 +96,12 @@
   `WM_DPICHANGED` 时比 `MonitorFromWindow`) 或 `WM_DISPLAYCHANGE` 后重读这台显示器的当前模式 (`EnumDisplaySettingsW` 按设备名), 发
   `HostEvent::Refresh`; `Server::set_refresh` 变了才记进 `State.refresh` 并给每条出帧线程发 `Msg::Refresh`, 打 `host window: monitor refresh` (启动时也打一次).
   macOS / Linux (winit) 仍只在启动时读一次. 真多显示器、改刷新率还没实测.
-- **坐标**: 宿主窗口的内容区就是「屏幕」(`output`: `ACDE_SIZE`, 否则主显示器的 90% × 85%, 最大 1440 × 900), 窗口表的 rect 是它里面的
-  逻辑坐标. 单应用模式 (`acdev runtime app`) 的主窗口清单设了 `size` 时, Broker 把它放进带 `host: true` 的那次 grant, `Shell::grant` 对第一次这样的
+- **坐标**: 宿主窗口的内容区就是「屏幕」(`output`: `serve --size`, 否则主显示器的 90% × 85%, 最大 1440 × 900), 窗口表的 rect 是它里面的
+  逻辑坐标. 单应用模式 (`acdev-win serve --app`) 的主窗口清单设了 `size` 时, Broker 把它放进带 `host: true` 的那次 grant, `Shell::grant` 对第一次这样的
   grant 发 `Cmd::HostSize`: 宿主窗口还是 `normal` 时把内容区改成这个逻辑尺寸 (Win32 `frame.rs` `resize`: 按窗口 DPI 加上系统边框, 不超出
   所在显示器的工作区, 在工作区里居中, 改完由 `WM_SIZE` 报; winit `request_inner_size`: 它回 `Some` 时 (Wayland 总是, 之后不再发 `Resized`)
-  `Host::set_size` 把这个尺寸交回, `App` 当场按它 `resized`, 不然合成器和屏幕留在默认尺寸), 之后照常 `output`. 设了 `ACDE_SIZE` 时以它为准不改; 宿主窗口先按默认尺寸
-  显示, Broker 发出 grant 后才改. 没设 `size` 的照旧. headless 不改 (屏幕只看 `ACDE_SIZE`). 宿主窗口改尺寸 / 换缩放时桌面和全屏窗口跟着改 (`State::resize`), 工作区跟着重算: 变了就把 `workarea` 和 `output` 一起交给 Broker
+  `Host::set_size` 把这个尺寸交回, `App` 当场按它 `resized`, 不然合成器和屏幕留在默认尺寸), 之后照常 `output`. 给了 `--size` 时以它为准不改; 宿主窗口先按默认尺寸
+  显示, Broker 发出 grant 后才改. 没设 `size` 的照旧. headless 不改 (屏幕只看 `--size`). 宿主窗口改尺寸 / 换缩放时桌面和全屏窗口跟着改 (`State::resize`), 工作区跟着重算: 变了就把 `workarea` 和 `output` 一起交给 Broker
   (`Inbox::push_all`, 同一批取走, 按 `size` 改过尺寸的单应用窗口 `output.workArea` 才对得上). Broker (`Outputs.take`) 把一批事件里对输出的改动
   合成一条 `screen` 再发给 web, 页面的 `on('output')` 只收到一次、尺寸和工作区对得上. web 的文档先按 Broker 给的 800 × 600 建, `claimSurface` 时
   (src/host `webnative.rs`, hostwin `Surface::size`) 立刻换成窗口表里这个窗口的内容尺寸, 在页面脚本运行之前; 不然加载期间
@@ -133,7 +133,7 @@
   页面据此发 dragenter / dragover / dragleave / drop, 放得下的地方能高亮.
   `dnddrop` 的 `data` 是空的 (页面看不到绝对路径, #69), 另带 `files` (`Event.files`, 系统拖放的路径, 只有这里和 Linux 会话的
   `drop_performed` 填, 页面发起的拖动没有), 页面的 `File` 和句柄只从 `files` 来 (见「文件」的「拖放和打开请求的句柄」): libacde 把这些文件只读借给
-  接住的那个应用, 不受 `ACDE_PLACES` 限 (用户拖进来就是给它的). 各平台:
+  接住的那个应用, 不受 `--places` 限 (用户拖进来就是给它的). 各平台:
   - macOS (`system/drop_target.rs`): winit 0.30 每个文件一个 `DroppedFile`、没有 `draggingUpdated:` (拖着时没有位置, 拖放期间也没有鼠标移动事件),
     所以 `host_winit` 在 winit 的视图上铺一层自己的 `NSView` (`AcdeHostDropTarget`, 跟着视图缩放, `isFlipped`): `hitTest:` 回 nil, 鼠标事件照旧到 winit
     的视图; AppKit 找拖放目标按登记的类型逐层找视图 (私有的 `_hitTest:dragTypes:`, 不走 `hitTest:`), 所以拖放落在它上面. 它登记 `public.file-url`,
@@ -182,7 +182,7 @@
   `pointerlock {code: 0, title: 'lost'}`: Esc (这次按下和松开都不发给页面)、宿主窗口失焦 (选择器、批准对话框、⌘Tab 也是这一条)、焦点给了别的窗口
   (`Server::activate` / `focus_top` 发 `Cmd::FocusMoved`). 页面 `exitPointerLock` 或窗口没了 (`Surface` drop) 时不回答, 直接放开. 放开时还按着的按钮照旧有抬起: 那个窗口成为隐式 grab 的目标
   (`capture`), 抬起发给它.
-- **帧率面板** (调试用, 画法见 libacde `docs/agents/graphics/render.md`「帧率面板」): `ACDE_HUD=1` 时起来就开着; 有 `ACDE_DEV` 时 Shift+F12
+- **帧率面板** (调试用, 画法见 libacde `docs/agents/graphics/render.md`「帧率面板」): `serve --hud` 时起来就开着; 有 `--dev` 时 Shift+F12
   开关 (`dev::DevtoolsKey`, 和 F12 一样按住的重复和松开都吞掉, 不给页面). 数在出帧线程记 (`output/hud.rs`): `Presenter::paint` 每画出页面的一帧新内容
   记一次时刻和这一帧的光栅化毫秒 (同 `perf::raster` 的 `surface ms`), 每个窗口留最近 120 个帧间隔; 关着时不记. FPS 是最近一秒里画出的帧数,
   平均是这些帧的间隔, 合成器重画不算帧, 所以静止的页面显示 idle. 合成线程 (`compose.rs` `meter`) 把它画成最上面一层: 焦点窗口 (没有时最上层的窗口)
@@ -286,8 +286,8 @@
   `launch`. `animate` 和会话一样走 model 的 `Transition` / `Look` (`State::animate` / `advance`): 合成线程每帧插值, 按 look 缩放、平移、
   调透明度画这个窗口 (最近点取样), 命中按 look 反算, 做完发 `windowanimated`; 窗口不存在时立刻发. 合成线程每帧把应用窗口 (不含桌面和面板, 画出第一帧之后) 的 rect 和上次报的比, 变了就发
   `windowgeometry {window, x, y, width, height}` (逻辑像素; 桌面快照的 `rect` 由它来, 拖动、`place`、铺满都会报). `requestGrab` 一律授予. 宿主窗口的关闭按钮发 `windowcloserequest`:
-  桌面的结束会话. `ACDE_HOST_DUMP=<目录>` 让合成器在画面停下 300 ms 后把整个合成结果读回写成 `screen.png` (和 `screenshot` 同一段).
-- **独立应用的主窗口用宿主的控件** (`acdev runtime app`, 平台层 `Host::controls()` 为真时: Win32 和 winit (macOS / Linux), headless 没有): Broker 给 `acdev runtime app <id>` 起的那个窗口的
+  桌面的结束会话. `serve --host-dump <目录>` 让合成器在画面停下 300 ms 后把整个合成结果读回写成 `screen.png` (和 `screenshot` 同一段).
+- **独立应用的主窗口用宿主的控件** (`acdev-win serve --app`, 平台层 `Host::controls()` 为真时: Win32 和 winit (macOS / Linux), headless 没有): Broker 给 `acdev-win serve --app <id>` 起的那个窗口的
   `grant` 带 `host: true`, 窗口表记 `Entry.host`. 它没有运行时的窗框 (`frame` 按 0), 宿主窗口自己的标题栏和按钮是唯一的一套; 标题交给宿主窗口.
   没有宿主控件的平台 (headless) 也把第一个这样的窗口记成 `Entry.primary`, 它画运行时的窗框, 标题同样交给宿主窗口 (`Cmd::Title`),
   所以 Dock、⌘Tab、任务栏显示应用的标题, 不是 `acdev`.
@@ -321,10 +321,10 @@
   `fullscreen` 模式, 没人替它最小化) 也是不能最小化的: `minimizable` 为假, 窗框的最小化按钮是灰的, `minimize()` 以同一个 409 拒绝, `acde:inspect` 的
   `act <窗口> minimize` 回 `ok: false` 和原因, 不再回「已最小化」而什么都没变. 原因的文字在 `WindowCalls.unminimizable(行)` 一处: 桌面、铺满宿主窗口的主窗口
   (`it fills the host window, which only the host window's own controls minimize here`)、钉住的窗口、独立应用的别的窗口 (`a standalone app has no Dock to bring it back`).
-- **不显示 (`ACDE_HEADLESS=1`)**: 平台层在运行时二选一 (`platform.rs`: `Host` 是 trait, `Proxy` 是 enum; 原生的 win32 / winit 和
-  `platform/headless.rs`). headless 不开窗口: 主线程只收 `Cmd` (`Exit` 时退出), 屏幕是 `ACDE_SIZE` (否则 1440 × 900) 乘 `ACDE_SCALE`
+- **不显示 (`serve --headless`)**: 平台层在运行时二选一 (`platform.rs`: `Host` 是 trait, `Proxy` 是 enum; 原生的 win32 / winit 和
+  `platform/headless.rs`). headless 不开窗口: 主线程只收 `Cmd` (`Exit` 时退出), 屏幕是 `--size` (否则 1440 × 900) 乘 `--scale`
   (0.5–4, 默认 1), 起来就算宿主窗口有焦点. 合成器没有 surface: 不出画面、不数 `frames`, 但页面照常出帧 (出帧线程的节奏不靠宿主窗口),
-  `capture` / `screenshot` / `ACDE_HOST_DUMP` 照常读回. 注入和真窗口走同一段 (`App::inject`). 只在 headless 下不同的: 剪贴板是进程里的一份
+  `capture` / `screenshot` / `--host-dump` 照常读回. 注入和真窗口走同一段 (`App::inject`). 只在 headless 下不同的: 剪贴板是进程里的一份
   (不碰系统剪贴板), 选文件夹、打开和保存文件没有事先的答复 (`choose`) 时回错 (Linux 的 headless 也不问 portal), 系统通知只写一行 info 日志 (不弹出), 标题和输入法区域不做. 网页的画法和有窗口时一样 (libacde 的
   `docs/agents/graphics/gpu.md`「GPU 与性能」: 优先 GPU, 没有时回退 CPU 类型的设备 lavapipe, 排最后, 慢): 能在有 Metal 的 macOS 机器 (含 GitHub 的
   macOS runner, 没验) 或有 GPU 的 Linux / Windows 上无人值守地跑; 没有 GPU 的 Linux CI 装了 lavapipe (Mesa 的 Vulkan 驱动包) 也能跑, 只是慢. Linux 上设了它就算「在别人的桌面里」, 不要 `WAYLAND_DISPLAY` / `DISPLAY`.

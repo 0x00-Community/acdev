@@ -2,11 +2,11 @@
 
 > 路径相对 CLI 包根 `npm/`。
 
-- 一个工程、没有 `--desktop`: 桌面工程起 `acdev runtime desktop <id>`, 应用起 `acdev runtime app <id>` (`--app` 挑). 几个工程或给了 `--desktop`: 都构建进
-  各自的产物目录 (不许 `--out` / `--app`), 起 `acdev runtime desktop <D>`: `--desktop` 的值, 否则其中唯一的桌面工程, 否则 `dopame`: acdev 安装时不带 Dopame 桌面包 (release-distribution.md), 要先装进本机的包目录 (在 dopame 仓里 `acdev install`, 装到 `~/.local/share/acde/packages`), 没装就起不来.
+- 一个工程、没有 `--desktop`: 桌面工程起 `acdev-win serve --desktop <id>`, 应用起 `acdev-win serve --app <id>` (`--app` 挑). 几个工程或给了 `--desktop`: 都构建进
+  各自的产物目录 (不许 `--out` / `--app`), 起 `acdev-win serve --desktop <D>`: `--desktop` 的值, 否则其中唯一的桌面工程, 否则 `dopame`: acdev 安装时不带 Dopame 桌面包 (release-distribution.md), 要先装进本机的包目录 (在 dopame 仓里 `acdev install`, 装到 `~/.local/share/acde/packages`), 没装就起不来.
 - 产物目录在工程外 (`devOut`, `src/paths.ts`): 缓存目录 (Linux `$XDG_CACHE_HOME` 或 `~/.cache`, macOS `~/Library/Caches`, Windows `%LOCALAPPDATA%`) 下的 `acdev/dev/<工程目录名>-<路径的 SHA-256 前 12 位>`, `--out` 给了才用它. 放在工程外是为了和装好的应用一样: 后端按自己文件的位置往上找包, 产物在工程里时会找到工程的 `node_modules`, 没打进 `server.js` 的包 (原生扩展) 开发时能用、装好后坏掉. `acdev test` 构建进同一处下的 `test` (`E2e.build`).
   `--desktop` 的值像路径 (含 `/`、`.` / `..`) 或当前目录下有同名工程时当作又一个工程 (要恰好一个桌面). 两个工程有同一 id 报错.
-- 契约级别: 构建后、起 acdev runtime 之前跑 `acdev runtime --version`, 从 `(contract level N)` 取运行时级别 (没有这段的旧 acdert 算第 0 级;
+- 契约级别: 构建后、起运行时之前跑 `acdev-win --version`, 从 `(contract level N` 取运行时级别 (那一行见 `serve.md`) (没有这段的旧 acdert 算第 0 级;
   10 s 不退出就结束它, 同样算第 0 级). 有工程的 `apiLevel` 与它不同时报 `<名字>: needs level N, runtime is level M` 并退出 1,
   不起 acdev runtime; 所有工程都没写 `apiLevel` (旧的手写包) 时不探测. 重新构建后级别变得不符算构建失败, 不发 `reload`.
 - acdev runtime 的 stderr: 默认经管道逐行转出, 只丢运行时自己的 info 及以下日志, 开发者的代码打的和关于应用的事都留下 (`DevSession.keeps`).
@@ -20,11 +20,16 @@
   和各目标的 `D` / `T` 都丢. 宿主的行不带统一标记, 所以是按 libacde `js/` 里 `Log.write(Level.Info, 'acde_host', …)` 写的行逐条定的;
   那边加了每次启动都打的行, 要加进 `LIFECYCLE`. `--verbose` 时 stderr 直接继承, 什么都不丢 (带 `--inspect-backend` 时仍经管道, 全部照转, 只为认出调试地址). driver (`Acde.launch`, MCP 的 `start`、`acdev test`)
   总带 `--verbose`, 日志照旧完整.
-- 环境: `ACDE_PATH` (所有构建结果加继承的; 不装)、`ACDE_DEV` (acdev runtime 要听的地址)、`--headless` 时 `ACDE_HEADLESS=1`.
+- 参数 (`src/session/serve.ts`): `acdev-win serve --control-fd 3 --app|--desktop|--lock <id> --package-dir <每个构建结果> --dev <端点> --places <目录>
+  --backend-runtime bun|node`, `--headless` 时加 `--headless`, `--inspect-backend` 时加 `--inspect-backend N`. 环境里去掉所有 `ACDE_*` / `ACDEV_*`;
+  开发者还设着的运行时变量 (`ACDE_PATH` 接在构建结果后面、`ACDE_SIZE`、`ACDE_STORAGE`、`ACDE_HUD`、`ACDE_GPU_ALLOW_CPU` …) 由 acdev dev 读, 换成对应参数 (`Serve.FROM_ENV`),
+  不合法的值打一行 warning 丢掉 (#29 再把这些换成 `acdev` 自己的参数).
+- 就绪: `stdio` 第 4 项是管道 (fd 3), 读到 `acdev-win` 写的那一行 JSON (`Serve.ready`) 才连 `dev` 端点; `ready: false` 时把 `error` 打出来,
+  没写就退出时照旧按退出码处理. 10 s 还没那一行时提示一次. 以前是每 50 ms 试连端点.
 - 锁屏页预览 (`--lock`): 对一个桌面工程起 `<运行时> lock <桌面 id>`, 单应用启动器单独打开清单 `lock` 写的页面, 页面拿到的 `acde:lock` 是
   启动器的假实现 (`js/launcher/src/app/lock.ts`): 固定用户、头像 null; `right-password` 解锁, `wrong-password` 回 auth (403), `busy-password` 回 busy (409),
   `throttled-password` 回 throttled (429, `retryAfter` 3), 别的密码回 auth. 约定与 dopame `docs/agents/verify.md` 的锁屏页无头检查一致.
-- 共享位置: `DevSession.places` 给 `$XDG_DATA_HOME/acdev/places` (没设时 `~/.local/share/acdev/places`), 下有 desktop、documents、downloads、music、pictures、videos, 每个用户一份、各会话共用、会话之间留着 (同网页存储: 应用写的文稿重启后还在). `ACDE_STORAGE` 设成空 (`acdev test` 的每个测试、给 Agent 的会话) 时照旧在系统临时目录建 `acdev-places-*`, 会话结束时删掉. 启动时打印用的是哪个目录. 经 `XDG_<名>_DIR` 交给运行时 (运行时找公共位置先看这些变量, Windows 也一样), 另设 `ACDE_PLACES` 让启动器按清单 `fs.roots` 授予这些位置; 应用碰不到本机真实的文档、下载等. 应用私有目录仍是运行时的 `$XDG_DATA_HOME/acde/files/<应用 id>`.
+- 共享位置: `DevSession.places` 给 `$XDG_DATA_HOME/acdev/places` (没设时 `~/.local/share/acdev/places`), 下有 desktop、documents、downloads、music、pictures、videos, 每个用户一份、各会话共用、会话之间留着 (同网页存储: 应用写的文稿重启后还在). `ACDE_STORAGE` 设成空 (`acdev test` 的每个测试、给 Agent 的会话) 时照旧在系统临时目录建 `acdev-places-*`, 会话结束时删掉. 启动时打印用的是哪个目录. 经 `XDG_<名>_DIR` 交给运行时 (运行时找公共位置先看这些变量, Windows 也一样), 另传 `--places <目录>` 让启动器按清单 `fs.roots` 授予这些位置; 应用碰不到本机真实的文档、下载等. 应用私有目录仍是运行时的 `$XDG_DATA_HOME/acde/files/<应用 id>`.
 - 没有显示 (`Runtime.noDisplay`: Linux 上 `WAYLAND_DISPLAY` 和 `DISPLAY` 都没有): 不带 `--headless` 的 `acdev dev` 和 `acdev test --headed`
   在构建前就报 `no display here (no WAYLAND_DISPLAY or DISPLAY): run acdev dev --headless` (test 说去掉 `--headed`) 并退出 1; 否则 acdev runtime 只报
   `acde_shell registry … Connection reset by peer` 和 libseat 的错. 不带 `--headless` 的 acdev runtime 非零退出 (不是信号, 码 < 128) 时
