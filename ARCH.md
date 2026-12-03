@@ -33,7 +33,7 @@ acdev 是 Dopame 的开发仓库, 目标是多平台模拟器. 它由三块组�
       vello/wgpu · acde: 模块 · 存储
 ```
 
-- **两个二进制, 来自同一个根包** (计划: 命令行全部移到 JS 包 `acde`, Rust 只留窗口模拟 `acdev-win` 和虚拟机模拟 `acdev-vm` 两个二进制, 见 [SPECS-1.3.md](SPECS-1.3.md) 第 2、3 节):
+- **两个二进制, 来自同一个根包** (计划: 命令行全部移到 JS 包 `acde`, Rust 只留窗口模拟 `acdev-win` 和虚拟机模拟 `acdev-vm` 两个二进制, 见 [SPECS-1.3.md](SPECS-1.3.md) 第 2、3 节; 2.0 的原生命令行、`acdev pm` 和 `acde_sys` 脚本整体废弃, 见第 4 节):
   - `acde` (`src/main.rs`): 运行时. 它的 `cli` 子命令执行原生命令行.
   - `acdev` (`src/cli/launcher.rs`): 启动器, 安装后在 `bin/` 下. 它调用 `libexec/acde cli`.
 - **与 libacde 的分工**:
@@ -113,6 +113,75 @@ acdev 是 Dopame 的开发仓库, 目标是多平台模拟器. 它由三块组�
 - `dirs/`: acde-dirs.
 - `include/`、`cbindgen.toml`: C 接口.
 - `vendor/`: blitz (DOM/排版 fork)、fontique、wgpu-hal、gpu-allocator.
+
+## 虚拟机
+
+### 做什么
+
+在开发者的电脑上跑一台**真正的 Dopame OS**. 窗口模拟 (`acdev runtime` / hostwin) 只是在普通桌面上开一个窗口, 用 libacde 跑一个应用. 下面这些它模拟不出来, 只能拿真系统跑:
+
+- 系统态运行时 acdes: Wayland 合成器、DRM/KMS、会话、登录页.
+- 管家 (acdes 的 manager)、systemd、logind. 管家是 Dopame OS 的一部分, 由客户机开机时自己拉起, 不归 acdev 管.
+- 真实的硬件路径: 声音、U 盘、睡眠、多屏、Wi-Fi、蓝牙、电池.
+
+`acdev vm` 用 QEMU 和硬件虚拟化 (Linux KVM、macOS HVF、Windows WHPX; 都没有时退回 TCG) 起客户机, 再把开发流程接进去: 推送文件、在客户机里运行命令、截图、读日志、登录测试用户、`acdev test --vm`、`provision` 部署新编的 acdes. 用法见 [vm.md](docs/agents/vm.md).
+
+### 四个程序
+
+| 程序 | 跑在哪 | 作用 | 文档 |
+| --- | --- | --- | --- |
+| `src/cli/vm/` (`acdev vm`) | 宿主 | 起停 QEMU、管覆盖盘、经 QMP / guest agent 控制虚拟机; Windows 上另起看守进程 `acdev vm keep` (`keeper.rs`), 客户机重启时由它重起 QEMU | [vm.md](docs/agents/vm.md) |
+| `acdevd` (`crates/acdevd`) | 客户机, root 身份, 系统服务 | 设备守护进程, 类似 adbd: 推送、运行、停止、隧道; 也用在宿主上做 `acdevd connect` (vsock 转接) | [devd.md](docs/agents/devd.md) |
+| `acdev-agent` (`crates/acdev-agent`) | 客户机, root 身份, 系统服务 | 开发代理: 管家的开发钩子、驱动合成器注入输入、时间线写进 journald | [agent.md](docs/agents/agent.md) |
+| `acdevtool` (`crates/acdevtool`) | 宿主 | `relay`: Windows 上转接 QMP / guest agent 套接字; `view`: 客户机窗口 | [viewer.md](docs/agents/viewer.md) |
+
+### 为什么和宿主窗口不在一个 crate
+
+两边跑在不同的机器上, 编译目标、依赖和发布方式都对不上:
+
+1. **运行的地方不同**: hostwin 跑在宿主的 macOS / Windows / Linux 桌面上; acdevd、acdev-agent 跑在客户机的 Dopame OS (Linux) 上.
+2. **编译目标不同**:
+   - acdevd、acdev-agent 编成 `x86_64` / `aarch64-unknown-linux-musl` 的静态程序, 用 rust-lld 链接 (各自的 `.cargo/config.toml`). 在 macOS、Windows 上也不用 C 工具链就能交叉编.
+   - hostwin 编宿主自己的平台.
+   - 所以它们是独立工作区, 根工作区把它们 `exclude` 掉.
+3. **依赖规模差几个数量级**:
+   - hostwin 依赖 libacde 的 V8、Blitz、vello、wgpu 和各平台窗口库.
+   - acdevd 只用 std, 编一次不到一秒.
+   - acdev-agent 只用 libacde 的小包 `acde-wire`、`acde-scene`.
+   - V8 和 GPU 驱动编不进 musl 静态程序.
+4. **发布方式不同**:
+   - hostwin 进宿主平台的归档 (`libexec/acde`).
+   - acdevd、acdev-agent 按客户机架构打进 `acdev-guest` 包 (`libexec/acdevd-<架构>`), 由 `acdev vm start` 装进客户机.
+5. **版本各自演进**: acdevd 有自己的版本号 (0.5.0). 宿主装它进客户机之前先比对版本.
+6. **该共用的已经共用**: acdevd 的库部分 (`src/guest/`: 读密钥的 `key`、问 logind 活动用户的 `seat`) 由 acdev-agent 以 path 依赖引用.
+
+### 套接字: 由虚拟机本身负责
+
+**宿主这一侧连的每个套接字, 都由虚拟机本身 (QEMU 进程) 开、由它负责, 不是客户机里的程序开的.** 唯一的例外是 Linux 的 vsock. 客户机里的程序只在客户机内部监听, 宿主碰不到它们的套接字. 参数由 `src/cli/vm/start.rs` 给 QEMU.
+
+| 套接字 (宿主上) | 谁开 | 另一头 | 用途 |
+| --- | --- | --- | --- |
+| `qmp.sock` | QEMU (`-qmp`) | QEMU 自己 | 控制虚拟机: 截图、唤醒、查状态、给窗口交出描述符 |
+| `keeper.sock` (只在 Windows) | QEMU, 为看守进程多开的第二个 QMP | QEMU 自己 | 看守进程等 `SHUTDOWN` 事件 |
+| `qga.sock` | QEMU (`-chardev`) | 客户机里的 qemu-guest-agent, 经 virtio-serial 接进去 | 探测客户机是否就绪、写入认证文件 |
+| `127.0.0.1:<端口>` (`tcp`, macOS / Windows 默认) | QEMU 用户态网络 (`hostfwd=tcp:…-:5252`) | 客户机里 acdevd 监听的 TCP 5252 | 开发通道 |
+| `devd.sock` (`unix`, 显式设置才用) | QEMU (`hostfwd=unix:…-:5252`) | 同上 | 开发通道 |
+
+- **生命周期**: 宿主上能看到的套接字文件和端口都和 QEMU 一致: QEMU 起来它们才在, QEMU 退出它们就失效.
+- **另一头**: QMP 的另一头是 QEMU 自己. qga 和开发通道的另一头是客户机里的程序, 但宿主面对的端点仍是 QEMU 的, QEMU 只是把数据转进去.
+- **客户机内部**: acdevd 只在客户机内部监听 TCP 5252 或 vsock 端口 5252, 不在宿主上开任何东西.
+- **例外, Linux 的 vsock (Linux 默认)**:
+  - QEMU 只加一个 `vhost-vsock-pci` 设备, 宿主上没有套接字文件.
+  - 宿主按 CID 加端口直连, 由内核把连接送到客户机里正在监听的 acdevd.
+  - 宿主的 JS 开不了 vsock, 所以经 `acdevd connect CID` 子进程转接.
+- **窗口**: `acdevtool view` 不另开套接字. 它建一对 Unix 套接字, 经 QMP 的 `getfd` 把一端交给 QEMU (`-display dbus,p2p=yes`).
+
+计划中的改动见 [SPECS-1.3.md](SPECS-1.3.md) 第 2 节:
+- 虚拟机 (QEMU) 活得最长.
+- 虚拟机和客户机操作系统同生共死, 客户机重启仍算同一台.
+- 看守进程、桌面 (`acdevtool view`)、调试器三者平级、互不相关, 都在虚拟机的生命周期之内, 可以各自单独开关. 例外是 Windows (WHPX) 上看守进程必需.
+- 「管家」只指客户机里 acdes 的 manager. 宿主上看守 QEMU 的叫看守进程.
+- QEMU 开的套接字由各组件直接连, 没有唯一入口.
 
 ## 构建与发布
 
