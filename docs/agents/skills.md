@@ -32,8 +32,7 @@
 - 窗口 ref 的 `fill` / `fullscreen`: `ACTIONS`、帮助的 `WINDOW_ACTIONS`、MCP 的 act 说明、
   `AppWindow.fill()` / `fullscreen()` 都有; `restore` 把这两种状态设回 `normal`. 桌面和铺满宿主的窗口 (单应用会话) 由运行时拒绝, acdev 照转原因.
   `acdev check` 的错误里应用 id 有的带引号有的不带 (`app "notes":` / `app notes:`), 两种都出自 SDK (`Manifest.check` 带, `Manifest.app` 不带), 文档照实.
-  **Windows 上的后端**: skill 现在写「能跑」, 依据是两边的源码和说明 (`docs/agents/contract-with-libacde.md` 的「Windows 后端契约」、libacde-next `docs/agents/web/backend.md` 同名一节和它的验收脚本
-  `scripts/check-backends.sh`), 没有在 Windows 上重跑; `tools.md` 里 cmd 的引号写法 (`\"`) 也只是按 MSVC 的命令行规则写的, 没在 Windows 上试.
+
 
 **结构**
 

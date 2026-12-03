@@ -5,7 +5,7 @@ Usage: acdev <command> [options]
 
   new [dir] [options]            Create a project
   check [dir] [options]          Validate a project
-  build [dir] [options]          Build a static app or desktop
+  build [dir] [options]          Build an application package
   sdk [show] [dir]               Show the project's SDK
   pm <lock|install|fetch|cache>  Manage project dependencies
   run <file> [args...]           Run a script in acde

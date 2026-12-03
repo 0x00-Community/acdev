@@ -46,18 +46,12 @@ After building the app `my-app`:
 ├── package.json         manifest
 ├── web/                 web pages, served at /app/my-app/ in the runtime
 └── backend/
-    ├── server.js        bundled backend
-    ├── package.json     {"type": "module"}
-    └── acde-listen.js   preload that turns the backend's listen into a unix socket
+    ├── server.mjs        application backend
+    ├── workers/          packaged native workers, when declared
+    └── .acde-pm/         packaged npm dependencies, when imported
 ```
 
-A desktop project produces `desktop/` (served at `/desktop/<id>/`), `services/<name>.js`, and `apps/<id>/{web,backend}` for the apps it bundles.
-
-## JavaScript runtime and package manager
-
-Whether a project runs on Bun or Node.js is decided by its package manager: `bun` → Bun; `npm` / `pnpm` / `yarn` → Node.js. For an existing project, acdev looks at the lockfile, then at the `packageManager` field in `package.json`; with neither, the project runs on the runtime acdev itself runs on. `acdev new` writes `packageManager` for you.
-
-On Node.js, acdev bundles with the project's own Vite (which is why the built-in templates add `vite` as a dev dependency under npm / pnpm / yarn); on Bun it uses `Bun.build`. The bundling rules are the same on both.
+A desktop project puts its page in `desktop/`. For details, see [Backend](../guide/backend.md).
 
 ## SDK
 
