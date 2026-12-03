@@ -38,8 +38,9 @@ class NativeRelease(unittest.TestCase):
         sdk = self.tmp / "vendor/libacde-next/acde-api"
         sdk.mkdir(parents=True)
         (sdk / "package.json").write_bytes((ROOT / "vendor/libacde-next/acde-api/package.json").read_bytes())
-        subprocess.run([ACDE, "pm", "lock", project], check=True)
-        self.assertEqual(json.loads((project / "acde.lock").read_text()), json.loads((NPM / "acde.lock").read_text()))
+        expected = json.loads((NPM / "acde.lock").read_text())
+        subprocess.run([ACDE, "pm", "lock", project, "--registry", expected["registry"]], check=True)
+        self.assertEqual(json.loads((project / "acde.lock").read_text()), expected)
 
     def test_pack_guard_and_tampering(self):
         built = self.tmp / "built"
