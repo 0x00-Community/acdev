@@ -681,7 +681,7 @@ export class Help {
   static command(command: HelpCommand, c: Palette = Color.palette(), width = Help.width()): string {
     const usage = ['acdev', command.name, command.args, command.options.length ? '[options]' : '']
       .filter(Boolean).join(' ')
-    const out = [`${c.heading('Usage:')} ${usage}`, '']
+    const out = [...Help.block(usage, width, ' '.repeat('Usage: '.length), `${c.heading('Usage:')} `), '']
     for (const paragraph of command.about) out.push(...Help.wrap(paragraph, width, ''))
     if (command.options.length) {
       const pad = Math.min(26, Math.max(...command.options.map((option) => option.flag.length)) + 2)
