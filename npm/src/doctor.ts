@@ -99,7 +99,7 @@ export class Doctor {
       Doctor.onPath(),
       Doctor.runtimes(available),
       Doctor.runtime(found, probe, reinstall),
-      runs ? Doctor.contract(probe, reinstall)
+      runs ? Doctor.contract(probe, found, reinstall)
         : Doctor.skip('contract', 'contract level', 'needs an acdev-win that runs'),
       ...(runs ? await Doctor.selfCheck(found.path!)
         : [Doctor.skip('runtime', 'runtime check', 'needs an acdev-win that runs')]),
@@ -186,21 +186,24 @@ export class Doctor {
     return Doctor.ok('runtime.binary', 'runtime', `${probe.said.split(/\r?\n/)[0]} at ${where}`)
   }
 
-  static contract(probe: RuntimeProbe, reinstall: Repair | null = null): Check {
-    const version = /^(?:acdev-win|acdev|acdert) (\S+) /.exec(probe.said)?.[1] ?? 'unknown'
-    const sdk = Versions.sdk()
-    const pairs = `acdev ${Versions.acde()} is built with SDK ${sdk}, which pairs with acdev runtime ${sdk}`
+  static contract(probe: RuntimeProbe, found: FoundRuntime, reinstall: Repair | null = null): Check {
+    const version = probe.version ?? 'unknown'
+    const acdev = Versions.acde()
     if (probe.level !== API_LEVEL) {
-      const summary = `acdev builds level ${API_LEVEL} apps, but acdev runtime ${version} runs ` +
-        `level ${probe.level}: acdev dev refuses to start it`
-      return Doctor.mend(Doctor.error('contract', 'contract level', summary, Doctor.pairFix(sdk)), reinstall)
+      const summary = `acdev builds level ${API_LEVEL} apps, but acdev-win ${version} runs level ${probe.level}: acdev dev refuses to start it`
+      return Doctor.mend(Doctor.error('contract', 'contract level', summary, Doctor.pairFix()), reinstall)
     }
-    if (version !== sdk) {
-      return Doctor.mend(Doctor.warn('contract', 'contract level', `level ${API_LEVEL} on both sides, but ${pairs} and this one is ` +
-        `${version}`, Doctor.pairFix(sdk)), reinstall)
+    if (probe.protocol !== Serve.PROTOCOL) {
+      const summary = `acdev ${acdev} speaks protocol ${Serve.PROTOCOL} with acdev-win, but acdev-win ${version} speaks ${probe.protocol ?? 'none'}`
+      return Doctor.mend(Doctor.error('contract', 'contract level', summary, Doctor.pairFix()), reinstall)
     }
-    return Doctor.ok('contract', 'contract level',
-      `level ${API_LEVEL} on both sides (acdev runtime ${version}, SDK ${sdk})`)
+    const both = `level ${API_LEVEL} and protocol ${Serve.PROTOCOL} on both sides`
+    if (found.from !== 'ACDEV_RUNTIME' && version !== acdev) {
+      return Doctor.mend(Doctor.warn('contract', 'contract level', `${both}, but acdev ${acdev} pairs with acdev-win ${acdev} `
+        + `and this one is ${version}`, Doctor.pairFix()), reinstall)
+    }
+    const built = found.from === 'ACDEV_RUNTIME' ? ', given by ACDEV_RUNTIME' : ''
+    return Doctor.ok('contract', 'contract level', `${both} (acdev-win ${version}${built}, acdev ${acdev}, SDK ${Versions.sdk()})`)
   }
 
   static async selfCheck(acdevWin: string): Promise<Check[]> {
@@ -636,10 +639,10 @@ export class Doctor {
       + 'to its target/release/acdev-win'
   }
 
-  static pairFix(sdk: string): string {
+  static pairFix(): string {
     if (installed(packageRoot()))
-      return `${Doctor.installer(process.env, Versions.acde())} (it installs the acdev runtime that pairs with acdev)`
-    return `use the runtime ${sdk}: set ACDEV_RUNTIME to it`
+      return `${Doctor.installer(process.env, Versions.acde())} (it installs the acdev-win that pairs with acdev)`
+    return `use acdev-win ${Versions.acde()}: rebuild it (cargo build --release in acdev) and set ACDEV_RUNTIME to its target/release/acdev-win`
   }
 
   static runFix(found: FoundRuntime, probe: RuntimeProbe): string {

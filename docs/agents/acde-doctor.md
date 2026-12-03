@@ -17,8 +17,9 @@
 里: 全局装的是版本目录, 检出是仓库; 不在 PATH 上或是别的那个都是警告) → `Bun and Node.js` (`runtimes`: launcher 的 `runtimes()`, 只探测一次, 工程那项也用;
 没有 Bun 是警告, 因为 `acdev test` 和 bun 工程要它) → `acdev runtime` (找到没有、从哪来、`--version` 起不起得来、有没有契约级别; `--version` 那一行不以 `acdev-win ` 开头
 (`acdev X` / `acdert X`, #20 以前的运行时) 是错误, fix 是重编或重装, 从 `ACDEV_RUNTIME` 来的另说把它指向新编的 `target/release/acdev-win`,
-判断和文字与 `acdev dev` 共用 `Runtime.preServe`) → `contract level` (`contract`:
-运行时级别和 SDK 的 `API_LEVEL` 不同是错误 (dev 会拒绝); 相同但 acdev runtime 版本不是 SDK 的版本 (配对的那版) 是警告) → 运行时自检 (`runtime.<id>`, 见下) →
+判断和文字与 `acdev dev` 共用 `Runtime.preServe`) → `contract level` (`contract`: 运行时级别和 SDK 的 `API_LEVEL` 不同、协议版本不是 `Serve.PROTOCOL` 都是错误
+(dev 会拒绝); 都相同时, 装好的运行时 (不是 `ACDEV_RUNTIME` 给的) 版本不是 acdev 自己的版本 (同一次发版的那版) 是警告. 不再拿运行时版本和 SDK 版本比:
+1.3 起 acdev 和 acdev-win 同一个版本号 (1.3.0), SDK 是 libacde 的版本 (1.2.0), 两者本来就不同; 自己编的 (`ACDEV_RUNTIME`) 照 #17 第 3 节只要协议和契约级别对得上) → 运行时自检 (`runtime.<id>`, 见下) →
 `acdev dev sessions` (`sessions`: 会话目录有问题是错误; 列出在跑的; 每个会话连上去问 `permissions`, 3 s 不答是警告) 和每个待答提示一条 `approval` 警告
 (应用答之前不开窗口, fix 说批准是用户的决定) → 工程 (见下) → `agent skill` (`skill`: 没装、`outdated` / `broken` 是警告) → `--online` 时 `latest release`
 (`latest`: GET `$ACDEV_DIST/latest` (默认 `https://dl.0x00.community/agentcomputer/acdev`), 5 s; 比这个新是警告, fix 是重跑安装器; 取不到是警告).

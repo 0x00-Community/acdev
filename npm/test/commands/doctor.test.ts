@@ -78,10 +78,8 @@ describe('acdev doctor', () => {
     const ran = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'ok' })
     expect(line(ran.stdout, 'runtime'))
       .toBe(`ok     runtime: acdev-win 0.0.0 (contract level ${API_LEVEL}, min level 1, protocol 1, target fake) at ${s.env['ACDEV_RUNTIME']} (from ACDEV_RUNTIME)`)
-    expect(line(ran.stdout, 'contract level')).toBe(
-      `warn   contract level: level ${API_LEVEL} on both sides, but acdev ${Versions.acde()} is built with SDK ${Versions.sdk()}, ` +
-      `which pairs with acdev runtime ${Versions.sdk()} and this one is 0.0.0`,
-    )
+    expect(line(ran.stdout, 'contract level')).toBe(`ok     contract level: level ${API_LEVEL} and protocol 1 on both sides `
+      + `(acdev-win 0.0.0, given by ACDEV_RUNTIME, acdev ${Versions.acde()}, SDK ${Versions.sdk()})`)
     expect(line(ran.stdout, 'gpu')).toBe('ok     gpu: Fake GPU (Metal, integrated GPU): acdev-win serve started on it')
     expect(line(ran.stdout, 'project')).toBe('ok     project: alpha, app (acde.config.jsonc): acdev check finds nothing wrong')
     expect(line(ran.stdout, 'acdev dev sessions')).toBe('ok     acdev dev sessions: none running')
@@ -120,13 +118,21 @@ describe('acdev doctor', () => {
     expect(entries.filter((entry) => entry.includes('"old"'))).toEqual([])
   }, 60_000)
 
+  test('another protocol is an error; a self-built acdev-win of another version is fine', async () => {
+    const s = standIn()
+    const ran = await doctor([], s.project, { ...s.env, FAKE_ACDERT_PROTOCOL: '2' })
+    expect(ran.code).toBe(1)
+    expect(line(ran.stdout, 'contract level')).toBe(`error  contract level: acdev ${Versions.acde()} speaks protocol 1 with acdev-win, `
+      + 'but acdev-win 0.0.0 speaks 2')
+  }, 60_000)
+
   test('a runtime of another contract level is an error: acdev dev would refuse it', async () => {
     const s = standIn()
     const other = API_LEVEL + 1
     const ran = await doctor([], s.project, { ...s.env, FAKE_ACDERT_LEVEL: String(other) })
     expect(ran.code).toBe(1)
     expect(line(ran.stdout, 'contract level')).toBe(
-      `error  contract level: acdev builds level ${API_LEVEL} apps, but acdev runtime 0.0.0 runs level ${other}: ` +
+      `error  contract level: acdev builds level ${API_LEVEL} apps, but acdev-win 0.0.0 runs level ${other}: ` +
       'acdev dev refuses to start it',
     )
   }, 60_000)

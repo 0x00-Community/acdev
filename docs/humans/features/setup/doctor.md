@@ -22,7 +22,7 @@ It exits with 1 when any check is an error. The last line sums up: `everything a
 | PATH | whether the first `acdev` on PATH is this one (a different install, or none, is a warning) |
 | Bun and Node.js | which are there and new enough; no Bun is a warning, since `acdev test` and Bun projects need it |
 | acdev runtime | found or not, where from (`ACDEV_RUNTIME` or the install), whether `--version` runs (a missing shared library shows here) |
-| contract level | the runtime's contract level against the SDK's: different is an error (`acdev dev` would refuse); same level but a different runtime version is a warning |
+| contract level | the runtime's contract level and protocol against acdev's: different is an error (`acdev dev` would refuse); an installed runtime of another version than acdev is a warning; a runtime from before acdev-win (1.3) is an error of the runtime line |
 | runtime self-check | the runtime's own checks (below) |
 | acdev dev sessions | the sessions folder is usable; the running sessions; a session that does not answer in 3 s is a warning; each camera or microphone prompt that waits for an answer is a warning (the app's window does not open until someone answers) |
 | project | `acdev check`'s first problem and how many more; capabilities this platform lacks; whether the dependencies are installed and the project's package manager is on PATH; whether the SDK the project uses matches this acdev (the fix is `acdev sdk update`); whether `.acde/` is ignored by git |

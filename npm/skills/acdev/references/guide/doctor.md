@@ -11,7 +11,7 @@ ok     acdev: X.Y.Z on Bun 1.4.4 (/Users/me/.acdev/versions/X.Y.Z)
 ok     PATH: acdev on PATH is this one (/Users/me/.acdev/bin/acdev)
 ok     Bun and Node.js: Bun 1.4+ at /Users/me/.bun/bin/bun; Node.js 22.3+ at /opt/homebrew/bin/node
 ok     runtime: acdev-win X.Y.Z (contract level 1, min level 1, protocol 1, target aarch64-apple-darwin) at /Users/me/.acdev/versions/X.Y.Z/libexec/acdev-win (installed next to acdev)
-ok     contract level: level 1 on both sides (acdev runtime X.Y.Z, SDK X.Y.Z)
+ok     contract level: level 1 and protocol 1 on both sides (acdev-win X.Y.Z, acdev X.Y.Z, SDK X.Y.Z)
 ok     gpu: Apple M3 Pro (Metal, integrated GPU): acdev-win serve started on it
 ok     acdev dev sessions: none running
 ok     project: notes, app (acde.config.jsonc): acdev check finds nothing wrong
@@ -41,7 +41,7 @@ The last line counts errors and warnings. The exit code is 1 when any check is a
 | `PATH` | Whether the `acdev` on PATH is this one, not another install or checkout |
 | `Bun and Node.js` | Bun 1.4+ and Node.js 22.3+ on PATH; `acdev test` and projects that use bun need Bun |
 | `runtime` | The runtime binary `acdev dev` would run (`ACDEV_RUNTIME`, else `libexec/acdev-win` of the install), and whether it runs |
-| `contract level` | Whether the runtime runs the contract level this acdev builds, and whether it is the release this acdev pairs with |
+| `contract level` | Whether the runtime runs the contract level and the protocol this acdev uses, and whether an installed runtime is the release this acdev pairs with (the same version as acdev; a runtime given by `ACDEV_RUNTIME` may be any version) |
 | `gpu`, `display` | The GPU the runtime picks: `acdev doctor` starts `acdev-win serve --headless` once and reads the adapter it reports when it is ready (a software adapter is a warning); and on Linux whether a host window can open (`WAYLAND_DISPLAY` or `DISPLAY`) |
 | `acdev dev sessions`, `approval` | The running `acdev dev` sessions, and every camera or microphone prompt that waits for an answer |
 | `project` | `acdev check` of the project |
