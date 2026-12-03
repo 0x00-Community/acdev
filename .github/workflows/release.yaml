@@ -59,6 +59,8 @@ jobs:
           echo "$TAG is $(git log --oneline -1); Cargo.toml and npm/package.json say $V" >> "$GITHUB_STEP_SUMMARY"
       - name: Use the local runner's persistent Cargo cache
         run: bash scripts/release/runner-cache.sh release
+      - name: Verify embedded Cargo install resources
+        run: python3 scripts/cli/package-assets.py --check
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: ${{ env.RUST_VERSION }}
@@ -179,9 +181,6 @@ jobs:
       - name: Configure the release compiler
         run: |
           if command -v sccache >/dev/null; then echo 'RUSTC_WRAPPER=sccache' >> "$GITHUB_ENV"; fi
-      - name: Verify embedded Cargo install resources
-        if: matrix.target == 'x86_64-unknown-linux-gnu'
-        run: python3 scripts/cli/package-assets.py --check
       - name: Verify render dependencies through libacde
         if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: python3 scripts/release/check-render-dependencies.py --locked
