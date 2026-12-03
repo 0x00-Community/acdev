@@ -30,6 +30,8 @@ export const GLOBAL = 'acde.electron'
 export const WINDOW_HEADER = 'acde-window'
 /** the scheme of the app's own a request is for, which the runtime writes (with the URL's host in Host) and a page cannot */
 export const SCHEME_HEADER = 'acde-scheme'
+/** The runtime's header with the URL a page asked for of an app scheme, as it was (also without a host: safe-file:///path) */
+export const SCHEME_URL_HEADER = 'acde-scheme-url'
 
 export interface WindowInfo {
   readonly x: number

@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { Codec, type Packed } from '../codec.ts'
-import { APP_FILES, APP_ORIGIN, BASE, BOOT_PAGE, SCHEME_HEADER, SOCKET, START, WINDOW_HEADER, type Blocking, type Down, type Hello, type Up, type Welcome } from '../protocol.ts'
+import { APP_FILES, APP_ORIGIN, BASE, BOOT_PAGE, SCHEME_HEADER, SCHEME_URL_HEADER, SOCKET, START, WINDOW_HEADER, type Blocking, type Down, type Hello, type Up, type Welcome } from '../protocol.ts'
 import { Reassembly, Wire, type Item } from '../wire.ts'
 import { note } from './report.ts'
 
@@ -123,7 +123,8 @@ export class Hub {
       if (url.pathname === `${BASE}/rpc` && request.method === 'POST') return await this.#rpc(request, response)
       const reading = request.method === 'GET' || request.method === 'HEAD'
       if (url.pathname.startsWith(APP_FILES) && reading) return await this.#appFile(url, request, response)
-      if (typeof scheme === 'string' && scheme) return await this.#protocol(scheme, `${scheme}://${request.headers.host ?? ''}${url.pathname}${url.search}`, request, response)
+      const asked = request.headers[SCHEME_URL_HEADER]
+      if (typeof scheme === 'string' && scheme && typeof asked === 'string') return await this.#protocol(scheme, asked, request, response)
       if (url.pathname === START && reading) return await this.#start(url, request, response)
       if (url.pathname === BOOT_PAGE && reading) return this.#boot(response)
       response.writeHead(404, { 'content-type': 'text/plain' }).end(`${url.pathname}: not an Electron endpoint`)
@@ -210,7 +211,7 @@ export class Hub {
     return live().length === 0
   }
 
-  static readonly RUNTIME_HEADERS: ReadonlySet<string> = new Set([WINDOW_HEADER, SCHEME_HEADER, 'host'])
+  static readonly RUNTIME_HEADERS: ReadonlySet<string> = new Set([WINDOW_HEADER, SCHEME_HEADER, SCHEME_URL_HEADER, 'host'])
   static readonly LEAVE_MS = 3000
   /**
    * a page's document id: no dots, so `${id}.` names that document's MessagePorts and no other's,
