@@ -155,10 +155,10 @@ export class Codec {
     }
     if (object instanceof Map) return { $: 'map', v: [...object].map(([k, v]) => [this.#out(k, seen, bins), this.#out(v, seen, bins)]) }
     if (object instanceof Set) return { $: 'set', v: [...object].map((v) => this.#out(v, seen, bins)) }
-    if (object instanceof Error) {
+    if (isError(object)) {
       const props: Record<string, unknown> = {}
       for (const key of Object.keys(object)) props[key] = this.#out((object as unknown as Record<string, unknown>)[key], seen, bins)
-      return { $: 'err', name: object.name, message: object.message, ...(object.stack && { stack: object.stack }), props }
+      return { $: 'err', name: String(object.name), message: String(object.message), ...(typeof object.stack === 'string' && { stack: object.stack }), props }
     }
     if (Array.isArray(object)) return object.map((v) => this.#out(v, seen, bins))
     const plain: Record<string, unknown> = {}
@@ -292,4 +292,13 @@ export class Codec {
       }
     }
   }
+}
+
+/**
+ * An Error of any realm: the isolated world's preload, the page and a vm context each have their own Error, so an error
+ * the acde modules throw into the preload is no `instanceof Error` there (and would lose its message, which is not an own
+ * enumerable property). The brand check tells them all apart from plain objects.
+ */
+export function isError(value: object): value is Error {
+  return value instanceof Error || Object.prototype.toString.call(value) === '[object Error]'
 }
