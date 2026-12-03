@@ -33,7 +33,7 @@
 `acdev-guest-<版本>.tar.gz` (两个架构的 acdevd 和客户机代理)、SDK `acde-api-<版本>.tar.gz`、`acdev` 命令行和安装器一起放进
 `dl.0x00.community/agentcomputer/acdev/<版本>/`. 版本号是提交在仓库里的那个: `Cargo.toml` 的 `[workspace.package]` (crates/hostwin 跟着走) 和
 `npm/package.json`, 两处必须一样. libacde 和它的 `acde-scene` 等小包保留自己的版本号 (blitz 要的是 `acde-scene` 0.1).
-发一版先单独提交新版本号 (`chore(release): <版本>`: 两处版本号). `acdev --version` 打印的是这个版本号 (`acde::program_version`).
+升号时改两份清单，并运行 `python3 scripts/cli/package-assets.py` 重生成内嵌 SDK 的版本，再用 `--check` 核对。把清单与新归档放进同一个发布提交 (`chore(release): <版本>`)。 `acdev --version` 打印的是这个版本号 (`acde::program_version`).
 SDK 随 acdev 一起发, 版本号也是 acdev 的: `dist.ts --sdk <版本>` 把它写进两份 SDK 拷贝 (命令行包里的 `lib/acde-api` 和
 `acde-api-<版本>.tar.gz`) 的 `package.json`, 源码里的 `vendor/libacde-next/acde-api` 不动; 工程里的 SDK 拷贝和 acdev 带的版本号不同时
 `acdev check` 提示更新, 靠的就是它每版都变. 页面资源和启动器已嵌进 acde 二进制, 没有单独的 `acde-host` 包和 `libexec/app`.
