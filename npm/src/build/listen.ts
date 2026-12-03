@@ -61,6 +61,26 @@ function prepare(port: number): string {
   return path
 }
 
+const EPHEMERAL = [49152, 65535] as const
+
+/**
+ * The port a listen on port 0 gets, as the system would pick one from the ephemeral range: one no socket of this app is
+ * at. Every such listen gets its own port (and socket), address() reports it, and the app can hand it to its pages or its
+ * other processes, which reach it at localhost:<port> like any other port of the app.
+ */
+function ephemeralPort(): number {
+  const [low, high] = EPHEMERAL
+  for (let tries = 0; tries < 64; tries++) {
+    const port = low + Math.floor(Math.random() * (high - low + 1))
+    try {
+      lstatSync(socketPath(port))
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return port
+    }
+  }
+  throw Object.assign(new Error('acdev: listen on port 0: no free port in the ephemeral range'), { code: 'EADDRINUSE' })
+}
+
 type Libc = {
   getsockname(fd: number, address: Uint8Array, length: Uint32Array): number
   setsockopt(fd: number, level: number, name: number, value: Int32Array, length: number): number
@@ -145,7 +165,8 @@ function onUnix(original: Fn, fallback: () => number): Fn {
   return function (this: unknown, ...args: unknown[]) {
     const options = args[0] as Options | null
     if (options === null || typeof options !== 'object' || options['unix'] != null) return original.apply(Bun, args)
-    const port = toPort(options['port']) ?? fallback()
+    const asked = toPort(options['port']) ?? fallback()
+    const port = asked === 0 ? ephemeralPort() : asked
     const path = prepare(port)
     const server = original.call(Bun, onSocket(options, path), ...args.slice(1)) as Options
     live.add(path)
@@ -264,6 +285,7 @@ function patchListen(proto: object): void {
       announce(mapped.port)
       return listenChannel(this, mapped)
     }
+    if (mapped.port === 0) mapped.port = ephemeralPort()
     const path = prepare(mapped.port)
     const server = this as NetServer & { address: Fn }
     delete (server as Partial<typeof server>).address
