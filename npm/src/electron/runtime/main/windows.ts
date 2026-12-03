@@ -48,6 +48,63 @@ interface Bounds {
   height: number
 }
 
+/**
+ * A window's frame, as Electron's WebFrameMain: what leads back to frames (top, framesInSubtree) and what is computed
+ * (url, origin) are getters on the class, as on Electron's native object, so walking the frame's own properties (a
+ * logger, ClojureScript's printer in Logseq) ends instead of going round top → frame → top.
+ */
+export class WebFrameMain {
+  readonly #contents: WebContents
+  readonly #url: () => string
+  readonly routingId = 1
+  readonly processId: number
+  readonly frameTreeNodeId = 1
+  readonly frameToken = 'main'
+  readonly name = ''
+  readonly parent = null
+  readonly frames: readonly WebFrameMain[] = []
+  readonly detached = false
+  readonly visibilityState = 'visible'
+
+  constructor(contents: WebContents, url: () => string) {
+    this.#contents = contents
+    this.#url = url
+    this.processId = contents.id
+  }
+
+  get url(): string {
+    return this.#url()
+  }
+
+  get origin(): string {
+    return Places.originOf(this.#url())
+  }
+
+  get top(): WebFrameMain {
+    return this
+  }
+
+  get framesInSubtree(): WebFrameMain[] {
+    return [this]
+  }
+
+  isDestroyed(): boolean {
+    return this.#contents.isDestroyed()
+  }
+
+  send(channel: string, ...args: unknown[]): void {
+    this.#contents.send(channel, ...args)
+  }
+
+  postMessage(channel: string, message: unknown, transfer?: unknown[]): void {
+    this.#contents.postMessage(channel, message, transfer as never)
+  }
+
+  executeJavaScript(code: string): Promise<unknown> {
+    return this.#contents.executeJavaScript(code)
+  }
+}
+
 export class WebContents extends (EventEmitter as unknown as new () => NodeEmitter) {
   readonly id: number
   readonly #window: BrowserWindow
@@ -72,18 +129,7 @@ export class WebContents extends (EventEmitter as unknown as new () => NodeEmitt
     this.#zoom = window.prefs.zoomFactor
     this.session = windows.session
     this.debugger = { attach: () => unsupported('webContents.debugger'), isAttached: () => false, detach() {}, sendCommand: async () => unsupported('webContents.debugger') }
-    const contents = this
-    this.mainFrame = {
-      get url() { return contents.getURL() },
-      get origin() { return Places.originOf(contents.getURL()) },
-      get top() { return contents.mainFrame },
-      get framesInSubtree() { return [contents.mainFrame] },
-      routingId: 1, processId: window.id, frameTreeNodeId: 1, frameToken: 'main', name: '', parent: null, frames: [], detached: false,
-      send: (channel: string, ...args: unknown[]) => contents.send(channel, ...args),
-      postMessage: (channel: string, message: unknown, transfer?: unknown[]) => contents.postMessage(channel, message, transfer),
-      executeJavaScript: (code: string) => contents.executeJavaScript(code),
-      isDestroyed: () => contents.isDestroyed(),
-    }
+    this.mainFrame = new WebFrameMain(this, () => this.getURL())
   }
 
   get browserWindow(): BrowserWindow {
@@ -1520,29 +1566,7 @@ body{display:flex;align-items:center;justify-content:center}p{opacity:.5}</style
 
   #frame(window: BrowserWindow, doc: Doc): object {
     const url = this.places.fileUrl(doc.url)
-    const contents = window.webContents
-    const frame = {
-      url,
-      origin: Places.originOf(url),
-      processId: window.id,
-      routingId: 1,
-      frameTreeNodeId: 1,
-      frameToken: 'main',
-      name: '',
-      top: null as unknown,
-      parent: null,
-      frames: [],
-      framesInSubtree: [] as unknown[],
-      detached: false,
-      visibilityState: 'visible',
-      isDestroyed: () => contents.isDestroyed(),
-      send: (channel: string, ...args: unknown[]) => contents.send(channel, ...args),
-      postMessage: (channel: string, message: unknown, transfer?: unknown[]) => contents.postMessage(channel, message, transfer),
-      executeJavaScript: (code: string) => contents.executeJavaScript(code),
-    }
-    frame.top = frame
-    frame.framesInSubtree = [frame]
-    return frame
+    return new WebFrameMain(window.webContents, () => url)
   }
 
   #of(doc: Doc): BrowserWindow | null {
