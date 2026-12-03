@@ -119,7 +119,33 @@ export class ElectronApp {
     ElectronApp.#copyResources(b.dir, resources)
     const archived = ElectronApp.archived(b.dir)
     const electron = ElectronApp.#packagedElectron(b.dir) ?? ElectronApp.#electronVersion(b.dir, b.pkg)
-    return { ...(await ElectronApp.#package(b, web, electron, archived ? 'archive' : 'folder')), resources }
+    const built = await ElectronApp.#package(b, web, electron, archived ? 'archive' : 'folder')
+    const label = typeof b.pkg['productName'] === 'string' ? null : ElectronApp.shownName(b.dir, b.pkg)
+    return { ...built, resources, app: { ...built.app, label: label ?? built.app.label } }
+  }
+
+  /**
+   * The name a packaged app shows in the Dock and the app list when its package.json has no productName (Obsidian's and
+   * MarkText's name only "obsidian" and "marktext"): the bundle's CFBundleDisplayName or CFBundleName, or on Windows the
+   * product executable's name. Electron's app.name stays the package's, since it names the app's data folder.
+   */
+  static shownName(dir: string, pkg: Readonly<Record<string, unknown>>): string | null {
+    const plist = join(dirname(dir), '..', 'Info.plist')
+    if (existsSync(plist)) {
+      const text = readFileSync(plist, 'utf8')
+      for (const key of ['CFBundleDisplayName', 'CFBundleName']) {
+        const found = new RegExp(`<key>${key}</key>\\s*<string>([^<]+)</string>`).exec(text)?.[1]?.trim()
+        if (found) return found
+      }
+    }
+    const name = typeof pkg['name'] === 'string' ? pkg['name'].toLowerCase() : null
+    if (!name) return null
+    try {
+      const exe = readdirSync(dirname(dirname(dir))).find((file) => file.toLowerCase() === `${name}.exe`)
+      return exe ? exe.slice(0, -4) : null
+    } catch {
+      return null
+    }
   }
 
   static archived(dir: string): boolean {
