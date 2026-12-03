@@ -191,6 +191,8 @@ jobs:
       - name: Exercise the native CLI and runtime
         if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: |
+          export ACDEV_ESBUILD
+          ACDEV_ESBUILD=$(bash scripts/release/bootstrap-esbuild.sh)
           tools=$(mktemp -d)
           for cmd in sh dirname readlink mktemp rm python3 git uname tar gzip cp mkdir touch ldd curl awk grep tr wc cut sha256sum xz zstd chmod ln mv ls basename ps cat sort; do
             ln -s "$(command -v "$cmd")" "$tools/$cmd"
