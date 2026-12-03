@@ -27,7 +27,7 @@ What a command found goes to stdout; "nothing found", errors and notes go to std
 acdev doctor [dir] [--json] [--online] [--fix [--yes]]
 ```
 
-Checks what `acdev dev` and `acdev test` need on this machine: acdev on PATH, Bun and Node.js, the runtime binary (found, runs, runs the contract level this acdev builds, is the release this acdev pairs with), the runtime binary's own checks (its `doctor`: the GPU, and on Linux the display), running `acdev dev` sessions and the approvals they wait for, the project in `dir` (default: the current directory; `acdev check`, this platform, its dependencies, `.acde/` in `.gitignore`), and the acdev skill for coding agents. See [Check the setup](../guide/doctor.md).
+Checks what `acdev dev` and `acdev test` need on this machine: acdev on PATH, Bun and Node.js, the runtime binary (found, runs, runs the contract level this acdev builds, is the release this acdev pairs with), the GPU the runtime picks (from one headless `acdev-win serve`) and on Linux the display, running `acdev dev` sessions and the approvals they wait for, the project in `dir` (default: the current directory; `acdev check`, this platform, its dependencies, `.acde/` in `.gitignore`), and the acdev skill for coding agents. See [Check the setup](../guide/doctor.md).
 
 | Option | Description |
 | --- | --- |

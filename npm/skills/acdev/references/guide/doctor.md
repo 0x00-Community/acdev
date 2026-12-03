@@ -68,7 +68,7 @@ A runtime that cannot draw is an error of the `gpu` check, with the same reason 
 error  gpu: the system has a GPU (card0, kernel driver xe) but no usable Vulkan driver was found: install the GPU's Vulkan driver (for example vulkan-intel, vulkan-radeon, nvidia-utils) or point VK_DRIVER_FILES at its ICD (wgpu: No suitable graphics adapter found; …)
 ```
 
-Install the driver (see [The runtime](../start/install.md#the-runtime)). With only a software driver (lavapipe), `gpu` is a warning: pages render on the CPU, and a page that animates the whole screen (a live wallpaper) shows only a few frames a second. When it works, the line names the GPU, the graphics API and the driver, such as `ok     gpu: Intel(R) Graphics (PTL) (Vulkan, integrated GPU, driver Intel open-source Mesa driver Mesa 26.2.5-arch3.1): drew a test frame in 41 ms`.
+Install the driver (see [The runtime](../start/install.md#the-runtime)). With only a software driver (lavapipe), `gpu` is a warning: pages render on the CPU, and a page that animates the whole screen (a live wallpaper) shows only a few frames a second. When it works, the line names the GPU, the graphics API and the driver, such as `ok     gpu: Intel(R) Graphics (PTL) (Vulkan, integrated GPU, driver Intel open-source Mesa driver Mesa 26.2.5-arch3.1): acdev-win serve started on it`.
 
 On Linux in a shell with no graphical session (over SSH, for example):
 
@@ -116,7 +116,7 @@ ok     acdev: X.Y.Z on Bun 1.4.4 (/Users/me/.acdev/versions/X.Y.Z)
 When `acdev dev` finds no runtime, its error ends with `(acdev doctor checks the whole setup)`. When the runtime exits before the session is ready, `acdev dev` prints the runtime's log line and then:
 
 ```text
-acdev: acdev runtime exited (1) before it was ready; acdev doctor checks the runtime, the GPU and this setup
+acdev: acdev-win exited (1) before it was ready; acdev doctor checks the runtime, the GPU and this setup
 ```
 
 ## In scripts and agents

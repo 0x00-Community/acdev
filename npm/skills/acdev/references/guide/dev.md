@@ -70,4 +70,4 @@ DevTools open in a browser profile of acdev's own, not your everyday one. `ACDEV
 
 `acdev dev` runs the runtime binary at `ACDEV_RUNTIME` (a path; when the file is not there, it stops with an error), otherwise the one the installer put next to acdev (`libexec/acdev-win` of the install); with neither it stops with an error. `acdev --version` shows which one it finds, and `acdev doctor` checks that it runs here; see [The runtime](../start/install.md#the-runtime) and [Check the setup](doctor.md).
 
-When acdev runtime exits before the session is ready (for example because it cannot use the GPU), `acdev dev` prints its log line, then `acdev: acdev runtime exited (1) before it was ready; acdev doctor checks the runtime, the GPU and this setup`, and exits with that code.
+When the runtime (`acdev-win`) exits before the session is ready (for example because it cannot use the GPU), `acdev dev` prints its log line (and the reason the runtime gave, as `acdev: acdev-win: <reason>`), then `acdev: acdev-win exited (1) before it was ready; acdev doctor checks the runtime, the GPU and this setup`, and exits with that code.

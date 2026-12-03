@@ -31,11 +31,11 @@ It exits with 1 when any check is an error. The last line sums up: `everything a
 
 A directory that is not an acde project skips the project checks (it is an error only when you named the directory).
 
-## The runtime's self-check
+## The runtime's checks
 
-`acdev runtime doctor` is part of the runtime; acdev doctor runs it and shows its lines as `runtime.*`. It checks:
+The runtime binary (`acdev-win`) has no check of its own; acdev doctor checks it from outside:
 
-- **GPU**: opens the GPU the way the host window does, draws a 16×16 picture and reads it back, so shader compilation (Metal, DXC, Vulkan), submission and readback have all run once. If only a CPU adapter is there (lavapipe), that is a warning: pages draw on the CPU and full-screen animation gets a few frames a second. On WSL the fix names `WGPU_ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER=1`, which lets wgpu use WSL's Vulkan driver. A driver that hangs is reported after 30 seconds instead of hanging the check.
+- **GPU**: acdev doctor starts `acdev-win serve --headless` once and reads the GPU adapter the runtime reports when it is ready (its window or headless screen and its compositor are up on that GPU), then ends it. If only a CPU adapter is there (lavapipe), that is a warning: pages draw on the CPU and full-screen animation gets a few frames a second. On WSL the fix names `WGPU_ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER=1`, which lets wgpu use WSL's Vulkan driver. A runtime that never says it is ready is reported after 60 seconds.
 - **Display** (Linux): whether there is a Wayland or X display; without one, `acdev dev` needs `--headless`.
 
 ## --fix
