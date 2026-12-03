@@ -14,7 +14,7 @@
 | `ACDEV_VM_ARCH` | The guest architecture for `acdev vm`: `x86_64` or `aarch64` (default: `aarch64` on arm64 hosts such as Apple silicon, else `x86_64`) |
 | `ACDEV_VM_CPUS` | How many CPUs `acdev vm start` gives the guest; default 4 |
 | `ACDEV_VM_MEMORY` | How much memory `acdev vm start` gives the guest, in QEMU's form (`8G`, `4096M`); default `8G` |
-| `ACDEV_VM_DIST` | Where `acdev vm fetch` downloads the guest disk images from; default acdev's own image server |
+| `ACDEV_VM_DIST` | Where `acdev vm fetch` downloads the guest disk images from; default `https://dl.0x00.community/agentcomputer/dopameos` |
 | `ACDEV_VM_PASSWORD` | The password `acdev vm provision` and `acdev test --vm` set for the guest's test user; default `dopame-dev` |
 | `ACDEV_DEVD` | The acdevd binary (the device daemon) `acdev vm start` puts in the guest; when the file is not there, acdev stops with an error. Default: the one the installer put next to acdev for the guest's architecture (`libexec/acdevd-<arch>`) |
 | `ACDEV_RUNTIME` | The runtime binary `acdev dev` and `acdev test` run: a path to the binary (not looked up on PATH; when the file is not there, acdev stops with an error). Unset: the one the installer put next to acdev, `libexec/acdev` of the install |

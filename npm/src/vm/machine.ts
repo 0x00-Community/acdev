@@ -61,7 +61,7 @@ export function defaultLink(platform: NodeJS.Platform): Link['kind'] {
 }
 
 export class Machine {
-  static readonly DIST = `${Pkgs.BASE}/iso`
+  static readonly DIST = `${Pkgs.BASE}/agentcomputer/dopameos`
   static readonly MOUNT_TAG = 'acdev'
   static readonly SHARE = '/mnt/acdev'
   readonly dir: string

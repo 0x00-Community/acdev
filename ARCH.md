@@ -235,7 +235,7 @@ acdev 是 Dopame 的开发仓库, 目标是多平台模拟器. 它由三块组�
 | `ACDEV_VM_ARCH` | `x86_64` / `aarch64` |
 | `ACDEV_VM_CPUS` | CPU 数, 默认 4 |
 | `ACDEV_VM_MEMORY` | 内存, 默认 `8G` |
-| `ACDEV_VM_DIST` | 客户机镜像的下载站 |
+| `ACDEV_VM_DIST` | 客户机镜像的下载站, 默认 `https://dl.0x00.community/agentcomputer/dopameos` |
 | `ACDEV_VM_PASSWORD` | 测试用户的密码, 默认 `dopame-dev` |
 | `ACDEV_QEMU_DIR` | QEMU 所在目录, 比 `PATH` 先找 |
 | `ACDEV_DEVD` | 放进客户机的 acdevd 二进制 |

@@ -9,12 +9,12 @@
 `logs/` (`serial.log` 串口、`qemu.log` QEMU 自己的输出、`qemu.cmd` 实际的命令行). 一个目录一台客户机, `start` 前看 `qemu.pid`,
 已有在跑的就报错. 同一目录同时只能有一台客户机, 起之前先 `acdev vm status`.
 
-`fetch` 取最新发布的系统 (`Machine.DIST` = `https://dl.0x00.community/iso`, `ACDEV_VM_DIST` 可换):
+`fetch` 取最新发布的系统 (`Machine.DIST` = `https://dl.0x00.community/agentcomputer/dopameos`, `ACDEV_VM_DIST` 可换; 1.x 的镜像只放这个前缀, 和 2.0 线发布的镜像分开, 互不覆盖):
 磁盘镜像是 `latest-qcow2` 指的那个 (约 1.7 GB), 下载站上没有或比 ISO 旧时从 ISO 装出来 (见下「从 ISO 装出镜像」). 边下边算 SHA-256, 和 `.sha256` 对不上就删掉报错. 镜像是 acinstall 整盘装好的系统 (UEFI、systemd-boot、
 根在 acfs、内核 `linux-ackernel`), 装了 qemu-guest-agent, 启动后 greetd 在 tty1 起 acdes 的登录页. 用户 `dopame` 的密码是
 os CI 的 secret, 用不着: 所有操作经 guest agent 以 root 跑.
 
-**从 ISO 装出镜像** (`src/vm/image/install.ts`, `image/fetch.ts`): os 的 `scripts/publish-iso.sh` 只往下载站发 ISO 并更新 `iso/latest`, 不发 qcow2 和 `latest-qcow2` (没有这个指针时当作没有镜像).
+**从 ISO 装出镜像** (`src/vm/image/install.ts`, `image/fetch.ts`): os 的 `scripts/publish-iso.sh` 只往下载站发 ISO 并更新 `latest`, 不发 qcow2 和 `latest-qcow2` (没有这个指针时当作没有镜像).
 `fetch` 先比两个指针里文件名的时间戳 (`dopameos-<YYYYMMDDTHHMMSSZ>-<架构>`): 镜像不比 ISO 旧就照旧下载镜像; ISO 更新时下载 ISO (同样核对
 `.sha256`), 在一台自己的虚拟机里把它装成 `images/<ISO 名>.from-iso.qcow2`, 同一个 ISO 只装一次 (文件在就直接用), 装好后删掉 ISO. `--from-iso` /
 `--qcow2` 强制走其中一条. 做法照 os 仓 `image/from-iso.sh` (那里是 CI 出云镜像用的), 收进 acdev, 运行时不依赖 os 仓、python3 或 dash:
