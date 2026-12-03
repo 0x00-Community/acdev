@@ -289,6 +289,60 @@ function patchListen(proto: object): void {
   }
 }
 
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '::1', '[::1]', '0.0.0.0', '::'])
+
+/**
+ * The socket this app serves a loopback port on, if it does: a connection from the app's own processes to
+ * 127.0.0.1:<port> (a worker's health check, one backend process calling another) goes where the listen went, since the
+ * port itself is not bound. Ports no process of the app serves stay TCP, so local services of the machine still answer.
+ */
+export function servedSocket(host: unknown, port: unknown): string | null {
+  const name = typeof host === 'string' && host ? host.toLowerCase() : 'localhost'
+  if (!LOOPBACK.has(name)) return null
+  let number: number | undefined
+  try {
+    number = toPort(port)
+  } catch {
+    return null
+  }
+  if (!number) return null
+  try {
+    const path = socketPath(number)
+    return lstatSync(path).isSocket() ? path : null
+  } catch {
+    return null
+  }
+}
+
+/** net.Socket#connect, which net.connect, http's agents, tls.connect and Node's fetch all end in, in its three forms. */
+function patchConnect(): void {
+  const proto = net.Socket.prototype as unknown as { connect: Fn }
+  const connect = proto.connect
+  proto.connect = function (this: unknown, ...args: unknown[]) {
+    // net.connect hands over its arguments already normalized, as one array [options, cb]
+    const list = Array.isArray(args[0]) ? (args[0] as unknown[]) : args
+    const first = list[0]
+    const cb = list.find((arg) => typeof arg === 'function')
+    let path: string | null = null
+    let options: Options | null = null
+    if (first !== null && typeof first === 'object') {
+      const o = first as Options
+      if (o['path'] == null) {
+        path = servedSocket(o['host'] ?? o['hostname'], o['port'])
+        if (path) {
+          options = { ...o, path }
+          for (const key of ['host', 'hostname', 'port', 'family', 'localAddress', 'localPort', 'lookup', 'autoSelectFamily']) delete options[key]
+        }
+      }
+    } else if (typeof first === 'number' || (typeof first === 'string' && first !== '' && Number(first) >= 0)) {
+      path = servedSocket(typeof list[1] === 'string' ? list[1] : undefined, first)
+      if (path) options = { path }
+    }
+    if (!options) return connect.apply(this, args)
+    return connect.apply(this, cb ? [options, cb] : [options])
+  }
+}
+
 function patchUdp(): void {
   const proto = dgram.Socket.prototype as unknown as { bind: Fn }
   const bind = proto.bind
@@ -403,5 +457,6 @@ if (!global[INSTALLED]) {
   patchBun()
   if (typeof Bun === 'undefined') process.setSourceMapsEnabled?.(true)
   for (const Server of [net.Server, http.Server, https.Server, tls.Server]) patchListen(Server.prototype)
+  if (!channelMode(process.env, typeof Bun !== 'undefined')) patchConnect()
   patchUdp()
 }
