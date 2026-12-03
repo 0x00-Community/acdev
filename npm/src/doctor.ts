@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import type { Readable } from 'node:stream'
 import { createRequire } from 'node:module'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { API_LEVEL } from './manifest/index.ts'
@@ -21,6 +22,7 @@ import { up } from './paths.ts'
 import { Pkgs } from './pkgs.ts'
 import { PackageManager } from './pm.ts'
 import { Runtime, type SpawnOptions } from './session/runtime.ts'
+import { Serve, type Ready } from './session/serve.ts'
 import { Sessions, type Session } from './session/sessions.ts'
 import { Skills } from './skills.ts'
 import { Versions } from './versions.ts'
@@ -64,18 +66,6 @@ export interface FixOptions {
 export interface DoctorOptions {
   readonly dir?: string
   readonly online?: boolean
-}
-
-interface RuntimeCheck {
-  readonly id: string
-  readonly title: string
-  readonly status: Status
-  readonly summary: string
-  readonly fix: string | null
-}
-
-interface RuntimeReport {
-  readonly checks: readonly RuntimeCheck[]
 }
 
 type Available = Readonly<Record<'bun' | 'node', string | null>>
@@ -209,41 +199,79 @@ export class Doctor {
       `level ${API_LEVEL} on both sides (acdev runtime ${version}, SDK ${sdk})`)
   }
 
-  static async selfCheck(acdert: string, probe: RuntimeProbe, reinstall: Repair | null = null): Promise<Check[]> {
-    const help = await Runtime.capture([acdert, '--help'], { timeout: Doctor.HELP_MS })
-    if (!/^\s*(?:acdev-win|acdev|acdert) doctor\b/m.test(help.stdout)) {
-      const name = /^acdert /.test(probe.said) ? 'acdert' : 'acdev runtime'
+  static async selfCheck(acdevWin: string, probe: RuntimeProbe, reinstall: Repair | null = null): Promise<Check[]> {
+    const help = await Runtime.capture([acdevWin, '--help'], { timeout: Doctor.HELP_MS })
+    if (!/\bserve\b/.test(help.stdout)) {
+      const name = /^(acdev-win|acdert) /.exec(probe.said)?.[1] ?? 'acdev runtime'
       const version = /^(?:acdev-win|acdev|acdert) (\S+) /.exec(probe.said)?.[1] ?? 'unknown'
       const sdk = Versions.sdk()
-      const fix = version === sdk ? `use a newer build of acdev runtime: this one was built before ${name} doctor`
+      const fix = version === sdk ? 'use a newer build of acdev runtime: this one was built before acdev-win serve'
         : Doctor.pairFix(sdk)
       const old = Doctor.warn('runtime', 'runtime check',
-        `${name} ${version} cannot check itself (it has no ${name} doctor), so its GPU and host files were not ` +
-        'checked', fix)
+        `${name} ${version} has no serve, so its GPU was not checked`, fix)
       return [version === sdk ? old : Doctor.mend(old, reinstall)]
     }
-    const ran = await Runtime.capture([acdert, 'doctor', '--json'], { timeout: Doctor.RUNTIME_MS })
-    if (ran.timedOut)
-      return [Doctor.error('runtime', 'runtime check',
-        `acdev runtime doctor did not finish within ${Doctor.RUNTIME_MS / 1000} s`)]
-    let report: RuntimeReport
-    try {
-      report = JSON.parse(ran.stdout) as RuntimeReport
-      if (!Array.isArray(report.checks)) throw new Error('no checks')
-    } catch {
-      const said = ran.error ?? (ran.stderr.trim().split(/\r?\n/).at(-1) || `exit code ${ran.code}`)
-      return [Doctor.error('runtime', 'runtime check', `acdev runtime doctor gave no report: ${said}`)]
+    return [...Doctor.display(), await Doctor.gpu(acdevWin)]
+  }
+
+  static display(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): Check[] {
+    if (platform !== 'linux') return []
+    if (Runtime.noDisplay(env, platform)) {
+      return [Doctor.warn('runtime.display', 'display', 'neither WAYLAND_DISPLAY nor DISPLAY is set, so acdev dev cannot open a host '
+        + 'window here', 'run acdev dev --headless, or run it inside a graphical session')]
     }
-    return report.checks.map((check) => {
-      const mapped: Check = {
-        id: `runtime.${check.id}`,
-        title: check.title,
-        status: Doctor.STATUSES.includes(check.status) ? check.status : 'error',
-        summary: check.summary,
-        ...(check.fix && { fix: check.fix }),
+    const place = env['WAYLAND_DISPLAY'] ? `WAYLAND_DISPLAY=${env['WAYLAND_DISPLAY']}` : `DISPLAY=${env['DISPLAY']}`
+    return [Doctor.ok('runtime.display', 'display', `host windows can open here (${place})`)]
+  }
+
+  static readonly GPU_APIS: Readonly<Record<string, string>> = { metal: 'Metal', vulkan: 'Vulkan', dx12: 'Direct3D 12', gl: 'OpenGL' }
+  static readonly GPU_KINDS: Readonly<Record<string, string>> = {
+    IntegratedGpu: 'integrated GPU', DiscreteGpu: 'discrete GPU', VirtualGpu: 'virtual GPU', Cpu: 'CPU', Other: 'GPU',
+  }
+
+  static async gpu(acdevWin: string, timeout = Doctor.RUNTIME_MS): Promise<Check> {
+    const argv = [acdevWin, 'serve', '--headless', '--control-fd', String(Serve.CONTROL_FD)]
+    const child = Runtime.spawn(argv, { env: Serve.env(process.env), stdio: ['ignore', 'ignore', 'pipe', 'pipe'] })
+    let stderr = ''
+    child.process.stderr!.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk))
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const late = new Promise<'late'>((resolve) => (timer = setTimeout(() => resolve('late'), timeout)))
+    try {
+      const control = child.process.stdio[Serve.CONTROL_FD] as Readable
+      const said = await Promise.race([Serve.ready(control), late])
+      if (said === 'late') {
+        return Doctor.error('runtime.gpu', 'gpu', `acdev-win serve --headless did not say it was ready within ${timeout / 1000} s`,
+          'update the GPU driver, or restart the machine if the GPU hangs')
       }
-      return check.id === 'host' ? Doctor.mend(mapped, reinstall) : mapped
-    })
+      if (said === null) {
+        const code = await child.exited.catch(() => null)
+        const last = stderr.trim().split(/\r?\n/).at(-1)
+        return Doctor.error('runtime.gpu', 'gpu', `acdev-win serve --headless exited (${code}) before it was ready${last ? `: ${last}` : ''}`)
+      }
+      if (!said.ready) return Doctor.error('runtime.gpu', 'gpu', said.error, 'update the GPU driver (on Linux its Vulkan driver), or run on a machine with a GPU')
+      return Doctor.gpuCheck(said)
+    } finally {
+      clearTimeout(timer)
+      Runtime.killTree(child)
+      await Promise.race([child.exited.catch(() => undefined), new Promise((resolve) => setTimeout(resolve, Runtime.KILL_MS))])
+    }
+  }
+
+  static gpuCheck(ready: Ready): Check {
+    const { gpu } = ready
+    const api = Doctor.GPU_APIS[gpu.backend] ?? gpu.backend
+    const kind = Doctor.GPU_KINDS[gpu.type] ?? 'GPU'
+    const driver = [gpu.driver, gpu.driverInfo].filter(Boolean).join(' ')
+    const name = `${gpu.name} (${api}, ${kind}${driver ? `, driver ${driver}` : ''})`
+    if (gpu.type !== 'Cpu') return Doctor.ok('runtime.gpu', 'gpu', `${name}: acdev-win serve started on it`)
+    let release = ''
+    try {
+      release = readFileSync('/proc/sys/kernel/osrelease', 'utf8')
+    } catch {}
+    const fix = release.toLowerCase().includes('microsoft')
+      ? 'on WSL, WGPU_ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER=1 uses the GPU through Dozen (Vulkan on Direct3D 12, not a conformant driver)'
+      : 'install or update the GPU\'s driver (on Linux its Vulkan driver), or run on a machine with a GPU'
+    return Doctor.warn('runtime.gpu', 'gpu', `${name}: this is a software adapter, so pages render on the CPU and animate slowly`, fix)
   }
 
   static async sessions(): Promise<Check[]> {

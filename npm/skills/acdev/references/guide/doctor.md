@@ -12,7 +12,7 @@ ok     PATH: acdev on PATH is this one (/Users/me/.acdev/bin/acdev)
 ok     Bun and Node.js: Bun 1.4+ at /Users/me/.bun/bin/bun; Node.js 22.3+ at /opt/homebrew/bin/node
 ok     runtime: acdev-win X.Y.Z (contract level 1) at /Users/me/.acdev/versions/X.Y.Z/libexec/acdev-win (installed next to acdev)
 ok     contract level: level 1 on both sides (acdev runtime X.Y.Z, SDK X.Y.Z)
-ok     gpu: Apple M3 Pro (Metal, integrated GPU): drew a test frame in 38 ms
+ok     gpu: Apple M3 Pro (Metal, integrated GPU): acdev-win serve started on it
 ok     acdev dev sessions: none running
 ok     project: notes, app (acde.config.jsonc): acdev check finds nothing wrong
 ok     platform: macos (desktop, standalone) has every required capability
@@ -42,7 +42,7 @@ The last line counts errors and warnings. The exit code is 1 when any check is a
 | `Bun and Node.js` | Bun 1.4+ and Node.js 22.3+ on PATH; `acdev test` and projects that use bun need Bun |
 | `runtime` | The runtime binary `acdev dev` would run (`ACDEV_RUNTIME`, else `libexec/acdev-win` of the install), and whether it runs |
 | `contract level` | Whether the runtime runs the contract level this acdev builds, and whether it is the release this acdev pairs with |
-| `gpu`, `display` | The runtime binary's own check (`libexec/acdev-win doctor`): the GPU (it draws a small frame and reads it back), and on Linux whether a host window can open |
+| `gpu`, `display` | The GPU the runtime picks: `acdev doctor` starts `acdev-win serve --headless` once and reads the adapter it reports when it is ready (a software adapter is a warning); and on Linux whether a host window can open (`WAYLAND_DISPLAY` or `DISPLAY`) |
 | `acdev dev sessions`, `approval` | The running `acdev dev` sessions, and every camera or microphone prompt that waits for an answer |
 | `project` | `acdev check` of the project |
 | `platform` | Whether this platform has every capability the project's apps require |
@@ -132,6 +132,6 @@ acdev: acdev runtime exited (1) before it was ready; acdev doctor checks the run
 }
 ```
 
-`ok` is false when a check is an error. A check that `--fix` can repair carries `"repair": {"action", "target", "ask", "does"}` (`ask` is true for the fixes that ask first), and with `--fix` the object also has `"fixed": [{"repair", "result", "said"}]`, `result` being `fixed`, `failed` or `skipped`; the progress lines then go to stderr. The ids are `acdev`, `path`, `runtimes`, `runtime.binary` (the runtime binary; its title is `runtime`), `contract`, `runtime` (when the runtime's own check cannot run), `runtime.host`, `runtime.gpu`, `runtime.display`, `sessions`, `approval`, `project`, `platform`, `dependencies`, `gitignore`, `skill` and `latest`; `fix` is left out when there is none. The MCP server has the same check as its `doctor` tool, and the fixes that do not ask as `doctor_fix` (it names the others and leaves them to the user); see [MCP](mcp.md).
+`ok` is false when a check is an error. A check that `--fix` can repair carries `"repair": {"action", "target", "ask", "does"}` (`ask` is true for the fixes that ask first), and with `--fix` the object also has `"fixed": [{"repair", "result", "said"}]`, `result` being `fixed`, `failed` or `skipped`; the progress lines then go to stderr. The ids are `acdev`, `path`, `runtimes`, `runtime.binary` (the runtime binary; its title is `runtime`), `contract`, `runtime` (when the runtime has no `serve` to check with), `runtime.gpu`, `runtime.display`, `sessions`, `approval`, `project`, `platform`, `dependencies`, `gitignore`, `skill` and `latest`; `fix` is left out when there is none. The MCP server has the same check as its `doctor` tool, and the fixes that do not ask as `doctor_fix` (it names the others and leaves them to the user); see [MCP](mcp.md).
 
-The runtime's part also runs on its own: the runtime binary's `doctor` (`libexec/acdev-win doctor`, or `libexec/acdev-win doctor --json`, in the install directory), with the same exit codes.
+The runtime binary has no check of its own: everything here runs in `acdev doctor`.

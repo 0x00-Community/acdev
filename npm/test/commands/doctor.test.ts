@@ -82,28 +82,31 @@ describe('acdev doctor', () => {
       `warn   contract level: level ${API_LEVEL} on both sides, but acdev ${Versions.acde()} is built with SDK ${Versions.sdk()}, ` +
       `which pairs with acdev runtime ${Versions.sdk()} and this one is 0.0.0`,
     )
-    expect(line(ran.stdout, 'host files')).toBe('ok     host files: /fake/app/dist')
-    expect(line(ran.stdout, 'gpu')).toBe('ok     gpu: Fake GPU (Metal, integrated GPU): drew a test frame in 1 ms')
+    expect(line(ran.stdout, 'gpu')).toBe('ok     gpu: Fake GPU (Metal, integrated GPU): acdev-win serve started on it')
     expect(line(ran.stdout, 'project')).toBe('ok     project: alpha, app (acde.config.jsonc): acdev check finds nothing wrong')
     expect(line(ran.stdout, 'acdev dev sessions')).toBe('ok     acdev dev sessions: none running')
     expect(ran.code).toBe(0)
   }, 60_000)
 
-  test('what acdert doctor finds wrong is an error of acdev doctor; an acdert without it is a warning', async () => {
+  test('the GPU comes from one headless serve: not ready is an error, a CPU adapter a warning, a runtime without serve a warning', async () => {
     const s = standIn()
     const gpu = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'gpu' })
     expect(gpu.code).toBe(1)
     expect(line(gpu.stdout, 'gpu')).toBe('error  gpu: no usable Metal driver was found')
-    expect(fixAfter(gpu.stdout, 'gpu')).toBe('update the GPU driver')
+    expect(fixAfter(gpu.stdout, 'gpu')).toBe('update the GPU driver (on Linux its Vulkan driver), or run on a machine with a GPU')
+    const started = readFileSync(s.env['FAKE_ACDERT_LOG']!, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as { bare?: string[]; ours?: string[] })
+      .find((entry) => entry.bare)!
+    expect(started.bare).toEqual(['--headless', '--control-fd', '3'])
+    expect(started.ours).toEqual([])
+    const cpu = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'cpu' })
+    expect(line(cpu.stdout, 'gpu'))
+      .toBe('warn   gpu: Fake GPU (Metal, CPU): this is a software adapter, so pages render on the CPU and animate slowly')
     const old = await doctor([], s.project, s.env)
     expect(old.code).toBe(0)
-    expect(line(old.stdout, 'runtime check')).toBe(
-      'warn   runtime check: acdert 0.0.0 cannot check itself (it has no acdert doctor), so its GPU and host files were not checked',
-    )
+    expect(line(old.stdout, 'runtime check')).toBe('warn   runtime check: acdert 0.0.0 has no serve, so its GPU was not checked')
     const garbage = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'garbage' })
     expect(garbage.code).toBe(1)
-    expect(line(garbage.stdout, 'runtime check'))
-      .toBe('error  runtime check: acdev runtime doctor gave no report: acdert doctor: it broke')
+    expect(line(garbage.stdout, 'gpu')).toBe('error  gpu: acdev-win serve --headless exited (3) before it was ready: acdert: it broke')
   }, 60_000)
 
   test('a runtime of another contract level is an error: acdev dev would refuse it', async () => {
@@ -123,10 +126,11 @@ describe('acdev doctor', () => {
     expect(ran.code).toBe(1)
     const report = JSON.parse(ran.stdout) as { ok: boolean; checks: Check[] }
     expect(report.ok).toBe(false)
-    const ids = ['acdev', 'runtime.binary', 'contract', 'runtime.host', 'runtime.gpu', 'project']
+    const ids = ['acdev', 'runtime.binary', 'contract', 'runtime.gpu', 'project']
     expect(report.checks.map((check) => check.id)).toEqual(expect.arrayContaining(ids))
     expect(report.checks.find((check) => check.id === 'runtime.gpu')).toEqual({
-      id: 'runtime.gpu', title: 'gpu', status: 'error', summary: 'no usable Metal driver was found', fix: 'update the GPU driver',
+      id: 'runtime.gpu', title: 'gpu', status: 'error', summary: 'no usable Metal driver was found',
+      fix: 'update the GPU driver (on Linux its Vulkan driver), or run on a machine with a GPU',
     })
   }, 60_000)
 

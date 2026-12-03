@@ -360,21 +360,9 @@ if (process.argv[2] === '--version') {
 
 const DOCTOR = process.env['FAKE_ACDERT_DOCTOR']
 if (process.argv[2] === '--help') {
-  console.log('usage: acdert [app <id> | desktop <id|dir>] [options]')
-  if (DOCTOR) console.log('       acdert doctor [--json]')
+  console.log(DOCTOR ? 'usage: acdert serve [<config file> | --config-stdin] [--control-fd N] [--<setting> ...]'
+    : 'usage: acdert [app <id> | desktop <id|dir>] [options]')
   process.exit(0)
-}
-if (process.argv[2] === 'doctor' && DOCTOR) {
-  if (DOCTOR === 'garbage') {
-    console.error('acdert doctor: it broke')
-    process.exit(3)
-  }
-  const gpu = DOCTOR === 'gpu'
-    ? { id: 'gpu', title: 'gpu', status: 'error', summary: 'no usable Metal driver was found', fix: 'update the GPU driver' }
-    : { id: 'gpu', title: 'gpu', status: 'ok', summary: 'Fake GPU (Metal, integrated GPU): drew a test frame in 1 ms', fix: null }
-  const host = { id: 'host', title: 'host files', status: 'ok', summary: '/fake/app/dist', fix: null }
-  console.log(JSON.stringify({ acdert: '0.0.0', level: API_LEVEL, platform: process.platform, exe: process.argv[1], checks: [host, gpu] }))
-  process.exit(gpu.status === 'error' ? 1 : 0)
 }
 if (process.argv[2] !== 'serve') {
   console.error(`fake acdert: ${process.argv[2] ?? 'nothing'} is not serve`)
@@ -413,6 +401,22 @@ if (process.env['FAKE_ACDERT_FAILS']) {
   console.error('web layer unavailable: fake acdert has no GPU')
   say({ ready: false, pid: process.pid, error: 'web layer unavailable: fake acdert has no GPU' })
   process.exit(1)
+}
+
+const GPU = { name: 'Fake GPU', backend: 'metal', type: DOCTOR === 'cpu' ? 'Cpu' : 'IntegratedGpu', driver: '', driverInfo: '', vendor: 0, device: 0 }
+if (settings['dev'] === undefined && !target) {
+  record({ bare: process.argv.slice(3), ours: Object.keys(process.env).filter((k) => /^ACDEV?_/i.test(k)) })
+  if (DOCTOR === 'garbage') {
+    console.error('acdert: it broke')
+    process.exit(3)
+  }
+  if (DOCTOR === 'gpu') {
+    say({ ready: false, pid: process.pid, error: 'no usable Metal driver was found' })
+    process.exit(1)
+  }
+  say({ ready: true, pid: process.pid, version: '0.0.0', protocol: 1, dev: null, cdp: null, headless: !!settings['headless'],
+    screen: { width: 1440, height: 900, scale: 1 }, gpu: GPU })
+  await new Promise(() => {})
 }
 
 const ISOLATION = ['HOME', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME']
@@ -487,7 +491,7 @@ setTimeout(() => {
     say({
       ready: true, pid: process.pid, version: '0.0.0', protocol: 1, dev: endpoint, cdp: null, headless: !!settings['headless'],
       screen: { width: 1440, height: 900, scale: 1 },
-      gpu: { name: 'Fake GPU', backend: 'metal', type: 'IntegratedGpu', driver: '', driverInfo: '', vendor: 0, device: 0 },
+      gpu: GPU,
     })
   })
 }, Number(process.env['FAKE_ACDERT_LISTEN_MS'] ?? 0))
