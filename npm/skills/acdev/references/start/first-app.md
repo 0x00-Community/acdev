@@ -31,6 +31,8 @@ Available templates:
 
 Framework templates run the latest version of the framework's scaffolding tool through your package manager, then add `acde.config.jsonc`.
 
+`npm create acde`, `bun create acde`, `pnpm create acde` and `yarn create acde` run `acdev new` with the same arguments. If acdev is not installed, they offer to run the installer in a terminal; otherwise they print the install command and exit with code 1.
+
 ## Run
 
 `acdev dev` runs your app in the runtime, which the installer set up next to acdev. `acdev doctor` checks that it is there and works on this machine; see [The runtime](install.md#the-runtime).
