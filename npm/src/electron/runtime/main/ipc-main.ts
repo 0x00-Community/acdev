@@ -41,6 +41,8 @@ export class IpcMain extends (EventEmitter as unknown as new () => NodeEmitter) 
     try {
       return await handler(event, ...args)
     } catch (error) {
+      // as Electron does: the main process prints the handler's own error with its stack; the renderer only gets the message
+      console.error(`Error occurred in handler for '${channel}':`, error)
       const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error)
       throw new Error(`Error invoking remote method '${channel}': ${message}`)
     }

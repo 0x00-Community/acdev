@@ -1,3 +1,4 @@
+import { inspect } from 'node:util'
 import { App } from './app.ts'
 import type { ShimConfig } from './config.ts'
 import { DELIVER, INVOKE, IpcMain } from './ipc-main.ts'
@@ -223,8 +224,10 @@ export async function start(config: ShimConfig): Promise<void> {
   process.argv = packagedArgv(process.argv)
   const electron = electronModule(config)
   ;(globalThis as Record<symbol, unknown>)[Symbol.for(GLOBAL)] = electron
-  process.on('uncaughtException', (error) => note(`uncaught exception in the main process: ${error.stack ?? error}`))
-  process.on('unhandledRejection', (reason) => note(`unhandled rejection in the main process: ${(reason as Error)?.stack ?? reason}`))
+  // what Node prints for them: an Error's stack, anything else inspected (a refusal is a plain object, not "[object Object]")
+  const shown = (value: unknown) => (value instanceof Error && value.stack ? value.stack : inspect(value))
+  process.on('uncaughtException', (error) => note(`uncaught exception in the main process: ${shown(error)}`))
+  process.on('unhandledRejection', (reason) => note(`unhandled rejection in the main process: ${shown(reason)}`))
   const main = path.resolve(config.appPath, config.main)
   if (!support.modules && support.asar.split(main))
     throw new Error(`[electron] the app is in ${config.appPath}, an asar archive; loading modules from an archive needs Node.js 22.15 or later (module.registerHooks)`)
