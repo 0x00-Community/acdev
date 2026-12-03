@@ -1,17 +1,6 @@
 #[cfg(any(target_os = "macos", test))]
-const TITLE: &str = "ACDE_NOTIFY_TITLE";
-#[cfg(any(target_os = "macos", test))]
-const BODY: &str = "ACDE_NOTIFY_BODY";
-#[cfg(any(target_os = "macos", test))]
-const SUBTITLE: &str = "ACDE_NOTIFY_SUBTITLE";
-
-#[cfg(any(target_os = "macos", test))]
-const READ: &str = "ObjC.import('Foundation'); const env = $.NSProcessInfo.processInfo.environment; \
-const text = (name) => { const value = env.objectForKey(name); return value.isNil() ? '' : value.js };";
-
-#[cfg(any(target_os = "macos", test))]
 const SHOW: &str = "const app = Application.currentApplication(); app.includeStandardAdditions = true; \
-app.displayNotification(text('ACDE_NOTIFY_BODY'), { withTitle: text('ACDE_NOTIFY_TITLE'), subtitle: text('ACDE_NOTIFY_SUBTITLE') });";
+app.displayNotification(body, { withTitle: title, subtitle });";
 
 #[cfg(any(target_os = "macos", test))]
 fn clean(text: &str) -> String {
@@ -21,7 +10,8 @@ fn clean(text: &str) -> String {
 #[cfg(any(target_os = "macos", test))]
 fn osascript(action: &str, title: &str, body: &str, subtitle: &str) -> std::process::Command {
     let mut command = std::process::Command::new("/usr/bin/osascript");
-    command.args(["-l", "JavaScript", "-e", &format!("{READ} {action}")]).env(TITLE, clean(title)).env(BODY, clean(body)).env(SUBTITLE, clean(subtitle));
+    let script = format!("function run(argv) {{ const [title, body, subtitle] = argv; {action} }}");
+    command.args(["-l", "JavaScript", "-e", &script, "--", &clean(title), &clean(body), &clean(subtitle)]);
     command
 }
 
@@ -110,24 +100,23 @@ mod tests {
     ];
 
     #[test]
-    fn osascript_arguments_never_carry_page_text() {
+    fn osascript_takes_page_text_only_as_arguments_after_the_script() {
         for text in HOSTILE {
             let command = osascript(SHOW, text, text, text);
             let args: Vec<_> = command.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
-            assert_eq!(args.len(), 4);
+            assert_eq!(args.len(), 8);
             assert_eq!(&args[..3], ["-l", "JavaScript", "-e"]);
-            assert_eq!(args[3], format!("{READ} {SHOW}"));
-            let envs: Vec<_> = command.get_envs().filter_map(|(k, v)| Some((k.to_string_lossy().into_owned(), v?.to_string_lossy().into_owned()))).collect();
-            for name in [TITLE, BODY, SUBTITLE] {
-                assert!(envs.iter().any(|(k, v)| k == name && *v == clean(text)), "{name} for {text:?}");
-            }
+            assert_eq!(args[3], format!("function run(argv) {{ const [title, body, subtitle] = argv; {SHOW} }}"));
+            assert_eq!(args[4], "--");
+            assert_eq!(&args[5..], [clean(text), clean(text), clean(text)]);
+            assert_eq!(command.get_envs().count(), 0);
         }
     }
 
     #[cfg(target_os = "macos")]
     #[test]
     fn osascript_reads_the_text_back_unchanged() {
-        let echo = "JSON.stringify([text('ACDE_NOTIFY_TITLE'), text('ACDE_NOTIFY_BODY'), text('ACDE_NOTIFY_SUBTITLE')])";
+        let echo = "return JSON.stringify([title, body, subtitle])";
         let _ = std::fs::remove_file("/tmp/acde-notify-pwned");
         for text in HOSTILE {
             let out = osascript(echo, text, "body", "subtitle").output().expect("osascript");

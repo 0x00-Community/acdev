@@ -307,15 +307,13 @@ enum Fault {
 }
 
 impl Fault {
-    /// `ACDE_HOST_FAULT=<fault>[:<ms>]`: the fault, and when to inject it (that long after the compositor starts; without a
-    /// delay, at the third frame).
-    fn from_env() -> Option<(Self, Option<Duration>)> {
-        let value = std::env::var("ACDE_HOST_FAULT").ok()?;
+    fn given() -> Option<(Self, Option<Duration>)> {
+        let value = crate::settings::get().fault.clone()?;
         let (name, delay) = match value.split_once(':') {
             Some((name, ms)) => match ms.parse::<u64>() {
                 Ok(ms) => (name.to_owned(), Some(Duration::from_millis(ms))),
                 Err(_) => {
-                    log::warn!("ACDE_HOST_FAULT: {ms} is not a delay in milliseconds");
+                    log::warn!("host fault: {ms} is not a delay in milliseconds");
                     return None;
                 }
             },
@@ -326,7 +324,7 @@ impl Fault {
             "lost" => Self::Lost,
             "panic" => Self::Panic,
             other => {
-                log::warn!("ACDE_HOST_FAULT: unknown fault {other}");
+                log::warn!("host fault: unknown fault {other}");
                 return None;
             }
         };
@@ -398,10 +396,10 @@ fn configuration(gpu: &Gpu, surface: &wgpu::Surface<'static>, size: (u32, u32)) 
 pub(crate) fn start(gpu: Arc<Gpu>, surface: Option<wgpu::Surface<'static>>, size: (u32, u32)) -> Result<(Compositor, JoinHandle<()>), String> {
     let size = (size.0.max(1), size.1.max(1));
     let Parts { output, offscreen, layout, shadows, nines, composer } = parts(&gpu, surface, size)?;
-    let dump = std::env::var_os("ACDE_HOST_DUMP").map(PathBuf::from);
+    let dump = crate::settings::get().dump.clone();
     let (tx, rx) = mpsc::channel();
     let pages = HashMap::new();
-    let (fault, fault_due) = match Fault::from_env() {
+    let (fault, fault_due) = match Fault::given() {
         Some((fault, delay)) => (Some(fault), delay.map(|d| Instant::now() + d)),
         None => (None, None),
     };
@@ -1123,7 +1121,7 @@ impl Thread {
         for attempt in 0..2 {
             let mut got = self.output.as_ref()?.surface.get_current_texture();
             if self.fault == Some(Fault::Outdated) && self.draws == FAULT_AT && attempt == 0 && matches!(got, wgpu::CurrentSurfaceTexture::Success(_)) {
-                log::info!("ACDE_HOST_FAULT: this frame's surface is outdated");
+                log::info!("host fault: this frame's surface is outdated");
                 got = wgpu::CurrentSurfaceTexture::Outdated;
             }
             match got {
@@ -1141,11 +1139,11 @@ impl Thread {
     fn inject_fault(&self) {
         match self.fault {
             Some(Fault::Lost) => {
-                log::info!("ACDE_HOST_FAULT: destroying the GPU device");
+                log::info!("host fault: destroying the GPU device");
                 self.gpu.shared.destroy();
                 let _ = self.gpu.shared.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: Some(SCREENSHOT_WAIT) });
             }
-            Some(Fault::Panic) => panic!("ACDE_HOST_FAULT: panicking on the compose thread"),
+            Some(Fault::Panic) => panic!("host fault: panicking on the compose thread"),
             Some(Fault::Outdated) | None => {}
         }
     }
@@ -1175,8 +1173,8 @@ impl Thread {
         let Some(dir) = self.dump.clone() else { return };
         let _ = std::fs::create_dir_all(&dir);
         match self.png().and_then(|(w, h, png, layers)| std::fs::write(dir.join("screen.png"), png).map(|()| (w, h, layers)).map_err(|e| e.to_string())) {
-            Ok((w, h, layers)) => log::info!("ACDE_HOST_DUMP: screen.png {w}x{h}, {layers} layers"),
-            Err(e) => log::warn!("ACDE_HOST_DUMP: {e}"),
+            Ok((w, h, layers)) => log::info!("host dump: screen.png {w}x{h}, {layers} layers"),
+            Err(e) => log::warn!("host dump: {e}"),
         }
     }
 }

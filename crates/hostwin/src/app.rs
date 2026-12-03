@@ -202,6 +202,17 @@ impl Server {
 
 type Main = Box<dyn FnOnce() -> i32 + Send>;
 
+pub struct Ready {
+    pub dev: Option<String>,
+    pub cdp: Option<u16>,
+    pub adapter: acde::gpu::wgpu::AdapterInfo,
+    pub headless: bool,
+    pub screen: [f64; 2],
+    pub scale: f64,
+}
+
+pub type Report = Box<dyn FnOnce(Result<Ready, String>) + Send>;
+
 fn log_refresh(hz: Option<f64>) {
     log::info!("host window: monitor refresh {}", hz.map_or_else(|| "unknown".to_owned(), |hz| format!("{hz} Hz")));
 }
@@ -257,6 +268,7 @@ impl Injection {
 #[derive(Default)]
 struct App {
     main: Option<Main>,
+    report: Option<Report>,
     pointer: (f64, f64),
     hover: Option<u32>,
     capture: Option<(u32, [f64; 2])>,
@@ -287,11 +299,12 @@ enum MenuHit {
     Outside,
 }
 
-pub(crate) fn run(main: impl FnOnce() -> i32 + Send + 'static) -> i32 {
+pub(crate) fn run(main: impl FnOnce() -> i32 + Send + 'static, report: Report) -> i32 {
     let gpu = match Gpu::open() {
         Ok(g) => Arc::new(g),
         Err(e) => {
             log::error!("web layer unavailable: {e}");
+            report(Err(format!("web layer unavailable: {e}")));
             return 1;
         }
     };
@@ -310,7 +323,7 @@ pub(crate) fn run(main: impl FnOnce() -> i32 + Send + 'static) -> i32 {
         log::error!("host window: already started");
         return 1;
     }
-    let app = App { main: Some(Box::new(main)), devtools: crate::dev::DevtoolsKey::from_env(), ..App::default() };
+    let app = App { main: Some(Box::new(main)), report: Some(report), devtools: crate::dev::DevtoolsKey::given(), ..App::default() };
     let code = match platform::run(Box::new(app)) {
         Ok(code) => code,
         Err(e) => {
@@ -330,15 +343,13 @@ pub(crate) fn open_documents(paths: Vec<std::path::PathBuf>) {
     server.broker.push(Event { kind: "hostopen".into(), files: Some(files), ..Default::default() });
 }
 
-pub(crate) fn size_from_env() -> Option<[f64; 2]> {
-    let text = std::env::var("ACDE_SIZE").ok()?;
-    let (w, h) = text.split_once('x')?;
-    Some([w.trim().parse().ok()?, h.trim().parse().ok()?])
+pub(crate) fn given_size() -> Option<[f64; 2]> {
+    crate::settings::get().size
 }
 
 impl Handler for App {
     fn size(&mut self, monitor: Option<&Monitor>) -> [f64; 2] {
-        size_from_env().unwrap_or_else(|| monitor.map_or(DESKTOP, |m| [DESKTOP[0].min(m.size[0] * 0.9), DESKTOP[1].min(m.size[1] * 0.85)]))
+        given_size().unwrap_or_else(|| monitor.map_or(DESKTOP, |m| [DESKTOP[0].min(m.size[0] * 0.9), DESKTOP[1].min(m.size[1] * 0.85)]))
     }
 
     fn started(&mut self, host: &dyn Host, proxy: Proxy, monitor: Option<Monitor>, size: (u32, u32), scale: f64) {
@@ -358,17 +369,11 @@ impl Handler for App {
         }
         let surface = match host.surface(&server.gpu().instance) {
             Ok(surface) => surface,
-            Err(e) => {
-                log::error!("host window surface: {e}");
-                return host.exit(1);
-            }
+            Err(e) => return self.fail(host, format!("host window surface: {e}")),
         };
         match compose::start(server.gpu(), surface, size) {
             Ok((compositor, _)) => _ = server.compositor.set(compositor),
-            Err(e) => {
-                log::error!("{e}");
-                return host.exit(1);
-            }
+            Err(e) => return self.fail(host, e),
         }
         let _ = server.proxy.set(proxy.clone());
         server.refill();
@@ -380,14 +385,28 @@ impl Handler for App {
             ..Default::default()
         });
         crate::display::changed();
-        crate::dev::listen(proxy.clone());
+        let dev = match crate::dev::listen(proxy.clone()) {
+            Ok(dev) => dev,
+            Err(e) => return self.fail(host, e),
+        };
         let spawned = std::thread::Builder::new().name("acde".into()).stack_size(64 << 20).spawn(move || {
             let code = main();
             proxy.send(Cmd::Exit(code));
         });
         if let Err(e) = spawned {
-            log::error!("Broker thread: {e}");
-            host.exit(1);
+            return self.fail(host, format!("Broker thread: {e}"));
+        }
+        let screen = server.state().screen;
+        let ready = Ready {
+            cdp: dev.as_ref().and_then(|_| acde::runtime::devtools::port()),
+            dev,
+            adapter: server.gpu().shared.info.clone(),
+            headless: platform::headless(),
+            screen: [screen[0], screen[1]],
+            scale,
+        };
+        if let Some(report) = self.report.take() {
+            report(Ok(ready));
         }
     }
 
@@ -399,6 +418,14 @@ impl Handler for App {
 }
 
 impl App {
+    fn fail(&mut self, host: &dyn Host, error: String) {
+        log::error!("{error}");
+        if let Some(report) = self.report.take() {
+            report(Err(error));
+        }
+        host.exit(1);
+    }
+
     fn show_cursor(&mut self, server: &Server, host: &dyn Host) {
         let cursor = match self.hover {
             Some(window) if self.drag.is_none() && Self::open_menu(server).is_none() => self.cursors.get(&window).copied().unwrap_or("default"),

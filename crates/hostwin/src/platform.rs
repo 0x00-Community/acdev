@@ -198,7 +198,7 @@ cfg_select! {
 
 pub fn headless() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("ACDE_HEADLESS").is_ok_and(|v| !v.is_empty() && v != "0"))
+    *ON.get_or_init(|| crate::settings::get().headless)
 }
 
 pub(crate) trait Host {

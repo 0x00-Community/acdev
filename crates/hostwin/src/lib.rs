@@ -6,6 +6,7 @@ mod display;
 mod keys;
 mod output;
 mod platform;
+mod settings;
 mod shell;
 mod system;
 
@@ -17,20 +18,23 @@ pub use dev::respond as dev_respond;
 pub use dev::update as dev_update;
 pub use display::{HostDisplay, OUTPUT as HOST_OUTPUT};
 pub use output::surface::{Shot, Surface};
+pub use settings::{Settings, configure};
 pub use shell::{Animate, Grant, Shell, WindowInfo};
 #[cfg(windows)]
 pub use system::assoc::Handler as FileHandler;
 use system::handoff;
 pub use system::handoff::OpenError;
 
-pub fn run(main: impl FnOnce() -> i32 + Send + 'static) -> i32 {
-    app::run(main)
+pub use app::{Ready, Report};
+
+pub fn run(main: impl FnOnce() -> i32 + Send + 'static, report: Report) -> i32 {
+    app::run(main, report)
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub fn notify(title: &str, body: &str, subtitle: &str) -> Result<(), String> {
     if platform::headless() {
-        log::info!("notification (ACDE_HEADLESS, not shown): {title:?} {subtitle:?} {body:?}");
+        log::info!("notification (headless, not shown): {title:?} {subtitle:?} {body:?}");
         return Ok(());
     }
     system::notify::show(title, body, subtitle)

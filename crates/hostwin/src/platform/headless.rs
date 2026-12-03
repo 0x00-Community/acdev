@@ -76,7 +76,7 @@ pub(crate) fn clipboard_read(mime: &str) -> Option<Vec<u8>> {
 }
 
 pub(crate) fn scale() -> f64 {
-    std::env::var("ACDE_SCALE").ok().and_then(|s| s.trim().parse::<f64>().ok()).filter(|s| s.is_finite() && (0.5..=4.0).contains(s)).unwrap_or(1.0)
+    crate::settings::get().scale.filter(|s| s.is_finite() && (0.5..=4.0).contains(s)).unwrap_or(1.0)
 }
 
 pub(crate) fn run(mut handler: Box<dyn Handler>) -> Result<i32, String> {
@@ -85,7 +85,7 @@ pub(crate) fn run(mut handler: Box<dyn Handler>) -> Result<i32, String> {
     let scale = scale();
     let [w, h] = handler.size(None);
     let size = (((w * scale).round() as u32).max(1), ((h * scale).round() as u32).max(1));
-    log::info!("host window: hidden (ACDE_HEADLESS), screen {w}x{h}, scale {scale}");
+    log::info!("host window: hidden (headless), screen {w}x{h}, scale {scale}");
     handler.started(&host, super::Proxy::Headless(Proxy(tx)), None, size, scale);
     if let Some(code) = host.exit.take() {
         return Ok(code);
@@ -101,5 +101,5 @@ pub(crate) fn run(mut handler: Box<dyn Handler>) -> Result<i32, String> {
 }
 
 fn unanswered(what: &str, tool: &str, method: &str) -> String {
-    format!("{what} without a host window (ACDE_HEADLESS): answer it beforehand with the MCP tool {tool} or acde.{method}() in a test")
+    format!("{what} without a host window (headless): answer it beforehand with the MCP tool {tool} or acde.{method}() in a test")
 }

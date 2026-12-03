@@ -98,7 +98,7 @@ impl Target {
 pub fn open(target: &str, headless: bool) -> Result<(), OpenError> {
     let target = Target::parse(target)?;
     if headless {
-        log::info!("open with the system default app (ACDE_HEADLESS, not opened): {}", target.text());
+        log::info!("open with the system default app (headless, not opened): {}", target.text());
         return Ok(());
     }
     log::info!("open with the system default app: {}", target.text());

@@ -149,7 +149,7 @@ mod platform {
 
     impl Link {
         pub(super) fn open(clock: &'static Clock) -> Option<Self> {
-            if std::env::var_os("ACDE_NO_VSYNC").is_some() {
+            if crate::settings::get().no_vsync {
                 return None;
             }
             let mut raw: *mut CVDisplayLink = std::ptr::null_mut();

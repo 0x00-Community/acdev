@@ -26,7 +26,7 @@ pub(crate) struct Stats {
 }
 
 fn flag() -> &'static AtomicBool {
-    SHOWN.get_or_init(|| AtomicBool::new(std::env::var("ACDE_HUD").is_ok_and(|v| !v.is_empty() && v != "0")))
+    SHOWN.get_or_init(|| AtomicBool::new(crate::settings::get().hud))
 }
 
 fn logs() -> MutexGuard<'static, Option<HashMap<u32, FrameLog>>> {

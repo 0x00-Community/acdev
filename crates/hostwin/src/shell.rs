@@ -687,7 +687,7 @@ impl Shell {
             let size = state.host_size(&grant);
             (state.grant(grant), size)
         };
-        if let Some(size) = size.filter(|_| crate::app::size_from_env().is_none()) {
+        if let Some(size) = size.filter(|_| crate::app::given_size().is_none()) {
             server().expect("hostwin").send(Cmd::HostSize(size));
         }
         granted

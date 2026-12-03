@@ -51,16 +51,18 @@ fn quit(proxy: &Proxy) {
     }
 }
 
-pub(crate) fn listen(proxy: Proxy) {
-    let Ok(endpoint) = std::env::var("ACDE_DEV") else { return };
+pub(crate) fn listen(proxy: Proxy) -> Result<Option<String>, String> {
+    let Some(endpoint) = crate::settings::dev() else { return Ok(None) };
+    let listener = bind(&endpoint).map_err(|e| format!("acdev dev: cannot listen on {endpoint}: {e}"))?;
+    log::info!("acdev dev: listening on {endpoint}");
+    let name = endpoint.clone();
     let spawned = std::thread::Builder::new().name("acde-dev".into()).spawn(move || {
-        if let Err(e) = accept(&endpoint, &proxy) {
-            log::error!("acdev dev: cannot listen on {endpoint}: {e}");
+        if let Err(e) = accept(listener, &proxy) {
+            log::error!("acdev dev: {name}: {e}");
         }
     });
-    if let Err(e) = spawned {
-        log::error!("acdev dev thread: {e}");
-    }
+    spawned.map_err(|e| format!("acdev dev thread: {e}"))?;
+    Ok(Some(endpoint))
 }
 
 fn serve<S: io::Read + Send + 'static>(reader: S, writer: Box<dyn Write + Send>, proxy: Proxy) {
@@ -88,11 +90,15 @@ fn serve<S: io::Read + Send + 'static>(reader: S, writer: Box<dyn Write + Send>,
 }
 
 #[cfg(unix)]
-fn accept(endpoint: &str, proxy: &Proxy) -> io::Result<()> {
+fn bind(endpoint: &str) -> io::Result<std::os::unix::net::UnixListener> {
     use std::os::unix::fs::PermissionsExt;
     let listener = std::os::unix::net::UnixListener::bind(endpoint)?;
     std::fs::set_permissions(endpoint, std::fs::Permissions::from_mode(0o600))?;
-    log::info!("acdev dev: listening on {endpoint}");
+    Ok(listener)
+}
+
+#[cfg(unix)]
+fn accept(listener: std::os::unix::net::UnixListener, proxy: &Proxy) -> io::Result<()> {
     for stream in listener.incoming() {
         match stream.and_then(|s| Ok((s.try_clone()?, s))) {
             Ok((writer, reader)) => serve(reader, Box::new(writer), proxy.clone()),
@@ -103,31 +109,40 @@ fn accept(endpoint: &str, proxy: &Proxy) -> io::Result<()> {
 }
 
 #[cfg(windows)]
-fn accept(endpoint: &str, proxy: &Proxy) -> io::Result<()> {
-    use std::os::windows::ffi::OsStrExt;
-    use std::os::windows::io::{FromRawHandle, OwnedHandle};
-    use windows_sys::Win32::Foundation::{ERROR_PIPE_CONNECTED, GetLastError, INVALID_HANDLE_VALUE, LocalFree};
-    use windows_sys::Win32::Security::Authorization::{ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1};
-    use windows_sys::Win32::Security::{PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
-    use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX};
-    use windows_sys::Win32::System::Pipes::{
-        ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
-    };
+struct Listener {
+    name: Vec<u16>,
+    descriptor: windows_sys::Win32::Security::PSECURITY_DESCRIPTOR,
+    first: Option<std::os::windows::io::OwnedHandle>,
+}
 
-    let wide = |s: &str| -> Vec<u16> { std::ffi::OsStr::new(s).encode_wide().chain(Some(0)).collect() };
-    let name = wide(endpoint);
-    let sddl = wide("D:P(A;;GA;;;OW)");
-    let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
-    if unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.as_ptr(), SDDL_REVISION_1, &mut descriptor, std::ptr::null_mut()) } == 0 {
-        return Err(io::Error::last_os_error());
+// SAFETY: the descriptor is a LocalAlloc block only this listener reads and frees.
+#[cfg(windows)]
+unsafe impl Send for Listener {}
+
+#[cfg(windows)]
+impl Drop for Listener {
+    fn drop(&mut self) {
+        unsafe { windows_sys::Win32::Foundation::LocalFree(self.descriptor) };
     }
-    let attributes = SECURITY_ATTRIBUTES { nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: descriptor, bInheritHandle: 0 };
-    let mut first = true;
-    let result = loop {
+}
+
+#[cfg(windows)]
+impl Listener {
+    fn instance(&self, first: bool) -> io::Result<std::os::windows::io::OwnedHandle> {
+        use std::os::windows::io::FromRawHandle;
+        use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+        use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
+        use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX};
+        use windows_sys::Win32::System::Pipes::{
+            CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
+        };
+
+        let attributes =
+            SECURITY_ATTRIBUTES { nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: self.descriptor, bInheritHandle: 0 };
         let flags = PIPE_ACCESS_DUPLEX | if first { FILE_FLAG_FIRST_PIPE_INSTANCE } else { 0 };
         let handle = unsafe {
             CreateNamedPipeW(
-                name.as_ptr(),
+                self.name.as_ptr(),
                 flags,
                 PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
                 PIPE_UNLIMITED_INSTANCES,
@@ -138,14 +153,40 @@ fn accept(endpoint: &str, proxy: &Proxy) -> io::Result<()> {
             )
         };
         if handle == INVALID_HANDLE_VALUE {
-            break Err(io::Error::last_os_error());
+            return Err(io::Error::last_os_error());
         }
-        if first {
-            log::info!("acdev dev: listening on {endpoint}");
-            first = false;
-        }
-        let owned = unsafe { OwnedHandle::from_raw_handle(handle) };
-        let connected = unsafe { ConnectNamedPipe(handle, std::ptr::null_mut()) } != 0 || unsafe { GetLastError() } == ERROR_PIPE_CONNECTED;
+        Ok(unsafe { std::os::windows::io::OwnedHandle::from_raw_handle(handle) })
+    }
+}
+
+#[cfg(windows)]
+fn bind(endpoint: &str) -> io::Result<Listener> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Security::Authorization::{ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1};
+
+    let wide = |s: &str| -> Vec<u16> { std::ffi::OsStr::new(s).encode_wide().chain(Some(0)).collect() };
+    let sddl = wide("D:P(A;;GA;;;OW)");
+    let mut descriptor: windows_sys::Win32::Security::PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+    if unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.as_ptr(), SDDL_REVISION_1, &mut descriptor, std::ptr::null_mut()) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let mut listener = Listener { name: wide(endpoint), descriptor, first: None };
+    listener.first = Some(listener.instance(true)?);
+    Ok(listener)
+}
+
+#[cfg(windows)]
+fn accept(mut listener: Listener, proxy: &Proxy) -> io::Result<()> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Foundation::{ERROR_PIPE_CONNECTED, GetLastError};
+    use windows_sys::Win32::System::Pipes::ConnectNamedPipe;
+
+    loop {
+        let owned = match listener.first.take() {
+            Some(first) => first,
+            None => listener.instance(false)?,
+        };
+        let connected = unsafe { ConnectNamedPipe(owned.as_raw_handle(), std::ptr::null_mut()) } != 0 || unsafe { GetLastError() } == ERROR_PIPE_CONNECTED;
         if !connected {
             log::warn!("acdev dev: connect: {}", io::Error::last_os_error());
             continue;
@@ -155,9 +196,7 @@ fn accept(endpoint: &str, proxy: &Proxy) -> io::Result<()> {
             Ok(writer) => serve(Polled(file), Box::new(writer), proxy.clone()),
             Err(e) => log::warn!("acdev dev: {e}"),
         }
-    };
-    unsafe { LocalFree(descriptor) };
-    result
+    }
 }
 
 #[cfg(windows)]
@@ -254,8 +293,8 @@ pub(crate) enum DevtoolsPress {
 impl DevtoolsKey {
     pub(crate) const F12: u32 = 88;
 
-    pub(crate) fn from_env() -> Self {
-        Self { on: std::env::var_os("ACDE_DEV").is_some(), held: false }
+    pub(crate) fn given() -> Self {
+        Self { on: crate::settings::dev().is_some(), held: false }
     }
 
     pub(crate) fn key(&mut self, evdev: u32, pressed: bool, modifiers: u8) -> DevtoolsPress {

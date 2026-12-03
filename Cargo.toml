@@ -37,6 +37,14 @@ serde_json = "1"
 # hostnative.rs: the dev IPC's shot carries the PNG as base64
 base64 = "0"
 
+[target.'cfg(unix)'.dependencies]
+# control.rs: the control descriptor is taken over and closed on exec
+rustix = "1"
+
+[target.'cfg(windows)'.dependencies]
+# control.rs: the control descriptor's handle is not inherited
+windows-sys = { version = "0.61", features = ["Win32_Foundation"] }
+
 [target.'cfg(target_os = "linux")'.dependencies]
 tikv-jemallocator = "0"
 

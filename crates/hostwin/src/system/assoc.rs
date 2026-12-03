@@ -96,7 +96,7 @@ pub fn open_with(name: &str, path: &str, headless: bool) -> Result<(), OpenError
         .find(|h| h.name().is_some_and(|n| n.eq_ignore_ascii_case(name)))
         .ok_or_else(|| refused(format!("not a program Windows registers for {extension} files")))?;
     if headless {
-        log::info!("open with {name} (ACDE_HEADLESS, not opened): {}", file.display());
+        log::info!("open with {name} (headless, not opened): {}", file.display());
         return Ok(());
     }
     log::info!("open with {name}: {}", file.display());
