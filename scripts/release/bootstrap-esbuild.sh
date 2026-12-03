@@ -56,8 +56,20 @@ else
   tar -xOzf "$archive" "package/$member" > "$tool"
   chmod +x "$tool"
   [[ $("$tool" --version) == "$version" ]] || { echo "$package: version mismatch" >&2; exit 1; }
-  if [[ $archive == "$stage/package.tgz" ]]; then rm "$archive"; fi
-  trap - EXIT
+  if [[ -n ${ACDEV_ESBUILD_ARCHIVE_DIR:-} ]]; then
+    installed=$ACDEV_ESBUILD_ARCHIVE_DIR/bin/$platform-$version/${member##*/}
+    mkdir -p "$(dirname "$installed")"
+    if [[ ! -x $installed ]] || ! cmp -s "$tool" "$installed"; then
+      pending=$(mktemp "$installed.XXXXXXXX")
+      cp "$tool" "$pending"
+      chmod +x "$pending"
+      mv -f "$pending" "$installed"
+    fi
+    tool=$installed
+  else
+    if [[ $archive == "$stage/package.tgz" ]]; then rm "$archive"; fi
+    trap - EXIT
+  fi
 fi
 [[ -x $tool ]] || { echo "missing esbuild: $tool" >&2; exit 1; }
 if [[ $os == win32 ]]; then cygpath -am "$tool"; else printf '%s\n' "$tool"; fi

@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 env:
-  RUST_VERSION: 1.97.1
+  RUST_VERSION: 1.100.1
   CARGO_TERM_COLOR: never
 
 jobs:
@@ -22,15 +22,12 @@ jobs:
         include: ${{ fromJSON(github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && '[{"runner":["self-hosted","Linux","X64","dopame-linux-x64"],"name":"Linux x64"},{"runner":["self-hosted","macOS","ARM64","dopame-mac-arm64"],"name":"macOS ARM64"}]' || '[{"runner":["self-hosted","Linux","X64","dopame-linux-x64"],"name":"Linux x64"}]') }}
     name: test (${{ matrix.name }})
     runs-on: ${{ matrix.runner }}
-    env:
-      CARGO_TARGET_DIR: ${{ github.workspace }}/target
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           submodules: recursive
           persist-credentials: false
       - name: Use the local runner's persistent Cargo cache
-        if: runner.environment == 'self-hosted'
         run: bash scripts/release/runner-cache.sh test
       - name: Check runner Python
         run: python3 -c "import sys, tarfile; assert hasattr(tarfile, 'data_filter'), sys.version; print(sys.version)"
