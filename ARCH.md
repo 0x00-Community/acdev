@@ -33,7 +33,7 @@ acdev 是 Dopame 的开发仓库, 目标是多平台模拟器. 它由三块组�
       vello/wgpu · acde: 模块 · 存储
 ```
 
-- **两个二进制, 来自同一个根包** (计划: 命令行全部移到 JS 包 `acde`, Rust 只留窗口模拟 `acdev-win` 和虚拟机模拟 `acdev-vm` 两个二进制, 见 [SPECS-1.3.md](SPECS-1.3.md) 第 2、3 节; 2.0 的原生命令行、`acdev pm` 和 `acde_sys` 脚本整体废弃, 见第 4 节):
+- **两个二进制, 来自同一个根包** (计划: 命令行全部移到 JS 包 `acde`, Rust 只留窗口模拟 `acdev-win` 和虚拟机模拟 `acdev-vm` 两个二进制, 见 [acdev#17](https://github.com/0x00-Community/acdev/issues/17) 第 2、3 节; 2.0 的原生命令行、`acdev pm` 和 `acde_sys` 脚本整体废弃, 见第 4 节):
   - `acde` (`src/main.rs`): 运行时. 它的 `cli` 子命令执行原生命令行.
   - `acdev` (`src/cli/launcher.rs`): 启动器, 安装后在 `bin/` 下. 它调用 `libexec/acde cli`.
 - **与 libacde 的分工**:
@@ -55,7 +55,7 @@ acdev 是 Dopame 的开发仓库, 目标是多平台模拟器. 它由三块组�
 | `vendor/libacde-next` | 子模块 libacde, 钉提交号, 不在本仓改 | libacde 的 `AGENTS.md` |
 | `docs/` | `agents/` 给 Agent 看 (权威), `humans/` 给人看 | [writing-docs.md](docs/agents/writing-docs.md) |
 | `.github/workflows/` | `test.yaml` 跑 CI 测试, `release.yaml` 由标签触发发版 | [release-distribution.md](docs/agents/release-distribution.md) |
-| 根文件 | `Cargo.toml` (工作区和根包)、`rustfmt.toml`、`LICENSE`、README、`AGENTS.md`、`SPECS-1.3.md`、`ARCH.md` | |
+| 根文件 | `Cargo.toml` (工作区和根包)、`rustfmt.toml`、`LICENSE`、README、`AGENTS.md`、`ARCH.md` | |
 
 ## `src/`: 运行时与原生命令行
 
@@ -89,7 +89,7 @@ acdev 是 Dopame 的开发仓库, 目标是多平台模拟器. 它由三块组�
 - `skills/acdev/`: 随包发的 skill, 只写对外用法. 见 [skills.md](docs/agents/skills.md).
 - `src/`: TS 源码, 包括 1.x 实现和校验器引用的部分: `build/`、`manifest/` (转出 libacde 的清单规则)、`driver/`、`mcp/`、`session/`、`vm/`、`electron/` 等.
 - `scripts/`: 打包用, `dist.ts` 产出发版归档.
-- `create-acde/`: npm 包 `create-acde`, 让 `npm create acde` 等命令转到 `acdev new`. 见 [SPECS-1.3.md](SPECS-1.3.md) 第 1 节.
+- `create-acde/`: npm 包 `create-acde`, 让 `npm create acde` 等命令转到 `acdev new`. 见 [acdev#17](https://github.com/0x00-Community/acdev/issues/17) 第 1 节.
 - `test/`: `run.sh` 是总入口. 子目录 `native/`、`commands/`、`release/`、`driver/`、`vm/`、`fixtures/`, 另有 Rust 集成测试 `native_cli.rs`. 见 [cli-tests.md](docs/agents/cli-tests.md).
 - `acde.lock`: 由 `acdev pm lock npm` 生成.
 
@@ -176,7 +176,7 @@ acdev 是 Dopame 的开发仓库, 目标是多平台模拟器. 它由三块组�
   - 宿主的 JS 开不了 vsock, 所以经 `acdevd connect CID` 子进程转接.
 - **窗口**: `acdevtool view` 不另开套接字. 它建一对 Unix 套接字, 经 QMP 的 `getfd` 把一端交给 QEMU (`-display dbus,p2p=yes`).
 
-计划中的改动见 [SPECS-1.3.md](SPECS-1.3.md) 第 2 节:
+计划中的改动见 [acdev#17](https://github.com/0x00-Community/acdev/issues/17) 第 2 节:
 - 虚拟机 (QEMU) 活得最长.
 - 虚拟机和客户机操作系统同生共死, 客户机重启仍算同一台.
 - 看守进程、桌面 (`acdevtool view`)、调试器三者平级、互不相关, 都在虚拟机的生命周期之内, 可以各自单独开关. 例外是 Windows (WHPX) 上看守进程必需.
@@ -325,7 +325,7 @@ acdev 是 Dopame 的开发仓库, 目标是多平台模拟器. 它由三块组�
 | 会话 / 后端 | `ACDE_APP_ID`、`ACDE_APP_CHANNEL`、`ACDE_APP_CONTROL`、`ACDE_APP_SOCKETS`、`ACDE_APP_DATA`、`ACDE_APP_CALLS`、`ACDE_INSPECT_BACKEND`、`ACDE_MS` |
 | `acdev test` | `ACDEV_TEST_DIRS` / `FILE` / `GUEST_HOME` / `HEADLESS` / `MARKS` / `OUT` / `PATTERN` / `RESULTS` / `RETRIES` / `SESSION` / `TIMEOUT` / `TRACE` / `UPDATE` / `VIDEO`、`ACDE_TEST_DESKTOP` |
 
-按 [SPECS-1.3.md](SPECS-1.3.md) 第 3 节, 命令行将搬到 JS 包 `acde`. 搬的时候, 这组和「命令行与安装」「虚拟机」两组要一起重新清点.
+按 [acdev#17](https://github.com/0x00-Community/acdev/issues/17) 第 3 节, 命令行将搬到 JS 包 `acde`. 搬的时候, 这组和「命令行与安装」「虚拟机」两组要一起重新清点.
 
 ### 不一致
 
