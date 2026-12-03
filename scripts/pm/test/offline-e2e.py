@@ -34,9 +34,15 @@ def fixture_curl(args):
         (registry / "unexpected-request").touch()
         sys.exit("curl invoked during offline installation")
     url = args[-1]
-    if not url.startswith(REGISTRY + "/"):
+    expected = os.environ.get("PM_REGISTRY", REGISTRY)
+    if not url.startswith(expected + "/"):
         sys.exit("unexpected fixture URL " + url)
-    resource = url[len(REGISTRY) + 1:]
+    if any("authorization" in arg.lower() or "fixture-token" in arg for arg in args):
+        (registry / "unexpected-request").touch()
+        sys.exit("fixture observed credentials")
+    with (registry / "requests").open("a") as output:
+        output.write(url + "\n")
+    resource = url[len(expected) + 1:]
     if "--output" in args:
         archive = registry / resource.split("/")[-1]
         Path(args[args.index("--output") + 1]).write_bytes(archive.read_bytes())
@@ -57,13 +63,16 @@ class PackageManager(unittest.TestCase):
         self.active = self.project / ".acde-pm/current"
         tools = self.root / "bin"
         tools.mkdir()
+        self.home = self.root / "home"
+        self.home.mkdir()
         curl = tools / "curl"
         command = [sys.executable, str(Path(__file__).resolve()), "--fixture-curl"]
         curl.write_text("#!/bin/sh\nexec " + " ".join(map(shlex.quote, command)) + ' "$@"\n')
         curl.chmod(0o755)
-        self.env = dict(os.environ, PATH=str(tools) + os.pathsep + os.environ["PATH"],
+        self.env = dict(os.environ, PATH=str(tools) + os.pathsep + os.environ["PATH"], HOME=str(self.home), USERPROFILE=str(self.home),
                         ACDE_PACKAGE_CACHE=str(self.root / "cache"), PM_FIXTURES=str(self.registry))
-        self.env.pop("PM_OFFLINE", None)
+        for name in ["PM_OFFLINE", "PM_REGISTRY", "npm_config_registry", "NPM_CONFIG_REGISTRY", "npm_config_userconfig", "NPM_CONFIG_USERCONFIG"]:
+            self.env.pop(name, None)
 
     def package(self, name, source, version=VERSION, **fields):
         manifest = dict(name=name, version=version, type="module", main="./index.mjs", **fields)
@@ -116,6 +125,45 @@ class PackageManager(unittest.TestCase):
     def two_versions(self):
         for version in (VERSION, "2.0.0"):
             self.package("shared", f"export default '{version}'", version)
+
+    def test_registry_settings_and_frozen_downloads(self):
+        self.package("mirror-test", "export default 'mirror-ok'")
+        npmrc = self.home / ".npmrc"
+        account = "https://user-registry.example/npm"
+        project = "https://project-registry.example"
+        environment = "https://env-registry.example"
+        explicit = "https://cli-registry.example/path"
+        write_json(self.project / "package.json", {"name": "fixture", "version": VERSION, "dependencies": {"mirror-test": VERSION}})
+        self.cli("pm", "lock")
+        self.assertEqual(json.loads(self.lock.read_text())["registry"], REGISTRY)
+
+        npmrc.write_text(f'; user settings\nregistry = "{account}/"\n//user-registry.example/:_authToken=fixture-token\n')
+        self.env["PM_REGISTRY"] = account
+        self.cli("pm", "install")
+        self.assertEqual(json.loads(self.lock.read_text())["registry"], account)
+        self.assertIn(f"{account}/mirror-test/-/mirror-test-{VERSION}.tgz", (self.registry / "requests").read_text())
+
+        (self.project / ".npmrc").write_text(f"registry={project}/\n")
+        self.env["PM_REGISTRY"] = project
+        self.cli("pm", "lock")
+        self.assertEqual(json.loads(self.lock.read_text())["registry"], project)
+        self.env.update(PM_REGISTRY=environment, npm_config_registry=environment)
+        self.cli("pm", "lock")
+        self.assertEqual(json.loads(self.lock.read_text())["registry"], environment)
+        self.env["PM_REGISTRY"] = explicit
+        self.cli("pm", "lock", f"--registry={explicit}/")
+        frozen = self.lock.read_bytes()
+        self.assertEqual(json.loads(frozen)["registry"], explicit)
+        bad = self.cli("pm", "install", "--frozen-lockfile", "--registry", project, success=False)
+        self.assertIn("differs from acde.lock", bad.stderr)
+        self.env["ACDE_PACKAGE_CACHE"] = str(self.root / "frozen-cache")
+        self.cli("pm", "fetch", "--frozen-lockfile")
+        self.assertEqual(self.lock.read_bytes(), frozen)
+        self.assertIn(f"{explicit}/mirror-test/-/mirror-test-{VERSION}.tgz", (self.registry / "requests").read_text())
+        self.cli("pm", "install", "--offline", "--frozen-lockfile", offline=True)
+        self.output('import value from "mirror-test";', "value", "mirror-ok")
+        bad = self.cli("pm", "lock", "--registry", "https://fixture-token@external.example", success=False)
+        self.assertNotIn("fixture-token", bad.stderr)
 
     def test_importer_selects_version(self):
         self.two_versions()

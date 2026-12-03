@@ -12,8 +12,10 @@ use deno_npm::resolution::{NpmResolutionSnapshot, NpmResolutionSnapshotPendingRe
 use deno_semver::package::PackageReq;
 use serde_json::{Value, json};
 
-#[derive(Default)]
-struct Registry {
+use super::registry::RegistryUrl;
+
+struct Registry<'a> {
+    base: &'a RegistryUrl,
     infos: RefCell<HashMap<String, Arc<NpmPackageInfo>>>,
     libc: RefCell<HashMap<(String, String), Value>>,
 }
@@ -34,7 +36,7 @@ fn valid_name(name: &str) -> bool {
 }
 
 #[async_trait::async_trait(?Send)]
-impl NpmRegistryApi for Registry {
+impl NpmRegistryApi for Registry<'_> {
     async fn package_info(&self, name: &str) -> Result<Arc<NpmPackageInfo>, NpmRegistryPackageInfoLoadError> {
         if let Some(info) = self.infos.borrow().get(name) {
             return Ok(info.clone());
@@ -43,13 +45,18 @@ impl NpmRegistryApi for Registry {
         if !valid_name(name) {
             return Err(load_error(format!("invalid npm package name {name}")));
         }
-        let url = format!("https://registry.npmjs.org/{}", name.replace('/', "%2f"));
+        let url = self.base.metadata(name);
         let response = Command::new("curl")
             .args([
                 "--disable",
                 "--silent",
                 "--show-error",
                 "--compressed",
+                "--location",
+                "--proto",
+                "=https",
+                "--proto-redir",
+                "=https",
                 "--max-time",
                 "90",
                 "-H",
@@ -61,7 +68,7 @@ impl NpmRegistryApi for Registry {
             .output()
             .map_err(|e| load_error(e.to_string()))?;
         if !response.status.success() {
-            return Err(load_error(format!("{name}: {}", String::from_utf8_lossy(&response.stderr))));
+            return Err(load_error(format!("{name}: npm registry request failed ({})", response.status)));
         }
         let Some(split) = response.stdout.iter().rposition(|&b| b == b'\n') else { return Err(load_error(format!("{name}: missing registry status"))) };
         match &response.stdout[split + 1..] {
@@ -101,30 +108,52 @@ fn specifiers(manifest: &Value) -> Result<BTreeMap<&String, &str>, Box<dyn Error
     Ok(specs)
 }
 
-pub(super) fn prepare(directory: &Path, frozen: bool) -> Result<(), Box<dyn Error>> {
+pub(super) fn prepare(directory: &Path, frozen: bool, explicit: Option<&str>) -> Result<RegistryUrl, Box<dyn Error>> {
     let path = directory.join("acde.lock");
-    match fs::File::open(&path) {
-        Ok(file) => {
-            let lock: Value = serde_json::from_reader(file)?;
-            if lock["version"] != 2 || !directory.join("package.json").is_file() {
-                return Ok(());
-            }
-            let manifest: Value = serde_json::from_reader(fs::File::open(directory.join("package.json"))?)?;
-            let specs = specifiers(&manifest)?;
-            match lock.get("specifiers") {
-                Some(existing) if existing == &serde_json::to_value(specs)? => return Ok(()),
-                None => return Ok(()),
-                _ if frozen => return Err("package.json differs from acde.lock; run acdev pm lock".into()),
-                _ => {}
-            }
-        }
-        Err(e) if e.kind() == io::ErrorKind::NotFound && !frozen => {}
+    let locked = match fs::File::open(&path) {
+        Ok(file) => Some(serde_json::from_reader::<_, Value>(file)?),
+        Err(e) if e.kind() == io::ErrorKind::NotFound && !frozen => None,
         Err(e) => return Err(format!("{}: {e}", path.display()).into()),
+    };
+    if let Some(lock) = locked {
+        let saved = RegistryUrl::parse(lock["registry"].as_str().ok_or("acde.lock does not name a registry")?)?;
+        let legacy = lock["version"] == 1;
+        if !legacy && lock["version"] != 2 {
+            return Err("unsupported acde.lock format".into());
+        }
+        let manifest = directory.join("package.json");
+        let mut current = true;
+        if !legacy
+            && let Some(existing) = lock.get("specifiers")
+            && manifest.is_file()
+        {
+            let manifest: Value = serde_json::from_reader(fs::File::open(manifest)?)?;
+            let specs = specifiers(&manifest)?;
+            current = existing == &serde_json::to_value(specs)?;
+        }
+        if legacy || frozen {
+            if explicit.map(RegistryUrl::parse).transpose()?.is_some_and(|selected| selected != saved) {
+                return Err("the requested registry differs from acde.lock; run acdev pm lock to change the source".into());
+            }
+            if !current {
+                return Err("package.json differs from acde.lock; run acdev pm lock".into());
+            }
+            return Ok(saved);
+        }
+        let configured = RegistryUrl::configured(directory, explicit)?;
+        if current && configured.as_ref().is_none_or(|selected| selected == &saved) {
+            return Ok(saved);
+        }
+        let selected = configured.unwrap_or(saved);
+        write(directory, &selected)?;
+        return Ok(selected);
     }
-    write(directory)
+    let selected = RegistryUrl::configured(directory, explicit)?.unwrap_or_default();
+    write(directory, &selected)?;
+    Ok(selected)
 }
 
-pub(super) fn write(directory: &Path) -> Result<(), Box<dyn Error>> {
+pub(super) fn write(directory: &Path, source: &RegistryUrl) -> Result<(), Box<dyn Error>> {
     let manifest: Value = serde_json::from_reader(fs::File::open(directory.join("package.json"))?)?;
     for key in ["workspaces", "overrides"] {
         if manifest.get(key).is_some() {
@@ -155,7 +184,7 @@ pub(super) fn write(directory: &Path) -> Result<(), Box<dyn Error>> {
         }
     }
     let requirements = roots.values().cloned().collect::<Vec<_>>();
-    let api = Registry::default();
+    let api = Registry { base: source, infos: RefCell::default(), libc: RefCell::default() };
     let resolver = NpmResolutionSnapshotPendingResolver::new(NpmResolutionSnapshotPendingResolverOptions { api: &api, types_node_version_req: None });
     let snapshot = futures::executor::block_on(resolver.add_pkg_reqs(NpmResolutionSnapshot::new(Default::default()), &requirements)).into_result()?;
     let mut packages: Vec<_> = snapshot.all_packages_for_every_system().collect();
@@ -168,10 +197,8 @@ pub(super) fn write(directory: &Path) -> Result<(), Box<dyn Error>> {
         let NpmPackageVersionDistInfoIntegrity::Integrity { algorithm: "sha512", base64_hash } = dist.integrity() else {
             return Err(format!("{nv}: npm did not supply SHA-512").into());
         };
-        let tail = nv.name.split('/').next_back().unwrap_or(&nv.name);
-        let expected = format!("https://registry.npmjs.org/{}/-/{tail}-{}.tgz", nv.name, nv.version);
-        if dist.tarball != expected {
-            return Err(format!("{nv}: unsupported registry tarball URL {}", dist.tarball).into());
+        if dist.tarball != source.tarball(&nv.name, &nv.version) && dist.tarball != RegistryUrl::default().tarball(&nv.name, &nv.version) {
+            return Err(format!("{nv}: unexpected registry tarball source").into());
         }
         let libc = api.libc.borrow().get(&(nv.name.to_string(), nv.version.to_string())).cloned().unwrap_or_else(|| json!([]));
         let edges: BTreeMap<_, _> = pkg.dependencies.iter().map(|(k, v)| (k, &ids[v])).collect();
@@ -190,7 +217,7 @@ pub(super) fn write(directory: &Path) -> Result<(), Box<dyn Error>> {
     }
     let mut optional = manifest.get("optionalDependencies").and_then(Value::as_object).into_iter().flat_map(|m| m.keys()).collect::<Vec<_>>();
     optional.sort();
-    let lock = json!({"version":2,"registry":"https://registry.npmjs.org","specifiers":specs,"dependencies":dependencies,"packages":pins,"optional":optional});
+    let lock = json!({"version":2,"registry":source.as_str(),"specifiers":specs,"dependencies":dependencies,"packages":pins,"optional":optional});
     let mut stage = tempfile::NamedTempFile::new_in(directory)?;
     serde_json::to_writer_pretty(&mut stage, &lock)?;
     writeln!(stage)?;

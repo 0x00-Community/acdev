@@ -1,6 +1,6 @@
 const sys = globalThis.acde_sys
 const host = globalThis.acde_host
-const [mode = 'install', dir = '.', target = '', offline = '', ...extra] = sys.argv
+const [mode = 'install', dir = '.', target = '', offline = '', registry = '', ...extra] = sys.argv
 const env = sys.env()
 
 function cachePath() {
@@ -21,7 +21,7 @@ function run(program, ...args) {
 }
 
 function packages(parsed, wanted) {
-  if (parsed.version !== 1 || parsed.registry !== 'https://registry.npmjs.org' || (wanted && !Object.hasOwn(parsed.packages, wanted))) {
+  if (parsed.version !== 1 || (wanted && !Object.hasOwn(parsed.packages, wanted))) {
     throw new Error('unsupported acde.lock format, registry or esbuild target')
   }
   const pins = []
@@ -124,7 +124,7 @@ function writeLocalSnapshot(files, dest) {
 function graphPins(directory, lock) {
   const record = (v) => v && typeof v === 'object' && !Array.isArray(v)
   const namePattern = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/i
-  if (lock.registry !== 'https://registry.npmjs.org' || !record(lock.packages)) throw new Error('invalid registry or packages')
+  if (!record(lock.packages)) throw new Error('invalid registry packages')
   const checkEdges = (edges) => {
     if (!record(edges)) throw new Error('invalid dependency map')
     for (const [name, id] of Object.entries(edges)) {
@@ -283,8 +283,9 @@ async function download(cache, pin) {
     const archive = `${scratch}/package.tgz`
     const unpacked = `${scratch}/unpacked`
     const tail = name.split('/').at(-1)
-    const url = `https://registry.npmjs.org/${name}/-/${tail}-${version}.tgz`
-    run('curl', '--disable', '--fail', '--silent', '--show-error', '--location', '--proto', '=https', '--proto-redir', '=https', '--output', archive, url)
+    const url = `${registry}/${name}/-/${tail}-${version}.tgz`
+    const result = sys.run(['curl', '--disable', '--fail', '--silent', '--location', '--proto', '=https', '--proto-redir', '=https', '--output', archive, url], 180_000)
+    if (result.status !== 0) throw new Error(`${name}@${version}: npm registry download failed (${result.status ?? 'could not start curl'})`)
     const digest = await host.digest('SHA-512', sys.readFile(archive))
     if (`sha512-${new Uint8Array(digest).toBase64()}` !== integrity) throw new Error(`${name}: archive integrity mismatch`)
     extract(archive, unpacked)
@@ -358,6 +359,7 @@ try {
     const tool = target ? `@esbuild/${target}` : null
     const source = sys.readText(`${directory}/acde.lock`)
     const lock = JSON.parse(source)
+    if (!registry || typeof lock.registry !== 'string' || lock.registry.replace(/\/+$/, '') !== registry) throw new Error('acde.lock registry changed before installation')
     const cache = cachePath()
     sys.mkdir(cache)
     if (lock.version === 2) {

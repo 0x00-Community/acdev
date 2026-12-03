@@ -83,6 +83,12 @@ acdev build [dir] [--out DIR] [--web-root DIR]
 
 Builds into `DIR` (default `.acde`). A relative `--out` is resolved against the project being built. Use `--web-root` for the directory of prebuilt frontend assets. Check the output with `acdev check DIR`. For backend entries, dependencies and bundled files, see [Backend](../guide/backend.md).
 
+### acdev pm
+
+`acdev pm lock`, `acdev pm install` and `acdev pm fetch` accept an optional project directory and `--registry URL`. New resolutions use the command-line registry first, then `npm_config_registry`, the project `.npmrc`, the current user's `~/.npmrc`, and `https://registry.npmjs.org`. Use an HTTPS URL without credentials. `NPM_CONFIG_USERCONFIG` can select a different user configuration file.
+
+`--frozen-lockfile` and `--offline` follow the registry and integrity hashes in `acde.lock`. To switch an existing frozen project to another registry, update its lock with `acdev pm lock --registry URL` first.
+
 ### acdev install
 
 ```text

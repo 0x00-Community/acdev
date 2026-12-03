@@ -1,7 +1,7 @@
 mod lock;
+mod registry;
 
-const USAGE: &str =
-    "usage: acdev pm <install|fetch> [directory] [--target <platform-arch>] [--offline] [--frozen-lockfile] | acdev pm lock [directory] | acdev pm cache";
+const USAGE: &str = "usage: acdev pm <install|fetch> [directory] [--target <platform-arch>] [--registry URL] [--offline] [--frozen-lockfile] | acdev pm lock [directory] [--registry URL] | acdev pm cache";
 const INSTALLER: &str = include_str!("../scripts/pm/install.mjs");
 
 pub(crate) fn run(args: &[String], platform: acde::Shared) -> i32 {
@@ -20,6 +20,15 @@ pub(crate) fn run(args: &[String], platform: acde::Shared) -> i32 {
         }
         _ => {}
     }
+    let (args, registry) = match registry_args(args) {
+        Ok(parsed) => parsed,
+        Err(message) => {
+            eprintln!("acdev pm: {message}");
+            return 2;
+        }
+    };
+    let registry = registry.as_deref();
+    let args = args.as_slice();
     if let [command, rest @ ..] = args
         && command == "lock"
     {
@@ -27,7 +36,9 @@ pub(crate) fn run(args: &[String], platform: acde::Shared) -> i32 {
             println!("{USAGE}");
             return if rest.len() == 1 && matches!(rest[0].as_str(), "-h" | "--help") { 0 } else { 2 };
         }
-        return match lock::write(std::path::Path::new(rest.first().map_or(".", String::as_str))) {
+        let dir = std::path::Path::new(rest.first().map_or(".", String::as_str));
+        let result = registry::RegistryUrl::configured(dir, registry).and_then(|selected| lock::write(dir, &selected.unwrap_or_default()));
+        return match result {
             Ok(()) => 0,
             Err(error) => {
                 eprintln!("acdev pm lock: {error}");
@@ -35,18 +46,47 @@ pub(crate) fn run(args: &[String], platform: acde::Shared) -> i32 {
             }
         };
     }
-    let Some((args, frozen)) = installer_args(args) else {
+    let Some((mut args, frozen)) = installer_args(args) else {
         eprintln!("{USAGE}");
         return 2;
     };
     if let [_, directory, _, offline] = args.as_slice() {
         let directory = std::path::Path::new(directory);
-        if let Err(error) = lock::prepare(directory, frozen || !offline.is_empty()) {
-            eprintln!("acdev pm: {error}");
-            return 1;
+        match lock::prepare(directory, frozen || !offline.is_empty(), registry) {
+            Ok(registry) => args.push(registry.as_str().into()),
+            Err(error) => {
+                eprintln!("acdev pm: {error}");
+                return 1;
+            }
         }
+    } else if registry.is_some() {
+        eprintln!("{USAGE}");
+        return 2;
     }
     run_script("pm", INSTALLER, &args, platform)
+}
+
+fn registry_args(args: &[String]) -> Result<(Vec<String>, Option<String>), &'static str> {
+    let mut remaining = Vec::with_capacity(args.len());
+    let mut registry = None;
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        let value = match arg.as_str() {
+            "--registry" => args.next().map(String::as_str).ok_or("--registry needs a URL")?,
+            arg if arg.starts_with("--registry=") => &arg["--registry=".len()..],
+            _ => {
+                remaining.push(arg.clone());
+                continue;
+            }
+        };
+        if value.is_empty() || value.starts_with('-') {
+            return Err("--registry needs a URL");
+        }
+        if registry.replace(value.to_owned()).is_some() {
+            return Err("--registry may only be specified once");
+        }
+    }
+    Ok((remaining, registry))
 }
 
 pub(crate) fn run_script(name: &str, source: &str, args: &[String], platform: acde::Shared) -> i32 {
