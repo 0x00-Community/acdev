@@ -64,12 +64,66 @@
 1. 两个二进制都不解析面向用户的命令, 也不打帮助、颜色或下一步提示. 它们的参数和输出是给 `acde` JS 包调用的接口, 不是用户界面.
 2. `src/cli/` 整个移出 Rust 根包. `acde` 二进制改名为 `acdev-win`; `src/cli/launcher.rs` 删掉, 不再有叫 `acdev` 的二进制.
 3. `acdev-vm` 是新的 `[[bin]]`, 或单独的 crate (待定). 宿主窗口和虚拟机互不依赖.
-4. **安装布局**: 两个二进制放在安装目录的 `libexec/` (`libexec/acdev-win[.exe]`、`libexec/acdev-vm[.exe]`), 由 `acde` JS 包去找. `acdevd-*`、`acdevtool` 不变.
-5. **打包与安装器**: `pack.sh`、`install.sh` / `install.ps1`、`release-guard.ts` 跟着改名, 并加上 `acdev-vm`.
+4. **安装布局**: 两个二进制放在安装目录的 `libexec/` (`libexec/acdev-win[.exe]`、`libexec/acdev-vm[.exe]`), 由 `acde` JS 包去找. 客户机版放在 `libexec/acdev-vm-guest-<x86_64|aarch64>` (代替现在的 `libexec/acdevd-*`), `acdevtool` 位置不变.
+5. **acdev-vm 不链接 libacde 主库**: 宿主一侧只管 QEMU、覆盖盘、QMP / guest agent 和 acdevtool, 用不到 V8、渲染和 GPU. 客户机一侧只用 libacde 的小包 `acde-wire`、`acde-scene` (现在 acdev-agent 就是这样用的). 所以建议放成单独的 crate `crates/acdev-vm`, 不做根包的 `[[bin]]`.
+
+### acdev-vm 的进程模型
+
+**客户机和 acdev-vm 是一体的**: 同一个 crate、同一份源码、同一个版本号. 宿主一侧和客户机一侧是同一个程序, 只是拉起的命令不同.
+
+| 角色 | 跑在哪 | 拉起命令 (名字待定) | 谁拉起 |
+| --- | --- | --- | --- |
+| 管家 | 宿主 | `acdev-vm keep` | `acde vm start` |
+| 设备守护进程 (现在的 acdevd) | 客户机, root | `acdev-vm devd` | 客户机的 systemd |
+| 开发代理 (现在的 acdev-agent) | 客户机, root | `acdev-vm agent` | 客户机的 systemd |
+
+1. **一体的具体含义**:
+   - 宿主版按宿主平台编 (五个目标); 客户机版按 `x86_64` / `aarch64-unknown-linux-musl` 编, 和现在的 acdevd 一样.
+   - 两边版本号相同. `crates/acdevd`、`crates/acdev-agent` 并进 `crates/acdev-vm`.
+   - 宿主装进客户机之前先比对版本, 对不上就拒绝, 同现在的 acdevd.
+2. **管家的生命周期和虚拟机完全一致**:
+   - 每个虚拟机一个管家进程. 由它起 QEMU, QEMU 是它的子进程.
+   - 客户机重启 (`guest-reset`) 时, 管家用同一条命令行再起 QEMU, 算同一个虚拟机, 管家不退出.
+   - QEMU 因关机或其他原因结束时, 管家收尾后退出.
+   - 管家被杀或崩溃时, QEMU 跟着结束. 不留没人管的 QEMU.
+   - 现在只有 Windows (WHPX) 有看守进程; 改成后**所有平台**都由管家起 QEMU.
+3. **acdevtool 的生命周期包在管家里面, 但可以单独开关**:
+   - **管家不依赖 acdevtool**: 没有 acdevtool (没装, 或一个都没开) 时, 管家照样能起、能看守、能关虚拟机. 所有不需要窗口的命令 (`status` / `run` / `shell` / `screenshot` / `stop` …) 都能用.
+   - **acdevtool 只能经管家开**: `acde vm view` 让管家起 `acdevtool view`, `acde vm start --viewer` 等于起完再开一个. acdevtool 是管家的子进程, 不会比管家活得久.
+   - **单独关不影响虚拟机**: 关掉窗口或结束 acdevtool, 只结束它自己, 管家和虚拟机照跑. 之后可以再开.
+   - **虚拟机结束时一并收掉**: 管家退出前结束它所有的 acdevtool 子进程.
+   - 没装 acdevtool 时, 开窗口的命令报缺 acdevtool 并给出安装办法, 虚拟机不受影响.
+   - `acdevtool relay` 是给不会说 Windows AF_UNIX 套接字的 JS 用的. 管家成为唯一入口后, `acde` 只和管家说话, 不再需要 relay; relay 是否保留待定.
+4. **管家是虚拟机的唯一入口**:
+   - 管家在虚拟机目录里开一个控制套接字 (如 `run/keeper.sock`).
+   - `acde vm status` / `run` / `shell` / `stop` / `screenshot` … 都经它办事, 不再各自直连 QEMU 的 QMP 或 acdevd.
+   - `stop` 就是请管家关机: 管家关掉 QEMU 和 acdevtool 后退出.
+5. **pid 与状态**: 虚拟机在不在跑, 只看管家进程在不在. `run/qemu.pid` 只用来诊断. 现在 Windows 上客户机重启的间隙「`qemu.pid` 不在, 误判没在跑」的问题, 这样就没有了.
+
+### 打包
+
+两个二进制**分别打包**, 各自是独立的下载单元, 可以只装其中一个.
+
+| 包 | 内容 | 按什么分 |
+| --- | --- | --- |
+| `acdev-win-<triple>` | `acdev-win[.exe]` | 宿主平台 (五个目标) |
+| `acdev-vm-<triple>` | 宿主版 `acdev-vm[.exe]` 和 `acdevtool[.exe]` (acdevtool 仍是单独的程序, 可以不用) | 宿主平台 (五个目标) |
+| `acdev-guest-<版本>` | 客户机版 `acdev-vm` 的 x86_64 和 aarch64 两份 (代替原来的 `acdevd`、`acdev-agent`) | 客户机架构, 与宿主平台无关; 只有虚拟机用 |
+
+1. `scripts/release/pack.sh` 打出上面三种包.
+   - `acdevrt-<triple>` 换成 `acdev-win-<triple>`.
+   - `acdevtools-<triple>` 并进 `acdev-vm-<triple>`.
+   - `acdev-guest` 改装客户机版 `acdev-vm`.
+   - 压缩格式照旧: Linux `.tar.zst`, macOS `.tar.xz`, Windows `.tar.gz`.
+2. `SHA256SUMS`、`latest.json` 分别列出两种包. `release-guard.ts` 检查五个平台都各有 `acdev-win` 和 `acdev-vm` 两种包.
+3. **安装器** (`install.sh` / `install.ps1`) 默认两种都装, 也可以只装一种 (参数名待定, 如 `--only win|vm`). 只装 `win` 时, 不下载 `acdev-vm` 和 `acdev-guest`.
+4. 两种包的版本号相同, 同一次发布产出; `acde` 只认和自己版本配对的二进制.
 
 ### 待定
 
-- `acdev-vm` 和 `acdev-win` 放在同一个根包里, 还是单独一个 crate?
+- `acdev-vm` 是否按上面的建议做成单独的 crate `crates/acdev-vm`?
+- 三个角色的子命令名 (`keep` / `devd` / `agent`).
+- `acdevtool relay` 是否保留 (见上面第 3 条).
 - 两个二进制的调用接口: 用命令行参数, 还是 stdin/stdout 上的 JSON?
 - 发 crates.io 的包名 (现在是 `acdev`) 要不要变?
 
@@ -95,10 +149,18 @@
 | `vm …`: 虚拟机的各个子命令 | `acdev vm …` (`src/cli/vm/`) |
 | 会话命令 (`eval` / `shot` / `inspect` / `act` 等)、`test`、`devtools`、`mcp` | `npm/src/` |
 
-- **拉起模拟**:
-  - 需要窗口模拟时 (如 `acde dev`), `acde` 起 `acdev-win`.
-  - 需要虚拟机时 (如 `acde vm start`), `acde` 起 `acdev-vm`.
-- **找二进制**: 先看环境变量 (`ACDEV_RUNTIME` 等, 命名待定), 再找安装目录的 `libexec/`.
+- **拉起哪个二进制, 由 `acde` 决定**: 两个二进制互不调用, 也不互相转发. `acde` 按命令选:
+
+  | 命令 | 拉起 |
+  | --- | --- |
+  | `dev`、`runtime …`、会话命令 (`eval` / `shot` / `inspect` / `act` …)、`devtools`、`mcp`、`test` | `acdev-win` |
+  | `vm …`、`test --vm` | `acdev-vm` |
+  | `doctor` | 装了哪个就探测哪个, 两个都装了就两个都探测 |
+  | `new` / `check` / `build` / `sdk` / `pm` / `run` / `help` / `version` | 都不拉起, 在 JS 里做完 |
+
+  - 选择表写在 `acde` 里, 只有一处. 新命令加一行就行, 不在二进制里判断.
+  - 要的那个二进制没装时: 说明缺的是哪一种 (窗口模拟还是虚拟机模拟), 并给出只补装这一种的安装命令. 退出码非 0, 不退回去用另一个.
+- **找二进制**: 两个二进制各有自己的环境变量 (命名待定, 如 `ACDEV_WIN`、`ACDEV_VM`; 现在的 `ACDEV_RUNTIME` 对应 `acdev-win`). 没设时找安装目录的 `libexec/`. 两个分开找, 互不影响.
 - **找不到二进制**: 给出安装命令, 不自己下载 (是否自动下载待定).
 - **`acde doctor`**:
   - 检查项和修法提示都在 JS 里.
