@@ -262,12 +262,12 @@ function Install-Acde {
         if ($LASTEXITCODE -ne 0) {
             throw "acdev: could not unpack $binary (tar exit $LASTEXITCODE)"
         }
-        $runtimeExe = Join-Path -Path $runtimeDir -ChildPath 'acdev.exe'
+        $runtimeExe = Join-Path -Path $runtimeDir -ChildPath 'acdev-win.exe'
         if (-not (Test-Path -LiteralPath $runtimeExe -PathType Leaf)) {
-            throw "acdev: $binary does not hold acdev.exe"
+            throw "acdev: $binary does not hold acdev-win.exe"
         }
         New-Item -ItemType Directory -Force -Path (Join-Path -Path $staged -ChildPath 'libexec') | Out-Null
-        Copy-Item -LiteralPath $runtimeExe -Destination (Join-Path -Path $staged -ChildPath 'libexec\acdev.exe')
+        Copy-Item -LiteralPath $runtimeExe -Destination (Join-Path -Path $staged -ChildPath 'libexec\acdev-win.exe')
         foreach ($extra in $extras) {
             $extraDir = Join-Path -Path $work -ChildPath "extra-$extra"
             New-Item -ItemType Directory -Path $extraDir | Out-Null
@@ -389,7 +389,7 @@ function Install-Acde {
 
     Write-Host "acdev: installed acdev $Version with acdev runtime $Version into $install"
     Write-Host "  acdev     $(Join-Path -Path $bin -ChildPath 'acdev.cmd')"
-    Write-Host "  runtime   $(Join-Path -Path (Split-Path -Parent $bin) -ChildPath 'libexec\acdev.exe')"
+    Write-Host "  runtime   $(Join-Path -Path (Split-Path -Parent $bin) -ChildPath 'libexec\acdev-win.exe')"
     Write-Host '  acdev new my-app    starts a project with your Bun or Node.js (npm, pnpm, yarn)'
     Write-Host '  acdev skills install    teaches a coding agent (Claude Code, Codex, Cursor and others) to use acdev'
 

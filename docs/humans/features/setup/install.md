@@ -35,7 +35,7 @@ On a slow or stuck network, downloads give up after 30 seconds below 1 KB/s and 
   current -> versions/<version>
   versions/<version>/
     bin/acdev, bin/acdev.cmd       the launchers
-    libexec/acdev                  acdev runtime for this platform
+    libexec/acdev-win                  acdev runtime for this platform
     libexec/acdevd-*, acdev-agent-*   the device daemon and agent put into guests (x86_64 and aarch64)
     libexec/acdevtool              host helper (relay on Windows, the guest viewer on Linux)
     lib/acdev/                     the CLI, the driver and test library, templates, the agent skill

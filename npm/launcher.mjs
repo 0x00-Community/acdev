@@ -42,7 +42,7 @@ export function which(name, env = process.env) {
   return null
 }
 
-export const RUNTIME = `acdev${EXE}`
+export const RUNTIME = `acdev-win${EXE}`
 
 export function libexecBeside(name, root = ROOT) {
   if (!installed(root)) return null
@@ -66,8 +66,8 @@ export function findRuntime(root = ROOT, env = process.env) {
   return {
     path: null,
     from: null,
-    problem: `acdev dev needs the Dopame runtime (libexec/acdev of an install) and found none: ${missing}` +
-      'set ACDEV_RUNTIME to the runtime binary (target/release/acdev of an acdev checkout)',
+    problem: `acdev dev needs the Dopame runtime (libexec/acdev-win of an install) and found none: ${missing}` +
+      'set ACDEV_RUNTIME to the runtime binary (target/release/acdev-win of an acdev checkout)',
   }
 }
 

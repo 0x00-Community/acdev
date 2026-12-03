@@ -68,7 +68,7 @@ function runtimeFiles(at: string, version: string, options: RuntimeOptions = {})
   packed(at, `acdev-guest-${version}.tar.gz`, { 'acdevd-x86_64': guest('x86_64'), 'acdevd-aarch64': guest('aarch64') })
   for (const build of options.builds ?? BUILDS) {
     const windows = build.endsWith('-windows-msvc')
-    const member = options.member ?? (windows ? 'acdev.exe' : 'acdev')
+    const member = options.member ?? (windows ? 'acdev-win.exe' : 'acdev-win')
     packed(at, runtimeFile(build), { [member]: `#!/bin/sh\necho "acdev runtime ${version} (${build})"\n` })
     const tool = toolFile(build)
     packed(at, tool.file, { [tool.program]: `#!/bin/sh\necho "${tool.program} ${version}"\n` })
@@ -185,7 +185,7 @@ describe.skipIf(NO_INSTALL_SH)('dist and install.sh', () => {
     }
     expect(first.stdout.trimEnd().split('\n').at(-1)).toBe(`  export PATH="${join(home, '.acdev', 'bin')}:$PATH"`)
     const libexec = join(home, '.acdev', 'current', 'libexec')
-    const runtime = join(libexec, 'acdev')
+    const runtime = join(libexec, 'acdev-win')
     expect(statSync(runtime).mode & 0o111).not.toBe(0)
     expect((await run(['sh', runtime], {})).stdout).toStartWith('acdev runtime 0.0.2 (')
     for (const arch of ['x86_64', 'aarch64']) {
@@ -341,7 +341,7 @@ describe.skipIf(NO_INSTALL_SH)('dist and install.sh', () => {
   test('acdev doctor --fix --yes runs the installer again when the acdev runtime next to acde is gone', async () => {
     const home = tmp()
     expect((await install(home, ['--no-modify-path'])).code).toBe(0)
-    const runtime = join(home, '.acdev', 'versions', '0.0.2', 'libexec', 'acdev')
+    const runtime = join(home, '.acdev', 'versions', '0.0.2', 'libexec', 'acdev-win')
     rmSync(runtime)
     const acde = join(home, '.acdev', 'bin', 'acdev')
     const vars = {
@@ -351,7 +351,7 @@ describe.skipIf(NO_INSTALL_SH)('dist and install.sh', () => {
     const does = `run the installer of acdev 0.0.2 again (${base}/install.sh), which downloads the acdev runtime released with it, ` +
       'checks it against SHA256SUMS and puts it next to acdev'
     const checked = await run(['sh', acde, 'doctor'], vars, home)
-    const none = 'acdev dev needs the Dopame runtime (libexec/acdev of an install) and found none: '
+    const none = 'acdev dev needs the Dopame runtime (libexec/acdev-win of an install) and found none: '
     expect(checked.stdout).toContain(`${none}no ${realpathSync(home)}`)
     const asked = await run(['sh', acde, 'doctor', '--fix'], vars, home)
     expect(asked.stdout).toContain(`skipped: ${does} (it asks first: pass --yes to allow it)\n`)
@@ -471,7 +471,7 @@ describe('the release archive and the installed CLI', () => {
 
     const current = join(home, 'current')
     expect(realpathSync(current)).toBe(realpathSync(join(home, 'versions', '0.0.2')))
-    expect(readFileSync(join(current, 'libexec', 'acdev.exe'), 'utf8')).toBe(
+    expect(readFileSync(join(current, 'libexec', 'acdev-win.exe'), 'utf8')).toBe(
       '#!/bin/sh\necho "acdev runtime 0.0.2 (x86_64-pc-windows-msvc)"\n',
     )
     for (const name of ['acdevd-x86_64', 'acdevd-aarch64', 'acdevtool.exe']) expect(existsSync(join(current, 'libexec', name))).toBe(true)
@@ -572,7 +572,7 @@ describe('the release archive and the installed CLI', () => {
       ...s.env, ACDEV_RUNTIME: '', PATH: `${dirname(process.execPath)}:/nonexistent`,
     }, s.project)
     expect(ran.code).toBe(1)
-    expect(ran.out).toContain('acdev dev needs the Dopame runtime (libexec/acdev of an install) and found none')
+    expect(ran.out).toContain('acdev dev needs the Dopame runtime (libexec/acdev-win of an install) and found none')
     expect(ran.out).toContain('set ACDEV_RUNTIME to the runtime binary')
     expect(home).toBeTruthy()
   }, 60_000)

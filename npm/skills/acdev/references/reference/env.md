@@ -17,7 +17,7 @@
 | `ACDEV_VM_DIST` | Where `acdev vm fetch` downloads the guest disk images from; default `https://dl.0x00.community/agentcomputer/dopameos` |
 | `ACDEV_VM_PASSWORD` | The password `acdev vm provision` and `acdev test --vm` set for the guest's test user; default `dopame-dev` |
 | `ACDEV_DEVD` | The acdevd binary (the device daemon) `acdev vm start` puts in the guest; when the file is not there, acdev stops with an error. Default: the one the installer put next to acdev for the guest's architecture (`libexec/acdevd-<arch>`) |
-| `ACDEV_RUNTIME` | The runtime binary `acdev dev` and `acdev test` run: a path to the binary (not looked up on PATH; when the file is not there, acdev stops with an error). Unset: the one the installer put next to acdev, `libexec/acdev` of the install |
+| `ACDEV_RUNTIME` | The runtime binary `acdev dev` and `acdev test` run: a path to the binary (not looked up on PATH; when the file is not there, acdev stops with an error). Unset: the one the installer put next to acdev, `libexec/acdev-win` of the install |
 | `ACDEV_BUNDLER=vite` | Bundle with Vite on Bun too |
 | `ACDEV_DEBUG=1` | An error also prints its stack trace (normally only the one-line message) |
 | `ACDEV_BROWSER` | The browser `acdev devtools` and F12 in `acdev dev` open DevTools in: a path, or `none` to open nothing and only print the address. Unset: Edge, then Chrome on Windows; Chrome, then Edge on macOS; Chrome, Chromium or Edge on `PATH` on Linux |

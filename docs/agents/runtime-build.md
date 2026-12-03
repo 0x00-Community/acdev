@@ -7,8 +7,8 @@
 `rev` 和子模块里 libacde 钉的同一个提交. rusty_v8 的预编译包可用 `RUSTY_V8_MIRROR` 指向自己的镜像. `Cargo.lock` 不入库, 见下文「依赖与 Cargo.lock」.
 
 ```sh
-cargo build -p acdev                              # target/debug/acdev
-target/debug/acdev doctor
+cargo build -p acdev                              # target/debug/acdev-win
+target/debug/acdev-win doctor
 ```
 
 main 上的运行时只有 V8; j8 的运行时在 for-j8 分支 (见 README「分支」).
@@ -26,11 +26,11 @@ main 上的运行时只有 V8; j8 的运行时在 for-j8 分支 (见 README「�
 - `release` / `dist`: 正式发布 (体积优先、链接时优化), 只在量性能、发版前用.
 - 链接器: Rust 1.90 起 x86_64 Linux 默认用自带的 rust-lld, 本机 rustc 1.97.1 编出的二进制 `.comment` 里是 `Linker: LLD`, 不用另装.
 
-构建运行时库要有 bun: libacde 的 `build.rs` 把它的 `js/` 的页面包打进二进制 (`ACDEV_BUN` 指定 bun 的路径). 直接起是 `target/debug/acdev app <目录>` 或 `desktop <目录>` (没有管家时桌面是本地会话, 见 libacde 的 `docs/agents/runtime/layout.md`「本地会话」). 用 `acdev` (`npm/`): `ACDEV_RUNTIME=<本仓库>/target/debug/acdev acdev dev`.
+构建运行时库要有 bun: libacde 的 `build.rs` 把它的 `js/` 的页面包打进二进制 (`ACDEV_BUN` 指定 bun 的路径). 直接起是 `target/debug/acdev-win app <目录>` 或 `desktop <目录>` (没有管家时桌面是本地会话, 见 libacde 的 `docs/agents/runtime/layout.md`「本地会话」). 用 `acdev` (`npm/`): `ACDEV_RUNTIME=<本仓库>/target/debug/acdev-win acdev dev`.
 
 ## Windows 的 N-API 导出
 
-napi-rs 在 MSVC 上经 `GetProcAddress` 在本进程里找 `napi_*`, 所以 `acdev.exe` 要导出它们, 否则启动即 panic (`napi-sys` 的
+napi-rs 在 MSVC 上经 `GetProcAddress` 在本进程里找 `napi_*`, 所以 `acdev-win.exe` 要导出它们, 否则启动即 panic (`napi-sys` 的
 `LoadLibraryExW failed`, 接着 `panic in a function that cannot unwind`). 名单由 libacde 的 `build.rs` 生成 (`napi.def`, 见它的 `docs/agents/runtime/ffi.md`),
 经 `links = "acde"` 的元数据 `DEP_ACDE_NAPI_DEF` 交过来, 本仓库的 `src/build.rs` 给 bin 加 `/DEF:`. 别的平台没有这个变量, 什么也不做.
 

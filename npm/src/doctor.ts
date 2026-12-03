@@ -193,7 +193,7 @@ export class Doctor {
   }
 
   static contract(probe: RuntimeProbe, reinstall: Repair | null = null): Check {
-    const version = /^(?:acdev|acdert) (\S+) /.exec(probe.said)?.[1] ?? 'unknown'
+    const version = /^(?:acdev-win|acdev|acdert) (\S+) /.exec(probe.said)?.[1] ?? 'unknown'
     const sdk = Versions.sdk()
     const pairs = `acdev ${Versions.acde()} is built with SDK ${sdk}, which pairs with acdev runtime ${sdk}`
     if (probe.level !== API_LEVEL) {
@@ -211,9 +211,9 @@ export class Doctor {
 
   static async selfCheck(acdert: string, probe: RuntimeProbe, reinstall: Repair | null = null): Promise<Check[]> {
     const help = await Runtime.capture([acdert, '--help'], { timeout: Doctor.HELP_MS })
-    if (!/^\s*(?:acdev|acdert) doctor\b/m.test(help.stdout)) {
+    if (!/^\s*(?:acdev-win|acdev|acdert) doctor\b/m.test(help.stdout)) {
       const name = /^acdert /.test(probe.said) ? 'acdert' : 'acdev runtime'
-      const version = /^(?:acdev|acdert) (\S+) /.exec(probe.said)?.[1] ?? 'unknown'
+      const version = /^(?:acdev-win|acdev|acdert) (\S+) /.exec(probe.said)?.[1] ?? 'unknown'
       const sdk = Versions.sdk()
       const fix = version === sdk ? `use a newer build of acdev runtime: this one was built before ${name} doctor`
         : Doctor.pairFix(sdk)
@@ -612,7 +612,7 @@ export class Doctor {
       return `${Doctor.installer(process.env, Versions.acde())} ` +
         '(it puts the acdev runtime that pairs with acdev next to it)'
     return 'build the runtime (cargo build --release -p acdev in an acdev checkout) and set ACDEV_RUNTIME '
-      + 'to its target/release/acdev'
+      + 'to its target/release/acdev-win'
   }
 
   static pairFix(sdk: string): string {

@@ -44,10 +44,10 @@ describe('acdev doctor', () => {
     const ran = await doctor([], s.project, { ...s.env, ACDEV_RUNTIME: '', PATH: NO_ACDERT })
     expect(ran.code).toBe(1)
     expect(line(ran.stdout, 'runtime')).toBe(
-      'error  runtime: acdev dev needs the Dopame runtime (libexec/acdev of an install) and found none: ' +
-      'set ACDEV_RUNTIME to the runtime binary (target/release/acdev of an acdev checkout)',
+      'error  runtime: acdev dev needs the Dopame runtime (libexec/acdev-win of an install) and found none: ' +
+      'set ACDEV_RUNTIME to the runtime binary (target/release/acdev-win of an acdev checkout)',
     )
-    expect(fixAfter(ran.stdout, 'runtime')).toContain('set ACDEV_RUNTIME to its target/release/acdev')
+    expect(fixAfter(ran.stdout, 'runtime')).toContain('set ACDEV_RUNTIME to its target/release/acdev-win')
     expect(line(ran.stdout, 'contract level')).toBe('skip   contract level: needs an acdev runtime that runs')
     expect(line(ran.stdout, 'runtime check')).toBe('skip   runtime check: needs an acdev runtime that runs')
     expect(ran.stdout.trim().split('\n').at(-1)).toMatch(/^acdev doctor: 1 error, \d+ warnings?$/)

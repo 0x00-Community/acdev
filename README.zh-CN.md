@@ -66,7 +66,7 @@ acdev install                       # 构建并把包装到本机
 ```sh
 git clone --recurse-submodules https://github.com/0x00-Community/acdev.git
 cd acdev
-cargo build -p acdev                              # acdev runtime: target/debug/acdev
+cargo build -p acdev                              # acdev runtime: target/debug/acdev-win
 cd npm && bun install && bun run acdev -- --help  # 从源码跑命令行
 ```
 

@@ -286,8 +286,8 @@ main() {
   unpacked=$stage/acdev-$version
   [ -x "$unpacked/bin/acdev" ] || die "$file does not hold bin/acdev"
   mkdir "$stage/runtime" && untar "$tmp/$binary" "$stage/runtime" || die "could not unpack $binary"
-  [ -f "$stage/runtime/acdev" ] && [ ! -h "$stage/runtime/acdev" ] || die "$binary does not hold the runtime acdev"
-  mkdir -p "$unpacked/libexec" && mv "$stage/runtime/acdev" "$unpacked/libexec/acdev" && chmod 755 "$unpacked/libexec/acdev" ||
+  [ -f "$stage/runtime/acdev-win" ] && [ ! -h "$stage/runtime/acdev-win" ] || die "$binary does not hold the runtime acdev-win"
+  mkdir -p "$unpacked/libexec" && mv "$stage/runtime/acdev-win" "$unpacked/libexec/acdev-win" && chmod 755 "$unpacked/libexec/acdev-win" ||
     die "could not place acdev runtime"
   for extra in $extras; do
     rm -rf "$stage/extra" && mkdir "$stage/extra" || die "cannot unpack $extra"
@@ -395,7 +395,7 @@ main() {
 
   say "installed acdev $version with acdev runtime $version in $root/versions/$version"
   printf '  acdev        %s/acdev\n' "$bin"
-  printf '  runtime      %s/libexec/acdev\n' "$root/versions/$version"
+  printf '  runtime      %s/libexec/acdev-win\n' "$root/versions/$version"
 
   runs=
   if command -v bun >/dev/null 2>&1; then

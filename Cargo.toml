@@ -22,6 +22,10 @@ license.workspace = true
 # the build script lives in src/ so the repository root stays small
 build = "src/build.rs"
 
+[[bin]]
+name = "acdev-win"
+path = "src/main.rs"
+
 [dependencies]
 libacde = { path = "vendor/libacde-next" }
 # acde-scene: Akira-TL/acde-scene, the commit vendor/libacde-next pins

@@ -128,7 +128,7 @@ jobs:
           cargo build --profile dist -p acdev --target "$T"
           cargo build --release --manifest-path crates/acdevtool/Cargo.toml --target "$T"
           mkdir -p "built/$T"
-          cp "target/$T/dist/acdev$exe" "target/$T/release/acdevtool$exe" "built/$T/"
+          cp "target/$T/dist/acdev-win$exe" "target/$T/release/acdevtool$exe" "built/$T/"
       - name: acdevd and acdev-agent for both guest architectures (static musl)
         if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: |

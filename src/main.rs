@@ -20,14 +20,14 @@ static ALLOCATOR: acde::memory::Alloc = acde::memory::Alloc;
 static INFO_PLIST: [u8; include_bytes!("Info.plist").len()] = *include_bytes!("Info.plist");
 
 const USAGE: &str = "\
-usage: acdev app <id> | desktop <id|dir> [options]
-       acdev desktops [--desktop <id>] [--package <dir>]
-       acdev sessions <dir> [--package <dir>]
-       acdev applications <dir> [--package <dir>] [--exec <program>]
-       acdev open [--app <id>] <path|uri>...
-       acdev run <file> [args...]
-       acdev doctor [--json]
-       acdev --version | --help
+usage: acdev-win app <id> | desktop <id|dir> [options]
+       acdev-win desktops [--desktop <id>] [--package <dir>]
+       acdev-win sessions <dir> [--package <dir>]
+       acdev-win applications <dir> [--package <dir>] [--exec <program>]
+       acdev-win open [--app <id>] <path|uri>...
+       acdev-win run <file> [args...]
+       acdev-win doctor [--json]
+       acdev-win --version | --help
 
 app <id> opens one app and desktop <id|dir> a desktop, each in a host window (what acdev dev runs).
 doctor checks what that needs here (host files, GPU, display) and exits 1 when something is missing.
@@ -60,7 +60,7 @@ fn main() {
     let platform: acde::Shared = std::sync::Arc::new(platform::Host);
     let code = match args.get(1).map(String::as_str) {
         Some("--version" | "-V") => {
-            println!("{}", acde::program_version("acdev", env!("CARGO_PKG_VERSION")));
+            println!("{}", acde::program_version("acdev-win", env!("CARGO_PKG_VERSION")));
             0
         }
         Some("--help" | "-h") | None => {

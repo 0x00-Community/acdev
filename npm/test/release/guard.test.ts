@@ -43,7 +43,7 @@ function release(plant: Plant[] = [], tamper = false, runtimeMember = ''): strin
   for (const target of TARGETS) {
     const windows = target.endsWith('-windows-msvc')
     const file = `acdevrt-${target}${windows ? '.tar.gz' : '.tar.zst'}`
-    pack(root, join(version, file), [runtimeMember || (windows ? 'acdev.exe' : 'acdev')], 'binary')
+    pack(root, join(version, file), [runtimeMember || (windows ? 'acdev-win.exe' : 'acdev-win')], 'binary')
     lines.push(`${sha(join(version, file))}  ${file}`)
     const tool = TOOLS[target]!
     pack(root, join(version, tool.file), [tool.program], 'binary')

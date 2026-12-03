@@ -38,7 +38,7 @@ for dir in "$built"/*/; do
 	[ "$triple" != vm ] || continue
 	exe=
 	case $triple in *-windows-*) exe=.exe ;; esac
-	pack acdevrt "$triple" "acdev$exe"
+	pack acdevrt "$triple" "acdev-win$exe"
 	pack acdevtools "$triple" "acdevtool$exe"
 	triples=$((triples + 1))
 done

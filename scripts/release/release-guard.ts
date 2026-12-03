@@ -105,7 +105,7 @@ if (problems.length === 0) {
       problems.push(`${archive}: not exactly the files ${wanted.join(', ')}`)
     }
   }
-  for (const [index, runtime] of runtimes.entries()) programs(runtime, [exe('acdev', targets[index]!)])
+  for (const [index, runtime] of runtimes.entries()) programs(runtime, [exe('acdev-win', targets[index]!)])
   programs(guest, ['acdevd-x86_64', 'acdevd-aarch64', 'acdev-agent-x86_64', 'acdev-agent-aarch64'])
   for (const tool of tools) programs(tool.file, tool.programs)
   const sdkNames = systemTar(['-tzf', join(dir, version, sdk)])
