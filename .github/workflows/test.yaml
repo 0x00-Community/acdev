@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && '[{"runner":["self-hosted","Linux","X64","dopame-linux-x64"],"name":"Linux x64"},{"runner":["self-hosted","macOS","ARM64","dopame-mac-arm64"],"name":"macOS ARM64"}]' || '[{"runner":["ubuntu-24.04"],"name":"Linux x64"}]') }}
+        include: ${{ fromJSON(github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && '[{"runner":["self-hosted","Linux","X64","dopame-linux-x64"],"name":"Linux x64"},{"runner":["self-hosted","macOS","ARM64","dopame-mac-arm64"],"name":"macOS ARM64"}]' || '[{"runner":["self-hosted","Linux","X64","dopame-linux-x64"],"name":"Linux x64"}]') }}
     name: test (${{ matrix.name }})
     runs-on: ${{ matrix.runner }}
     env:
@@ -32,10 +32,8 @@ jobs:
       - name: Use the local runner's persistent Cargo cache
         if: runner.environment == 'self-hosted'
         run: bash scripts/release/runner-cache.sh test
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        if: runner.environment == 'self-hosted'
-        with:
-          python-version: '3.13'
+      - name: Check runner Python
+        run: python3 -c "import sys, tarfile; assert hasattr(tarfile, 'data_filter'), sys.version; print(sys.version)"
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: ${{ env.RUST_VERSION }}
@@ -55,12 +53,6 @@ jobs:
           for crate in acdevd acdev-agent acdevtool; do
             cargo generate-lockfile --manifest-path "crates/$crate/Cargo.toml"
           done
-      - uses: Swatinem/rust-cache@v2
-        if: runner.environment == 'github-hosted'
-        with:
-          key: linux-test
-          workspaces: '. -> target'
-          save-if: false
       - name: Verify embedded resources and render dependencies
         run: |
           python3 scripts/cli/package-assets.py --check
