@@ -530,7 +530,7 @@ describe('the driver against acdev dev with a stand-in acdert', () => {
     }
   }, 60_000)
 
-  test('headless: acdev dev --headless runs acdert with ACDE_HEADLESS=1 and says so in its session', async () => {
+  test('headless: acdev dev --headless runs acdev-win serve --headless and says so in its session', async () => {
     const s = standIn()
     const acde = await Acde.launch({ cwd: s.project, env: s.env, headless: true })
     try {

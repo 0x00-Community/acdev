@@ -150,7 +150,7 @@ class Cli {
     const { said, failed } = await Runtime.level(acdert)
     if (failed) return [...lines, `acdev runtime does not run (${failed}): ${acdert}`]
     const named = said.split(/\r?\n/).map((line) => line.trim())
-      .find((line) => /^(?:acdev-win|acdev|acdert) \S+ \(contract level \d+\)$/.test(line))
+      .find((line) => /^(?:acdev-win|acdev|acdert) \S+ \(contract level \d+[,)]/.test(line))
     return [...lines, named ? `${named}: ${acdert}`
       : `acdev runtime without a contract level (older, level 0): ${acdert}`]
   }

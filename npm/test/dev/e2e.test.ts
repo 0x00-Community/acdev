@@ -71,6 +71,8 @@ function project() {
 interface Started {
   readonly argv?: string[]
   readonly headless?: string | null
+  readonly settings?: Record<string, string | boolean>
+  readonly ours?: string[]
   readonly env?: Record<string, string | null>
 }
 
@@ -103,10 +105,8 @@ describe('acdev test', () => {
     expect(run.started.length).toBe(4)
     for (const started of run.started) {
       expect(started.headless).toBe('1')
-      expect(started.env).toMatchObject({
-        ACDE_STORAGE: '', ACDE_SIZE: E2e.SIZE, ACDE_COLOR_SCHEME: 'light',
-        ACDE_AUTOSTART: '0', ACDEV_TEST_SESSION: null,
-      })
+      expect(started.settings).toMatchObject({ 'memory-storage': true, size: E2e.SIZE, 'color-scheme': 'light' })
+      expect(started.ours).toEqual([])
       expect(started.env!['XDG_CONFIG_HOME']).toMatch(/acde-test-[^/\\]+[/\\]config$/)
       expect(started.env!['HOME']).toMatch(/acde-test-[^/\\]+[/\\]home$/)
     }

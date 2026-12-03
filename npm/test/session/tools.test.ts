@@ -87,8 +87,8 @@ describe('acdev dev with a stand-in acdert', () => {
       await until('the session file of the test', () => existsSync(tested.file))
       const marked = JSON.parse(readFileSync(tested.file, 'utf8')) as Session
       expect(marked.test).toBe(true)
-      const started = tested.entries().find((e) => e.argv) as { env?: Record<string, string | null> }
-      expect(started.env!['ACDEV_TEST_SESSION']).toBeNull()
+      const started = tested.entries().find((e) => e.argv) as { ours: string[] }
+      expect(started.ours).toEqual([])
       const only = await tested.tool(['webs'], alpha)
       expect(only.code).toBe(1)
       expect(only.stderr).toContain('no acdev dev is running, only sessions of acdev test')

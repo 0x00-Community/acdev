@@ -91,7 +91,7 @@ export class Runtime {
 
   static async level(acdert: string, timeout = Runtime.VERSION_MS): Promise<RuntimeProbe> {
     const ran = await Runtime.capture([acdert, '--version'], { timeout })
-    const level = /\(contract level (\d+)\)/.exec(ran.stdout)
+    const level = /\(contract level (\d+)[,)]/.exec(ran.stdout)
     const stderr = ran.stderr.trim()
     const last = stderr.split(/\r?\n/).at(-1)
     const failed = ran.error

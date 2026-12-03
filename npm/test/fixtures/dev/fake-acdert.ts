@@ -1,7 +1,7 @@
-import { appendFileSync, chmodSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, closeSync, writeFileSync, writeSync } from 'node:fs'
 import http from 'node:http'
 import net from 'node:net'
-import { isAbsolute } from 'node:path'
+import { delimiter, isAbsolute } from 'node:path'
 import { API_LEVEL } from '../../../src/manifest/index.ts'
 import { Png } from '../../../src/driver/png.ts'
 
@@ -376,23 +376,57 @@ if (process.argv[2] === 'doctor' && DOCTOR) {
   console.log(JSON.stringify({ acdert: '0.0.0', level: API_LEVEL, platform: process.platform, exe: process.argv[1], checks: [host, gpu] }))
   process.exit(gpu.status === 'error' ? 1 : 0)
 }
+if (process.argv[2] !== 'serve') {
+  console.error(`fake acdert: ${process.argv[2] ?? 'nothing'} is not serve`)
+  process.exit(2)
+}
+const SWITCHES = new Set(['--headless', '--memory-storage', '--null-audio', '--fake-capture', '--hud', '--no-vsync', '--gpu-allow-cpu',
+  '--no-code-cache', '--paint-verify'])
+const settings: Record<string, string | boolean | string[]> = {}
+const packageDirs: string[] = []
+let control: number | null = null
+for (let at = 3; at < process.argv.length; at++) {
+  const flag = process.argv[at]!
+  if (SWITCHES.has(flag)) {
+    settings[flag.slice(2)] = true
+    continue
+  }
+  const value = process.argv[++at]
+  if (value === undefined) {
+    console.error(`fake acdert: ${flag} needs a value`)
+    process.exit(2)
+  }
+  if (flag === '--control-fd') control = Number(value)
+  else if (flag === '--package-dir') packageDirs.push(value)
+  else settings[flag.slice(2)] = value
+}
+const target = (['app', 'desktop', 'lock'] as const).find((kind) => typeof settings[kind] === 'string')
+const say = (line: object) => {
+  if (control === null) return
+  try {
+    writeSync(control, `${JSON.stringify(line)}\n`)
+    closeSync(control)
+  } catch {}
+  control = null
+}
 if (process.env['FAKE_ACDERT_FAILS']) {
   console.error('web layer unavailable: fake acdert has no GPU')
+  say({ ready: false, pid: process.pid, error: 'web layer unavailable: fake acdert has no GPU' })
   process.exit(1)
 }
 
-const ISOLATION = [
-  'HOME', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME',
-  'ACDE_STORAGE', 'ACDE_SIZE', 'ACDE_COLOR_SCHEME', 'ACDE_AUTOSTART', 'ACDEV_TEST_SESSION', 'ACDE_INSPECT_BACKEND',
-]
+const ISOLATION = ['HOME', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME']
 record({
-  argv: process.argv.slice(2),
-  path: process.env['ACDE_PATH'] ?? null,
-  headless: process.env['ACDE_HEADLESS'] ?? null,
+  argv: target ? [target, String(settings[target])] : [],
+  serve: process.argv.slice(3),
+  path: packageDirs.join(delimiter) || null,
+  headless: settings['headless'] ? '1' : null,
+  settings,
   env: Object.fromEntries(ISOLATION.map((k) => [k, process.env[k] ?? null])),
+  ours: Object.keys(process.env).filter((k) => /^ACDEV?_/i.test(k)),
 })
 console.error('12.345 I acde js: fake acdert is up')
-if (process.env['ACDE_INSPECT_BACKEND'] !== undefined) {
+if (settings['inspect-backend'] !== undefined) {
   console.error([
     '12.400 I acde-child-err acde::host::child: [alpha#backend] --------------------- Bun Inspector ---------------------',
     '12.401 I acde-child-err acde::host::child: [alpha#backend] Listening:',
@@ -423,7 +457,7 @@ if (process.env['FAKE_ACDERT_LOGS']) {
     'thread \'main\' panicked at fake.rs:1:1:',
   ].join('\n'))
 }
-const endpoint = process.env['ACDE_DEV']!
+const endpoint = String(settings['dev'])
 const devs: ((message: object) => void)[] = []
 const server = net.createServer((socket) => {
   const send = (message: object) => socket.write(`${JSON.stringify(message)}\n`)
@@ -450,6 +484,11 @@ const server = net.createServer((socket) => {
 setTimeout(() => {
   server.listen(endpoint, () => {
     if (process.platform !== 'win32') chmodSync(endpoint, 0o600)
+    say({
+      ready: true, pid: process.pid, version: '0.0.0', protocol: 1, dev: endpoint, cdp: null, headless: !!settings['headless'],
+      screen: { width: 1440, height: 900, scale: 1 },
+      gpu: { name: 'Fake GPU', backend: 'metal', type: 'IntegratedGpu', driver: '', driverInfo: '', vendor: 0, device: 0 },
+    })
   })
 }, Number(process.env['FAKE_ACDERT_LISTEN_MS'] ?? 0))
 const LINGER_MS = Number(process.env['FAKE_ACDERT_LINGER_MS'] ?? 0)
@@ -492,7 +531,7 @@ function answer(m: Record<string, unknown>, send: (message: object) => void): vo
       if (windows.length && !windows.some((w) => w.ref === /^w\d+/.exec(String(m['ref']))?.[0])) {
         return void ok({ ok: false, text: `no window ${/^w\d+/.exec(String(m['ref']))?.[0] ?? m['ref']}` })
       }
-      if (m['ref'] === 'w1' && m['action'] === 'close' && process.argv[2] === 'app') {
+      if (m['ref'] === 'w1' && m['action'] === 'close' && target === 'app') {
         if (process.env['FAKE_ACDERT_CLOSE'] !== 'answers') process.exit(0)
         setTimeout(() => process.exit(0), 150)
         return void ok({ ok: true, text: 'closing w1' })

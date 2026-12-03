@@ -1,6 +1,6 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { basename, delimiter, isAbsolute, join, resolve } from 'node:path'
+import { basename, isAbsolute, join, resolve } from 'node:path'
 import type { PackageManifest } from './manifest/index.ts'
 import type { StdioOptions } from 'node:child_process'
 import { createInterface } from 'node:readline'
@@ -15,6 +15,7 @@ import { unhandledActions } from './manifest/actions.ts'
 import { Project } from './app.ts'
 import { contains, devOut, E2E_FILE, SKIPPED } from './paths.ts'
 import { Runtime, type Child, type RuntimeProbe } from './session/runtime.ts'
+import { Serve } from './session/serve.ts'
 import { Claims, Sessions, type Reloaded } from './session/sessions.ts'
 import { TreeWatch, type Watching } from './watch.ts'
 
@@ -78,6 +79,7 @@ export class DevSession {
   static readonly INTERRUPT_MS = 2_000
   static readonly SAME_INTERRUPT_MS = 500
   static readonly REVIVE_MS = 1_000
+  static readonly READY_WARN_MS = 10_000
   static readonly CRASHES = 3
   static readonly CRASH_WINDOW_MS = 60_000
   static readonly RECORD = /^\d+\.\d{3} ([EWIDT]) \S+ (\S+): (.*)$/
@@ -102,8 +104,6 @@ export class DevSession {
       if (told !== null) to.write(`${told}\n`)
     })
   }
-
-  static readonly INSPECT_ENV = 'ACDE_INSPECT_BACKEND'
 
   static inspectPort(given: string): number {
     if (given === '') return 0
@@ -328,24 +328,17 @@ export class DevSession {
     let places: Places | null = null
     try {
       places = DevSession.places()
-      const paths = [...new Set(this.#units.map((u) => u.built!.dir)), process.env['ACDE_PATH']]
-        .filter(Boolean)
-        .join(delimiter)
+      const packageDirs = [...new Set(this.#units.map((u) => u.built!.dir))]
       const what = this.#units.map((u) => `${u.pkg.name} (${u.built!.dir})`).join(', ')
       const headless = this.#headless ? ' (headless)' : ''
       console.log(`acdev: dev ${target.kind} ${target.id}${headless}: ${what}; rebuilding and reloading on change`)
       if (!places.temporary) console.log(`acdev: Documents, Downloads and the other shared places are folders in ${places.dir}; they stay between sessions`)
-      const env: NodeJS.ProcessEnv = {
-        ...process.env,
-        ACDE_DEV: this.#endpoint,
-        ACDE_PATH: paths,
-        ACDE_RUNTIME: Runtime.bun ? 'bun' : 'node',
-        ...(this.#headless && { ACDE_HEADLESS: '1' }),
-        ...DevSession.placesEnv(places.dir),
-      }
-      delete env[Sessions.TEST_ENV]
-      delete env[DevSession.INSPECT_ENV]
-      if (this.#inspectBackend !== undefined) env[DevSession.INSPECT_ENV] = String(this.#inspectBackend)
+      const env: NodeJS.ProcessEnv = { ...Serve.env(process.env), ...DevSession.placesEnv(places.dir) }
+      const { argv, warnings } = Serve.args({
+        target, packageDirs, dev: this.#endpoint, headless: this.#headless, places: places.dir, backendRuntime: Runtime.bun ? 'bun' : 'node',
+        ...(this.#inspectBackend !== undefined && { inspectBackend: this.#inspectBackend }),
+      }, process.env)
+      for (const warning of warnings) console.error(`acdev: warning: ${warning}`)
       let interrupted = 0
       let counted = -Infinity
       signals.push(['SIGINT', () => {
@@ -369,20 +362,12 @@ export class DevSession {
       for (const [signal, handler] of signals) process.on(signal, handler)
       const crashes: number[] = []
       for (let first = true; ; first = false) {
-        const started = this.#spawn(target, env, runtime)
-        this.#link = await DevClient.reach(
-          this.#endpoint,
-          () => runtime.running,
-          () =>
-            console.error(
-              `acdev: acdev runtime has not opened ${this.#endpoint} after 10 s; ` +
-                'an acdev runtime older than acdev dev never does (no reload, no acdev webs / eval …): use a newer one',
-            ),
-        )
+        const started = this.#spawn(argv, env, runtime)
+        this.#link = await this.#reach(started)
         if (!this.#link && first) {
           const code = await started.exited
           if (code !== 0)
-            console.error(`acdev: acdev runtime exited (${code}) before it was ready; ` +
+            console.error(`acdev: acdev-win exited (${code}) before it was ready; ` +
               'acdev doctor checks the runtime, the GPU and this setup')
           this.#hint(code)
           return code
@@ -441,15 +426,15 @@ export class DevSession {
   }
 
   static placesEnv(dir: string): Record<string, string> {
-    const env: Record<string, string> = { ACDE_PLACES: dir }
+    const env: Record<string, string> = {}
     for (const [name, key] of Object.entries(DevSession.PLACES)) env[`XDG_${key}_DIR`] = join(dir, name)
     return env
   }
 
-  #spawn(target: Target, env: NodeJS.ProcessEnv, runtime: Running): Child {
+  #spawn(argv: readonly string[], env: NodeJS.ProcessEnv, runtime: Running): Child {
     const piped = !this.#verbose || this.#inspectBackend !== undefined
-    const stdio: StdioOptions = piped ? ['inherit', 'inherit', 'pipe'] : 'inherit'
-    const started = Runtime.spawn([this.#acdert, target.kind, target.id], { env, stdio })
+    const stdio: StdioOptions = ['inherit', 'inherit', piped ? 'pipe' : 'inherit', 'pipe']
+    const started = Runtime.spawn([this.#acdert, ...argv], { env, stdio })
     if (piped) DevSession.quiet(started.process.stderr!, process.stderr, this.#verbose)
     runtime.child = started
     runtime.running = true
@@ -457,6 +442,25 @@ export class DevSession {
       if (runtime.child === started) runtime.running = false
     })
     return started
+  }
+
+  async #reach(started: Child): Promise<DevClient | null> {
+    const control = started.process.stdio[Serve.CONTROL_FD] as Readable | null | undefined
+    if (!control) return null
+    const late = setTimeout(() => console.error(`acdev: acdev-win has not said it is ready after ${DevSession.READY_WARN_MS / 1000} s`),
+      DevSession.READY_WARN_MS)
+    const said = await Serve.ready(control).finally(() => clearTimeout(late))
+    if (!said) return null
+    if (!said.ready) {
+      console.error(`acdev: acdev-win: ${said.error}`)
+      return null
+    }
+    try {
+      return await DevClient.connect(said.dev ?? this.#endpoint)
+    } catch (error) {
+      console.error(`acdev: acdev-win is ready, but its dev channel ${said.dev ?? this.#endpoint} does not answer: ${(error as Error).message}`)
+      return null
+    }
   }
 
   #revives(code: number, stopping: boolean, crashes: number[]): boolean {

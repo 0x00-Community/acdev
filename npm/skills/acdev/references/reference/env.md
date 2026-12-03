@@ -25,23 +25,23 @@
 | `NO_COLOR` | Set and not empty: no color in acdev's output |
 | `FORCE_COLOR` | Set and not `0` or `false`: color even when the output is not a terminal |
 
-## Runtime (acdev runtime)
+## Runtime settings (acdev dev)
 
-`acdev dev` and `acdev test` set what is needed for you. To adjust things by hand:
+The runtime binary, `acdev-win`, reads none of these: `acdev dev` (and so `acdev test`) reads them and starts `acdev-win serve` with the matching arguments, and it starts `acdev-win` with no `ACDE_*` / `ACDEV_*` variable in its environment. A value the runtime would not take (such as `ACDE_SCALE=9`) is left out with a warning.
 
-| Variable | Effect |
-| --- | --- |
-| `ACDE_PATH` | Extra package directories (separated by `;` on Windows) |
-| `ACDE_DESKTOP` | Default desktop |
-| `ACDE_HEADLESS=1` | Don't open a window |
-| `ACDE_SIZE` | Screen size, such as `1280x800` |
-| `ACDE_SCALE` | Scale factor when headless (0.5–4) |
-| `ACDE_COLOR_SCHEME` | `light` / `dark` |
-| `ACDE_STORAGE` | Root directory for web storage; set it to empty to keep storage in memory only |
-| `ACDE_AUTOSTART` | Autostart items run by default only in a Dopame OS session: `1` runs them in the host window too, `0` skips them |
-| `ACDE_AUDIO=null` | No sound |
-| `ACDE_CAPTURE=fake` | A fake camera and microphone (`Fake camera`, `Fake microphone`) in place of the system's devices, for `getUserMedia()` |
-| `ACDE_FRAME_STYLE` | Title bar style: `mac` (traffic lights) or `windows` (Windows buttons). Unset: `windows` in the host window on Windows, else `mac` |
+| Variable | Effect | `acdev-win serve` argument |
+| --- | --- | --- |
+| `ACDE_PATH` | Extra package directories (separated by `;` on Windows), after the ones `acdev dev` builds | `--package-dir DIR` (one per directory) |
+| `ACDE_HEADLESS=1` | Don't open a window (as `acdev dev --headless`) | `--headless` |
+| `ACDE_SIZE` | Screen size, such as `1280x800` | `--size WxH` |
+| `ACDE_SCALE` | Scale factor when headless (0.5–4) | `--scale N` |
+| `ACDE_COLOR_SCHEME` | `light` / `dark` | `--color-scheme` |
+| `ACDE_STORAGE` | Root directory for web storage; set it to empty to keep storage in memory only | `--storage DIR` / `--memory-storage` |
+| `ACDE_AUDIO=null` | No sound | `--null-audio` |
+| `ACDE_CAPTURE=fake` | A fake camera and microphone (`Fake camera`, `Fake microphone`) in place of the system's devices, for `getUserMedia()` | `--fake-capture` |
+| `ACDE_FRAME_STYLE` | Title bar style: `mac` (traffic lights) or `windows` (Windows buttons). Unset: `windows` in the host window on Windows, else `mac` | `--frame-style` |
+| `ACDE_HUD=1` | The frame meter is on from the start | `--hud` |
+| `ACDE_GPU_ALLOW_CPU=1` | Allow a CPU renderer (lavapipe) when there is no GPU, for development and measuring only | `--gpu-allow-cpu` |
 
 ## App backends
 

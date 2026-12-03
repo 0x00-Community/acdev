@@ -236,7 +236,7 @@ describe('acdev doctor', () => {
     const ran = await collect([process.execPath, CLI, 'dev'], { cwd: s.project, env: env({ ...s.env, FAKE_ACDERT_FAILS: '1' }) })
     expect(ran.code).toBe(1)
     expect(ran.stderr).toContain('web layer unavailable: fake acdert has no GPU')
-    expect(ran.stderr).toContain('acdev: acdev runtime exited (1) before it was ready; ' +
+    expect(ran.stderr).toContain('acdev: acdev-win exited (1) before it was ready; ' +
       'acdev doctor checks the runtime, the GPU and this setup')
     expect(ran.stderr).toContain(`acdev: ${DevSession.WINDOW_HINT}`)
   }, 60_000)

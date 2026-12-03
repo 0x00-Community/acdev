@@ -333,13 +333,13 @@ describe('acdev dev with a stand-in acdert', () => {
   }, 60_000)
 
   test('--inspect-backend asks the runtime for backend debuggers and prints where to attach; without it an inherited '
-    + 'ACDE_INSPECT_BACKEND does not reach the runtime', async () => {
+    + 'ACDE_INSPECT_BACKEND reaches the runtime neither as a setting nor in its environment', async () => {
     const base = tmp()
     const alpha = project(join(base, 'alpha'), { type: 'app', id: 'alpha' })
     const dev = start(['--inspect-backend'], alpha)
     try {
-      const started = await until('the runtime', () => dev.entries().find((e) => e.argv)) as { env: Record<string, unknown> }
-      expect(started.env['ACDE_INSPECT_BACKEND']).toBe('0')
+      const started = await until('the runtime', () => dev.entries().find((e) => e.argv)) as { settings: Record<string, unknown> }
+      expect(started.settings['inspect-backend']).toBe('0')
       await until('the session file', () => existsSync(dev.file))
     } finally {
       await dev.stop()
@@ -348,8 +348,9 @@ describe('acdev dev with a stand-in acdert', () => {
       + '(Bun, WebKit inspector protocol at ws://127.0.0.1:6499/fake)\n')
     const plain = start([], alpha, { ACDE_INSPECT_BACKEND: '9229' })
     try {
-      const started = await until('the runtime', () => plain.entries().find((e) => e.argv)) as { env: Record<string, unknown> }
-      expect(started.env['ACDE_INSPECT_BACKEND']).toBeNull()
+      const started = await until('the runtime', () => plain.entries().find((e) => e.argv)) as { settings: Record<string, unknown>; ours: string[] }
+      expect(started.settings['inspect-backend']).toBeUndefined()
+      expect(started.ours).toEqual([])
     } finally {
       await plain.stop()
     }
