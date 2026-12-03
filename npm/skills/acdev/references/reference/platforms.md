@@ -8,7 +8,7 @@ The host window used for development (`acdev dev`) runs on macOS, Windows, and L
 | `acde:fs`, file pickers | ✓ | ✓ | ✓ | ✓ |
 | Sound, clipboard | ✓ | ✓ | ✓ | ✓ |
 | System notifications | ✓ | Only in a desktop, which shows them | ✓ | Shown by the desktop |
-| App backends | ✓ | ✓ (see [Backend](../guide/backend.md#on-windows)) | ✓ | ✓ |
+| App backends | ✓ | ✓ | ✓ | ✓ |
 | `acde:terminal` (`terminal`) | ✓ | ✓ | ✓ | ✓ |
 | Camera and microphone (`camera`, `microphone`) | ✓ | | ✓ | Not yet: `getUserMedia()` rejects with `NotAllowedError` |
 | `acde:network` (`network`) | ✓ (Wi-Fi names need Location; wired connections are switched in macOS settings) | | ✓ | ✓ |

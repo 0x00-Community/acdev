@@ -98,9 +98,9 @@ function run(program, ...args) {
 }
 
 async function packageImports(project, root, imports) {
-  const names = imports.filter(item => item.external && !item.path.startsWith('acde:') && !item.path.startsWith('node:'))
+  const names = imports.filter(item => item.external && !item.path.startsWith('acde:'))
     .map(item => {
-      if (item.path.startsWith('bun:')) fail(`backend cannot import ${item.path}; backends run on acde`)
+      if (/^(?:bun|node):/.test(item.path)) fail(`backend cannot import ${item.path}; backends run on acde`)
       const parts = item.path.split('/')
       return parts.slice(0, item.path.startsWith('@') ? 2 : 1).join('/')
     })

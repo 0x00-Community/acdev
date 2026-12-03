@@ -187,6 +187,13 @@ class Build(unittest.TestCase):
         self.assertFalse((out / "web/src/server.ts").exists())
         self.assertFalse((out / "backend/.acde-pm").exists())
 
+        for specifier in ["bun:sqlite", "node:fs"]:
+            with self.subTest(specifier=specifier):
+                (source / "server.ts").write_text(f'import "{specifier}"; export default {{fetch() {{}}}};\n')
+                error = self.cli("build", "--web-root", "frontend", success=False).stderr
+                self.assertIn(f"backend cannot import {specifier}", error)
+                self.assertIn('from "acde:backend"', bundle.read_text())
+
 
 if __name__ == "__main__":
     ACDE = Path(sys.argv.pop(1)).resolve(strict=True)

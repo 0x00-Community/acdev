@@ -38,6 +38,6 @@ acdev check package
 
 Omit `--web-root` for a plain HTML project. When you pass it, `entry` is relative to that directory and `backend.entry` is relative to the project. For a page rendered by its backend, use `"entry": "/"`.
 
-acdev compiles the backend and its relative imports to an ES module under `backend/`. For example, `api/server.ts` becomes `backend/api/server.mjs`. acde built-in imports stay external. If the module imports npm packages, acdev installs from `acde.lock` and includes the imported packages and their transitive dependencies under `backend/.acde-pm/`.
+acdev compiles the backend and its relative imports to an ES module under `backend/`. For example, `api/server.ts` becomes `backend/api/server.mjs`. acde built-in imports stay external. If the module imports npm packages, acdev installs from `acde.lock` and includes the imported packages and their transitive dependencies under `backend/.acde-pm/`. Choose packages that provide ES modules compatible with acde.
 
 List files the backend opens at runtime in `backend.files`. acdev copies them under `backend/` at the same project-relative paths, preserving file modes on Unix. Build each native worker for the target OS and architecture and list that target's binary. Place workers outside the prebuilt frontend's asset tree. Resolve worker paths relative to `import.meta.url` so they are anchored to the installed backend module. For the example above that is `new URL('./workers/linux-arm64/editor-worker', import.meta.url)`.
