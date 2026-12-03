@@ -6,7 +6,11 @@ use acde::gpu::peniko::{Color, Fill};
 use acde::gpu::{Gpu, PaintRef, PaintScene, Scene, wgpu};
 use acde::vello::Offscreen;
 
-pub const USAGE: &str = "usage: acde doctor [--json]";
+pub const HELP: &str = "\
+usage: acde doctor [--json]
+  checks what acdev needs to run apps on this machine: the GPU (it draws a test frame),
+  and on Linux the display; --json: one JSON object on stdout. Exit code 1 when a check fails.
+";
 const GPU_WAIT: Duration = Duration::from_secs(30);
 const FRAME: (u32, u32) = (16, 16);
 const PROBE: [u8; 4] = [0x33, 0x99, 0xcc, 0xff];
@@ -43,22 +47,13 @@ impl Check {
     }
 }
 
-pub fn run(args: &[String]) -> i32 {
-    let json = match args {
-        [] => false,
-        [flag] if flag == "--json" => true,
-        [flag] if flag == "--help" || flag == "-h" => {
-            println!("{USAGE}");
-            println!("  checks what acdev needs to run apps on this machine: the GPU (it draws a test frame),");
-            println!("  and on Linux the display; --json: one JSON object on stdout. Exit code 1 when a check fails.");
-            return 0;
-        }
-        [other, ..] => {
-            eprintln!("acde doctor: unknown argument {other}");
-            eprintln!("{USAGE}");
-            return 2;
-        }
-    };
+pub fn invalid(arg: &std::ffi::OsStr) -> i32 {
+    eprintln!("acde doctor: unknown argument {}", arg.to_string_lossy());
+    eprintln!("usage: acde doctor [--json]");
+    2
+}
+
+pub fn run(json: bool) -> i32 {
     let mut checks: Vec<Check> = display().into_iter().collect();
     checks.push(gpu());
     let version = env!("CARGO_PKG_VERSION");

@@ -9,6 +9,7 @@
 //! `AcdeDesktop`.
 
 use objc2_foundation::{NSBundle, NSString};
+use std::ffi::OsString;
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
@@ -61,21 +62,20 @@ impl Bundle {
 /// bundle's and was not given a command of its own (`--version`, `doctor`, `app <id>`, …), else
 /// `None`. Must run first in `main`, before any thread starts: it sets environment variables and
 /// points stdout and stderr at the bundle's log file.
-pub fn arguments(args: &[String]) -> Option<Vec<String>> {
-    let given = args.get(1).map(String::as_str);
-    if given.is_some_and(|first| OWN_COMMANDS.contains(&first) || !first.starts_with('-')) {
+pub fn arguments(args: &[OsString]) -> Option<Vec<OsString>> {
+    if args.first().is_some_and(|first| OWN_COMMANDS.iter().any(|name| first == *name) || !first.as_encoded_bytes().starts_with(b"-")) {
         return None;
     }
     let bundle = Bundle::current()?;
     let home = std::env::var_os("HOME").filter(|home| !home.is_empty()).map(PathBuf::from)?;
     // Finder used to pass -psn_<process serial number>; the launcher would refuse it as a flag.
-    let flags = args.iter().skip(1).filter(|arg| !arg.starts_with("-psn_")).cloned();
+    let flags = args.iter().filter(|arg| !arg.as_encoded_bytes().starts_with(b"-psn_")).cloned();
     let log = log_file(&home, &bundle.name);
     set_up(&bundle, &home);
     if let Some(log) = log {
         redirect(&log);
     }
-    Some([String::from(args.first().map_or("acdev", String::as_str)), "desktop".into(), bundle.desktop.clone()].into_iter().chain(flags).collect())
+    Some([OsString::from("desktop"), bundle.desktop.into()].into_iter().chain(flags).collect())
 }
 
 fn set_up(bundle: &Bundle, home: &Path) {
@@ -156,16 +156,16 @@ mod tests {
 
     #[test]
     fn a_binary_outside_a_bundle_keeps_its_arguments() {
-        assert_eq!(arguments(&["acdev".into()]), None);
-        assert_eq!(arguments(&["acdev".into(), "--seconds".into(), "3".into()]), None);
+        assert_eq!(arguments(&[]), None);
+        assert_eq!(arguments(&["--seconds".into(), "3".into()]), None);
     }
 
     #[test]
     fn commands_of_its_own_are_never_taken_over() {
         for command in OWN_COMMANDS {
-            assert_eq!(arguments(&["Dopame".into(), command.into()]), None, "{command}");
+            assert_eq!(arguments(&[command.into()]), None, "{command}");
         }
-        assert_eq!(arguments(&["Dopame".into(), "open".into(), "/tmp/x".into()]), None);
+        assert_eq!(arguments(&["open".into(), "/tmp/x".into()]), None);
     }
 
     #[test]

@@ -1,3 +1,4 @@
+use clap::{Arg, ArgAction, ArgMatches, Command as CliCommand, value_parser};
 use serde_json::{Value, json};
 use std::env;
 use std::error::Error;
@@ -30,9 +31,8 @@ Examples:
   acdev new my-app
   acdev new desk --template desktop --yes";
 
-#[derive(Default)]
 struct Options {
-    dir: Option<String>,
+    dir: Option<PathBuf>,
     template: Option<String>,
     id: Option<String>,
     label: Option<String>,
@@ -44,47 +44,20 @@ struct Options {
     yes: bool,
 }
 
-impl Options {
-    fn parse(args: &[String]) -> Result<Self> {
-        let mut opts = Self::default();
-        let mut positional = false;
-        let mut args = args.iter().enumerate();
-        let mut count = 0;
-        while let Some((i, arg)) = args.next() {
-            if !positional && arg == "--" {
-                positional = i > 0;
-                continue;
-            }
-            if positional || (!arg.starts_with("--") && !matches!(arg.as_str(), "-o" | "-t" | "-u")) {
-                opts.dir = Some(arg.clone());
-                count += 1;
-                continue;
-            }
-            let (flag, inline) = arg.split_once('=').map_or((arg.as_str(), None), |(f, v)| (f, Some(v)));
-            match (flag, inline) {
-                ("--yes", None) => opts.yes = true,
-                ("--backend", None) => opts.backend = true,
-                ("--install", None) => opts.install = true,
-                ("--no-install", None) => opts.no_install = true,
-                ("--git", None) => opts.git = true,
-                ("--template" | "--pm" | "--id" | "--label", _) => {
-                    let value =
-                        inline.or_else(|| args.next().map(|(_, v)| v.as_str())).ok_or_else(|| format!("new: {flag} needs a value (acdev new --help)"))?.into();
-                    match flag {
-                        "--template" => opts.template = Some(value),
-                        "--pm" => opts.pm = Some(value),
-                        "--id" => opts.id = Some(value),
-                        _ => opts.label = Some(value),
-                    }
-                }
-                _ => return Err(format!("new: unknown argument {arg} (acdev new --help)").into()),
-            }
-        }
-        if count > 1 {
-            return Err(format!("new: 0 to 1 arguments, not {count} (acdev new --help)").into());
-        }
-        Ok(opts)
-    }
+pub(crate) fn command() -> CliCommand {
+    CliCommand::new("new")
+        .override_help(format!("{HELP}\n"))
+        .args_override_self(true)
+        .arg(Arg::new("directory").value_parser(value_parser!(PathBuf)))
+        .arg(Arg::new("template").long("template").allow_hyphen_values(true))
+        .arg(Arg::new("id").long("id").allow_hyphen_values(true))
+        .arg(Arg::new("label").long("label").allow_hyphen_values(true))
+        .arg(Arg::new("pm").long("pm").allow_hyphen_values(true))
+        .arg(Arg::new("backend").long("backend").action(ArgAction::SetTrue))
+        .arg(Arg::new("install").long("install").action(ArgAction::SetTrue))
+        .arg(Arg::new("no-install").long("no-install").action(ArgAction::SetTrue))
+        .arg(Arg::new("git").long("git").action(ArgAction::SetTrue))
+        .arg(Arg::new("yes").long("yes").action(ArgAction::SetTrue))
 }
 
 fn prompt(question: &str, default: &str) -> Result<String> {
@@ -289,9 +262,13 @@ fn create(mut opts: Options) -> Result<()> {
     let started = Instant::now();
     let ask = !opts.yes && io::stdin().is_terminal() && io::stdout().is_terminal();
     if ask && opts.dir.is_none() {
-        opts.dir = Some(prompt("Project directory", "my-app")?);
+        opts.dir = Some(prompt("Project directory", "my-app")?.into());
     }
-    let given = opts.dir.as_deref().filter(|s| !s.trim().is_empty()).ok_or("new: a directory (or run it in a terminal to be asked) (acdev new --help)")?;
+    let given = opts
+        .dir
+        .as_deref()
+        .filter(|path| !path.as_os_str().is_empty() && !path.to_str().is_some_and(|path| path.trim().is_empty()))
+        .ok_or("new: a directory (or run it in a terminal to be asked) (acdev new --help)")?;
     let dir = std::path::absolute(given)?;
     let dir = if dir.exists() { dir.canonicalize()? } else { dir };
     check_vacant(&dir)?;
@@ -351,6 +328,7 @@ fn create(mut opts: Options) -> Result<()> {
         "desktop" => "Desktop",
         other => other,
     };
+    let given = given.to_string_lossy();
     let mut steps = Vec::new();
     if dir != env::current_dir()? {
         #[cfg(unix)]
@@ -371,12 +349,20 @@ fn create(mut opts: Options) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn run(args: &[String]) -> i32 {
-    if args.iter().take_while(|s| *s != "--").any(|s| matches!(s.as_str(), "--help" | "-h")) {
-        println!("{HELP}");
-        return 0;
-    }
-    match Options::parse(args).and_then(create) {
+pub(crate) fn run(args: &ArgMatches) -> i32 {
+    let options = Options {
+        dir: args.get_one::<PathBuf>("directory").cloned(),
+        template: args.get_one::<String>("template").cloned(),
+        id: args.get_one::<String>("id").cloned(),
+        label: args.get_one::<String>("label").cloned(),
+        pm: args.get_one::<String>("pm").cloned(),
+        backend: args.get_flag("backend"),
+        install: args.get_flag("install"),
+        no_install: args.get_flag("no-install"),
+        git: args.get_flag("git"),
+        yes: args.get_flag("yes"),
+    };
+    match create(options) {
         Ok(()) => 0,
         Err(e) => {
             eprintln!("acdev: {e}");

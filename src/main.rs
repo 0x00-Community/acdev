@@ -1,3 +1,9 @@
+use std::ffi::{OsStr, OsString};
+
+use clap::{Arg, ArgAction, Command};
+
+#[path = "cli/arguments.rs"]
+mod arguments;
 #[path = "cli/assets.rs"]
 mod assets;
 #[path = "cli/build.rs"]
@@ -65,8 +71,7 @@ fn outer() -> bool {
 
 #[cfg(target_os = "linux")]
 fn is_app_id(id: &str) -> bool {
-    id.starts_with(|c: char| c.is_ascii_alphanumeric())
-        && id.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'))
+    id.starts_with(|c: char| c.is_ascii_alphanumeric()) && id.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'))
 }
 
 #[cfg(target_os = "linux")]
@@ -96,28 +101,60 @@ fn hosted(args: &[String], platform: acde::Shared) -> i32 {
 }
 
 fn main() {
-    let args: Vec<String> = std::env::args().collect();
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
     // First, before any thread: inside an app bundle this sets up the environment and the log file.
     #[cfg(target_os = "macos")]
     let args = bundle::arguments(&args).unwrap_or(args);
     acde::log::init();
     let platform: acde::Shared = std::sync::Arc::new(platform::Host);
-    let code = if args.get(1).is_some_and(|arg| arg == "cli") { dispatch::run(&args[2..], platform) } else { runtime(&args, platform) };
-    acde::exit(code);
+    acde::exit(runtime(&args, platform, true));
 }
 
-fn runtime(args: &[String], platform: acde::Shared) -> i32 {
-    match args.get(1).map(String::as_str) {
-        Some("--version" | "-V") => {
-            println!("{}", acde::program_version("acde", env!("CARGO_PKG_VERSION")));
-            0
+fn runtime(args: &[OsString], platform: acde::Shared, launcher: bool) -> i32 {
+    let mut command = arguments::command("acde", USAGE)
+        .subcommand(
+            Command::new("doctor")
+                .disable_help_flag(true)
+                .arg(Arg::new("help").short('h').long("help").action(ArgAction::SetTrue).conflicts_with("json"))
+                .arg(Arg::new("json").long("json").action(ArgAction::SetTrue)),
+        )
+        .subcommand(arguments::forward("pm"));
+    for name in ["run", "app", "desktop", "lock", "service", "desktops", "sessions", "applications", "open"] {
+        command = command.subcommand(arguments::forward(name));
+    }
+    if launcher {
+        command = command.subcommand(arguments::forward("cli").hide(true));
+    }
+    let matches = match command.try_get_matches_from(std::iter::once(OsStr::new("acde")).chain(args.iter().map(OsString::as_os_str))) {
+        Ok(matches) => matches,
+        Err(error) if error.kind() == clap::error::ErrorKind::UnknownArgument && args.first().is_some_and(|arg| arg.as_encoded_bytes().starts_with(b"-")) => {
+            return broker(args, platform);
         }
-        Some("--help" | "-h") | None => {
+        Err(_error) if args.first().is_some_and(|arg| arg == "doctor") && args.len() > 1 => {
+            return doctor::invalid(&args[1]);
+        }
+        Err(error) => return arguments::report(error, 2),
+    };
+    match matches.subcommand() {
+        None => {
             print!("{USAGE}");
             0
         }
-        Some("pm") => pm::run(&args[2..], platform),
-        Some("doctor") => doctor::run(&args[2..]),
-        _ => acde::common(args, &platform).unwrap_or_else(|| hosted(&args[1..], platform)),
+        Some(("cli", _)) if launcher => dispatch::run(&args[1..], platform),
+        Some(("doctor", _)) if args.iter().skip(1).any(|arg| arg == "--") => doctor::invalid(&args[1]),
+        Some(("doctor", flags)) if flags.get_flag("help") => {
+            print!("{}", doctor::HELP);
+            0
+        }
+        Some(("doctor", flags)) => doctor::run(flags.get_flag("json")),
+        Some(("pm", _)) => arguments::with_text("acde pm", &args[1..], |args| pm::run(args, platform)),
+        Some(_) => broker(args, platform),
     }
+}
+
+fn broker(args: &[OsString], platform: acde::Shared) -> i32 {
+    arguments::with_text("acde", args, |args| {
+        let argv = std::iter::once("acde".to_owned()).chain(args.iter().cloned()).collect::<Vec<_>>();
+        acde::common(&argv, &platform).unwrap_or_else(|| hosted(args, platform))
+    })
 }

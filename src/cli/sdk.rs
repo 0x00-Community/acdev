@@ -141,14 +141,14 @@ fn show(assets: &crate::assets::Assets, dir: &Path) -> Result<String, String> {
     Ok(format!("project: {} ({spec})\n{here}\n{status}", ver.as_deref().unwrap_or("unknown version")))
 }
 
-pub(crate) fn run(args: &[String]) -> i32 {
+pub(crate) fn run(path: Option<&Path>) -> i32 {
     let result = (|| {
         let cwd = env::current_dir().map_err(|e| e.to_string())?;
-        let dir = normalized(&args.first().map_or(cwd.clone(), |arg| cwd.join(arg)));
-        if let Some(arg) = args.first()
+        let dir = normalized(&path.map_or(cwd.clone(), |arg| cwd.join(arg)));
+        if let Some(arg) = path
             && !dir.exists()
         {
-            return Err(format!("sdk: {arg} is not a subcommand or a directory: use acdev sdk show [directory]"));
+            return Err(format!("sdk: {} is not a subcommand or a directory: use acdev sdk show [directory]", arg.display()));
         }
         let assets = crate::assets::Assets::load().map_err(|e| e.to_string())?;
         show(&assets, &dir)

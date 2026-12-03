@@ -39,6 +39,7 @@ name = "native_cli"
 path = "npm/test/native_cli.rs"
 
 [dependencies]
+clap = { version = "4", default-features = false, features = ["std", "help", "usage", "error-context", "string"] }
 flate2 = "1"
 getrandom = "0.4"
 ctrlc = { version = "3", features = ["termination"] }
