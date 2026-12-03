@@ -10,6 +10,11 @@ export interface ShimConfig {
   readonly electron: string
   readonly chrome: string
   readonly utility?: string
+  /** The bootstrap file of children started as Node.js (fork, ELECTRON_RUN_AS_NODE): see run-as-node.ts */
+  readonly node?: string
+  /** The runtime's own backend preload beside server.js (acde-listen.js: a listen() on a port becomes the socket the runtime
+   * routes the app's loopback requests to); children that serve the pages (Logseq's graph worker) need it too. */
+  readonly listen?: string
 }
 
 const path = process.getBuiltinModule('node:path')

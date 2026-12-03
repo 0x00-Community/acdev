@@ -7,6 +7,8 @@ export interface ShimBundles {
   readonly main: string
   readonly renderer: string
   readonly utility: string
+  /** The bootstrap of children the main process starts as Node.js (runtime/node/child.ts) */
+  readonly node: string
 }
 
 export interface ShimPlacement {
@@ -66,6 +68,7 @@ export class ElectronShim {
       main: await one('main/index.ts', 'node', []),
       renderer: await one('renderer/index.ts', 'browser', ['acde:*']),
       utility: await one('utility/child.ts', 'node', []),
+      node: await one('node/child.ts', 'node', []),
     }
   }
 
@@ -92,6 +95,7 @@ export class ElectronShim {
     write(join(backend, 'package.json'), '{ "type": "module" }\n')
     write(join(backend, 'electron-main.js'), bundles.main)
     write(join(backend, 'electron-utility.js'), bundles.utility)
+    write(join(backend, 'electron-node.js'), bundles.node)
     const config = {
       appId: placement.appId,
       main: placement.main,
@@ -109,7 +113,7 @@ export class ElectronShim {
     write(join(backend, 'server.js'), [
       "import { fileURLToPath } from 'node:url'",
       "import { start } from './electron-main.js'",
-      `await start({ ...${JSON.stringify(config)}, appPath: ${appPath}, resourcesPath: ${layout === 'source' ? webDir : resources}, utility: fileURLToPath(new URL('./electron-utility.js', import.meta.url)) })`,
+      `await start({ ...${JSON.stringify(config)}, appPath: ${appPath}, resourcesPath: ${layout === 'source' ? webDir : resources}, utility: fileURLToPath(new URL('./electron-utility.js', import.meta.url)), node: fileURLToPath(new URL('./electron-node.js', import.meta.url)), listen: fileURLToPath(new URL('./acde-listen.js', import.meta.url)) })`,
       '',
     ].join('\n'))
   }

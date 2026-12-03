@@ -141,6 +141,14 @@ export interface MenuNode {
 }
 
 export const UTILITY_ENV = 'ACDE_ELECTRON_UTILITY'
+/** The environment variable that hands a run-as-node child (see node/child.ts) the Electron and Chrome versions it reports. */
+export const NODE_ENV = 'ACDE_ELECTRON_NODE'
+
+/** What a child started as Node.js from the main process (ELECTRON_RUN_AS_NODE, child_process.fork) is told. */
+export interface NodeSetup {
+  readonly electron: string
+  readonly chrome: string
+}
 
 export interface UtilitySetup {
   readonly module: string

@@ -12,6 +12,7 @@ import {
 } from './system.ts'
 import { channelClass } from './ports.ts'
 import { utilityProcessModule } from './utility.ts'
+import { RunAsNode } from './run-as-node.ts'
 import { BrowserWindow, PreventableEvent, WebContents, Windows, type BrowserWindow as Window } from './windows.ts'
 import { GLOBAL, PORT } from '../protocol.ts'
 import { ElectronBindings } from '../bindings.ts'
@@ -226,6 +227,7 @@ export async function start(config: ShimConfig): Promise<void> {
   ;(globalThis as Record<symbol, unknown>)[Symbol.for(GLOBAL)] = electron
   // what Node prints for them: an Error's stack, anything else inspected (a refusal is a plain object, not "[object Object]")
   const shown = (value: unknown) => (value instanceof Error && value.stack ? value.stack : inspect(value))
+  if (config.node) new RunAsNode([config.listen, config.node].filter((f): f is string => !!f && process.getBuiltinModule('node:fs').existsSync(f)), { electron: config.electron, chrome: config.chrome }).install()
   process.on('uncaughtException', (error) => note(`uncaught exception in the main process: ${shown(error)}`))
   process.on('unhandledRejection', (reason) => note(`unhandled rejection in the main process: ${shown(reason)}`))
   const main = path.resolve(config.appPath, config.main)
