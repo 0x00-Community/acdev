@@ -151,10 +151,12 @@ export class ElectronIcon {
       }
       return out
     }
+    // the tree is type → name → language: from a name entry a data entry is at most two steps down, so a deeper
+    // (or cyclic) chain is a broken file, not a reason to loop
     const data = (entry: Entry): Uint8Array | null => {
       let leaf = entry
-      while (!leaf.leaf) {
-        const first = entries(leaf.at)[0]
+      for (let depth = 0; !leaf.leaf; depth++) {
+        const first = depth < 2 ? entries(leaf.at)[0] : undefined
         if (!first) return null
         leaf = first
       }
