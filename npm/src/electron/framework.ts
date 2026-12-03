@@ -36,6 +36,8 @@ export interface ElectronOutput {
     readonly multiple: true
     readonly opensItself: true
     readonly hostPaths: true
+    /** shell.openExternal and shell.openPath hand links and files to their default apps */
+    readonly openFiles: true
     readonly hidden: true
     readonly runtime: 'node'
     readonly label: string
@@ -180,7 +182,7 @@ export class ElectronApp {
       dotDirs: mainTop.startsWith('.') && main.includes('/') ? [mainTop] : [],
       app: {
         preload: PRELOAD_MODULE.slice(1), world: 'isolated', requests: [REQUEST_KIND], port: PORT, lifetime: 'self', multiple: true,
-        opensItself: true, hostPaths: true, hidden: true, runtime: 'node', label: productName,
+        opensItself: true, hostPaths: true, openFiles: true, hidden: true, runtime: 'node', label: productName,
         icon: ElectronIcon.find(b.dir, b.pkg, layout !== 'source'),
       },
     }

@@ -29,6 +29,8 @@ export interface Output {
     readonly multiple?: boolean
     readonly opensItself?: boolean
     readonly hostPaths?: boolean
+    /** Opens links and files with their default apps (acde:open by type): the `openFiles` capability. */
+    readonly openFiles?: boolean
     readonly hidden?: boolean
     readonly runtime?: 'bun' | 'node'
     readonly label?: string

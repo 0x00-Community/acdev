@@ -292,8 +292,8 @@ export class Project {
           ...(extra.label && config.label === undefined && { label: extra.label }),
           ...(extra.requests && { requests: [...new Set([...((config as AppConfig).requests ?? []), ...extra.requests])] }),
           ...(extra.multiple !== undefined && config.multiple === undefined && { multiple: extra.multiple }),
-          ...((extra.opensItself || extra.hostPaths) && {
-            capabilities: Project.#widened(config.capabilities, id, extra.opensItself === true, extra.hostPaths === true),
+          ...((extra.opensItself || extra.hostPaths || extra.openFiles) && {
+            capabilities: Project.#widened(config.capabilities, id, extra.opensItself === true, extra.hostPaths === true, extra.openFiles === true),
           }),
           ...((extra.port !== undefined || extra.lifetime !== undefined || extra.runtime !== undefined) && {
             backend: {
@@ -390,9 +390,10 @@ export class Project {
   }
 
   static #widened(
-    capabilities: WindowAppConfig['capabilities'], id: string, opensItself: boolean, hostPaths: boolean,
+    capabilities: WindowAppConfig['capabilities'], id: string, opensItself: boolean, hostPaths: boolean, openFiles = false,
   ): NonNullable<WindowAppConfig['capabilities']> {
     const out: Record<string, unknown> = { ...capabilities }
+    if (openFiles && capabilities?.openFiles === undefined) out['openFiles'] = true
     const open = capabilities?.open
     if (opensItself && open !== true) out['open'] = [...new Set([...(Array.isArray(open) ? open : []), id])]
     if (hostPaths) {
