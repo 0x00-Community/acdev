@@ -115,7 +115,7 @@ pub(crate) fn set_bounds(id: u32, bounds: [f64; 4]) {
         }
         let [rx, ry, rw, rh] = entry.rect;
         let pick = |given: f64, now: f64| if given.is_finite() { given } else { now };
-        [pick(x, rx), pick(y, ry), pick(w, rw), if h.is_finite() { h + entry.frame } else { rh }]
+        state.placeable([pick(x, rx), pick(y, ry), pick(w, rw), if h.is_finite() { h + entry.frame } else { rh }])
     };
     server.set_rect(id, rect);
 }

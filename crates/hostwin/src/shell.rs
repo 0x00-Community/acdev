@@ -531,6 +531,20 @@ impl State {
         [place(x, self.screen[0]), place(y, self.screen[1]), size(w, largest[0]), size(h, largest[1])]
     }
 
+    /// Where a window an app places itself may go, as macOS constrains a window frame to the screen: its top edge (the
+    /// title bar) not above the work area, so it never slides under the menu bar, and a strip of [`Self::GRAB`] of its top
+    /// left inside the work area, so it can still be grabbed and moved. Drags by the user are not constrained here.
+    pub fn placeable(&self, [x, y, w, h]: [f64; 4]) -> [f64; 4] {
+        let [wx, wy, ww, wh] = self.work_area();
+        let grab = Self::GRAB.min(w).min(ww);
+        let x = x.min(wx + ww - grab).max(wx - w + grab);
+        let y = y.min(wy + wh - Self::GRAB.min(wh)).max(wy);
+        [x, y, w, h]
+    }
+
+    /// The part of a window placed by its app that stays on screen to be grabbed, in CSS px
+    pub const GRAB: f64 = 40.0;
+
     /// page-given size limits made safe: anything not finite or not above 0 is no limit (0), the rest stops at `largest`
     pub fn sane_limits(limits: [f64; 4], largest: [f64; 2]) -> [f64; 4] {
         let [a, b, c, d] = limits;
@@ -1198,6 +1212,19 @@ pub(crate) mod tests {
         assert!(apply(&mut s, fixed, Some(WindowState::Filled)).is_none());
         assert!(apply(&mut s, fixed, Some(WindowState::Fullscreen)).is_none());
         assert_eq!(s.entries[&fixed].rect, [10.0, 10.0, 100.0, 100.0]);
+    }
+
+    #[test]
+    fn a_window_an_app_places_stays_below_the_menu_bar_and_within_reach() {
+        let mut s = screen();
+        let top = open(&mut s, Grant { mode: Some(Mode::Pinned), rect: Some([0.0, 0.0, 1000.0, 34.0]), ..Grant::default() });
+        s.entries.get_mut(&top).expect("top").panel = true;
+        s.entries.get_mut(&top).expect("top").reserve = Some((acde::model::edge::TOP, 34.0));
+        assert_eq!(s.work_area(), [0.0, 34.0, 1000.0, 766.0]);
+        assert_eq!(s.placeable([0.0, 0.0, 800.0, 568.0]), [0.0, 34.0, 800.0, 568.0], "x 0 y 0 (Zettlr) goes under the menu bar");
+        assert_eq!(s.placeable([100.0, 200.0, 400.0, 300.0]), [100.0, 200.0, 400.0, 300.0], "inside: as asked");
+        assert_eq!(s.placeable([5000.0, 5000.0, 400.0, 300.0]), [960.0, 760.0, 400.0, 300.0], "off the far edge: a strip stays");
+        assert_eq!(s.placeable([-2000.0, 100.0, 400.0, 300.0]), [-360.0, 100.0, 400.0, 300.0], "off the near edge: a strip stays");
     }
 
     #[test]
