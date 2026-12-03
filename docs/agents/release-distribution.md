@@ -8,17 +8,13 @@
 
 ## 发布工作流 (`.github/workflows/release.yaml`)
 
-- 只在推送版本标签 `vX.Y.Z` 时构建并发布。默认分支在 Linux x64 和 macOS ARM64 自托管机运行 nextest 与文档测试。PR 和其他分支用 GitHub 托管 Linux 跑测试。原生命令测试复用 Cargo 为集成测试构建的 `acde`。
-- **plan**: 标签必须是 `vX.Y.Z`, 并且等于那个提交里 `Cargo.toml` 的 `[workspace.package] version` 和 `npm/package.json` 的 `version`, 否则整个流程停下.
-- **build** (五个宿主目标在各自系统上原生编译，失败时其余目标继续): `x86_64-unknown-linux-gnu` 和 `aarch64-apple-darwin` 分别在 `dopame-linux-x64` 和 `dopame-mac-arm64` 自托管机。
-  `aarch64-unknown-linux-gnu` 在 `ubuntu-24.04-arm`，`x86_64-pc-windows-msvc` 在 `windows-2025`，`x86_64-apple-darwin` 在
-  `macos-15-intel` (GitHub 仍提供的 Intel 镜像; `macos-13` 2025-12 退役, `macos-14` 2026-11-02 退役). 各平台编 `acde` (`--profile dist`) 和
-  `acdevtool` (`--release`), Linux x86_64 那一格另编客户机的 `acdevd`、`acdev-agent` (x86_64、aarch64 musl), 按 `<triple>/`、`vm/` 交出 (同本地构建输出的布局).
-  `plan` 生成四份 Cargo 锁供矩阵复用，构建加 `--locked`。Rust 版本写在工作流的 `env` 中。macOS 部署目标为 11.0。
-  Linux x86_64 用刚编好的运行时执行 driver、VM、new、SDK 和离线包管理测试。检出与 Cargo 获取源码均使用子模块和清单中的地址；公开发布需要全部依赖可公开获取。
-- 自托管机在用户缓存目录下持久化 Cargo、测试与 dist 产物、esbuild 压缩包和 sccache。GitHub 托管的发布任务从同仓库此前成功的版本标签运行取编译缓存 artifact，保留 14 天。编译缓存匹配 Rust、镜像、目标和编译参数。rusty_v8 校验其缓存文件与来源，esbuild 按锁核对 SHA-512。
-  重跑同一个标签 workflow 时复用该运行已经上传的完整二进制，照常做 CLI smoke、发布检查和校验。`publish` 在 GitHub 托管 runner 上执行。
-- **publish** (五个都成功才跑): 用标签提交里的脚本打包与上传。`pack.sh` 把各平台程序打成归档，
+- 只在推送版本标签 `vX.Y.Z` 时构建并发布。默认分支在两台自托管机运行 nextest 与文档测试；仓库的其他分支和 PR 在 Linux x64 测试。所有外部 fork 的 Actions 运行都由维护者审核后批准。macOS runner 只测默认分支。
+- **plan** 在 `dopame-linux-x64` 上确认标签提交属于默认分支、标签等于两个项目清单中的版本，并解析四份 Cargo 锁。矩阵使用同一套锁和 `--locked`，同一次发布的重试沿用已经保存的锁。
+- **build** 编译五个宿主目标，单格失败时其余目标继续。x86_64 产物在 `dopame-linux-x64`：Linux 用 Ubuntu 24.04 x64 sysroot，Windows 交叉编译用 cargo-xwin 和 MSVC SDK，Intel macOS 用 cargo-zigbuild、Zig 和 macOS SDK。
+  ARM64 产物在 `dopame-mac-arm64`：macOS 原生编译，Linux 用 Clang、LLD 和 Ubuntu 24.04 ARM64 sysroot 交叉编译。两格 Linux 各自交出同架构的静态 musl 客户机程序 `acdevd` 和 `acdev-agent`。每次交付核对产物架构，Linux 宿主二进制最多要求 glibc 2.39。
+  runner 管理员将 sysroot 与 SDK 放在 `$XDG_CACHE_HOME/acdev-ci/toolchains`（默认 `~/.cache/acdev-ci/toolchains`）。构建前置检查、目录名与使用方式见 `scripts/release/build-target.sh`。Rust 版本在工作流内配置，macOS 部署目标为 11.0。
+- 每台机器持久化 Cargo 下载、Rust 工具链、测试与 dist 产物、esbuild 归档和 sccache。esbuild 从锁核对 SHA-512。同一次标签运行重试可复用完整且通过检查的 artifact，Linux x64 CLI smoke 和发布检查照跑。不同标签沿用 runner 本地缓存。
+- **publish** 在五个目标全部成功后由 `dopame-linux-x64` 执行： 用标签提交里的脚本打包与上传。`pack.sh` 把各平台程序打成归档，
   `dist.ts --runtime` 放进版本目录并写
   `SHA256SUMS`、`latest`、`latest.json`; 从归档拼出 `bin/acdev` 和 `libexec/acde` 后起 CLI (`acdev help`), 本次构建的 `acde run` 执行 `release-guard.ts` 查五个平台; 最后 `publish.sh` 上传.
   只有上传那一步拿 R2 的密钥 (secrets `R2_ACCOUNT_ID`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`, 变量 `R2_BUCKET`). 同一时间只跑一个发布 (`concurrency: release`).

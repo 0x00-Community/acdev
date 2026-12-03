@@ -17,13 +17,14 @@ defaults:
     shell: bash
 
 env:
-  RUST_VERSION: 1.97.1
+  RUST_VERSION: 1.100.1
   CARGO_TERM_COLOR: never
 
 jobs:
   plan:
     if: github.event.deleted == false
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, Linux, X64, dopame-linux-x64]
+    timeout-minutes: 20
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
       version: ${{ steps.tag.outputs.version }}
@@ -38,13 +39,17 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0
           submodules: recursive
           persist-credentials: false
       - id: gate
         env:
           TAG: ${{ steps.tag.outputs.tag }}
           V: ${{ steps.tag.outputs.version }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
+          git merge-base --is-ancestor HEAD "refs/remotes/origin/$DEFAULT_BRANCH" ||
+            { echo "::error::The release commit must be on the default branch"; exit 1; }
           cargo=$(awk '/^\[workspace.package\]/ { p = 1; next } /^\[/ { p = 0 }
             p && /^version *=/ { gsub(/[" ]/, ""); sub(/^version=/, ""); print }' Cargo.toml)
           npm=$(jq -r .version npm/package.json)
@@ -52,6 +57,8 @@ jobs:
           [ "$npm" = "$V" ] || { echo "::error::$TAG, but npm/package.json says $npm"; exit 1; }
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "$TAG is $(git log --oneline -1); Cargo.toml and npm/package.json say $V" >> "$GITHUB_STEP_SUMMARY"
+      - name: Use the local runner's persistent Cargo cache
+        run: bash scripts/release/runner-cache.sh release
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: ${{ env.RUST_VERSION }}
@@ -101,21 +108,29 @@ jobs:
         include:
           - target: x86_64-unknown-linux-gnu
             runner: '["self-hosted","Linux","X64","dopame-linux-x64"]'
-            targets: x86_64-unknown-linux-gnu,x86_64-unknown-linux-musl,aarch64-unknown-linux-musl
-          - { target: aarch64-unknown-linux-gnu, runner: '["ubuntu-24.04-arm"]', targets: aarch64-unknown-linux-gnu }
-          - { target: x86_64-pc-windows-msvc, runner: '["windows-2025"]', targets: x86_64-pc-windows-msvc }
-          - { target: aarch64-apple-darwin, runner: '["self-hosted","macOS","ARM64","dopame-mac-arm64"]', targets: aarch64-apple-darwin }
-          - { target: x86_64-apple-darwin, runner: '["macos-15-intel"]', targets: x86_64-apple-darwin }
+            targets: x86_64-unknown-linux-gnu,x86_64-unknown-linux-musl
+          - target: aarch64-unknown-linux-gnu
+            runner: '["self-hosted","macOS","ARM64","dopame-mac-arm64"]'
+            targets: aarch64-unknown-linux-gnu,aarch64-unknown-linux-musl
+          - target: x86_64-pc-windows-msvc
+            runner: '["self-hosted","Linux","X64","dopame-linux-x64"]'
+            targets: x86_64-pc-windows-msvc
+          - target: aarch64-apple-darwin
+            runner: '["self-hosted","macOS","ARM64","dopame-mac-arm64"]'
+            targets: aarch64-apple-darwin
+          - target: x86_64-apple-darwin
+            runner: '["self-hosted","Linux","X64","dopame-linux-x64"]'
+            targets: x86_64-apple-darwin
     runs-on: ${{ fromJSON(matrix.runner) }}
     timeout-minutes: 180
     env:
       T: ${{ matrix.target }}
-      CARGO_TARGET_DIR: ${{ github.workspace }}/target
       CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
       CARGO_PROFILE_DIST_LTO: thin
       MACOSX_DEPLOYMENT_TARGET: '11.0'
       SCCACHE_CACHE_SIZE: 768M
       SCCACHE_IGNORE_SERVER_IO_ERROR: '1'
+      CARGO_BUILD_JOBS: '4'
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -123,12 +138,7 @@ jobs:
           submodules: recursive
           persist-credentials: false
       - name: Use the local runner's persistent Cargo cache
-        if: runner.environment == 'self-hosted'
         run: bash scripts/release/runner-cache.sh release
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        if: runner.environment == 'self-hosted'
-        with:
-          python-version: '3.13'
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: ${{ env.RUST_VERSION }}
@@ -137,7 +147,7 @@ jobs:
         with:
           name: release-locks
           path: ${{ github.workspace }}
-      - name: Locate artifacts from trusted release runs
+      - name: Locate artifacts from this release run
         id: cache
         continue-on-error: true
         env:
@@ -154,18 +164,13 @@ jobs:
         id: reused
         if: steps.existing-build.outcome == 'success'
         run: |
-          case $T in *-windows-*) exe=.exe ;; *) exe= ;; esac
-          test -s "built/$T/acde$exe" && test -s "built/$T/acdevtool$exe" || exit 0
-          if [[ $T == x86_64-unknown-linux-gnu ]]; then
-            for arch in x86_64 aarch64; do
-              for program in acdevd acdev-agent; do
-                test -s "built/vm/$program-$arch" || exit 0
-              done
-            done
+          if bash scripts/release/build-target.sh "$T" verify; then
+            echo "yes=true" >> "$GITHUB_OUTPUT"
+            echo 'Reused binaries from this tag run' >> "$GITHUB_STEP_SUMMARY"
           fi
-          chmod +x "built/$T/acde$exe" "built/$T/acdevtool$exe"
-          echo "yes=true" >> "$GITHUB_OUTPUT"
-          echo 'Reused binaries from this tag run' >> "$GITHUB_STEP_SUMMARY"
+      - name: Clear any incomplete artifact before rebuilding
+        if: steps.reused.outputs.yes != 'true'
+        run: rm -rf built
       - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         if: steps.reused.outputs.yes != 'true'
         continue-on-error: true
@@ -173,51 +178,16 @@ jobs:
           tool: sccache@0.20.1
       - name: Configure the release compiler
         run: |
-          if [[ -z ${RELEASE_CACHE:-} ]]; then
-            dir=$(python3 -c 'import os; from pathlib import Path; print(Path(os.environ["RUNNER_TEMP"]).as_posix())')/acdev-release-cache
-            printf 'RELEASE_CACHE=%s\nACDEV_ESBUILD_ARCHIVE_DIR=%s/esbuild\nSCCACHE_DIR=%s/sccache\n' "$dir" "$dir" "$dir" >> "$GITHUB_ENV"
-          fi
-          if [ "$T" = aarch64-unknown-linux-gnu ]; then
-            echo 'CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-C link-arg=-fuse-ld=lld' >> "$GITHUB_ENV"
-            echo 'CARGO_BUILD_JOBS=2' >> "$GITHUB_ENV"
-          fi
           if command -v sccache >/dev/null; then echo 'RUSTC_WRAPPER=sccache' >> "$GITHUB_ENV"; fi
-      - id: downloaded-cache
-        if: runner.environment == 'github-hosted' && steps.reused.outputs.yes != 'true' && steps.cache.outputs.cache-id != ''
-        continue-on-error: true
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
-        with:
-          artifact-ids: ${{ steps.cache.outputs.cache-id }}
-          run-id: ${{ steps.cache.outputs.cache-run }}
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/acdev-prior-release-cache
-      - name: Restore compiler and tool outputs from the previous tag
-        if: steps.downloaded-cache.outcome == 'success'
-        continue-on-error: true
-        run: |
-          python3 scripts/release/build-cache.py restore "$T" "$RELEASE_CACHE" "$CARGO_TARGET_DIR" \
-            --incoming "$RUNNER_TEMP/acdev-prior-release-cache"
-      - name: Prepare locked esbuild
-        run: |
-          tool=$(bash scripts/release/bootstrap-esbuild.sh)
-          echo "ACDEV_ESBUILD=$tool" >> "$GITHUB_ENV"
       - name: Verify embedded Cargo install resources
         if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: python3 scripts/cli/package-assets.py --check
       - name: Verify render dependencies through libacde
         if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: python3 scripts/release/check-render-dependencies.py --locked
-      - name: the libraries libacde links on Linux
-        if: runner.os == 'Linux'
-        run: bash scripts/release/linux-ci-deps.sh
-      - name: acde (dist profile) and acdevtool
+      - name: Build runtime, host tool and matching static guest programs
         if: steps.reused.outputs.yes != 'true'
-        run: |
-          case $T in *-windows-*) exe=.exe ;; *) exe= ;; esac
-          cargo build --locked --profile dist -p acdev --bin acde --target "$T"
-          cargo build --locked --release --manifest-path crates/acdevtool/Cargo.toml --target "$T"
-          mkdir -p "built/$T"
-          cp "$CARGO_TARGET_DIR/$T/dist/acde$exe" "$CARGO_TARGET_DIR/$T/release/acdevtool$exe" "built/$T/"
+        run: bash scripts/release/build-target.sh "$T"
       - name: Exercise the native CLI and runtime
         if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: |
@@ -227,16 +197,6 @@ jobs:
           done
           export PATH="$tools"
           ACDE="$PWD/built/$T/acde" sh npm/test/run.sh
-      - name: acdevd and acdev-agent for both guest architectures (static musl)
-        if: matrix.target == 'x86_64-unknown-linux-gnu' && steps.reused.outputs.yes != 'true'
-        run: |
-          mkdir -p built/vm
-          for arch in x86_64 aarch64; do
-            for program in acdevd acdev-agent; do
-              (cd "crates/$program" && cargo build --locked --release --target "$arch-unknown-linux-musl")
-              cp "$CARGO_TARGET_DIR/$arch-unknown-linux-musl/release/$program" "built/vm/$program-$arch"
-            done
-          done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: steps.reused.outputs.yes != 'true'
         with:
@@ -245,32 +205,18 @@ jobs:
           if-no-files-found: error
           overwrite: true
           retention-days: 7
-      - name: Report hits and collect eligible compiler outputs
-        if: steps.reused.outputs.yes != 'true'
+      - name: Report compiler cache hits
+        if: always() && steps.reused.outputs.yes != 'true'
         continue-on-error: true
         run: |
           if command -v sccache >/dev/null; then
             sccache --show-stats | tee -a "$GITHUB_STEP_SUMMARY" || true
             sccache --stop-server || true
           fi
-          if [[ '${{ runner.environment }}' == github-hosted ]]; then
-            python3 scripts/release/build-cache.py stage "$T" "$RELEASE_CACHE" "$CARGO_TARGET_DIR"
-          fi
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: runner.environment == 'github-hosted' && steps.reused.outputs.yes != 'true'
-        continue-on-error: true
-        with:
-          name: release-cache-v1-${{ matrix.target }}
-          path: ${{ runner.temp }}/acdev-release-cache/
-          include-hidden-files: true
-          compression-level: 1
-          if-no-files-found: ignore
-          overwrite: true
-          retention-days: 14
 
   publish:
     needs: [plan, build]
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, Linux, X64, dopame-linux-x64]
     timeout-minutes: 60
     env:
       V: ${{ needs.plan.outputs.version }}
@@ -284,44 +230,44 @@ jobs:
           path: src
           submodules: true
           persist-credentials: false
+      - name: Create a fresh packaging directory
+        id: stage
+        run: |
+          stage=$(mktemp -d "$RUNNER_TEMP/acdev-release.XXXXXXXX")
+          echo "RELEASE_STAGE=$stage" >> "$GITHUB_ENV"
+          echo "path=$stage" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
           pattern: built-*
-          path: built
+          path: ${{ steps.stage.outputs.path }}/built
           merge-multiple: true
       - name: the archives of every platform and of the guest
-        run: sh src/scripts/release/pack.sh "$V" built shipped
+        run: sh src/scripts/release/pack.sh "$V" "$RELEASE_STAGE/built" "$RELEASE_STAGE/shipped"
       - name: Prepare the release's Linux acde runtime
         run: |
-          runtime="$GITHUB_WORKSPACE/built/x86_64-unknown-linux-gnu/acde"
+          runtime="$RELEASE_STAGE/built/x86_64-unknown-linux-gnu/acde"
           chmod u+x "$runtime"
           libs=$(ldd "$runtime")
           if [[ $libs == *"not found"* ]]; then
-            sudo apt-get update -q
-            sudo apt-get install -y --no-install-recommends libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 \
-              libpipewire-0.3-0t64 libglib2.0-0t64 libfontconfig1
-            libs=$(ldd "$runtime")
-            if [[ $libs == *"not found"* ]]; then
-              printf '%s\n' "$libs" >&2
-              exit 1
-            fi
+            printf '%s\n' "$libs" >&2
+            exit 1
           fi
           echo "ACDEV_RUNTIME=$runtime" >> "$GITHUB_ENV"
       - name: dist (the CLI archive and the SDK beside the archives, SHA256SUMS, latest.json, the installers)
         working-directory: src/npm
         run: |
-          "$ACDEV_RUNTIME" run scripts/dist.ts --sdk "$V" --version "$V" --commit "$SHA" --out "$GITHUB_WORKSPACE/release" \
-            --runtime "$GITHUB_WORKSPACE/shipped"
+          "$ACDEV_RUNTIME" run scripts/dist.ts --sdk "$V" --version "$V" --commit "$SHA" --out "$RELEASE_STAGE/release" \
+            --runtime "$RELEASE_STAGE/shipped"
       - name: the release is exactly the allow-list and its content is clean
         working-directory: src/npm
         run: |
-          "$ACDEV_RUNTIME" run ../scripts/release/release-guard.ts --dir "$GITHUB_WORKSPACE/release" --version "$V" --targets "$TARGETS"
+          "$ACDEV_RUNTIME" run ../scripts/release/release-guard.ts --dir "$RELEASE_STAGE/release" --version "$V" --targets "$TARGETS"
       - name: Smoke test the installed acde runtime and acdev CLI on PATH
         working-directory: ${{ runner.temp }}
         run: |
           smoke=$(mktemp -d)
-          export ACDEV_INSTALL="$smoke/install" ACDEV_DIST="file://$GITHUB_WORKSPACE/release"
-          sh "$GITHUB_WORKSPACE/release/install.sh" --version "$V" --no-modify-path
+          export ACDEV_INSTALL="$smoke/install" ACDEV_DIST="file://$RELEASE_STAGE/release"
+          sh "$RELEASE_STAGE/release/install.sh" --version "$V" --no-modify-path
           unset ACDEV_RUNTIME
           export PATH="$ACDEV_INSTALL/bin:$PATH"
           [[ $(command -v acde) == "$ACDEV_INSTALL/bin/acde" ]]
@@ -344,5 +290,5 @@ jobs:
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
         run: |
-          sh src/scripts/release/publish.sh release
+          sh src/scripts/release/publish.sh "$RELEASE_STAGE/release"
           printf 'acdev %s published: https://dl.0x00.community/agentcomputer/acdev/%s/\n' "$V" "$V" >> "$GITHUB_STEP_SUMMARY"

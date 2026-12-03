@@ -11,7 +11,7 @@ printf 'CARGO_HOME=%s/cargo\nRUSTUP_HOME=%s/rustup\nCARGO_TARGET_DIR=%s/target-%
 printf 'RELEASE_CACHE=%s/tools\nACDEV_ESBUILD_ARCHIVE_DIR=%s/tools/esbuild\nSCCACHE_DIR=%s/tools/sccache\n' \
   "$root" "$root" "$root" >> "$GITHUB_ENV"
 
-for dir in /opt/nanobrew/prefix/bin /opt/homebrew/bin "$HOME/.cargo/bin"; do
+for dir in /opt/nanobrew/prefix/bin /opt/homebrew/bin "$HOME/.local/bin" "$HOME/.cargo/bin"; do
   if [[ -d $dir ]]; then printf '%s\n' "$dir" >> "$GITHUB_PATH"; fi
 done
 
