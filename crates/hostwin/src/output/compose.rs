@@ -911,7 +911,7 @@ impl Thread {
 
     fn new_banner(&mut self, want: &Wanted, size: (u32, u32), scale: f64) -> Result<Bound, String> {
         let device = &self.gpu.shared.device;
-        let usage = wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC;
+        let usage = wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST;
         let texture = acde::gpu::texture(device, size, usage, "acde build banner");
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let page = Arc::new(Page { size, view: view.clone(), texture, straight: false.into(), p3: false.into(), owner: self.gpu.shared.clone() });
@@ -1039,7 +1039,7 @@ impl Thread {
 
     fn new_meter(&self, scale: f64, size: (u32, u32)) -> Result<Meter, String> {
         let device = &self.gpu.shared.device;
-        let usage = wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC;
+        let usage = wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST;
         let texture = acde::gpu::texture(device, size, usage, "acde frame meter");
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let page = Arc::new(Page { size, view, texture, straight: false.into(), p3: false.into(), owner: self.gpu.shared.clone() });

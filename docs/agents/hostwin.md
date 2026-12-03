@@ -29,6 +29,8 @@
   (`Vello::render_clipped`, 每层裁在自己的格子里), `Composer` 的 `place` / `shadow` / `filtered` 用 `at` 从格子里读; 画布 (只增不减, 页面和面板共用, 闲时放掉) 装不下才分批.
   格子按 16 px 对齐并留出投影模糊的距离: 同一批里同样 sigma 的投影共用一次对整张画布的模糊 (`Composer::blur_layers`), 相邻的投影和贴层攒成
   一个 render pass (`Composer::draw`, `Op`), 遇到 backdrop、滤镜或换批时先画掉.
+  vello 画进的纹理 (层画布、canvas-only 的上层纹理、构建失败横幅、帧率面板) 都带 `COPY_DST`: 裁剪套得太深、vello 一次画不下时 `render_clipped`
+  分段画进临时纹理再拷过来 (libacde `docs/agents/graphics/gpu.md`「叠得太深的裁剪层」); 画不下而又分不了段时 vello 什么都不写, 纹理留着旧内容.
   这条路出的是预乘 alpha (`Page.straight` 为 false; 为 true 的非预乘页面合成器先在着色器里乘上 alpha).
   闲时放内存: 最后一次画出新内容 2 秒后 (`IDLE_TRIM`, `Presenter::trim`; `wait` 把这个时刻算进等待) 出帧线程放掉 `Composer` 的层画布和缓存的模糊纹理
   (`Composer::trim`) 和 vello 的中间缓冲 (`Vello::trim` 重建 renderer: vello 的每个 renderer 画过一次就一直留着约 165 MiB 的缓冲和图片图集,

@@ -712,7 +712,10 @@ impl Presenter {
                 None => None,
                 Some(mut above) => {
                     acde::vello::clear_stale_images(&mut above, &shared);
-                    let usage = wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC;
+                    let usage = wgpu::TextureUsages::STORAGE_BINDING
+                        | wgpu::TextureUsages::TEXTURE_BINDING
+                        | wgpu::TextureUsages::COPY_SRC
+                        | wgpu::TextureUsages::COPY_DST;
                     let texture = acde::gpu::texture(&shared.device, (w, h), usage, "acde host above");
                     let target = texture.create_view(&wgpu::TextureViewDescriptor::default());
                     let place = Affine::translate((-f64::from(x), -f64::from(y)));
@@ -827,7 +830,8 @@ impl Presenter {
         if let Some(mut above) = hole.above(scene) {
             let shared = self.gpu.shared.clone();
             acde::vello::clear_stale_images(&mut above, &shared);
-            let usage = wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC;
+            let usage =
+                wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST;
             let texture = acde::gpu::texture(&shared.device, (w, h), usage, "acde host above");
             let target = texture.create_view(&wgpu::TextureViewDescriptor::default());
             self.velloed = true;
