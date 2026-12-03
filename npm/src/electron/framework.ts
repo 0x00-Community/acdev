@@ -4,6 +4,7 @@ import { PackageManager } from '../pm.ts'
 import { Asar } from './asar.ts'
 import { NativeAddons } from './addons.ts'
 import { ElectronShim } from './shim.ts'
+import { ElectronIcon, type IconImage } from './icon.ts'
 import { MainFiles } from './main-files.ts'
 import { ELECTRON_VERSION, PORT, PRELOAD_MODULE, REQUEST_KIND } from './runtime/protocol.ts'
 
@@ -38,6 +39,8 @@ export interface ElectronOutput {
     readonly hidden: true
     readonly runtime: 'node'
     readonly label: string
+    /** The app's own icon (bundle, executable or packager config), for the Dock and the app list; null when it has none. */
+    readonly icon: IconImage | null
   }
 }
 
@@ -178,6 +181,7 @@ export class ElectronApp {
       app: {
         preload: PRELOAD_MODULE.slice(1), world: 'isolated', requests: [REQUEST_KIND], port: PORT, lifetime: 'self', multiple: true,
         opensItself: true, hostPaths: true, hidden: true, runtime: 'node', label: productName,
+        icon: ElectronIcon.find(b.dir, b.pkg, layout !== 'source'),
       },
     }
   }

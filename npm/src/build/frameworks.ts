@@ -7,6 +7,7 @@ import { which } from 'acdev/launcher'
 import acdeVite from './vite-plugin.ts'
 import { ViteBundler, type Bundler } from './bundler.ts'
 import { ElectronApp } from '../electron/framework.ts'
+import type { IconImage } from '../electron/icon.ts'
 import { up } from '../paths.ts'
 import { PackageManager } from '../pm.ts'
 import { Runtime } from '../session/runtime.ts'
@@ -31,6 +32,8 @@ export interface Output {
     readonly hidden?: boolean
     readonly runtime?: 'bun' | 'node'
     readonly label?: string
+    /** The app's own icon image, used when the config names none. */
+    readonly icon?: IconImage | null
   }
 }
 

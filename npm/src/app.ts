@@ -304,7 +304,8 @@ export class Project {
             } as WindowAppConfig['backend'],
           }),
         }
-        const manifest = Project.#manifestOf(merged, id, { ...placed, icon: this.#icon(config.icon, join(out, 'web'), base) })
+        const icon = config.icon === undefined && extra.icon ? Project.#iconImage(extra.icon, join(out, 'web'), base) : this.#icon(config.icon, join(out, 'web'), base)
+        const manifest = Project.#manifestOf(merged, id, { ...placed, icon })
         const window = {
           ...manifest.window,
           ...(extra.preload && { preload: base + extra.preload }),
@@ -460,8 +461,13 @@ export class Project {
   #icon(icon: string | undefined, web: string, base: string): string {
     if (icon === undefined) return Project.ICON
     if (!Project.isIconPath(icon)) return icon
-    const data = readFileSync(resolve(this.dir, icon))
-    const ext = extname(icon).toLowerCase()
+    return Project.#iconImage({ data: readFileSync(resolve(this.dir, icon)), ext: extname(icon).toLowerCase() }, web, base)
+  }
+
+  /** Writes an icon image into the app's web folder (icon.png, or icon-<hash>.png when the app has its own icon.png there) and names its URL. */
+  static #iconImage(image: { readonly data: Uint8Array; readonly ext: string }, web: string, base: string): string {
+    const data = Buffer.from(image.data.buffer, image.data.byteOffset, image.data.byteLength)
+    const ext = image.ext
     const taken = (name: string) => existsSync(join(web, name)) && !readFileSync(join(web, name)).equals(data)
     const hash = () => createHash('sha256').update(data).digest('hex').slice(0, 8)
     const name = taken(`icon${ext}`) ? `icon-${hash()}${ext}` : `icon${ext}`
