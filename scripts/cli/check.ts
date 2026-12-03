@@ -3,9 +3,9 @@ import { Color } from '../../npm/src/color.ts'
 import { Help } from '../../npm/src/help.ts'
 import { Output } from '../../npm/src/output.ts'
 
-export function checkProject(dir: string, platform: string | null = AppPackage.here()) {
+export function checkProject(dir: string, platform: string | null = AppPackage.here(), webRoot?: string) {
   if (platform !== null) AppPackage.platformKey(platform)
-  const pkg = new AppPackage(dir)
+  const pkg = new AppPackage(dir, webRoot)
   return { name: pkg.name, kind: pkg.kind, findings: pkg.check(), target: platform === null ? null : pkg.platform(platform) }
 }
 
@@ -19,12 +19,17 @@ export function runCheck(args: string[]): number {
       return 0
     }
     let platform = AppPackage.here()
+    let webRoot: string | undefined
     const dirs: string[] = []
     let positional = false
     for (let i = 0; i < args.length; i++) {
       const arg = args[i]!
       if (positional) dirs.push(arg)
       else if (arg === '--') positional = true
+      else if (arg === '--web-root' && webRoot === undefined) {
+        webRoot = args[++i]
+        if (!webRoot || webRoot.startsWith('-')) throw new Error('check: --web-root needs a directory')
+      }
       else if (arg.startsWith('--platform=')) platform = arg.slice('--platform='.length)
       else if (arg === '--platform') {
         if (++i === args.length) throw new Error('check: --platform needs a value (acdev check --help)')
@@ -34,7 +39,7 @@ export function runCheck(args: string[]): number {
       } else dirs.push(arg)
     }
     if (dirs.length > 1) throw new Error(`check: 0 to 1 arguments, not ${dirs.length} (acdev check --help)`)
-    const { name, kind, findings, target } = checkProject(dirs[0] ?? '.', platform)
+    const { name, kind, findings, target } = checkProject(dirs[0] ?? '.', platform, webRoot)
     const out = Color.palette()
     const err = Color.palette(Color.enabled(process.stderr))
     for (const warning of findings.warnings) sys.stderr(`${err.warn('warning:')} ${warning}\n`)

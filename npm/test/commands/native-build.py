@@ -1,5 +1,6 @@
 """Validate and build static projects, including inputs shared with the 1.x suite."""
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -98,6 +99,93 @@ class Build(unittest.TestCase):
         self.cli("check")
         shutil.copyfile(FIXTURES / "addons/linux-x64-legacy.node", binary)
         self.assertIn("V8 ABI", self.cli("check", success=False).stderr)
+
+    def test_unknown_backend_fields_are_rejected_in_sources_and_packages(self):
+        (self.project / "server.mjs").write_text("export default { fetch: () => new Response('ok') }")
+        backend = {"entry": "server.mjs"}
+        self.config(backend=backend)
+        self.cli("check")
+        self.cli("build")
+        out = self.project / ".acde"
+        original = (out / "package.json").read_text()
+        self.assertNotIn("runtime", json.loads(original)["acde"]["apps"][0]["backend"])
+        for field, value in [("runtime", "acde"), ("runtime", "bun"), ("runtime", "node"), ("runtime", "deno"),
+                             ("runtime", None), ("runtime", False), ("typo", "value")]:
+            with self.subTest(field=field, value=value):
+                diagnostic = f'unknown backend field "{field}"'
+                self.config(backend={**backend, field: value})
+                for command in ["check", "build"]:
+                    error = self.cli(command, success=False).stderr
+                    self.assertIn(diagnostic, error)
+                self.assertEqual((out / "package.json").read_text(), original)
+                package = json.loads(original)
+                package["acde"]["apps"][0]["backend"][field] = value
+                (out / "package.json").write_text(json.dumps(package))
+                error = self.cli("check", str(out), success=False).stderr
+                self.assertIn(diagnostic, error)
+                (out / "package.json").write_text(original)
+
+    def test_prebuilt_frontend_with_typescript_backend_dependency_and_worker(self):
+        frontend = self.project / "frontend"
+        frontend.mkdir()
+        (frontend / "index.html").write_text("<!doctype html><title>Frontend</title>")
+        worker = frontend / "bin/linux-arm64/editor-worker"
+        worker.parent.mkdir(parents=True)
+        worker.write_bytes(b"fixture native worker\n")
+        worker.chmod(0o751)
+        source = frontend / "src"
+        source.mkdir()
+        (source / "server.ts").write_text('import { reply } from "./reply";\n'
+                                          'export default { fetch(request: Request): Response { return reply(request) } }\n')
+        (source / "reply.ts").write_text('import { message } from "@fixture/health";\n'
+                                         'export const reply = (request: Request) => new Response(message + request.url);\n')
+        for name in ["health", "unused"]:
+            dependency = self.project / name
+            dependency.mkdir()
+            (dependency / "package.json").write_text(json.dumps({"name": f"@fixture/{name}", "version": "1.0.0", "type": "module", "main": "index.js"}))
+            (dependency / "index.js").write_text('export const message = "acde:";\n')
+        (self.project / "package.json").write_text(json.dumps({"name": "demo", "version": "1.0.0",
+            "dependencies": {"@fixture/health": "file:./health"}, "devDependencies": {"@fixture/unused": "file:./unused"}}))
+        self.config(backend={"entry": "frontend/src/server.ts", "files": ["frontend/bin/linux-arm64/editor-worker"]})
+        (self.project / "index.html").unlink()
+        self.cli("check", success=False)
+        self.cli("check", "--web-root", "frontend")
+        self.cli("pm", "lock")
+        self.cli("build", "--web-root", "frontend")
+        out = self.project / ".acde"
+        package = json.loads((out / "package.json").read_text())["acde"]
+        app, = package["apps"]
+        self.assertEqual(app["entry"], "/app/demo/index.html")
+        self.assertEqual(app["backend"], {"entry": "/app/demo/backend/frontend/src/server.mjs"})
+        self.assertEqual(package["assets"], {"/app/demo/": ["web"], "/app/demo/backend/": ["backend"]})
+        self.cli("check", str(out))
+        installed = out / "backend/frontend/bin/linux-arm64/editor-worker"
+        self.assertEqual(installed.read_bytes(), worker.read_bytes())
+        if os.name != "nt":
+            self.assertEqual(installed.stat().st_mode & 0o777, 0o751)
+        self.assertFalse((out / "web/bin/linux-arm64/editor-worker").exists())
+        self.assertFalse((out / "web/src/server.ts").exists())
+        self.assertFalse((out / "web/src/reply.ts").exists())
+        self.assertFalse((out / ".backend-build").exists())
+        graph = out / "backend/.acde-pm"
+        graph = json.loads((graph / "graphs" / (graph / "current").read_text().strip() / "graph.json").read_text())
+        self.assertEqual(list(graph["dependencies"]), ["@fixture/health"])
+        self.assertEqual([pkg["name"] for pkg in graph["packages"].values()], ["@fixture/health"])
+        probe = out / "backend/probe.mjs"
+        probe.write_text('import backend from "./frontend/src/server.mjs";\n'
+                         'globalThis.Response ??= class { constructor(text) { this.text = () => text } };\n'
+                         'acde_sys.stdout(await backend.fetch({ url: "/health" }).text());\n')
+        result = subprocess.run([ACDE, "run", probe], cwd=out, text=True, capture_output=True, check=True)
+        self.assertEqual(result.stdout, "acde:/health", result.stderr)
+        self.assertNotIn("unhandled rejection", result.stderr)
+
+        (source / "server.ts").write_text('import { info } from "acde:backend";\n'
+                                         'export default { fetch() { return Response.json(info) } };\n')
+        self.cli("build", "--web-root", "frontend")
+        bundle = out / "backend/frontend/src/server.mjs"
+        self.assertIn('from "acde:backend"', bundle.read_text())
+        self.assertFalse((out / "web/src/server.ts").exists())
+        self.assertFalse((out / "backend/.acde-pm").exists())
 
 
 if __name__ == "__main__":

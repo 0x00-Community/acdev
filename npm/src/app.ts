@@ -52,8 +52,8 @@ interface BuiltPackage {
 }
 
 const BACKENDS = [
-  'server.ts', 'server.js', 'src/server.ts', 'src/server.js',
-  'server/index.ts', 'server/index.js', 'backend/index.ts', 'backend/index.js',
+  'server.mjs', 'server.js', 'server.ts', 'src/server.mjs', 'src/server.js', 'src/server.ts',
+  'server/index.mjs', 'server/index.js', 'server/index.ts', 'backend/index.mjs', 'backend/index.js', 'backend/index.ts',
 ]
 const DEFAULT_PORT = 3000
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
@@ -99,6 +99,7 @@ export class Project {
       if (typeof config !== 'object' || config === null || (config.type !== 'app' && config.type !== 'desktop')) {
         throw new Error(`${basename(found)}: "type" is "app" (a window app) or "desktop"`)
       }
+      Project.checkBackendFields((config as { backend?: unknown }).backend, true)
       if (config.type === 'desktop') Project.#checkApps(basename(found), (config as { apps?: unknown }).apps)
       this.config = config
       this.from = basename(found)
@@ -139,7 +140,16 @@ export class Project {
       }
       if (typeof (app as { id?: unknown }).id !== 'string')
         throw new Error(`${file}: apps[${i}] has no "id" (a string)`)
+      Project.checkBackendFields((app as { backend?: unknown }).backend, true)
     })
+  }
+
+  static checkBackendFields(backend: unknown, project: boolean): void {
+    if (typeof backend !== 'object' || backend === null || Array.isArray(backend)) return
+    const fields = ['entry', 'port', 'lifetime', 'env']
+    if (project) fields.push('files')
+    const unknown = Object.keys(backend).find(key => !fields.includes(key))
+    if (unknown !== undefined) throw new Error(`unknown backend field ${JSON.stringify(unknown)}`)
   }
 
   static rendered(entry: string | undefined): boolean {
@@ -168,10 +178,10 @@ export class Project {
     return id
   }
 
-  check(): string[] {
+  check(webRoot?: string): string[] {
     const errors: string[] = []
-    const need = (path: string | undefined, what: string) => {
-      if (path !== undefined && !existsSync(resolve(this.dir, path)))
+    const need = (path: string | undefined, what: string, root = this.dir) => {
+      if (path !== undefined && !existsSync(resolve(root, path)))
         errors.push(`no ${path} (${what} in ${this.from})`)
     }
     const icon = (value: string | undefined, what: string) => {
@@ -186,13 +196,6 @@ export class Project {
     const config = this.config
     if (config.type === 'app') {
       icon(config.icon, 'icon')
-      try {
-        // a packaged app's addons are what its packager shipped; the framework judges them (Electron warns per addon)
-        if (this.framework) return this.prebuilt ? errors : [...errors, ...unloadableAddons(this.dir)]
-      } catch (error) {
-        return [...errors, (error as Error).message]
-      }
-      if (this.#server(config.backend)) errors.push(...unloadableAddons(this.dir))
       if (config.backend) {
         need(config.backend.entry, 'backend.entry')
         for (const file of config.backend.files ?? []) {
@@ -200,14 +203,21 @@ export class Project {
           else need(file, 'backend.files')
         }
       }
-      if (!Project.rendered(config.entry)) need(config.entry ?? 'index.html', 'entry')
+      try {
+        // a packaged app's addons are what its packager shipped; the framework judges them (Electron warns per addon)
+        if (!webRoot && this.framework) return this.prebuilt ? errors : [...errors, ...unloadableAddons(this.dir)]
+      } catch (error) {
+        return [...errors, (error as Error).message]
+      }
+      if (this.#server(config.backend)) errors.push(...unloadableAddons(this.dir))
+      if (!Project.rendered(config.entry)) need(config.entry ?? 'index.html', 'entry', webRoot)
       else if (config.entry !== '/')
         errors.push(`entry ${JSON.stringify(config.entry)} in ${this.from}: an entry ending in / means the backend renders the pages, and it is "/"`)
       else if (!this.#server(config.backend))
         errors.push(`entry "/" in ${this.from} means the backend renders the pages, but there is no backend (server.ts, or "backend": { "entry": … })`)
       return errors
     }
-    need(config.entry ?? 'index.html', 'entry')
+    need(config.entry ?? 'index.html', 'entry', webRoot)
     const services = Manifest.configServices(config.services)
     if (typeof services === 'string') errors.push(`services in ${this.from}: ${services}`)
     else for (const { name, module } of services) need(module, `services.${name}`)
@@ -295,12 +305,11 @@ export class Project {
           ...((extra.opensItself || extra.hostPaths) && {
             capabilities: Project.#widened(config.capabilities, id, extra.opensItself === true, extra.hostPaths === true),
           }),
-          ...((extra.port !== undefined || extra.lifetime !== undefined || extra.runtime !== undefined) && {
+          ...((extra.port !== undefined || extra.lifetime !== undefined) && {
             backend: {
               ...(config.backend || {}),
               ...(extra.port !== undefined && { port: extra.port }),
               ...(extra.lifetime !== undefined && { lifetime: extra.lifetime }),
-              ...(extra.runtime !== undefined && { runtime: extra.runtime }),
             } as WindowAppConfig['backend'],
           }),
         }
@@ -435,7 +444,6 @@ export class Project {
         backend: {
           entry: placed.backend, port,
           ...(config.backend && config.backend.lifetime && { lifetime: config.backend.lifetime }),
-          ...(config.backend && config.backend.runtime && { runtime: config.backend.runtime }),
           ...(config.backend && config.backend.env && Object.keys(config.backend.env).length > 0 && { env: config.backend.env }),
         },
       }),

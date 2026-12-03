@@ -1,5 +1,5 @@
 const sys = globalThis.acde_sys
-const [level, ...args] = sys.argv
+const [level, executable, hostTarget, ...args] = sys.argv
 const usage = 'usage: acdev build [project] [--out directory] [--web-root directory]'
 
 function options() {
@@ -44,42 +44,150 @@ function dirname(path) {
 }
 
 const extensions = /\.(?:html?|[cm]?js|css|svg|png|jpe?g|webp|gif|avif|ico|woff2?|ttf|otf|wasm|mp[34]|webm|ogg|wav|json|txt|webmanifest)$/i
+const backendEntries = ['server.mjs','server.js','server.ts','src/server.mjs','src/server.js','src/server.ts',
+  'server/index.mjs','server/index.js','server/index.ts','backend/index.mjs','backend/index.js','backend/index.ts']
 
-function copy(source, target, root, explicit) {
+function checkBackendFields(backend) {
+  if (!backend || typeof backend !== 'object' || Array.isArray(backend)) return
+  const unknown = Object.keys(backend).find(key => !['entry', 'port', 'lifetime', 'env', 'files'].includes(key))
+  if (unknown !== undefined) fail(`unknown backend field ${JSON.stringify(unknown)}`)
+}
+
+function backendOf(config, project) {
+  const raw = config.backend
+  if (raw === false) return null
+  if (raw !== undefined && (!raw || typeof raw !== 'object' || Array.isArray(raw))) fail('backend must be an object or false')
+  const { entry = backendEntries.find(path => sys.exists(project + '/' + path)), files = [], ...options } = raw || {}
+  if (options.port !== undefined && (!Number.isInteger(options.port) || options.port < 0 || options.port > 65535)) fail('backend.port must be a port number (0 to 65535)')
+  if (options.lifetime !== undefined && !['window', 'app', 'self'].includes(options.lifetime)) fail('backend.lifetime must be window, app or self')
+  if (entry === undefined) {
+    if (raw) fail('missing backend.entry; specify a JavaScript module or add server.mjs')
+    return null
+  }
+  const module = relative(entry)
+  if (!/\.(?:[cm]?[jt]s|[jt]sx)$/.test(module)) fail('backend.entry must be a JavaScript or TypeScript module')
+  if (!sys.stat(project + '/' + module)?.isFile) fail('missing backend.entry ' + module)
+  if (!Array.isArray(files)) fail('backend.files must list paths relative to the project')
+  return { module, files: [...new Set(files.map(relative))], options }
+}
+
+function copy(source, target, root, explicit, privateSources = [], mode = 'web') {
+  if (privateSources.some(path => source === path || source.startsWith(path + '/'))) return
   const info = sys.stat(source)
   if (!info || info.isSymbolicLink || !posix(sys.realpath(source)).startsWith(root + '/')) fail('invalid asset ' + source)
   if (info.isDirectory) {
     sys.mkdir(target)
     for (const name of sys.readDir(source).sort()) {
-      if (name.startsWith('.') || name === 'node_modules' || name === 'package.json' || name.endsWith('.map')) continue
-      copy(source + '/' + relative(name), target + '/' + name, root, explicit)
+      if (mode !== 'package' && (name.startsWith('.') || name === 'node_modules' || name === 'package.json' || name.endsWith('.map'))) continue
+      copy(source + '/' + (mode === 'package' ? name : relative(name)), target + '/' + name, root, explicit, privateSources, mode)
     }
   } else if (info.isFile && (explicit || extensions.test(source))) {
     if (sys.exists(target)) fail('asset collision at ' + target)
     sys.mkdir(dirname(target))
     sys.writeFile(target, sys.readFile(source))
+    if (mode !== 'web' && sys.platform !== 'win32') sys.chmod(target, info.mode & 0o777)
   } else if (!info.isFile || /\.(?:[cm]?tsx?|jsx|vue|svelte)$/i.test(source) && !source.endsWith('.d.ts')) {
     fail('asset needs compilation: ' + source + '; use --web-root with built browser assets')
   }
 }
 
-function build() {
+function run(program, ...args) {
+  const { status, stdout, stderr } = sys.run([program, ...args], 180_000)
+  if (status !== 0) fail(stderr.trim() || `${program} failed (${status})`)
+  return stdout.trim()
+}
+
+async function packageImports(project, root, imports) {
+  const names = imports.filter(item => item.external && !item.path.startsWith('acde:') && !item.path.startsWith('node:'))
+    .map(item => {
+      if (item.path.startsWith('bun:')) fail(`backend cannot import ${item.path}; backends run on acde`)
+      const parts = item.path.split('/')
+      return parts.slice(0, item.path.startsWith('@') ? 2 : 1).join('/')
+    })
+  if (!names.length) return
+  run(executable, 'cli', 'pm', 'install', project, '--frozen-lockfile')
+  const graphRoot = project + '/.acde-pm'
+  const key = sys.readText(graphRoot + '/current').trim()
+  if (!/^[a-f0-9]{64}$/.test(key)) fail('invalid backend dependency graph')
+  const from = graphRoot + '/graphs/' + key
+  const graph = readConfig(from + '/graph.json')
+  const dependencies = Object.fromEntries([...new Set(names)].map(name => {
+    if (!Object.hasOwn(graph.dependencies, name)) fail(`backend dependency ${name} is not installed by acdev pm`)
+    return [name, graph.dependencies[name]]
+  }))
+  const selected = new Map()
+  const pending = Object.values(dependencies)
+  while (pending.length) {
+    const id = pending.pop()
+    if (selected.has(id)) continue
+    const pkg = graph.packages[id]
+    if (!/^p[0-9]+$/.test(id) || !pkg) fail('invalid backend dependency locator ' + id)
+    selected.set(id, pkg)
+    pending.push(...Object.values(pkg.dependencies))
+  }
+  const manifest = JSON.stringify({ dependencies, packages: Object.fromEntries(selected) })
+  const hash = new Uint8Array(await acde_host.digest('SHA-256', acde_host.encodeUtf8(manifest)))
+  const generation = Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('')
+  const destination = root + '/.acde-pm/graphs/' + generation
+  sys.mkdir(destination)
+  for (const id of selected.keys()) {
+    copy(from + '/' + id, destination + '/' + id, from, true, [], 'package')
+  }
+  sys.writeFile(destination + '/graph.json', manifest)
+  sys.writeFile(root + '/.acde-pm/current', generation)
+}
+
+async function buildBackend(backend, project, stage, inputs) {
+  const root = stage + '/backend'
+  const source = project + '/' + backend.module
+  if (sys.stat(source).isSymbolicLink || !posix(sys.realpath(source)).startsWith(project + '/')) fail('invalid backend.entry ' + backend.module)
+  const module = backend.module.replace(/\.(?:[cm]?[jt]s|[jt]sx)$/, '.mjs')
+  const toolRoot = stage + '/.backend-build'
+  sys.mkdir(toolRoot)
+  let compiler = sys.env().ACDEV_ESBUILD
+  if (!compiler) {
+    sys.writeFile(toolRoot + '/acde.lock', esbuildLock)
+    compiler = run(executable, 'cli', 'pm', 'install', toolRoot, '--target', hostTarget)
+  }
+  const metafile = toolRoot + '/inputs.json'
+  run(compiler, source, '--bundle', '--format=esm', '--platform=neutral', '--packages=external',
+    '--external:acde:*', '--external:node:*', '--external:bun:*', '--metafile=' + metafile, '--outfile=' + root + '/' + module)
+  const metadata = readConfig(metafile)
+  for (const name of Object.keys(metadata.inputs)) {
+    const path = posix(sys.realpath(name))
+    if (!path.startsWith(project + '/')) fail('backend module is outside the project: ' + name)
+    inputs.push(path)
+  }
+  for (const file of backend.files) copy(project + '/' + file, root + '/' + file, project, true, [source], 'backend')
+  await packageImports(project, root, Object.values(metadata.outputs).flatMap(output => output.imports))
+  sys.remove(toolRoot, true)
+  return module
+}
+
+async function build() {
   const opt = options()
   const project = posix(opt.project)
   const cfg = ['acde.config.jsonc','acde.config.json'].find(file => sys.exists(project + '/' + file))
   const config = cfg ? readConfig(project + '/' + cfg) : { type: 'app' }
+  checkBackendFields(config.backend)
+  if (Array.isArray(config.apps)) for (const app of config.apps) checkBackendFields(app?.backend)
   const pkg = sys.exists(project + '/package.json') ? readConfig(project + '/package.json') : {}
   const id = config.id || (pkg.name || project.split('/').at(-1)).replace(/^@[^/]+\//, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
   if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) fail('invalid application id')
   const desktop = config.type === 'desktop'
   if (!desktop && config.type !== 'app') fail('expected app or desktop')
-  if (config.backend || config.framework && !opt.webRoot || config.apps?.length || desktop && Object.keys(config.services || {}).length) {
-    fail('build requires a static app or desktop; use --web-root for a prebuilt frontend')
+  if (desktop && config.backend !== undefined) fail('backends belong to window apps')
+  if (config.framework && !opt.webRoot || config.apps?.length || desktop && Object.keys(config.services || {}).length) {
+    fail('build requires an app or desktop with built browser assets; use --web-root for a prebuilt frontend')
   }
+  const backend = desktop ? null : backendOf(config, project)
+  const backendInputs = backend ? [backend.module, ...backend.files].map(path => project + '/' + path) : []
   const web = opt.webRoot ? posix(sys.realpath(project + '/' + relative(opt.webRoot))) : project
   if (web !== project && !web.startsWith(project + '/')) fail('web root must be in the project')
-  const entry = relative(config.entry || 'index.html')
-  if (!/\.html?$/i.test(entry) || !sys.stat(web + '/' + entry)?.isFile) fail('missing HTML entry ' + entry)
+  const rendered = config.entry === '/' && backend !== null
+  const entry = rendered ? '' : relative(config.entry || 'index.html')
+  if (!rendered && (!/\.html?$/i.test(entry) || !sys.stat(web + '/' + entry)?.isFile ||
+    backendInputs.some(path => web + '/' + entry === path || (web + '/' + entry).startsWith(path + '/')))) fail('missing HTML entry ' + entry)
   const raw = posix(opt.out || '.acde').replace(/\/+$/, '')
   const full = /^(?:\/|[a-z]:\/)/i.test(raw) ? raw : project + '/' + raw
   const leaf = full.split('/').at(-1)
@@ -90,6 +198,7 @@ function build() {
   const out = base + '/' + leaf
   if (out === project || project.startsWith(out + '/') || (web !== project && (out === web || out.startsWith(web + '/')))) fail('output overlaps the source project')
   if (out === project + '/src' || out.startsWith(project + '/src/') || out.startsWith(project + '/.acde-pm')) fail('output overlaps project inputs')
+  if (backendInputs.some(path => out === path || out.startsWith(path + '/') || path.startsWith(out + '/'))) fail('output overlaps backend inputs')
   const publicDir = relative(config.public || 'public')
   if (out === project + '/' + publicDir || out.startsWith(project + '/' + publicDir + '/')) fail('output overlaps public assets')
   if (sys.exists(out)) {
@@ -100,21 +209,22 @@ function build() {
   const backup = stage + '-previous'
   sys.mkdir(stage, false)
   try {
+    const backendModule = backend ? await buildBackend(backend, project, stage, backendInputs) : null
     const name = desktop ? 'desktop' : 'web'
     const target = stage + '/' + name
     sys.mkdir(target)
     if (opt.webRoot) {
       for (const file of sys.readDir(web)) {
-        if (!file.startsWith('.') && file !== 'package.json' && file !== 'node_modules') copy(web + '/' + relative(file), target + '/' + file, web, true)
+        if (!file.startsWith('.') && file !== 'package.json' && file !== 'node_modules') copy(web + '/' + relative(file), target + '/' + file, web, true, backendInputs)
       }
     } else {
-      copy(web + '/' + entry, target + '/' + entry, web, true)
-      if (sys.exists(project + '/src')) copy(project + '/src', target + '/src', project, false)
+      if (!rendered) copy(web + '/' + entry, target + '/' + entry, web, true)
+      if (sys.exists(project + '/src')) copy(project + '/src', target + '/src', project, false, backendInputs)
       if (sys.exists(project + '/' + publicDir)) {
         const publicRoot = project + '/' + publicDir
         if (sys.stat(publicRoot).isSymbolicLink) fail('invalid public directory')
         for (const file of sys.readDir(publicRoot)) {
-          if (!file.startsWith('.')) copy(publicRoot + '/' + relative(file), target + '/' + file, project, true)
+          if (!file.startsWith('.')) copy(publicRoot + '/' + relative(file), target + '/' + file, project, true, backendInputs)
         }
       }
     }
@@ -128,10 +238,17 @@ function build() {
       let icon = config.icon || 'application-x-executable'
       if (/\.(?:svg|png)$/i.test(icon)) {
         icon = relative(icon)
-        if (!sys.exists(target + '/' + icon)) copy(web + '/' + icon, target + '/' + icon, web, true)
+        if (!sys.exists(target + '/' + icon)) {
+          copy(web + '/' + icon, target + '/' + icon, web, true, backendInputs)
+          if (!sys.exists(target + '/' + icon)) fail('icon overlaps backend inputs: ' + icon)
+        }
         icon = prefix + icon
       }
       const item = { id, label: config.label || id, icon, entry: prefix + entry }
+      if (backendModule) {
+        acde.assets[prefix + 'backend/'] = ['backend']
+        item.backend = { ...backend.options, entry: prefix + 'backend/' + backendModule }
+      }
       for (const key of ['capabilities','optional','services','heapMb','size','multiple','frame','window','lifecycle','actions','mimeTypes','schemes','requests']) {
         if (config[key] !== undefined) item[key] = config[key]
       }
@@ -151,7 +268,7 @@ function build() {
 
 try {
   if (args.includes('--help') || args.includes('-h')) sys.stdout(usage + '\n')
-  else build()
+  else await build()
 } catch (error) {
   sys.stderr('acdev build: ' + error.message + '\n')
   sys.exit(1)

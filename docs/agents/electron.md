@@ -79,9 +79,6 @@
 - 量法: `acdev dev` 起会话, 记下调 `acde:open` 的时刻, 再用 `acdev eval vscodium` 读
   `MonacoPerformanceMarks.getMarks()` (渲染进程) 和 `vscode.context.configuration().perfMarks` (主进程), 标记都是墙上时间; 原生的用 `--remote-debugging-port`
   从 CDP 读同样两份, `--user-data-dir` / `--extensions-dir` 指到别处.
-- **后端运行时**: 清单 `backend.runtime: 'node'` (libacde `docs/agents/web/backend.md`), 两个都有时用 Node.js 起主进程: Electron 主进程就是 Node, VS Code 要
-  `module.registerHooks` (Bun 没有). 主进程和 utility 进程起来先装 asar 支持 (下一条), `original-fs` / `node:original-fs` 是装之前抄下的 fs (Node 用 `registerHooks`
-  的 resolve + load: `require` 时给 CommonJS 源码, `import` 时给带具名导出的 ESM 源码, 都读同一个全局; Bun 用 `Bun.plugin` 的虚拟模块).
 - **asar 文件系统** (`runtime/asar/`, 照 Electron 的 `lib/node/asar-fs-wrapper.ts`): Electron 的主进程里 `fs` 看得进 `.asar` 归档, 应用靠这个从归档里
   `require` 代码、读页面 (Obsidian 的 `app.asar` 只是个加载器, 真正的代码在 `Resources/obsidian.asar`, 还会把更新下成 `userData/obsidian-<版本>.asar` 再载;
   它的 `app://` 页面由主进程按归档里的路径读). 所以不在打包时解开这些归档, 而是在主进程里做一个只读的归档文件系统, 运行时才出现的归档也照样能用.

@@ -258,6 +258,11 @@
                   "minimum": 0,
                   "maximum": 65535
                 },
+                "lifetime": { "enum": ["window", "app", "self"] },
+                "env": {
+                  "type": "object",
+                  "additionalProperties": { "type": "string" }
+                },
                 "files": {
                   "type": "array",
                   "items": {
@@ -269,7 +274,7 @@
               "additionalProperties": false
             }
           ],
-          "description": "false: no backend; by default server.ts and the like are looked for"
+          "description": "An acde backend module and its files. Set false to disable automatic server discovery."
         }
       },
       "required": [
@@ -578,6 +583,11 @@
                         "minimum": 0,
                         "maximum": 65535
                       },
+                      "lifetime": { "enum": ["window", "app", "self"] },
+                      "env": {
+                        "type": "object",
+                        "additionalProperties": { "type": "string" }
+                      },
                       "files": {
                         "type": "array",
                         "items": {
@@ -589,7 +599,7 @@
                     "additionalProperties": false
                   }
                 ],
-                "description": "false: no backend; by default server.ts and the like are looked for"
+                "description": "An acde backend module and its files. Set false to disable automatic server discovery."
               }
             },
             "required": [

@@ -64,7 +64,10 @@ export class Help {
           'Checks acde.config.jsonc (or a package\'s manifest) and the acde: imports, and the capabilities a '
             + 'platform lacks in each way of running (required ones are errors, optional ones notes).',
         ],
-        options: [{ flag: '--platform P', about: 'One of windows, macos, linux (default: this one)' }],
+        options: [
+          { flag: '--platform P', about: 'One of windows, macos, linux (default: this one)' },
+          { flag: '--web-root DIR', about: 'Check built frontend assets in a project-relative directory' },
+        ],
         examples: ['acdev check', 'acdev check --platform linux'],
       },
       {
@@ -73,7 +76,10 @@ export class Help {
         args: '[dir]',
         summary: 'Build the project into a package',
         about: ['Builds the project into a package directory whose package.json is the manifest.'],
-        options: [{ flag: '--out DIR', about: 'Where to build (default: .acde)' }],
+        options: [
+          { flag: '--out DIR', about: 'Where to build (default: .acde)' },
+          { flag: '--web-root DIR', about: 'Package built frontend assets in a project-relative directory' },
+        ],
         examples: ['acdev build'],
       },
       {

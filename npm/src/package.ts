@@ -11,6 +11,7 @@ import {
 import { Project, type BuildOptions } from './app.ts'
 import { Imports, type ImportFindings, type ImportOwner } from './build/imports.ts'
 import { Output } from './output.ts'
+import { contains } from './paths.ts'
 import { Jsonc } from './session/runtime.ts'
 import { Sdk } from './sdk.ts'
 
@@ -61,8 +62,9 @@ export class AppPackage {
   readonly name: string
   readonly manifest: PackageManifest | null
   readonly project: Project | null
+  readonly webRoot?: string
 
-  constructor(dir: string) {
+  constructor(dir: string, webRoot?: string) {
     this.dir = realpathSync(resolve(dir))
     const file = join(this.dir, 'package.json')
     const json = existsSync(file)
@@ -72,6 +74,12 @@ export class AppPackage {
     this.manifest = !configured && Array.isArray(json.acde?.apps) ? (json.acde as PackageManifest) : null
     this.project = this.manifest ? null : new Project(this.dir)
     this.name = this.project?.name ?? (typeof json.name === 'string' ? json.name : basename(this.dir))
+    if (webRoot !== undefined) {
+      if (!this.project) throw new Error('--web-root is for a source project')
+      if (isAbsolute(webRoot) || webRoot.split(/[\\/]/).some(part => part === '..')) throw new Error('web root must be in the project')
+      this.webRoot = realpathSync(resolve(this.dir, webRoot))
+      if (!contains(this.dir, this.webRoot) || !statSync(this.webRoot).isDirectory()) throw new Error('web root must be a directory in the project')
+    }
   }
 
   static packagesDir(): string {
@@ -90,6 +98,7 @@ export class AppPackage {
   }
 
   static check(dir: string, manifest: PackageManifest): Findings {
+    for (const app of manifest.apps ?? []) Project.checkBackendFields(app?.backend, false)
     const resolveUrl = (url: string) => AppPackage.asset(dir, manifest, url) !== null
     const isFile = (path: string) => AppPackage.#isFile(join(dir, path))
     const findings = Manifest.check(manifest, (d) => AppPackage.#isDir(join(dir, d)), resolveUrl, isFile)
@@ -116,7 +125,7 @@ export class AppPackage {
 
   #configFindings(): Findings {
     const project = this.project!
-    const errors = project.check()
+    const errors = project.check(this.webRoot)
     const apps = this.#configApps()
     if (!apps) return { errors, warnings: [] }
     const config = project.config
@@ -158,7 +167,7 @@ export class AppPackage {
       return (config.apps ?? []).map((app) =>
         ({ raw: raw(app.id, app), system: true, entries: [resolve(project.dir, app.entry)] }))
     }
-    const entries = project.prebuilt ? []
+    const entries = this.webRoot ? [resolve(this.webRoot, config.entry ?? 'index.html')] : project.prebuilt ? []
       : framework || Project.rendered(config.entry) ? Imports.sources(project.dir) : [resolve(project.dir, config.entry ?? 'index.html')]
     return [{ raw: raw(id, config), system: false, entries }]
   }
@@ -183,7 +192,7 @@ export class AppPackage {
     }
     const project = this.project!
     for (const app of this.#configApps() ?? []) add(app.raw, app.system, app.entries)
-    const found = Imports.check(project.dir, owners, (url) => join(project.dir, url))
+    const found = Imports.check(project.dir, owners, (url) => join(this.webRoot ?? project.dir, url))
     return { errors: [...errors, ...found.errors], notes: found.notes }
   }
 

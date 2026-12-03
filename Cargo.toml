@@ -22,7 +22,7 @@ license.workspace = true
 repository.workspace = true
 description = "Developer CLI and native host runtime for Dopame OS applications"
 publish = ["crates-io"]
-include = ["/src/**", "/scripts/pm/install.mjs", "/scripts/cli/build.mjs", "/scripts/cli/assets.tar.gz", "/scripts/cli/check.mjs.gz", "/LICENSE", "/README.md"]
+include = ["/src/**", "/scripts/pm/install.mjs", "/scripts/cli/build.mjs", "/scripts/cli/assets.tar.gz", "/scripts/cli/check.mjs.gz", "/scripts/release/esbuild/acde.lock", "/LICENSE", "/README.md"]
 # the build script lives in src/ so the repository root stays small
 build = "src/build.rs"
 

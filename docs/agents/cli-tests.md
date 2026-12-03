@@ -18,4 +18,4 @@ ACDE="$PWD/target/debug/acde" ESBUILD=/absolute/path/to/esbuild sh npm/test/run.
 | Cargo 安装 | `python3 scripts/cli/package-assets.py --check` 检查嵌入资源。对两个打包后的 .crate 运行 `scripts/release/test-cargo-install.py`，删除解包的源码后，逐文件比较项目内 SDK 和配置 schema，再运行生成的项目构建及脚本。 |
 | 离线包管理 | 六项运行时导入用例覆盖并发安装、版本选择、失败切换、可选包、peer 依赖和旧版锁；运行时必须支持安装图。 |
 
-旧版 JS 后端打包、create-vite 下载、截图测试驱动、启动基准和 bun.lock 迁移属于 1.x。预构建的前端仍可通过 `build --web-root` 打包。PNG 对照样本保留，原生套件不验证旧截图驱动的像素算法。
+原生套件用 `build --web-root` 验证预构建前端，并验证 TypeScript 后端、包内 npm 依赖、可执行文件模式和未知后端字段拒绝提示。PNG 对照样本保留，原生套件不验证旧截图驱动的像素算法。

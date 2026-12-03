@@ -29,7 +29,6 @@ export interface Output {
     readonly opensItself?: boolean
     readonly hostPaths?: boolean
     readonly hidden?: boolean
-    readonly runtime?: 'bun' | 'node'
     readonly label?: string
   }
 }
