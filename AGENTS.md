@@ -61,7 +61,7 @@ acdev 是 Dopame 的开发仓库, 方向是多平台模拟器: 内部用各平�
 
 - 仓库在 GitHub [0x00-Community/acdev](https://github.com/0x00-Community/acdev). 远端只有 `main` (V8) 和 `for-j8` (只有 j8) 两个分支, 不推别的分支; 不 force push, 不 amend / rebase 已推送的提交.
 - 提交信息英文 Conventional Commits, 每行不超过 72 字符, 正文写原因和验证情况 (性能数字注明负载), 不加 Co-Authored-By. 只提交自己改的路径, 推前 `git show --stat HEAD` 和 `git log origin/main..HEAD` 看一眼.
-- 提交前格式化自己改的文件，在仓库根用 `ACDE="$PWD/target/debug/acde" sh npm/test/run.sh` 测试。准备原生 esbuild 的方法见 `docs/agents/cli-tests.md`。运行时测试见 libacde 的 `docs/agents/dev/testing.md`。提交信息写清验证情况。
+- 提交前格式化自己改的文件，在仓库根用 `ACDEV_TEST_NATIVE_CLI=1 cargo nextest run --locked --workspace` 跑 Rust 与 CLI 测试，再用 `cargo test --doc --locked --workspace` 跑文档测试。准备原生 esbuild 和单独复测 CLI 的方法见 `docs/agents/cli-tests.md`。运行时测试见 libacde 的 `docs/agents/dev/testing.md`。提交信息写清验证情况。
 - 两个分支怎么同步: 和引擎无关的功能与修复进 `main`; j8 相关的只进 `for-j8`. 每推一波 `main`, 就把 `main` 合进 `for-j8`,
   只用 merge, 不变基、不强推; 子模块 `vendor/libacde-next` 在 `for-j8` 上始终钉 libacde-next 的 `for-j8` (先同步那边, 再取它的新头).
   第一次合并会带进 `main` 上删 j8 的提交 (f664bf35: 去掉特性 `engine-j8`、改钉 libacde-next 的 `main`): 提交合并前把这些改动还原,

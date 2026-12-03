@@ -27,6 +27,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ env.RUST_VERSION }}
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: cargo-nextest@0.9.152
       - name: Install Linux test dependencies
         run: |
           sudo apt-get update -q
@@ -57,9 +60,13 @@ jobs:
         env:
           ACDEV_TEST_NATIVE_CLI: '1'
           ACDE_GPU_ALLOW_CPU: '1'
-        run: cargo test --locked --workspace
+        run: cargo nextest run --locked --workspace
       - name: Test VM host and guest tools
         run: |
           for crate in acdevd acdev-agent acdevtool; do
-            cargo test --locked --manifest-path "crates/$crate/Cargo.toml"
+            cargo nextest run --locked --manifest-path "crates/$crate/Cargo.toml"
           done
+      - name: Test documentation
+        run: |
+          cargo test --doc --locked --workspace
+          cargo test --doc --locked --manifest-path crates/acdevd/Cargo.toml

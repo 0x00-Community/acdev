@@ -3,6 +3,13 @@
 在仓库根执行测试。需要要验证的 acde、原生 esbuild、Python 3、Git、tar 和常用 shell 工具。ESBUILD 可指定本机已有的原生可执行文件。
 
 ```sh
+ACDEV_TEST_NATIVE_CLI=1 cargo nextest run --locked --workspace
+cargo test --doc --locked --workspace
+```
+
+`cargo nextest` 跑 Rust 单元测试、集成测试和内置原生 CLI 测试。`cargo test --doc` 跑文档测试。单独复测 CLI 时，给脚本你要验证的 acde：
+
+```sh
 ACDE="$PWD/target/debug/acde" ESBUILD=/absolute/path/to/esbuild sh npm/test/run.sh
 ```
 
@@ -16,6 +23,6 @@ ACDE="$PWD/target/debug/acde" ESBUILD=/absolute/path/to/esbuild sh npm/test/run.
 | 分发打包与发布检查 | 从真实清单生成锁，核对 SDK 版本覆盖和每个分发文件的 SHA-256。篡改元数据、删除或添加分发文件、在归档里夹带符号链接或内部文件都必须失败。 |
 | 安装器 | 在临时用户目录从本地分发安装；核对清单列出的每份 SDK 文件、许可证和项目内的副本；运行 new、check 和 build；模拟升级失败、成功升级和旧版清理。 |
 | Cargo 安装 | `python3 scripts/cli/package-assets.py --check` 检查嵌入资源。对两个打包后的 .crate 运行 `scripts/release/test-cargo-install.py`，删除解包的源码后，逐文件比较项目内 SDK 和配置 schema，再运行生成的项目构建及脚本。 |
-| 离线包管理 | 六项运行时导入用例覆盖并发安装、版本选择、失败切换、可选包、peer 依赖和旧版锁；运行时必须支持安装图。 |
+| 离线包管理 | 覆盖并发安装、版本选择、失败切换、可选包、peer 依赖、旧版锁及 registry 的优先级和冻结下载源。 |
 
 原生套件用 `build --web-root` 验证预构建前端，并验证 TypeScript 后端、包内 npm 依赖、可执行文件模式和未知后端字段拒绝提示。PNG 对照样本保留，原生套件不验证旧截图驱动的像素算法。
