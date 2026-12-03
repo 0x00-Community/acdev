@@ -1,12 +1,12 @@
-//! A runtime inside a macOS app bundle runs the desktop that the bundle's Info.plist names.
+//! A runtime inside a macOS app bundle serves the config the bundle carries.
 //!
 //! dopame's `scripts/release/macos.ts` builds such a bundle: this binary is `Contents/MacOS/<name>`,
-//! the desktop package lies in `Contents/Resources/packages`, Bun in `Contents/Helpers` (where code
-//! signing expects helper programs) and `AcdeDesktop` in Info.plist is the desktop's id. Finder starts the bundle with no arguments and a
-//! bare environment, so the bundle sets up here what `acdev dev` sets up for a development session:
-//! where packages are, the Bun the desktop backend runs under, the places folder, and a log file in
-//! place of the terminal. Nothing in here runs for a binary outside a bundle or a bundle without
-//! `AcdeDesktop`.
+//! `Contents/Resources/acdev-win.json` is the serve config (the desktop, `packageDirs` relative to it,
+//! `backendRuntime`), Bun lies in `Contents/Helpers` (where code signing expects helper programs).
+//! Finder starts the bundle with no arguments and a bare environment, so such a start becomes
+//! `acdev-win serve <that config> --places ~/<name>`, with the Bun beside it on PATH, the places
+//! folders as the system's XDG user folders, and a log file in place of the terminal. Nothing in here
+//! runs for a binary outside a bundle or a bundle without that config.
 
 use objc2_foundation::{NSBundle, NSString};
 use std::fs::{self, DirBuilder, File, OpenOptions};
@@ -14,16 +14,16 @@ use std::os::fd::AsRawFd;
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
-/// The launcher commands and runtime flags that keep their meaning inside a bundle.
-const OWN_COMMANDS: [&str; 10] = ["app", "desktop", "lock", "service", "run", "doctor", "--version", "-V", "--help", "-h"];
+pub const CONFIG: &str = "acdev-win.json";
+
+/// The commands that keep their meaning inside a bundle.
+const OWN_COMMANDS: [&str; 5] = ["serve", "--version", "-V", "--help", "-h"];
 
 struct Bundle {
     /// The bundle's `Contents` folder.
     contents: PathBuf,
-    /// `CFBundleName`: names the places and log folders.
+    /// `CFBundleName`, else the bundle's file name: names the places and log folders.
     name: String,
-    /// `AcdeDesktop`: the id of the desktop to run.
-    desktop: String,
 }
 
 impl Bundle {
@@ -34,22 +34,17 @@ impl Bundle {
         let app = contents.parent()?;
         let in_bundle =
             macos.file_name()? == "MacOS" && contents.file_name()? == "Contents" && app.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("app"));
-        if !in_bundle {
+        if !in_bundle || !contents.join("Resources").join(CONFIG).is_file() {
             return None;
         }
         let main = NSBundle::mainBundle();
-        let text = |key: &str| {
-            let value = main.objectForInfoDictionaryKey(&NSString::from_str(key))?;
-            let value = value.downcast::<NSString>().ok()?.to_string();
-            (!value.is_empty()).then_some(value)
-        };
-        let desktop = text("AcdeDesktop")?;
-        let name = text("CFBundleName").unwrap_or_else(|| desktop.clone());
-        Some(Bundle { contents: contents.to_path_buf(), name, desktop })
+        let named = main.objectForInfoDictionaryKey(&NSString::from_str("CFBundleName")).and_then(|value| value.downcast::<NSString>().ok());
+        let name = named.map(|name| name.to_string()).filter(|name| !name.is_empty()).or_else(|| Some(app.file_stem()?.to_string_lossy().into_owned()))?;
+        Some(Bundle { contents: contents.to_path_buf(), name })
     }
 
-    fn resources(&self) -> PathBuf {
-        self.contents.join("Resources")
+    fn config(&self) -> PathBuf {
+        self.contents.join("Resources").join(CONFIG)
     }
 
     fn helpers(&self) -> PathBuf {
@@ -57,10 +52,10 @@ impl Bundle {
     }
 }
 
-/// The arguments to run with: `desktop <AcdeDesktop>` plus the given flags when this binary is a
-/// bundle's and was not given a command of its own (`--version`, `doctor`, `app <id>`, …), else
-/// `None`. Must run first in `main`, before any thread starts: it sets environment variables and
-/// points stdout and stderr at the bundle's log file.
+/// The arguments to run with: `serve <config> --places <folder>` plus the given flags when this binary
+/// is a bundle's and was not given a command of its own (`serve`, `--version`, …), else `None`. Must run
+/// first in `main`, before any thread starts: it sets PATH and the XDG user folders and points stdout and
+/// stderr at the bundle's log file.
 pub fn arguments(args: &[String]) -> Option<Vec<String>> {
     let given = args.get(1).map(String::as_str);
     if given.is_some_and(|first| OWN_COMMANDS.contains(&first) || !first.starts_with('-')) {
@@ -68,45 +63,42 @@ pub fn arguments(args: &[String]) -> Option<Vec<String>> {
     }
     let bundle = Bundle::current()?;
     let home = std::env::var_os("HOME").filter(|home| !home.is_empty()).map(PathBuf::from)?;
-    // Finder used to pass -psn_<process serial number>; the launcher would refuse it as a flag.
+    // Finder used to pass -psn_<process serial number>; serve would refuse it as a setting.
     let flags = args.iter().skip(1).filter(|arg| !arg.starts_with("-psn_")).cloned();
     let log = log_file(&home, &bundle.name);
-    set_up(&bundle, &home);
+    let places = set_up(&bundle, &home);
     if let Some(log) = log {
         redirect(&log);
     }
-    Some([String::from(args.first().map_or("acdev", String::as_str)), "desktop".into(), bundle.desktop.clone()].into_iter().chain(flags).collect())
+    let program = String::from(args.first().map_or("acdev-win", String::as_str));
+    let mut served = vec![program, "serve".into(), bundle.config().to_string_lossy().into_owned()];
+    if let Some(places) = places {
+        served.extend(["--places".to_owned(), places.to_string_lossy().into_owned()]);
+    }
+    Some(served.into_iter().chain(flags).collect())
 }
 
-fn set_up(bundle: &Bundle, home: &Path) {
-    let prepend = |var: &str, dir: PathBuf| {
-        let mut dirs = vec![dir];
-        if let Some(current) = std::env::var_os(var) {
-            dirs.extend(std::env::split_paths(&current));
-        }
-        std::env::join_paths(dirs).ok()
-    };
-    let packages = prepend("ACDE_PATH", bundle.resources().join("packages"));
-    let path = prepend("PATH", bundle.helpers());
+fn set_up(bundle: &Bundle, home: &Path) -> Option<PathBuf> {
+    let mut dirs = vec![bundle.helpers()];
+    if let Some(current) = std::env::var_os("PATH") {
+        dirs.extend(std::env::split_paths(&current));
+    }
+    let path = std::env::join_paths(dirs).ok();
     let places = places(home, &bundle.name);
-    // SAFETY: called from `main` before acde::log::init and before the host window, so no other
-    // thread exists yet that could read the environment while it changes.
+    // SAFETY: called from `main` before the log and before the host window, so no other thread exists
+    // yet that could read the environment while it changes.
     unsafe {
-        if let Some(packages) = packages {
-            std::env::set_var("ACDE_PATH", packages);
-        }
         // The desktop backend and app backends run under the bundled Bun (the launcher looks it up on PATH).
         if let Some(path) = path {
             std::env::set_var("PATH", path);
         }
-        std::env::set_var("ACDE_RUNTIME", "bun");
-        if let Some(places) = places {
-            std::env::set_var("ACDE_PLACES", &places);
+        if let Some(places) = &places {
             for place in acde_dirs::Place::ALL {
                 std::env::set_var(place.variable(), places.join(place.fallback()));
             }
         }
     }
+    places
 }
 
 /// `~/<name>` with Desktop, Documents, Downloads, Music, Pictures and Videos in it: the bundle's
@@ -156,8 +148,8 @@ mod tests {
 
     #[test]
     fn a_binary_outside_a_bundle_keeps_its_arguments() {
-        assert_eq!(arguments(&["acdev".into()]), None);
-        assert_eq!(arguments(&["acdev".into(), "--seconds".into(), "3".into()]), None);
+        assert_eq!(arguments(&["acdev-win".into()]), None);
+        assert_eq!(arguments(&["acdev-win".into(), "--seconds".into(), "3".into()]), None);
     }
 
     #[test]
