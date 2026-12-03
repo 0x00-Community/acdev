@@ -10,7 +10,7 @@ acdev doctor
 ok     acdev: X.Y.Z on Bun 1.4.4 (/Users/me/.acdev/versions/X.Y.Z)
 ok     PATH: acdev on PATH is this one (/Users/me/.acdev/bin/acdev)
 ok     Bun and Node.js: Bun 1.4+ at /Users/me/.bun/bin/bun; Node.js 22.3+ at /opt/homebrew/bin/node
-ok     runtime: acdev-win X.Y.Z (contract level 1) at /Users/me/.acdev/versions/X.Y.Z/libexec/acdev-win (installed next to acdev)
+ok     runtime: acdev-win X.Y.Z (contract level 1, min level 1, protocol 1, target aarch64-apple-darwin) at /Users/me/.acdev/versions/X.Y.Z/libexec/acdev-win (installed next to acdev)
 ok     contract level: level 1 on both sides (acdev runtime X.Y.Z, SDK X.Y.Z)
 ok     gpu: Apple M3 Pro (Metal, integrated GPU): acdev-win serve started on it
 ok     acdev dev sessions: none running
@@ -112,6 +112,8 @@ ok     acdev: X.Y.Z on Bun 1.4.4 (/Users/me/.acdev/versions/X.Y.Z)
 ```
 
 ## acdev dev points here
+
+A runtime built before acdev-win (a stale `target/release/acdev` after a pull, whose `--version` says `acdev X (contract level N)`) is an error of `runtime`, and `acdev dev` refuses to start it: `<path> is an acdev runtime from before acdev-win serve (1.3); rebuild it (cargo build --release in acdev) or reinstall`, plus, when `ACDEV_RUNTIME` names it, to point `ACDEV_RUNTIME` at the rebuilt `target/release/acdev-win`.
 
 When `acdev dev` finds no runtime, its error ends with `(acdev doctor checks the whole setup)`. When the runtime exits before the session is ready, `acdev dev` prints the runtime's log line and then:
 

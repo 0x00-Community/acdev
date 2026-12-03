@@ -490,11 +490,26 @@ describe('acdev dev with a stand-in acdert', () => {
   test('a runtime of another contract level: acdev dev stops before starting it', async () => {
     const base = tmp()
     const alpha = project(join(base, 'alpha'), { type: 'app', id: 'alpha' })
-    for (const [level, runtime] of [[String(API_LEVEL + 1), API_LEVEL + 1], ['none', 0]] as const) {
+    for (const [level, runtime] of [[String(API_LEVEL + 1), API_LEVEL + 1]] as const) {
       const dev = start([], alpha, { FAKE_ACDERT_LEVEL: level })
       expect(await dev.child.exited).toBe(1)
       expect(await dev.output).toContain(`alpha: needs level ${API_LEVEL}, runtime is level ${runtime}`)
       expect(dev.entries().filter((e) => e.argv)).toEqual([])
+    }
+  }, 30_000)
+
+  test('a runtime from before acdev-win serve: acdev dev refuses before it builds or starts anything, and says to rebuild it', async () => {
+    const base = tmp()
+    const alpha = project(join(base, 'alpha'), { type: 'app', id: 'alpha' })
+    for (const extra of [{ FAKE_ACDERT_OLD: '1.3.0' }, { FAKE_ACDERT_LEVEL: 'none' }] as Record<string, string>[]) {
+      const dev = start([], alpha, extra)
+      expect(await dev.child.exited).toBe(1)
+      const said = await dev.output
+      expect(said).toContain(' is an acdev runtime from before acdev-win serve (1.3); rebuild it (cargo build --release in acdev) '
+        + 'or reinstall; ACDEV_RUNTIME names it: point ACDEV_RUNTIME at the rebuilt target/release/acdev-win\n')
+      expect(said).not.toContain('is not supported')
+      expect(dev.entries().filter((e) => e.argv || 'old' in e)).toEqual([])
+      expect(existsSync(dev.file)).toBe(false)
     }
   }, 30_000)
 

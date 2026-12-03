@@ -239,7 +239,11 @@ describe('mistakes', () => {
     expect(sdk).toBe(`sdk ${JSON.parse(readFileSync(api, 'utf8')).version} (contract level ${API_LEVEL})`)
     const s = standIn()
     const found = await cli(['-v'], APP, { ACDEV_RUNTIME: s.env['ACDEV_RUNTIME']! })
-    expect(found.stdout.trim().split('\n')[2]).toBe(`acdert 0.0.0 (contract level ${API_LEVEL}): ${s.env['ACDEV_RUNTIME']}`)
+    expect(found.stdout.trim().split('\n')[2]).toBe(`acdev-win 0.0.0 (contract level ${API_LEVEL}, min level 1, protocol 1, target fake): ${s.env['ACDEV_RUNTIME']}`)
+    const old = await cli(['-v'], APP, { ACDEV_RUNTIME: s.env['ACDEV_RUNTIME']!, FAKE_ACDERT_OLD: '1.3.0' })
+    expect(old.stdout.trim().split('\n')[2]).toBe(`acdev 1.3.0 (contract level ${API_LEVEL}): ${s.env['ACDEV_RUNTIME']} is an acdev runtime `
+      + 'from before acdev-win serve (1.3); rebuild it (cargo build --release in acdev) or reinstall; ACDEV_RUNTIME names it: point '
+      + 'ACDEV_RUNTIME at the rebuilt target/release/acdev-win')
     for (const argv of [['--help'], ['help'], ['-h']]) {
       const help = await cli(argv, APP)
       expect(help.code).toBe(0)

@@ -26,6 +26,14 @@ export interface RuntimeProbe {
   readonly said: string
   readonly stderr: string
   readonly failed: string | null
+  readonly serves: boolean
+  readonly version: string | null
+  readonly protocol: number | null
+}
+
+export interface PreServe {
+  readonly problem: string
+  readonly fix: string
 }
 
 export interface Captured {
@@ -97,7 +105,29 @@ export class Runtime {
     const failed = ran.error
       ?? (ran.timedOut ? `it did not exit within ${timeout / 1000} s`
         : ran.code !== 0 ? `it exited with code ${ran.code}${last ? `: ${last}` : ''}` : null)
-    return { level: level ? Number(level[1]) : 0, said: ran.stdout.trim(), stderr, failed }
+    const said = ran.stdout.trim()
+    const first = said.split(/\r?\n/)[0] ?? ''
+    const protocol = /[(,] ?protocol (\d+)[,)]/.exec(first)
+    return {
+      level: level ? Number(level[1]) : 0, said, stderr, failed, serves: Runtime.SERVES.test(first),
+      version: /^\S+ (\S+)/.exec(first)?.[1] ?? null, protocol: protocol ? Number(protocol[1]) : null,
+    }
+  }
+
+  static readonly SERVES = /^acdev-win \S+/
+
+  static preServe(path: string, probe: RuntimeProbe, fromEnv: boolean): PreServe | null {
+    if (probe.failed !== null || probe.serves) return null
+    const named = fromEnv ? '; ACDEV_RUNTIME names it: point ACDEV_RUNTIME at the rebuilt target/release/acdev-win' : ''
+    return {
+      problem: `${path} is an acdev runtime from before acdev-win serve (1.3)`,
+      fix: `rebuild it (cargo build --release in acdev) or reinstall${named}`,
+    }
+  }
+
+  static preServeMessage(path: string, probe: RuntimeProbe, fromEnv: boolean): string | null {
+    const old = Runtime.preServe(path, probe, fromEnv)
+    return old && `${old.problem}; ${old.fix}`
   }
 
   static async capture(argv: readonly string[], options: SpawnOptions & { readonly timeout: number }): Promise<Captured> {

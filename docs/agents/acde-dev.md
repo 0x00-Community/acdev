@@ -6,8 +6,10 @@
   各自的产物目录 (不许 `--out` / `--app`), 起 `acdev-win serve --desktop <D>`: `--desktop` 的值, 否则其中唯一的桌面工程, 否则 `dopame`: acdev 安装时不带 Dopame 桌面包 (release-distribution.md), 要先装进本机的包目录 (在 dopame 仓里 `acdev install`, 装到 `~/.local/share/acde/packages`), 没装就起不来.
 - 产物目录在工程外 (`devOut`, `src/paths.ts`): 缓存目录 (Linux `$XDG_CACHE_HOME` 或 `~/.cache`, macOS `~/Library/Caches`, Windows `%LOCALAPPDATA%`) 下的 `acdev/dev/<工程目录名>-<路径的 SHA-256 前 12 位>`, `--out` 给了才用它. 放在工程外是为了和装好的应用一样: 后端按自己文件的位置往上找包, 产物在工程里时会找到工程的 `node_modules`, 没打进 `server.js` 的包 (原生扩展) 开发时能用、装好后坏掉. `acdev test` 构建进同一处下的 `test` (`E2e.build`).
   `--desktop` 的值像路径 (含 `/`、`.` / `..`) 或当前目录下有同名工程时当作又一个工程 (要恰好一个桌面). 两个工程有同一 id 报错.
-- 契约级别: 构建后、起运行时之前跑 `acdev-win --version`, 从 `(contract level N` 取运行时级别 (那一行见 `serve.md`) (没有这段的旧 acdert 算第 0 级;
-  10 s 不退出就结束它, 同样算第 0 级). 有工程的 `apiLevel` 与它不同时报 `<名字>: needs level N, runtime is level M` 并退出 1,
+- 运行时的版本行: 构建之前先跑一次 `acdev-win --version` (`Runtime.level`); 那一行不以 `acdev-win ` 开头的 (`acdev 1.3.0 (contract level 1)`、`acdert …`,
+  #20 以前编出来的) 不构建、不起, 报 `<路径> is an acdev runtime from before acdev-win serve (1.3); rebuild it (cargo build --release in acdev) or reinstall`
+  (从 `ACDEV_RUNTIME` 来时再加一句把它指向新编的 `target/release/acdev-win`) 并退出 1; `acdev --version` 和 `acdev doctor` 用同一个判断 (`Runtime.preServe`).
+- 契约级别: 从同一行的 `(contract level N` 取运行时级别 (那一行见 `serve.md`); 10 s 不退出就结束它, 算第 0 级. 有工程的 `apiLevel` 与它不同时报 `<名字>: needs level N, runtime is level M` 并退出 1,
   不起 acdev runtime; 所有工程都没写 `apiLevel` (旧的手写包) 时不探测. 重新构建后级别变得不符算构建失败, 不发 `reload`.
 - acdev runtime 的 stderr: 默认经管道逐行转出, 只丢运行时自己的 info 及以下日志, 开发者的代码打的和关于应用的事都留下 (`DevSession.keeps`).
   运行时的日志行是 `<毫秒>.<3 位> <级别 E|W|I|D|T> <线程> <目标>: <消息>` (libacde `src/log`). 留下: 不是这种格式的行 (panic、多行消息

@@ -15,7 +15,9 @@
 
 检查和顺序 (`Doctor.run`; JSON 的 id 在括号里): `acdev` (版本、跑在哪个运行时上、在哪) → `PATH` (`path`: PATH 上第一个 `acdev` realpath 后是否落在这个 acdev
 里: 全局装的是版本目录, 检出是仓库; 不在 PATH 上或是别的那个都是警告) → `Bun and Node.js` (`runtimes`: launcher 的 `runtimes()`, 只探测一次, 工程那项也用;
-没有 Bun 是警告, 因为 `acdev test` 和 bun 工程要它) → `acdev runtime` (找到没有、从哪来、`--version` 起不起得来、有没有契约级别) → `contract level` (`contract`:
+没有 Bun 是警告, 因为 `acdev test` 和 bun 工程要它) → `acdev runtime` (找到没有、从哪来、`--version` 起不起得来、有没有契约级别; `--version` 那一行不以 `acdev-win ` 开头
+(`acdev X` / `acdert X`, #20 以前的运行时) 是错误, fix 是重编或重装, 从 `ACDEV_RUNTIME` 来的另说把它指向新编的 `target/release/acdev-win`,
+判断和文字与 `acdev dev` 共用 `Runtime.preServe`) → `contract level` (`contract`:
 运行时级别和 SDK 的 `API_LEVEL` 不同是错误 (dev 会拒绝); 相同但 acdev runtime 版本不是 SDK 的版本 (配对的那版) 是警告) → 运行时自检 (`runtime.<id>`, 见下) →
 `acdev dev sessions` (`sessions`: 会话目录有问题是错误; 列出在跑的; 每个会话连上去问 `permissions`, 3 s 不答是警告) 和每个待答提示一条 `approval` 警告
 (应用答之前不开窗口, fix 说批准是用户的决定) → 工程 (见下) → `agent skill` (`skill`: 没装、`outdated` / `broken` 是警告) → `--online` 时 `latest release`

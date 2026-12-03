@@ -77,7 +77,6 @@ const FROM: Readonly<Record<NonNullable<FoundRuntime['from']>, string>> = {
 
 export class Doctor {
   static readonly DIST = Pkgs.ACDEV
-  static readonly HELP_MS = 10_000
   static readonly RUNTIME_MS = 60_000
   static readonly SESSION_MS = 3_000
   static readonly ONLINE_MS = 5_000
@@ -92,7 +91,7 @@ export class Doctor {
   static async run(options: DoctorOptions = {}): Promise<Check[]> {
     const found = findRuntime()
     const probe = found.path ? await DevSession.runtimeLevel(found.path) : null
-    const runs = found.path !== null && probe !== null && probe.failed === null
+    const runs = found.path !== null && probe !== null && probe.failed === null && probe.serves
     const available = runtimes()
     const reinstall = Doctor.reinstallable(found) ? Doctor.reinstall() : null
     return [
@@ -101,9 +100,9 @@ export class Doctor {
       Doctor.runtimes(available),
       Doctor.runtime(found, probe, reinstall),
       runs ? Doctor.contract(probe, reinstall)
-        : Doctor.skip('contract', 'contract level', 'needs an acdev runtime that runs'),
-      ...(runs ? await Doctor.selfCheck(found.path!, probe, reinstall)
-        : [Doctor.skip('runtime', 'runtime check', 'needs an acdev runtime that runs')]),
+        : Doctor.skip('contract', 'contract level', 'needs an acdev-win that runs'),
+      ...(runs ? await Doctor.selfCheck(found.path!)
+        : [Doctor.skip('runtime', 'runtime check', 'needs an acdev-win that runs')]),
       ...(await Doctor.sessions()),
       ...Doctor.project(resolve(options.dir ?? '.'), options.dir !== undefined, available),
       Doctor.skill(),
@@ -174,6 +173,11 @@ export class Doctor {
       const failing = Doctor.error('runtime.binary', 'runtime', `${where} does not run: ${probe.failed}`, fix)
       return quarantine ? failing : Doctor.mend(failing, reinstall)
     }
+    const old = Runtime.preServe(found.path, probe, found.from === 'ACDEV_RUNTIME')
+    if (old) {
+      const failing = Doctor.error('runtime.binary', 'runtime', `${probe.said.split(/\r?\n/)[0] || 'it'} at ${where}: ${old.problem}`, old.fix)
+      return Doctor.mend(failing, reinstall)
+    }
     if (probe.level === 0) {
       const told = probe.said ? `says ${JSON.stringify(probe.said)}` : 'printed nothing'
       const summary = `${where}: --version ${told}, no contract level: it is older than contract levels`
@@ -199,18 +203,7 @@ export class Doctor {
       `level ${API_LEVEL} on both sides (acdev runtime ${version}, SDK ${sdk})`)
   }
 
-  static async selfCheck(acdevWin: string, probe: RuntimeProbe, reinstall: Repair | null = null): Promise<Check[]> {
-    const help = await Runtime.capture([acdevWin, '--help'], { timeout: Doctor.HELP_MS })
-    if (!/\bserve\b/.test(help.stdout)) {
-      const name = /^(acdev-win|acdert) /.exec(probe.said)?.[1] ?? 'acdev runtime'
-      const version = /^(?:acdev-win|acdev|acdert) (\S+) /.exec(probe.said)?.[1] ?? 'unknown'
-      const sdk = Versions.sdk()
-      const fix = version === sdk ? 'use a newer build of acdev runtime: this one was built before acdev-win serve'
-        : Doctor.pairFix(sdk)
-      const old = Doctor.warn('runtime', 'runtime check',
-        `${name} ${version} has no serve, so its GPU was not checked`, fix)
-      return [version === sdk ? old : Doctor.mend(old, reinstall)]
-    }
+  static async selfCheck(acdevWin: string): Promise<Check[]> {
     return [...Doctor.display(), await Doctor.gpu(acdevWin)]
   }
 

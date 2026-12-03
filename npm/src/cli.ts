@@ -147,8 +147,11 @@ class Cli {
     const lines = [Versions.acde(), `sdk ${Versions.sdk()} (contract level ${API_LEVEL})`]
     const acdert = findRuntime().path
     if (!acdert) return [...lines, 'acdev runtime: not found (ACDEV_RUNTIME, next to acdev, PATH)']
-    const { said, failed } = await Runtime.level(acdert)
+    const probe = await Runtime.level(acdert)
+    const { said, failed } = probe
     if (failed) return [...lines, `acdev runtime does not run (${failed}): ${acdert}`]
+    const old = Runtime.preServeMessage(acdert, probe, findRuntime().from === 'ACDEV_RUNTIME')
+    if (old) return [...lines, `${said.split(/\r?\n/)[0]}: ${old}`]
     const named = said.split(/\r?\n/).map((line) => line.trim())
       .find((line) => /^(?:acdev-win|acdev|acdert) \S+ \(contract level \d+[,)]/.test(line))
     return [...lines, named ? `${named}: ${acdert}`
@@ -251,6 +254,7 @@ class Cli {
         ...(flags.has('inspect-backend') && { inspectBackend: DevSession.inspectPort(flags.get('inspect-backend')!) }),
         ...(process.env[Sessions.TEST_ENV] === '1' && { test: true }),
         acdert: await requireRuntime(),
+        runtimeFromEnv: findRuntime().from === 'ACDEV_RUNTIME',
       })
       return await session.run()
     }

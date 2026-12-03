@@ -44,6 +44,7 @@ export interface DevOptions {
   readonly test?: boolean
   readonly inspectBackend?: number
   readonly acdert: string
+  readonly runtimeFromEnv?: boolean
 }
 
 interface Unit {
@@ -122,6 +123,8 @@ export class DevSession {
   readonly #desktop: Unit | string | null
   readonly #app: string | undefined
   readonly #acdert: string
+  readonly #runtimeFromEnv: boolean
+  #probe: RuntimeProbe | null = null
   readonly #headless: boolean
   readonly #verbose: boolean
   readonly #force: boolean
@@ -155,6 +158,7 @@ export class DevSession {
     }
     this.#app = options.app
     this.#acdert = options.acdert
+    this.#runtimeFromEnv = options.runtimeFromEnv === true
     this.#headless = options.headless === true
     this.#verbose = options.verbose === true
     this.#force = options.force === true
@@ -263,7 +267,7 @@ export class DevSession {
 
   async #checkLevels(): Promise<void> {
     if (this.#units.every((u) => u.built?.level === null)) return
-    const { level, said, failed } = await DevSession.runtimeLevel(this.#acdert)
+    const { level, said, failed } = this.#probe ?? await DevSession.runtimeLevel(this.#acdert)
     this.#level = level
     const refused = this.#units.map((u) => DevSession.refusal(u, level)).filter((r) => r !== null)
     if (refused.length === 0) return
@@ -298,6 +302,9 @@ export class DevSession {
   async run(): Promise<number> {
     const display = this.#headless ? null : Runtime.noDisplay()
     if (display) throw new Error(`${display}: run acdev dev --headless`)
+    this.#probe = await DevSession.runtimeLevel(this.#acdert)
+    const old = Runtime.preServeMessage(this.#acdert, this.#probe, this.#runtimeFromEnv)
+    if (old) throw new Error(old)
     const claims = await this.#claim()
     try {
       return await this.#run()

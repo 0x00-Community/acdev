@@ -48,8 +48,8 @@ describe('acdev doctor', () => {
       'set ACDEV_RUNTIME to the runtime binary (target/release/acdev-win of an acdev checkout)',
     )
     expect(fixAfter(ran.stdout, 'runtime')).toContain('set ACDEV_RUNTIME to its target/release/acdev-win')
-    expect(line(ran.stdout, 'contract level')).toBe('skip   contract level: needs an acdev runtime that runs')
-    expect(line(ran.stdout, 'runtime check')).toBe('skip   runtime check: needs an acdev runtime that runs')
+    expect(line(ran.stdout, 'contract level')).toBe('skip   contract level: needs an acdev-win that runs')
+    expect(line(ran.stdout, 'runtime check')).toBe('skip   runtime check: needs an acdev-win that runs')
     expect(ran.stdout.trim().split('\n').at(-1)).toMatch(/^acdev doctor: 1 error, \d+ warnings?$/)
   }, 60_000)
 
@@ -77,7 +77,7 @@ describe('acdev doctor', () => {
     const s = standIn()
     const ran = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'ok' })
     expect(line(ran.stdout, 'runtime'))
-      .toBe(`ok     runtime: acdert 0.0.0 (contract level ${API_LEVEL}) at ${s.env['ACDEV_RUNTIME']} (from ACDEV_RUNTIME)`)
+      .toBe(`ok     runtime: acdev-win 0.0.0 (contract level ${API_LEVEL}, min level 1, protocol 1, target fake) at ${s.env['ACDEV_RUNTIME']} (from ACDEV_RUNTIME)`)
     expect(line(ran.stdout, 'contract level')).toBe(
       `warn   contract level: level ${API_LEVEL} on both sides, but acdev ${Versions.acde()} is built with SDK ${Versions.sdk()}, ` +
       `which pairs with acdev runtime ${Versions.sdk()} and this one is 0.0.0`,
@@ -88,7 +88,7 @@ describe('acdev doctor', () => {
     expect(ran.code).toBe(0)
   }, 60_000)
 
-  test('the GPU comes from one headless serve: not ready is an error, a CPU adapter a warning, a runtime without serve a warning', async () => {
+  test('the GPU comes from one headless serve: not ready is an error, a CPU adapter a warning', async () => {
     const s = standIn()
     const gpu = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'gpu', ACDE_GPU_ALLOW_CPU: '1' })
     expect(gpu.code).toBe(1)
@@ -101,12 +101,23 @@ describe('acdev doctor', () => {
     const cpu = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'cpu' })
     expect(line(cpu.stdout, 'gpu'))
       .toBe('warn   gpu: Fake GPU (Metal, CPU): this is a software adapter, so pages render on the CPU and animate slowly')
-    const old = await doctor([], s.project, s.env)
-    expect(old.code).toBe(0)
-    expect(line(old.stdout, 'runtime check')).toBe('warn   runtime check: acdert 0.0.0 has no serve, so its GPU was not checked')
     const garbage = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'garbage' })
     expect(garbage.code).toBe(1)
     expect(line(garbage.stdout, 'gpu')).toBe('error  gpu: acdev-win serve --headless exited (3) before it was ready: acdert: it broke')
+  }, 60_000)
+
+  test('a runtime from before acdev-win serve is an error that says to rebuild it, not to pair versions', async () => {
+    const s = standIn()
+    const ran = await doctor([], s.project, { ...s.env, FAKE_ACDERT_OLD: '1.3.0' })
+    expect(ran.code).toBe(1)
+    expect(line(ran.stdout, 'runtime')).toBe(`error  runtime: acdev 1.3.0 (contract level ${API_LEVEL}) at ${s.env['ACDEV_RUNTIME']} `
+      + `(from ACDEV_RUNTIME): ${s.env['ACDEV_RUNTIME']} is an acdev runtime from before acdev-win serve (1.3)`)
+    expect(fixAfter(ran.stdout, 'runtime')).toBe('rebuild it (cargo build --release in acdev) or reinstall; ACDEV_RUNTIME names it: '
+      + 'point ACDEV_RUNTIME at the rebuilt target/release/acdev-win')
+    expect(line(ran.stdout, 'contract level')).toBe('skip   contract level: needs an acdev-win that runs')
+    expect(line(ran.stdout, 'runtime check')).toBe('skip   runtime check: needs an acdev-win that runs')
+    const entries = readFileSync(s.env['FAKE_ACDERT_LOG']!, 'utf8').split('\n').filter(Boolean)
+    expect(entries.filter((entry) => entry.includes('"old"'))).toEqual([])
   }, 60_000)
 
   test('a runtime of another contract level is an error: acdev dev would refuse it', async () => {

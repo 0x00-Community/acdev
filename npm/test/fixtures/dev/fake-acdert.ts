@@ -352,17 +352,26 @@ function webs() {
   }))
 }
 
+const OLD = process.env['FAKE_ACDERT_OLD']
 if (process.argv[2] === '--version') {
   const level = process.env['FAKE_ACDERT_LEVEL'] ?? String(API_LEVEL)
-  console.log(level === 'none' ? 'acdert 0.0.5' : `acdert 0.0.0 (contract level ${level})`)
+  const protocol = process.env['FAKE_ACDERT_PROTOCOL'] ?? '1'
+  console.log(level === 'none' ? 'acdert 0.0.5'
+    : OLD ? `acdev ${OLD} (contract level ${level})`
+    : `acdev-win 0.0.0 (contract level ${level}, min level 1, protocol ${protocol}, target fake)`)
   process.exit(0)
 }
 
 const DOCTOR = process.env['FAKE_ACDERT_DOCTOR']
 if (process.argv[2] === '--help') {
-  console.log(DOCTOR ? 'usage: acdert serve [<config file> | --config-stdin] [--control-fd N] [--<setting> ...]'
-    : 'usage: acdert [app <id> | desktop <id|dir>] [options]')
+  console.log('usage: acdev-win serve [<config file> | --config-stdin] [--control-fd N] [--<setting> ...]')
+  console.log('       acdev-win --version')
   process.exit(0)
+}
+if (OLD) {
+  record({ old: process.argv.slice(2) })
+  console.error(`acdev: ${process.argv[2] ?? 'nothing'} is not supported; the launcher: app <id|dir> | desktop [id] | lock <desktop id|dir>`)
+  process.exit(2)
 }
 if (process.argv[2] !== 'serve') {
   console.error(`fake acdert: ${process.argv[2] ?? 'nothing'} is not serve`)
