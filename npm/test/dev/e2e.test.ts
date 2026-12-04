@@ -277,7 +277,7 @@ test('the empty list', async ({ app }) => {
 `)
     write(0)
     const baselines = join(s.project, 'e2e/__screenshots__/look.e2e.ts')
-    const first = await acdeTest(s, [])
+    const first = await acdeTest(s, [], { CI: '' })
     expect(first.code).toBe(0)
     expect(readdirSync(baselines).sort())
       .toEqual([`field-${process.platform}.png`, `the-empty-list-1-${process.platform}.png`])

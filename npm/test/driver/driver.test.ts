@@ -504,7 +504,13 @@ describe('the driver against acdev dev with a stand-in acdert', () => {
       check(Array.from(masked.data.subarray((1 * 8 + 4) * 4, (1 * 8 + 4) * 4 + 4))).toEqual([...Screenshots.MASK])
 
       const baseline = join(s.root, 'shots', 'alpha.png')
-      await expect(alpha).toHaveScreenshot(baseline)
+      const context = Screenshots.context
+      Screenshots.context = { dir: s.root, results: null, update: false, ci: false, test: 'baseline' }
+      try {
+        await expect(alpha).toHaveScreenshot(baseline)
+      } finally {
+        Screenshots.context = context
+      }
       check(Png.decode(readFileSync(baseline)).width).toBe(8)
       await expect(alpha).toHaveScreenshot(baseline)
       await field.fill('Third')
@@ -519,12 +525,16 @@ describe('the driver against acdev dev with a stand-in acdert', () => {
       const negated = await Promise.resolve().then(() => expect(alpha).not.toHaveScreenshot(baseline)).catch((e: Error) => e.message)
       check(negated).toBe('toHaveScreenshot cannot be negated')
       mkdirSync(join(s.root, 'ci'))
-      const missing = await expect(alpha.getByRole('button', { name: 'Add' }))
-        .toHaveScreenshot(join(s.root, 'ci', 'add'), { timeout: 300 }).catch((e: Error) => e.message)
-      const said = `expected window(app "alpha").getByRole("button", { name: "Add" }) to match screenshot `
-        + `${join(s.root, 'ci', 'add.png')}, but there is no such file `
-        + '(CI is set, so acdev does not write it; run acdev test --update-screenshots and commit it)'
-      check(process.env['CI'] ? missing : 'skipped').toBe(process.env['CI'] ? said : 'skipped')
+      Screenshots.context = { dir: s.root, results: null, update: false, ci: true, test: 'baseline' }
+      try {
+        const missing = await expect(alpha.getByRole('button', { name: 'Add' }))
+          .toHaveScreenshot(join(s.root, 'ci', 'add'), { timeout: 300 }).catch((e: Error) => e.message)
+        check(missing).toBe(`expected window(app "alpha").getByRole("button", { name: "Add" }) to match screenshot `
+          + `${join(s.root, 'ci', 'add.png')}, but there is no such file `
+          + '(CI is set, so acdev does not write it; run acdev test --update-screenshots and commit it)')
+      } finally {
+        Screenshots.context = context
+      }
     } finally {
       await acde.close()
     }
