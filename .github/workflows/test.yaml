@@ -1,0 +1,81 @@
+name: test
+
+on:
+  push:
+    branches: [main, ces]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: acdev-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ces'
+    name: test (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x64
+            runner: [self-hosted, Linux, X64, dopame-linux-x64]
+          - name: macOS ARM64
+            runner: [self-hosted, macOS, ARM64, dopame-mac-arm64]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Configure the local runner
+        shell: bash
+        run: |
+          cache="${XDG_CACHE_HOME:-$HOME/.cache}/acdev-ci/$RUNNER_NAME"
+          mkdir -p "$cache/cargo" "$cache/rustup" "$cache/target-test"
+          printf 'CARGO_HOME=%s/cargo\nRUSTUP_HOME=%s/rustup\nCARGO_TARGET_DIR=%s/target-test\n' \
+            "$cache" "$cache" "$cache" >> "$GITHUB_ENV"
+          for dir in /opt/nanobrew/prefix/bin /opt/homebrew/bin "$HOME/.local/bin" "$HOME/.cargo/bin"; do
+            if [[ -d $dir ]]; then printf '%s\n' "$dir" >> "$GITHUB_PATH"; fi
+          done
+      - name: Check out pinned dependencies for main
+        if: github.ref == 'refs/heads/main'
+        run: git submodule update --init --recursive
+      - name: Check out the public CES SDK
+        if: github.ref == 'refs/heads/ces'
+        run: git submodule update --init
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: '1.100.1'
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: '1.4.5'
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: cargo-nextest@0.9.152
+      - name: Install runtime JavaScript dependencies
+        if: github.ref == 'refs/heads/main'
+        run: bun install --frozen-lockfile --cwd vendor/libacde-next/js
+      - name: Check CES registry dependencies
+        if: github.ref == 'refs/heads/ces'
+        run: V=$(jq -r .version npm/package.json) bash scripts/release/check-ces-registry.sh
+      - name: Build the workspace
+        run: cargo build --workspace
+      - name: Test the Rust workspace
+        env:
+          ACDE_GPU_ALLOW_CPU: '1'
+        run: cargo nextest run --workspace --test-threads 2
+      - name: Test the main CLI
+        if: github.ref == 'refs/heads/main'
+        working-directory: npm
+        shell: bash
+        run: |
+          bun install --frozen-lockfile
+          bun run typecheck
+          env -u NO_COLOR -u FORCE_COLOR TERM=xterm-256color bun test
