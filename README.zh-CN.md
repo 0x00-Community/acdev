@@ -73,15 +73,6 @@ cd npm && bun install && bun run acdev -- --help  # 从源码跑命令行
 libacde 依赖一个 Blitz fork 和 acde-scene, 这两个是 GitHub 上的私有仓库, 经 ssh 拉取. 没有它们的权限, 从源码构建解析不了依赖;
 上面的安装脚本装的是编好的版本. 细节见 [docs/agents/runtime-build.md](docs/agents/runtime-build.md).
 
-### 分支
-
-| 分支 | JavaScript 引擎 | 钉的 libacde |
-| --- | --- | --- |
-| `main` | V8 | `main` |
-| `for-j8` | 只有 [j8](https://github.com/0x00-Community/j8); Windows on Arm 用这个分支 | `for-j8` |
-
-`for-j8` 是 `main` 加上 j8 的提交; 每次推送 `main` 后都合并进 `for-j8`.
-
 ## 文档
 
 - 第一次接触: [docs/humans.md](docs/humans.md).

@@ -79,15 +79,6 @@ libacde depends on a Blitz fork and on acde-scene, which are private GitHub repo
 to them a build from source does not resolve; the installers above ship ready-made builds. Details:
 [docs/agents/runtime-build.md](docs/agents/runtime-build.md).
 
-### Branches
-
-| Branch | JavaScript engine | Pins libacde |
-| --- | --- | --- |
-| `main` | V8 | `main` |
-| `for-j8` | [j8](https://github.com/0x00-Community/j8) only; the branch for Windows on Arm | `for-j8` |
-
-`for-j8` is `main` plus the j8 commits; `main` is merged into it after each push.
-
 ## Docs
 
 - New here: [docs/humans.md](docs/humans.md).

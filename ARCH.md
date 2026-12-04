@@ -191,7 +191,6 @@ acdev 是 Dopame 的开发仓库, 目标是多平台模拟器. 它由三块组�
   - `cargo test --doc --locked --workspace`
   - `sh npm/test/run.sh`
 - **发版**: 打标签触发 `release.yaml`, 构建五个目标, 打包后传到 `dl.0x00.community`. 用户用 `scripts/release/install.sh` / `install.ps1` 安装. 见 [release-distribution.md](docs/agents/release-distribution.md).
-- **分支**: `main` 放和引擎无关的内容, `for-j8` 放 j8 相关的; `main` 只用 merge 合进 `for-j8`. 见 `AGENTS.md`.
 
 ## 环境变量
 

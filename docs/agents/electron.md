@@ -145,7 +145,7 @@
   `contextBridge.exposeInMainWorld` 用 `acde:world` 的 `exposeInMainWorld` (抄数据, 函数变成页面的函数, promise 和错误两边都过; 类实例抄成普通对象, 同 Electron),
   `executeInMainWorld` 同理; `window.open` 由 `executeInMainWorld` 在页面里换掉. `contextIsolation: false` 的窗口: 套接字连上时主进程先说 `prefs`
   (按 `acde-window` 认窗口, 不是它的窗口是 null), 世界里的 `renderer.js` 看到 false 就关掉这条、`importInMainWorld` 自己, 在页面的世界里照旧跑 (Electron 也把这种 preload 放在页面的世界里);
-  `nodeIntegration` 时页面才看得到 `require` / `process`, 而且只在页面的世界里. 启动页不问, 总在世界里. 没有隔离世界的引擎 (j8) 上一律在页面的世界里跑, 门槛照旧:
+  `nodeIntegration` 时页面才看得到 `require` / `process`, 而且只在页面的世界里. 启动页不问, 总在世界里.
   一个窗口同时只认一个活着的文档 (页面自己发 hello 被拒), 通道用的 `WebSocket`、`XMLHttpRequest`、`TextEncoder` / `TextDecoder`、`JSON`、`Reflect.apply` 等在 preload 求值时存下.
 - 页面发来的 `ipc` / `port` / `portclose` / `invoke` / `node` / `sync` 带序号, hub 按序号开始处理 (`#inOrder`): 套接字本身有序, 序号管的是和阻塞调用的先后;
   重复或已过的序号断开 (阻塞调用回错误). `invoke` 只按序开始, 不等前一个做完; 回答 (`answer`) 和主进程发的消息在同一条套接字上, 先后同 Electron.
