@@ -103,6 +103,10 @@ Node 上 `node` 跑. 配置写了 `entry` 时不认 Vite 和 `build` 脚本 (`Fr
   SHUTDOWN, 别的帧忽略. 收到后对登记的每个 server 优雅停止 (`Bun.serve` / `Bun.listen` 的 `stop()` 等在途请求做完, `node:net` 系的
   `close()`), 都结束后 `exit(0)`. 应用自己停掉最后一个 server 时取消读取 (bun 上读着 fd 3 会让进程不退出), 再有 server 时重开.
   fd 3 打不开或读出错时 stderr 打一行, 之后不再读, 服务照常; 读到头不退出. unix 不变 (没有 `ACDE_APP_CONTROL`).
+- 运行时没了就退出 (`src/session/lifeline.ts`, unix, 有 `ACDE_APP_ID` 时): 运行时用 `setsid` 起后端, macOS 没有 Linux 的父进程死亡信号,
+  运行时被杀或崩溃时不走停止后端的路, 后端和它起的进程 (同一进程组) 会被 launchd 收养、一直留着. 预加载记下起动时的 `process.ppid`, 每秒看一次,
+  变了就在 stderr 打一行, 给自己的进程组发 SIGTERM, 3 秒后还在就发 SIGKILL (进程组发不了时只发给自己). 计时器 `unref`, 不拦着退出;
+  起动时父进程已是 1 就不看. Windows 靠作业对象, 不看.
 - Node 上 `export default {fetch}`: `acde.serve` 用 `node:http` 起服务, 请求换成 WHATWG `Request` (流式 body, 断开时 abort), `server` 只有
   `upgrade()` (false, 没有 WebSocket 升级)、`requestIP()` (null)、`port`、`hostname`; `Response` 流式写回; 抛错回 500.
 - 开发时: `bun --preload <acdev>/src/build/listen.ts server.ts`.

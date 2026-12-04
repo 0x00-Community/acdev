@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Server as NetServer } from 'node:net'
 import type * as Ffi from 'bun:ffi'
 import { CHANNEL_MARK, channelMode, controlMode, serveChannel, serveControl, unserveChannel } from '../session/channel.ts'
+import { watchParent } from '../session/lifeline.ts'
 import { socketPath } from '../session/sockets.ts'
 
 const dgram = process.getBuiltinModule('node:dgram')
@@ -481,4 +482,5 @@ if (!global[INSTALLED]) {
   for (const Server of [net.Server, http.Server, https.Server, tls.Server]) patchListen(Server.prototype)
   if (!channelMode(process.env, typeof Bun !== 'undefined')) patchConnect()
   patchUdp()
+  watchParent()
 }
