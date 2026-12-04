@@ -40,7 +40,7 @@
   `contextBridge.exposeInMainWorld` 用 `acde:world` 的 `exposeInMainWorld` (抄数据, 函数变成页面的函数, promise 和错误两边都过; 类实例抄成普通对象, 同 Electron),
   `executeInMainWorld` 同理; `window.open` 由 `executeInMainWorld` 在页面里换掉. `contextIsolation: false` 的窗口: 世界里的 `renderer.js` 先用不建文档的
   `prefs` 问主进程 (按 `acde-window` 认窗口), 是 false 就 `importInMainWorld` 自己, 在页面的世界里照旧跑 (Electron 也把这种 preload 放在页面的世界里);
-  `nodeIntegration` 时页面才看得到 `require` / `process`, 而且只在页面的世界里. 启动页不问, 总在世界里. 没有隔离世界的引擎 (j8) 上一律在页面的世界里跑, 门槛照旧:
+  `nodeIntegration` 时页面才看得到 `require` / `process`, 而且只在页面的世界里. 启动页不问, 总在世界里.
   一个窗口同时只认一个活着的文档 (页面自己发 hello 被拒), 通道用的 `fetch` 等在 preload 求值时存下.
 - 页面发来的 `ipc` / `invoke` / `sync` 带序号, hub 按序号开始处理 (`#inOrder`), 保住同一页面 `send` 的先后 (几个 fetch 可能走不同连接、乱序到达);
   `invoke` 只按序开始, 不等前一个做完.

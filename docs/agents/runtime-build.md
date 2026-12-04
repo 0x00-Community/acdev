@@ -11,8 +11,6 @@ cargo build -p acdev                              # target/debug/acdev
 target/debug/acdev doctor
 ```
 
-main 上的运行时只有 V8; j8 的运行时在 for-j8 分支 (见 README「分支」).
-
 ## 编译配置与产物目录
 
 - 产物目录: 本机按仓共用一个, 检出和所有工作树都设同一个 `CARGO_TARGET_DIR`. 新工作树第一次编只重编改过的路径包, 依赖全部复用; 同一目录上
