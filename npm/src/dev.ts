@@ -403,6 +403,7 @@ export class DevSession {
         }
         console.error(`acdev: acdev runtime exited (${code}); starting it again (acdev dev keeps a window session running)`)
         await new Promise((done) => setTimeout(done, DevSession.REVIVE_MS))
+        if (runtime.stopping) return code
         DevClient.prepare(this.#endpoint)
       }
     } finally {

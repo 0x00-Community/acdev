@@ -52,7 +52,7 @@
   (`Changes.served`: 桌面入口、`assets`、后端、服务所在的顶层目录, 加 `package.json`; 有落在包根上的就拍整个包), 这些目录即使叫 `dist` /
   `build` 也照样监听. 手写的包快照没变 (改的是 `src/` 这类源码) 时不重载, 等它自己的构建写出产物再比; 工程快照没变时照旧整页重载.
 - **有窗口的会话不轻易退出** (`DevSession.#resilient`: 不带 `--headless`、不是测试会话): acdev runtime 以非 0 退出 (崩溃、被外面杀掉), 又不是
-  acdev dev 自己转发信号让它停的, 就打 `acdev: acdev runtime exited (<码>); starting it again …`, 等 `REVIVE_MS` (1 s) 后删掉旧 socket 重新起它, 连上后照常
+  acdev dev 自己转发信号让它停的, 就打 `acdev: acdev runtime exited (<码>); starting it again …`, 等 `REVIVE_MS` (1 s) 后删掉旧 socket 重新起它 (这 1 s 里收到 SIGINT / SIGTERM / SIGHUP 就不再起, 以旧的退出码结束), 连上后照常
   `hello`、写会话文件; 已有的构建和监听沿用. 60 s 内第 4 次退出就放弃, 照旧以它的退出码结束 (`#revives`). 第一次起就没连上 (GPU、宿主文件、动态库) 不重起,
   照旧报 `exited (<码>) before it was ready`. 第一次构建失败时打 `acdev: build failed: …` 和 `acdev: waiting for a change to build again`, 监听工程, 有改动再构建,
   成功后照常起运行时 (`#firstBuild`). 无头会话和测试会话照旧: 运行时退出 acdev dev 跟着退出, 第一次构建失败直接退出, 给脚本、agent 和 `acdev test` 看到失败.

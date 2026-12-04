@@ -384,6 +384,23 @@ describe('acdev dev with a stand-in acdert', () => {
     expect(await dev.output).toContain('acdev: acdev runtime exited (1); starting it again')
   }, 60_000)
 
+  test.skipIf(WINDOWS)('an interrupt while the crashed runtime waits to start again ends the session', async () => {
+    const base = tmp()
+    const alpha = project(join(base, 'alpha'), { type: 'app', id: 'alpha' })
+    const dev = start([], alpha, { FAKE_ACDERT_DIES_ON: 'focus' })
+    try {
+      await until('the session file', () => existsSync(dev.file))
+      await dev.tool(['act', 'w1', 'focus'], alpha)
+      await Bun.sleep(DevSession.REVIVE_MS / 4)
+      dev.child.kill('SIGINT')
+      const ended = await Promise.race([dev.child.exited.then(() => true), Bun.sleep(DevSession.REVIVE_MS * 5).then(() => false)])
+      expect(ended).toBe(true)
+      expect(dev.entries().filter((e) => e.argv).length).toBe(1)
+    } finally {
+      await dev.stop()
+    }
+  }, 60_000)
+
   test('the desktop project among them is the desktop; a change there reloads its apps and the desktop', async () => {
     const base = tmp()
     const desk = project(
