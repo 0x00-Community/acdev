@@ -8,24 +8,17 @@
 
 ## 发布工作流 (`.github/workflows/release.yaml`)
 
-- **触发**: 推送标签 `vX.Y.Z`; 或手动 `workflow_dispatch`, 输入一个已有的标签, 用这个工作流 (默认分支上的) 构建并发布那个标签的提交
-  (给工作流出现之前的标签用, 如 v1.2.2). 普通推送和 PR 不跑.
-- **plan**: 标签必须是 `vX.Y.Z`, 并且等于那个提交里 `Cargo.toml` 的 `[workspace.package] version` 和 `npm/package.json` 的 `version`, 否则整个流程停下.
-- **build** (五个平台各在自己的系统上原生编, 不交叉编译; 一个失败就取消其余, `fail-fast`): `x86_64-unknown-linux-gnu` 在 `ubuntu-24.04`,
-  `aarch64-unknown-linux-gnu` 在 `ubuntu-24.04-arm` (Linux 两格都是 glibc 2.39), `x86_64-pc-windows-msvc` 在 `windows-2025`, `aarch64-apple-darwin` 在 `macos-15`, `x86_64-apple-darwin` 在
-  `macos-15-intel` (GitHub 仍提供的 Intel 镜像; `macos-13` 2025-12 退役, `macos-14` 2026-11-02 退役). 各平台编 `acdev` (`--profile dist`) 和
-  `acdevtool` (`--release`), Linux x86_64 那一格另编客户机的 `acdevd`、`acdev-agent` (x86_64、aarch64 musl), 按 `<triple>/`、`vm/` 交出 (同本地构建输出的布局).
-  Linux ARM64 用 lld 链接 libacde, GNU ld 拒绝它的两个版本脚本.
-  缓存: `Swatinem/rust-cache` (按目标分开, 所有 crate 共用一个 `CARGO_TARGET_DIR`) 和 bun 的安装缓存, macOS 按 10 倍计费, 靠它少编依赖.
-  macOS 的 `MACOSX_DEPLOYMENT_TARGET` 是 11.0. Rust 版本和 bun 版本写在工作流的 `env` 里.
-- **私有依赖**: libacde-next 子模块、它的 blitz 子模块、Cargo 的 git 依赖 acde-scene、acss 都是私有仓库. 工作流用一个只读令牌 (secret
-  `RELEASE_DEPS_TOKEN`) 取它们: 检出用它, 另把 `ssh://git@github.com/`、`git@github.com:`、`https://github.com/` 改写成带令牌的 HTTPS 地址
-  (`git config --global url.*.insteadOf`), Cargo 照 `.cargo/config.toml` 用 git 命令行取, 也走这条. 不依赖 gitea.
+- **触发**: 推送标签 `vX.Y.Z` 或手动选择已有标签. 手动勾选 `verify_only` 会构建并检查当前 `main` 的发布归档, 跳过 R2 上传.
+- **plan**: 发布标签必须和提交里的 Cargo / npm 版本一致. 普通分支的构建和测试由 `test.yaml` 在两台 runner 上执行.
+- **build**: Linux x64、Windows x64 和 Intel macOS 在 `dopame-linux-x64` runner 上构建. ARM64 的 Linux 和 macOS
+  在 `dopame-mac-arm64` runner 上构建. `scripts/release/build-target.sh` 用 Ubuntu 24.04 sysroot 构建 Linux, 用
+  cargo-xwin 构建 Windows、cargo-zigbuild 构建 Intel macOS. 两个 Linux 目标各带同架构的 musl 客户机程序.
+- **私有依赖**: runner 自己的 SSH 配置用于检出 Blitz 子模块和 Cargo 的 acde-scene git 依赖.
 - **publish** (五个都成功才跑): 检出发布的那个提交 (dist.ts、release-guard.ts 用它的), 另检出工作流所在提交的 `scripts/release/`
   (pack.sh、publish.sh 用这一份, 手动重发旧标签时它比那个提交新); `pack.sh` 把各平台程序打成归档, `dist.ts --runtime` 放进版本目录并写
   `SHA256SUMS`、`latest`、`latest.json`; 从归档起 CLI (`--help`、`acdev check`), `release-guard.ts` 查五个平台; 最后 `publish.sh` 上传.
   只有上传那一步拿 R2 的密钥 (secrets `R2_ACCOUNT_ID`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`, 变量 `R2_BUCKET`). 同一时间只跑一个发布 (`concurrency: release`).
-- **`scripts/release/pack.sh VERSION BUILT OUT`**: `BUILT` 里每个 `<triple>/` 的 `acdev[.exe]`、`acdevtool[.exe]` 各打一个 `acdevrt-<triple>`、
+- **`scripts/release/pack.sh VERSION BUILT OUT`**: `BUILT` 里每个 `<triple>/` 的 `acdev-win[.exe]`、`acdevtool[.exe]` 各打一个 `acdevrt-<triple>`、
   `acdevtools-<triple>` (格式按 triple, 见下「压缩格式」), `BUILT/vm/` 的四个客户机程序打成 `acdev-guest-<版本>.tar.gz`; ustar、属主 0、
   权限 755、时间 2000-01-01, 同样的程序得到同样的字节. 本地构建的输出目录 (`<triple>/`、`vm/`) 也直接能用.
 - **`scripts/release/publish.sh RELEASE`** (R2 的 S3 接口, curl `--aws-sigv4 'aws:amz:auto:s3'`, 密钥经 stdin 给 `curl -K -`, 不上命令行; 同旧 acdev 的发布工作流):

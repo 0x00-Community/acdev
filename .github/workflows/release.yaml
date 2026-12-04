@@ -7,9 +7,12 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'an existing tag vX.Y.Z to build and publish from its own commit'
-        required: true
+        description: 'existing vX.Y.Z tag (required when publishing)'
         type: string
+      verify_only:
+        description: 'build and package main without publishing'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -23,39 +26,48 @@ defaults:
     shell: bash
 
 env:
-  RUST_VERSION: 1.97.1
-  BUN_VERSION: 1.4.4
+  RUST_VERSION: '1.100.1'
+  BUN_VERSION: '1.4.5'
   CARGO_TERM_COLOR: never
 
 jobs:
   plan:
-    runs-on: ubuntu-24.04
+    if: github.event_name == 'workflow_dispatch' || github.event.deleted == false
+    runs-on: [self-hosted, Linux, X64, dopame-linux-x64]
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
-      version: ${{ steps.tag.outputs.version }}
+      version: ${{ steps.gate.outputs.version }}
       sha: ${{ steps.gate.outputs.sha }}
     steps:
       - id: tag
         env:
           TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
-          [[ $TAG =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || { echo "::error::$TAG is not vX.Y.Z"; exit 1; }
-          printf 'tag=%s\nversion=%s\n' "$TAG" "${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
+          if [[ $VERIFY_ONLY == true ]]; then
+            [[ $GITHUB_REF == refs/heads/main ]] || { echo "::error::verify_only requires main"; exit 1; }
+            printf 'ref=%s\n' "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          else
+            [[ $TAG =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || { echo "::error::$TAG is not vX.Y.Z"; exit 1; }
+            printf 'ref=refs/tags/%s\ntag=%s\nversion=%s\n' "$TAG" "$TAG" "${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
-          ref: refs/tags/${{ steps.tag.outputs.tag }}
+          ref: ${{ steps.tag.outputs.ref }}
           persist-credentials: false
       - id: gate
         env:
           TAG: ${{ steps.tag.outputs.tag }}
           V: ${{ steps.tag.outputs.version }}
+          VERIFY_ONLY: ${{ inputs.verify_only }}
         run: |
           cargo=$(awk '/^\[workspace.package\]/ { p = 1; next } /^\[/ { p = 0 }
             p && /^version *=/ { gsub(/[" ]/, ""); sub(/^version=/, ""); print }' Cargo.toml)
           npm=$(jq -r .version npm/package.json)
+          if [[ $VERIFY_ONLY == true ]]; then V=$cargo; fi
+          [[ $V =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::invalid release version $V"; exit 1; }
           [ "$cargo" = "$V" ] || { echo "::error::$TAG, but Cargo.toml says $cargo"; exit 1; }
           [ "$npm" = "$V" ] || { echo "::error::$TAG, but npm/package.json says $npm"; exit 1; }
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          printf 'sha=%s\nversion=%s\n' "$(git rev-parse HEAD)" "$V" >> "$GITHUB_OUTPUT"
           echo "$TAG is $(git log --oneline -1); Cargo.toml and npm/package.json say $V" >> "$GITHUB_STEP_SUMMARY"
 
   build:
@@ -65,80 +77,66 @@ jobs:
       matrix:
         include:
           - target: x86_64-unknown-linux-gnu
-            runner: ubuntu-24.04
-            targets: x86_64-unknown-linux-gnu,x86_64-unknown-linux-musl,aarch64-unknown-linux-musl
-          - { target: aarch64-unknown-linux-gnu, runner: ubuntu-24.04-arm, targets: aarch64-unknown-linux-gnu }
-          - { target: x86_64-pc-windows-msvc, runner: windows-2025, targets: x86_64-pc-windows-msvc }
-          - { target: aarch64-apple-darwin, runner: macos-15, targets: aarch64-apple-darwin }
-          - { target: x86_64-apple-darwin, runner: macos-15-intel, targets: x86_64-apple-darwin }
+            runner: [self-hosted, Linux, X64, dopame-linux-x64]
+            targets: x86_64-unknown-linux-gnu,x86_64-unknown-linux-musl
+          - target: aarch64-unknown-linux-gnu
+            runner: [self-hosted, macOS, ARM64, dopame-mac-arm64]
+            targets: aarch64-unknown-linux-gnu,aarch64-unknown-linux-musl
+          - target: x86_64-pc-windows-msvc
+            runner: [self-hosted, Linux, X64, dopame-linux-x64]
+            targets: x86_64-pc-windows-msvc
+          - target: aarch64-apple-darwin
+            runner: [self-hosted, macOS, ARM64, dopame-mac-arm64]
+            targets: aarch64-apple-darwin
+          - target: x86_64-apple-darwin
+            runner: [self-hosted, Linux, X64, dopame-linux-x64]
+            targets: x86_64-apple-darwin
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 180
     env:
       T: ${{ matrix.target }}
-      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      CARGO_BUILD_JOBS: 2
+      CARGO_PROFILE_DIST_LTO: thin
       CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
       MACOSX_DEPLOYMENT_TARGET: '11.0'
     steps:
-      - name: the private repositories (submodules and Cargo git dependencies) over HTTPS with the read-only token
-        env:
-          TOKEN: ${{ secrets.RELEASE_DEPS_TOKEN }}
-        run: |
-          [ -n "$TOKEN" ] || { echo "::error::no RELEASE_DEPS_TOKEN secret"; exit 1; }
-          base="https://x-access-token:$TOKEN@github.com/"
-          git config --global url."$base".insteadOf 'ssh://git@github.com/'
-          git config --global --add url."$base".insteadOf 'git@github.com:'
-          git config --global --add url."$base".insteadOf 'https://github.com/'
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ needs.plan.outputs.sha }}
-          submodules: recursive
-          token: ${{ secrets.RELEASE_DEPS_TOKEN }}
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@master
+      - name: Configure the local release runner
+        run: |
+          cache="${XDG_CACHE_HOME:-$HOME/.cache}/acdev-ci/$RUNNER_NAME"
+          mkdir -p "$cache/cargo" "$cache/rustup" "$cache/target-release"
+          printf 'CARGO_HOME=%s/cargo\nRUSTUP_HOME=%s/rustup\nCARGO_TARGET_DIR=%s/target-release\n' \
+            "$cache" "$cache" "$cache" >> "$GITHUB_ENV"
+          for dir in /opt/nanobrew/prefix/bin /opt/homebrew/bin "$HOME/.local/bin" "$HOME/.cargo/bin"; do
+            if [[ -d $dir ]]; then printf '%s\n' "$dir" >> "$GITHUB_PATH"; fi
+          done
+      - name: Verify GitHub's SSH host keys
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/release/github-known-hosts.sh
+      - name: Check out pinned runtime dependencies
+        run: git submodule update --init --recursive
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: ${{ env.RUST_VERSION }}
           targets: ${{ matrix.targets }}
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
-      - uses: actions/cache@v4
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vendor/libacde-next/js/bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: ${{ matrix.target }}
-          workspaces: '. -> target'
-          cache-on-failure: true
-      - name: the libraries libacde links on Linux
-        if: runner.os == 'Linux'
+      - name: Prepare the build inputs
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends clang lld libclang-dev pkg-config libglib2.0-dev \
-            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libpipewire-0.3-dev libspa-0.2-dev libfontconfig-dev
-      - name: libacde's page bundle needs its js/ packages
-        run: bun install --frozen-lockfile --cwd vendor/libacde-next/js
-      - name: acdev (dist profile) and acdevtool
-        run: |
-          case $T in *-windows-*) exe=.exe ;; *) exe= ;; esac
-          if [ "$T" = aarch64-unknown-linux-gnu ]; then
-            export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C link-arg=-fuse-ld=lld"
-          fi
-          cargo build --profile dist -p acdev --target "$T"
-          cargo build --release --manifest-path crates/acdevtool/Cargo.toml --target "$T"
-          mkdir -p "built/$T"
-          cp "target/$T/dist/acdev-win$exe" "target/$T/release/acdevtool$exe" "built/$T/"
-      - name: acdevd and acdev-agent for both guest architectures (static musl)
-        if: matrix.target == 'x86_64-unknown-linux-gnu'
-        run: |
-          mkdir -p built/vm
-          for arch in x86_64 aarch64; do
-            for program in acdevd acdev-agent; do
-              (cd "crates/$program" && cargo build --release --target "$arch-unknown-linux-musl")
-              cp "target/$arch-unknown-linux-musl/release/$program" "built/vm/$program-$arch"
-            done
+          bun install --frozen-lockfile --cwd vendor/libacde-next/js
+          cargo generate-lockfile
+          for crate in acdevtool acdevd acdev-agent; do
+            cargo generate-lockfile --manifest-path "crates/$crate/Cargo.toml"
           done
+      - name: Build and verify the release binaries
+        run: bash scripts/release/build-target.sh "$T"
       - uses: actions/upload-artifact@v4
         with:
           name: built-${{ matrix.target }}
@@ -148,27 +146,22 @@ jobs:
 
   publish:
     needs: [plan, build]
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, Linux, X64, dopame-linux-x64]
     timeout-minutes: 60
     env:
       V: ${{ needs.plan.outputs.version }}
       SHA: ${{ needs.plan.outputs.sha }}
       TARGETS: x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu,x86_64-pc-windows-msvc,aarch64-apple-darwin,x86_64-apple-darwin
     steps:
-      - name: the private libacde-next submodule over HTTPS with the read-only token
-        env:
-          TOKEN: ${{ secrets.RELEASE_DEPS_TOKEN }}
-        run: |
-          [ -n "$TOKEN" ] || { echo "::error::no RELEASE_DEPS_TOKEN secret"; exit 1; }
-          git config --global url."https://x-access-token:$TOKEN@github.com/".insteadOf 'https://github.com/'
-      - name: the release's own commit
-        uses: actions/checkout@v5
+      - name: Check out the released commit
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ env.SHA }}
           path: src
-          submodules: true
-          token: ${{ secrets.RELEASE_DEPS_TOKEN }}
           persist-credentials: false
+      - name: Check out the SDK and manifest
+        working-directory: src
+        run: git -c submodule.vendor/libacde-next.url=https://github.com/0x00-Community/libacde.git submodule update --init
       - name: this workflow's packing and publishing scripts (newer than the release's commit when dispatched)
         uses: actions/checkout@v5
         with:
@@ -210,6 +203,7 @@ jobs:
         working-directory: src/npm
         run: bun ../scripts/release/release-guard.ts --dir "$GITHUB_WORKSPACE/release" --version "$V" --targets "$TARGETS"
       - name: publish to R2, the version directory first, then the root files
+        if: inputs.verify_only != true
         env:
           R2_BUCKET: ${{ vars.R2_BUCKET }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
