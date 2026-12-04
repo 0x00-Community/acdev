@@ -48,6 +48,13 @@ mod appkit {
         url.path().map(|path| PathBuf::from(path.to_string()))
     }
 
+    pub(super) fn start_in(panel: &NSSavePanel, folder: Option<&str>) {
+        let Some(folder) = folder.filter(|folder| !folder.is_empty()) else { return };
+        let url = NSURL::fileURLWithPath_isDirectory(&NSString::from_str(folder), true);
+        panel.setDirectoryURL(Some(&url));
+        log::info!("the panel starts in {:?}", panel.directoryURL().and_then(|url| path(&url)));
+    }
+
     pub(super) fn open_panel(mtm: MainThreadMarker, title: &str, directory: bool, multiple: bool) -> Retained<NSOpenPanel> {
         let panel = NSOpenPanel::openPanel(mtm);
         panel.setCanChooseFiles(!directory);
@@ -161,6 +168,7 @@ pub(crate) fn open(parent: Option<&Window>, request: &OpenRequest, reply: FilesR
         return;
     };
     let panel = appkit::open_panel(mtm, &request.title, request.directory, request.multiple);
+    appkit::start_in(&panel, request.start_in.as_deref());
     if !request.directory
         && let Some(types) = appkit::content_types(&request.filters)
     {
@@ -180,6 +188,7 @@ pub(crate) fn save(parent: Option<&Window>, request: &SaveRequest, reply: Folder
         return;
     };
     let panel = appkit::save_panel(mtm, &request.title, &request.name);
+    appkit::start_in(&panel, request.start_in.as_deref());
     let shown = panel.clone();
     appkit::show(&panel, parent, move |ok| {
         let _ = reply.send(Ok(if ok { shown.URL().and_then(|url| appkit::path(&url)) } else { None }));

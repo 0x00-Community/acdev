@@ -33,7 +33,7 @@ pub fn open(request: OpenRequest) -> Result<Option<Vec<String>>, String> {
         return Ok(answer.map(|path| vec![text(path)]));
     }
     if let Some(answer) = acde_hostwin::preset_open() {
-        log::info!("open {:?}: using the preset answer {answer:?}", request.title);
+        log::info!("open {:?} (starts in {:?}): using the preset answer {answer:?}", request.title, request.start_in);
         if let Some(paths) = &answer
             && paths.len() > 1
             && !request.multiple
@@ -50,7 +50,7 @@ pub fn open(request: OpenRequest) -> Result<Option<Vec<String>>, String> {
 
 pub fn save(request: SaveRequest) -> Result<Option<String>, String> {
     if let Some(answer) = acde_hostwin::preset_save() {
-        log::info!("save {:?}: using the preset answer {answer:?}", request.title);
+        log::info!("save {:?} (starts in {:?}): using the preset answer {answer:?}", request.title, request.start_in);
         return Ok(answer.map(text));
     }
     if portal() {
