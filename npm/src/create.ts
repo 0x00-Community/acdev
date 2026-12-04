@@ -4,7 +4,7 @@ import {
   copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync,
 } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
-import { installed, runtimes, which } from 'acdev/launcher'
+import { installed, runtimes, which } from 'acde/launcher'
 import { Project } from './app.ts'
 import { AppPackage } from './package.ts'
 import { SKIPPED, up } from './paths.ts'

@@ -565,7 +565,7 @@ describe('a project made by acde from its checkout', () => {
 
   function tools(names: readonly string[]): string {
     const bin = tmp()
-    const entry = join(ROOT, 'bin/acdev.mjs')
+    const entry = join(ROOT, 'bin/acde-cli.js')
     if (WINDOWS) {
       writeFileSync(join(bin, 'acdev.cmd'), `@echo off\r\n"${process.execPath}" "${entry}" %*\r\n`)
       return bin

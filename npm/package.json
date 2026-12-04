@@ -1,7 +1,7 @@
 {
-  "name": "acdev",
+  "name": "acde",
   "version": "1.3.0",
-  "description": "The acdev developer CLI (wrangler to acdert's workerd): acdev new / check / build / install / dev. Builds a web app (any framework) or a desktop into a package acdert runs; the preload that puts an app backend's every listen on a unix socket",
+  "description": "acde, the command line for Dopame apps (wrangler to acdev-win's workerd): acde new / check / build / dev / doctor / vm. Builds a web app (any framework) or a desktop into a package the acdev-win and acdev-vm emulators run",
   "license": "AGPL-3.0-only",
   "type": "module",
   "private": true,
@@ -15,14 +15,14 @@
     "bun": ">=1.4"
   },
   "bin": {
-    "acdev": "./bin/acdev.mjs"
+    "acde": "./bin/acde-cli.js"
   },
   "sideEffects": [
     "./src/build/listen.ts",
     "./src/electron/runtime/renderer/polyfill-process.ts"
   ],
   "scripts": {
-    "acdev": "bun bin/acdev.mjs",
+    "acde": "bun bin/acde-cli.js",
     "test": "bun test",
     "test:host": "ACDEV_HOST_E2E=1 bun test test/host",
     "typecheck": "tsc --noEmit -p . && tsc --noEmit -p src/electron/runtime/renderer",

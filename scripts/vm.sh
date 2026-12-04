@@ -9,4 +9,4 @@ if [[ ${1:-} == logs ]]; then
   exec tail -F "$ACDEV_VM_DIR/logs/serial.log"
 fi
 command -v bun >/dev/null || { echo 'vm: bun not found' >&2; exit 1; }
-exec bun "$root/npm/bin/acdev.mjs" vm "$@"
+exec bun "$root/npm/bin/acde-cli.js" vm "$@"

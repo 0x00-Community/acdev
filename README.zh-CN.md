@@ -67,7 +67,7 @@ acdev install                       # 构建并把包装到本机
 git clone --recurse-submodules https://github.com/0x00-Community/acdev.git
 cd acdev
 cargo build -p acdev                              # acdev runtime: target/debug/acdev-win
-cd npm && bun install && bun run acdev -- --help  # 从源码跑命令行
+cd npm && bun install && bun run acde -- --help   # 从源码跑命令行
 ```
 
 libacde 依赖一个 Blitz fork 和 acde-scene, 这两个是 GitHub 上的私有仓库, 经 ssh 拉取. 没有它们的权限, 从源码构建解析不了依赖;

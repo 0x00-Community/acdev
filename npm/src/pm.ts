@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { which } from 'acdev/launcher'
+import { which } from 'acde/launcher'
 import { up } from './paths.ts'
 
 export type PmName = 'bun' | 'npm' | 'pnpm' | 'yarn'

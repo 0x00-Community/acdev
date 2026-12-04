@@ -28,7 +28,7 @@ const runs = (project: string): string[] => {
 }
 const lastRun = (project: string): string => runs(project).at(-1)!
 
-const PASSING = `import { test, expect } from 'acdev/test'
+const PASSING = `import { test, expect } from 'acde/test'
 
 test('adds a task', async ({ app, home }) => {
   expect(home).toContain('acde-test-')
@@ -43,8 +43,8 @@ test('starts empty again', async ({ app }) => {
 })
 `
 
-const FAILING = `import { test, expect } from 'acdev/test'
-import { Acde } from 'acdev/driver'
+const FAILING = `import { test, expect } from 'acde/test'
+import { Acde } from 'acde/driver'
 
 test('looks for what is not there', async ({ app }) => {
   await expect(app!.getByText('Nowhere')).toBeVisible({ timeout: 200 })
@@ -148,7 +148,7 @@ describe('acdev test', () => {
     const bail = await acdeTest(s, ['--bail'])
     expect(bail.out)
       .toContain(`acdev test: 1 test in 1 file: 0 passed, 1 failed; failed: ${BROKEN}; 1 file not run (--bail)`)
-    writeFileSync(join(s.project, 'e2e/unloadable.e2e.ts'), "import { test } from 'acdev/test'\nthrow new Error('no')\n")
+    writeFileSync(join(s.project, 'e2e/unloadable.e2e.ts'), "import { test } from 'acde/test'\nthrow new Error('no')\n")
     const unloadable = await acdeTest(s, [TASKS, join('e2e', 'unloadable.e2e.ts')])
     const unloaded = join('e2e', 'unloadable.e2e.ts')
     expect(unloadable.out).toContain(`acdev test: 2 tests in 1 file: 2 passed, 0 failed; failed: ${unloaded}; ` +
@@ -186,7 +186,7 @@ describe('acdev test', () => {
     const s = standIn()
     mkdirSync(join(s.project, 'e2e'))
     const file = join('e2e', 'slow.e2e.ts')
-    writeFileSync(join(s.project, file), `import { test, expect } from 'acdev/test'
+    writeFileSync(join(s.project, file), `import { test, expect } from 'acde/test'
 
 test('quick', async ({ app }) => {
   await expect(app!.getByRole('listitem')).toHaveCount(0)
@@ -246,7 +246,7 @@ test('never ends', async ({ app }) => {
     const run = await acdeTest(s, [TASKS], { CI: '1' })
     expect(run.out).toContain('acdev test: 2 tests in 1 file: 2 passed, 0 failed')
     expect(run.code).toBe(0)
-    writeFileSync(join(s.project, 'e2e/look.e2e.ts'), `import { test, expect } from 'acdev/test'
+    writeFileSync(join(s.project, 'e2e/look.e2e.ts'), `import { test, expect } from 'acde/test'
 test('looks', async ({ app }) => {
   await expect(app!).toHaveScreenshot({ timeout: 1000 })
 })
@@ -263,7 +263,7 @@ test('looks', async ({ app }) => {
     mkdirSync(join(s.project, 'e2e'))
     const file = join(s.project, 'e2e/look.e2e.ts')
     const write = (tasks: number) =>
-      writeFileSync(file, `import { test, expect } from 'acdev/test'
+      writeFileSync(file, `import { test, expect } from 'acde/test'
 
 test('the empty list', async ({ app }) => {
   for (const name of ${JSON.stringify(Array.from({ length: tasks }, (_, i) => `task ${i}`))}) {
@@ -376,7 +376,7 @@ describe('the count of tests comes from the JUnit report bun test writes', () =>
 })
 
 describe('TestTsconfig', () => {
-  const resolves = 'acdev/test and acdev/driver resolve to this acdev; the project\'s own paths stay, ' +
+  const resolves = 'acde/test and acde/driver resolve to this acde; the project\'s own paths stay, ' +
     'through extends chains (relative, array, package) and JSONC'
   test(resolves, () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'acde-tsconfig-')))
@@ -396,13 +396,13 @@ describe('TestTsconfig', () => {
     expect(app.extends).toBe(join(root, 'app/tsconfig.json'))
     expect(app.compilerOptions.paths['@/*']).toEqual([join(root, 'src/*')])
     expect(app.compilerOptions.paths['other']).toBeUndefined()
-    expect(app.compilerOptions.paths['acdev/test']).toEqual([TestTsconfig.MODULES['acdev/test']!])
-    expect(app.compilerOptions.paths['acdev/driver']).toEqual([join(import.meta.dir, '../../src/driver/index.ts')])
+    expect(app.compilerOptions.paths['acde/test']).toEqual([TestTsconfig.MODULES['acde/test']!])
+    expect(app.compilerOptions.paths['acde/driver']).toEqual([join(import.meta.dir, '../../src/driver/index.ts')])
     expect(TestTsconfig.paths(join(root, 'pkg/tsconfig.json')))
       .toEqual({ '#lib/*': [join(root, 'node_modules/@acme/tsconfig/lib/*')] })
     const lone = TestTsconfig.build(join(root, 'lone')) as Built & { extends?: string }
     expect(lone.extends).toBeUndefined()
-    expect(Object.keys(lone.compilerOptions.paths).sort()).toEqual(['acdev/driver', 'acdev/test'])
+    expect(Object.keys(lone.compilerOptions.paths).sort()).toEqual(['acde/driver', 'acde/test'])
   })
 })
 

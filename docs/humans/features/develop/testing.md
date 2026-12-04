@@ -2,14 +2,14 @@
 
 Synced with docs/agents on 2026-11-24
 
-`acdev test` runs end-to-end tests that drive your app or desktop the way a person does: find elements, click, type, check what the screen says, compare screenshots. Tests use a Playwright-like API from `acdev/test`, and each test gets a fresh, isolated session, so tests do not depend on each other or on your own data.
+`acdev test` runs end-to-end tests that drive your app or desktop the way a person does: find elements, click, type, check what the screen says, compare screenshots. Tests use a Playwright-like API from `acde/test`, and each test gets a fresh, isolated session, so tests do not depend on each other or on your own data.
 
 ## Writing a test
 
 Test files are named `*.e2e.ts` (also `.tsx`, `.js`, `.mjs`, `.mts`) and can live anywhere in the project. Plain `bun test` does not match them, so unit tests and end-to-end tests stay apart.
 
 ```ts
-import { test, expect } from 'acdev/test'
+import { test, expect } from 'acde/test'
 
 test('adds a task', async ({ app }) => {
   await app!.getByRole('textbox', { name: 'New task' }).fill('Buy milk')
@@ -18,7 +18,7 @@ test('adds a task', async ({ app }) => {
 })
 ```
 
-`acdev test` resolves `acdev/test` and `acdev/driver` to the acdev running it, so the project installs nothing for it. What a test gets:
+`acdev test` resolves `acde/test` and `acde/driver` to the acdev running it, so the project installs nothing for it. What a test gets:
 
 | Fixture | What it is |
 | --- | --- |
@@ -79,7 +79,7 @@ Everything a failing test left goes to `.acde/test-results/<time>-run/<file>/<te
 
 ## The driver in your own scripts
 
-`acdev/driver` works in any Node.js or Bun script: `Acde.launch({dirs, headless})` starts a session, `Acde.attach()` connects to a running one (`{session: 'vm'}` for the guest). Link the installed acdev into the script's project once (`bun link` in `~/.acdev/current/lib/acdev`, then `bun link acdev`), and again after upgrading.
+`acde/driver` works in any Node.js or Bun script: `Acde.launch({dirs, headless})` starts a session, `Acde.attach()` connects to a running one (`{session: 'vm'}` for the guest). Link the installed acdev into the script's project once (`bun link` in `~/.acdev/current/lib/acdev`, then `bun link acdev`), and again after upgrading.
 
 ## For developers
 

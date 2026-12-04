@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { packageRoot } from 'acdev/launcher'
+import { packageRoot } from 'acde/launcher'
 
 declare const ACDEV_SDK_VERSION: string | undefined
 

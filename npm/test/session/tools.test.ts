@@ -10,7 +10,7 @@ import {
 } from '../helpers.ts'
 import { project, start } from './standin.ts'
 
-const LAUNCHER = join(import.meta.dir, '../../bin/acdev.mjs')
+const LAUNCHER = join(import.meta.dir, '../../bin/acde-cli.js')
 
 afterAll(cleanup)
 
@@ -150,7 +150,7 @@ describe('acdev dev with a stand-in acdert', () => {
     expect(readdirSync(join(root, 'acde-dev'))).toEqual([])
   }, 60_000)
 
-  test.skipIf(skipping(WINDOWS, 'SIGINT to one process: Unix only'))('through the launcher (bin/acdev.mjs): SIGINT to '
+  test.skipIf(skipping(WINDOWS, 'SIGINT to one process: Unix only'))('through the launcher (bin/acde-cli.js): SIGINT to '
     + 'the launcher alone ends acdev dev; one Ctrl+C to the whole group is one interrupt; a second one later forces',
   async () => {
     const base = tmp()

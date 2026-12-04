@@ -100,7 +100,7 @@
   - 测试: 假运行时 应答 `devtools` 并提供 `/json/list` (令牌 `fake-token`; `FAKE_ACDERT_DEVTOOLS_TOKENLESS=1` 时只回端口、不查令牌);
     命令行用例设 `ACDEV_BROWSER=none`; 启动浏览器的用例用假浏览器 (`test/fixtures/dev/fake-browser.ts`, `fakeBrowser()`): 它按
     `--user-data-dir` 写 `DevToolsActivePort`, 记下启动参数和收到的 CDP 调用, 闲 15 s 自己退出; 进程内的用例经 `launch` 注入只记录.
-- **driver** (`acdev/driver`, `src/driver/`, 只用 `node:` 模块; 公开的接口类型、`ACTIONS`、`ActError` 和 `LaunchError` 在 `types.ts`, `acde.ts` 原样再导出, 只放 `Acde` 类): `Acde.attach` / `Acde.launch` (用工程的运行时跑 `cliFile()` (`Acde.runtime`: 规则同
+- **driver** (`acde/driver`, `src/driver/`, 只用 `node:` 模块; 公开的接口类型、`ACTIONS`、`ActError` 和 `LaunchError` 在 `types.ts`, `acde.ts` 原样再导出, 只放 `Acde` 类): `Acde.attach` / `Acde.launch` (用工程的运行时跑 `cliFile()` (`Acde.runtime`: 规则同
   `Cli.follow`, 没有就用 `process.execPath`), 带 `ACDEV_FOLLOWED=1`: 会话文件按子进程 pid 找, `acdev dev` 自己再换运行时的话登记的是孙进程, 永远等不到;
   输出进 `Logs`,
   等会话文件再等 `ready()`: 窗口表不空且每个 web 的窗口都在表里, 因为 acdev runtime 先答 `webs`, 窗口稍后进表; 有待答的批准提示 (只剩摄像头 / 麦克风会问) 也算起来了; 默认 120 s (等不到会话文件时报出这段时间里别的进程登记的会话); `close()` 见下文 `Acde.#stop`).
@@ -185,7 +185,7 @@
   起的 (在途的工具调用随连接关闭失败, 不再等 acdev runtime 回答; 进程随后自己退出). 工具出错回 `isError`, 不抛协议错误. 正在用的会话断了之后的下一次调用说它停了: `start` 起的报
   `the acdev dev started here (pid N) stopped; last output: …` (只报一次); 接上去的先等它的会话文件消失 (最多 `Mcp.DELISTED_MS` 2 s, 免得又挑中
   正在退出的那个), 再照常挑, 挑到别的会话 (比如用户重起的 `acdev dev`) 就接着用, 挑不到时报 `acdev dev N stopped; <挑会话的错误>`.
-- **e2e** (`src/e2e/`): 文件 `*.e2e.{ts,tsx,js,mjs,mts}` (普通 `bun test` 匹配不到, 不会起 acdev runtime), 从 `acdev/test` 导入. 每个测试一个新 `acdev dev`
+- **e2e** (`src/e2e/`): 文件 `*.e2e.{ts,tsx,js,mjs,mts}` (普通 `bun test` 匹配不到, 不会起 acdev runtime), 从 `acde/test` 导入. 每个测试一个新 `acdev dev`
   (`E2eRun`), 隔离: 临时 `HOME` 和 `XDG_*`、`ACDE_STORAGE` 空、`ACDE_SIZE=1280x800`、浅色、减少动画、不跑 autostart, 构建进 `E2e.build(工程)` (工程外, 和 `acdev dev` 同一处下的 `test`, 第 n 个并行槽 `test-n`). 失败时在
   `<results>/<文件>/<测试>/` 留证, 用和 `acdev evidence` 同一份代码 (`Evidence.write`, 见上面「留证」): `error.txt`、`output.log`、`screen.png`、`webs.txt`、`snapshot.txt` 和 `windows.json`、`timeline.txt`、`console.txt`、`network.txt`、`redacted.json`、`manifest.json` (客户机里 `--vm` 时再加从测试开始起的 `journal.txt`), 再加 `trace.txt` (截图比对的
   `-actual` / `-expected` / `-diff` 也在这). `--trace` 每个测试都留 `trace.html`; `-u` / `--update-screenshots` 重写基线. `TestRunner` 每个文件一个
@@ -224,8 +224,8 @@
   `test(名字, 函数, 选项)` 和 `test(名字, 选项, 函数)` 都行; 选项 `{timeout, size: [w, h], localStorage: {…}}`: `localStorage` 先
   `seedLocalStorage`, `size` 再 `resize` (算在测试限时里). `-t` 的记号 (`E2e.mark`) 照旧: 登记时一次, 跑时一次 (重试不重复记), 每个文件的
   记号文件和 junit 报告按文件序号取名 (并行时 `ran` 的计数对不上). `expect.poll(读值的函数, {timeout}).toBe(…)` 重试 bun 的匹配器; `expect.soft(…)` 失败只记下,
-  测试结束时一起报. `acdev/test` 的 `test.only` / `skip` / `if` 用到时才取 bun 的 (bun 在 `CI` 设了时一碰 `test.only` 就抛).
-  **解析 `acdev/test` / `acdev/driver`**: 用户工程不依赖 acdev, bun 的插件 (`onResolve`) 管不到静态 import、也不认 `NODE_PATH`, 所以每个工程在临时目录写一份
+  测试结束时一起报. `acde/test` 的 `test.only` / `skip` / `if` 用到时才取 bun 的 (bun 在 `CI` 设了时一碰 `test.only` 就抛).
+  **解析 `acde/test` / `acde/driver`**: 用户工程不依赖 acdev, bun 的插件 (`onResolve`) 管不到静态 import、也不认 `NODE_PATH`, 所以每个工程在临时目录写一份
   tsconfig 给 `bun test --tsconfig-override` (`tsconfig.ts`): `extends` 工程最近的 tsconfig.json, `paths` 是它自己的 (顺着 `extends` 链取最近定义的
   `paths` 和 `baseUrl`, 换成绝对路径; 链上可以是相对路径、数组、包) 加上这两个模块, 指向跑测试的这个 acdev (`packageRoot()`, 打包后也对),
   所以 CLI 和 driver 总是同一个版本. 编辑器里的类型还得工程自己装.

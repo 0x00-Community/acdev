@@ -163,13 +163,42 @@ describe('launcher: the environment of the CLI', () => {
   })
 })
 
+describe('bin/acde-cli.js', () => {
+  const ENTRY = join(import.meta.dir, '../../bin/acde-cli.js')
+  const older = (name: string, version: string) => {
+    const file = join(tmp(), 'older.mjs')
+    writeFileSync(file, `Object.defineProperty(process.versions, ${JSON.stringify(name)}, { value: ${JSON.stringify(version)} })\n`)
+    return file
+  }
+
+  test('an older Bun is refused before anything is loaded, with the version package.json asks for', () => {
+    const ran = Bun.spawnSync([process.execPath, '--preload', older('bun', '1.3.9'), ENTRY, '--help'])
+    expect(ran.exitCode).toBe(1)
+    expect(ran.stderr.toString()).toBe('acde: needs Bun 1.4 or newer (this is 1.3.9): update it (bun upgrade, or https://bun.sh)\n')
+    expect(ran.stdout.toString()).toBe('')
+  })
+
+  test.skipIf(!Bun.which('node'))('an older Node.js is refused the same way', () => {
+    const ran = Bun.spawnSync([Bun.which('node')!, '--import', older('node', '20.11.0'), ENTRY, '--help'])
+    expect(ran.exitCode).toBe(1)
+    expect(ran.stderr.toString()).toBe('acde: needs Node.js 22.3 or newer (this is 20.11.0): update it (https://nodejs.org)\n')
+  })
+
+  test('a new enough one hands over to the CLI, and its exit code comes back', () => {
+    const help = Bun.spawnSync([process.execPath, ENTRY, '--help'])
+    expect(help.exitCode).toBe(0)
+    expect(help.stdout.toString()).toContain('Usage: ')
+    expect(Bun.spawnSync([process.execPath, ENTRY, 'no-such-command']).exitCode).toBe(1)
+  })
+})
+
 describe('start-up', () => {
   test('cli.ts imports only light modules up front; the rest loads when a command needs it', () => {
     const source = readFileSync(join(import.meta.dir, '../../src/cli.ts'), 'utf8')
     const imported = [...source.matchAll(/^import (?!type )[^\n]* from '([^']+)'/gm)].map((m) => m[1]).sort()
     expect(imported).toEqual([
       './color.ts', './driver/types.ts', './help.ts', './output.ts', './session/runtime.ts', './starters.ts', './versions.ts',
-      'acdev/launcher',
+      'acde/launcher',
       'node:fs', 'node:path',
     ])
   })

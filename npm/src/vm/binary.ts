@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { libexecBeside } from 'acdev/launcher'
+import { libexecBeside } from 'acde/launcher'
 
 export const CHECKOUT = realpathSync(join(import.meta.dirname, '..', '..'))
 

@@ -1,7 +1,7 @@
 import { closeSync, fstatSync, lstatSync, openSync, readSync, readdirSync, statSync } from 'node:fs'
 import { basename, join, relative } from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { which } from 'acdev/launcher'
+import { which } from 'acde/launcher'
 
 export type Format = 'mach-o' | 'elf' | 'pe'
 

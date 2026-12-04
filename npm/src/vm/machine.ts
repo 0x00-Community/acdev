@@ -7,7 +7,7 @@ import {
 import { createServer } from 'node:net'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, posix, resolve } from 'node:path'
-import { libexecBeside } from 'acdev/launcher'
+import { libexecBeside } from 'acde/launcher'
 import { Pkgs } from '../pkgs.ts'
 import { GuestAgent, monitor, type ExecResult } from './channel.ts'
 import { stopDiagnostics } from './logs.ts'

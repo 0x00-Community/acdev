@@ -2,7 +2,7 @@ import {
   chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync,
 } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
-import { installDir, installed } from 'acdev/launcher'
+import { installDir, installed } from 'acde/launcher'
 import { up } from './paths.ts'
 import { Output } from './output.ts'
 import { PackageManager } from './pm.ts'

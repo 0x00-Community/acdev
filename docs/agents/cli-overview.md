@@ -7,12 +7,12 @@ acdev 的开发者 CLI, 是本仓库的 `npm/` 子包 (原 acde-cli 仓库, 连�
 (跨平台调试) 和 acdes (Dopame OS 的会话); acdev 建工程、构建、装包, `acdev dev` 拉起 acdev runtime. 运行时的一切 (清单、`acde:` 模块、后端怎么跑、
 窗口模型、dev IPC 的 op) 以仓库根 `AGENTS.md` 的第一原则和 libacde 的 `docs/agents/runtime/`、`docs/agents/web/` 为准, 这里只写工具.
 
-- 对外介绍见仓库根的 `README.md`, 开发说明在 `AGENTS.md` 和 `docs/agents/` 里. TypeScript, 跑在开发者已有的 bun ≥ 1.4 或 Node.js ≥ 22.3 (`process.getBuiltinModule`) 上: 这是装好的 acdev (`dist/cli.js`) 的要求. 从检出直接跑源码 (`node bin/acdev.mjs`, PATH 上没有 bun 时 launcher 用 Node 跑 `src/cli.ts`) 要 Node.js ≥ 22.18, 它起默认擦除类型 (https://nodejs.org/en/blog/release/v22.18.0 「Type stripping is enabled by default」); 更早的 22.x 要 `--experimental-strip-types`. 只擦除类型时不支持要转译的写法 (构造函数参数属性、`enum`、`namespace`), 所以 `tsconfig.json` 开了 `erasableSyntaxOnly`, 这类写法类型检查就报错. 测试 `bun test`, 类型检查 `bun run typecheck`.
+- 对外介绍见仓库根的 `README.md`, 开发说明在 `AGENTS.md` 和 `docs/agents/` 里. TypeScript, 跑在开发者已有的 bun ≥ 1.4 或 Node.js ≥ 22.3 (`process.getBuiltinModule`) 上: 这是装好的 acdev (`dist/cli.js`) 的要求. 从检出直接跑源码 (`node bin/acde-cli.js`, PATH 上没有 bun 时 launcher 用 Node 跑 `src/cli.ts`) 要 Node.js ≥ 22.18, 它起默认擦除类型 (https://nodejs.org/en/blog/release/v22.18.0 「Type stripping is enabled by default」); 更早的 22.x 要 `--experimental-strip-types`. 只擦除类型时不支持要转译的写法 (构造函数参数属性、`enum`、`namespace`), 所以 `tsconfig.json` 开了 `erasableSyntaxOnly`, 这类写法类型检查就报错. 测试 `bun test`, 类型检查 `bun run typecheck`.
 - 启动快: `src/cli.ts` 只静态导入轻模块 (`test/commands/launcher.test.ts` 核对清单), 其余在用到的命令里 `await import()`;
   `-v` 探 acdev runtime 用 `Runtime.level` (`DevSession.runtimeLevel` 转给它), 帮助用 `src/starters.ts` 和 `driver/types.ts` 的 `ACTIONS`.
   发布包的 cli.js 开 splitting (`chunk-<hash>.js`), 懒导入的模块才真的晚加载. `bun run startup [acdev 路径] [--max-version-ms N] [--max-help-ms N]`
   (`scripts/startup.ts`) 量 `acdev -v` 和 `acdev --help` 的中位数 (先跑一次热身), 超过上限退出 1.
-- 仓库脚本: `bun run acdev <命令> [参数]` 从源码跑 CLI (即 `bun bin/acdev.mjs`, 经 launcher 的 `run`, 退出码原样传回);
+- 仓库脚本: `bun run acde <命令> [参数]` 从源码跑 CLI (即 `bun bin/acde-cli.js`, 经 launcher 的 `run`, 退出码原样传回);
   `bun run test`、`bun run typecheck`、`bun run dist -- <参数>` (见 `release-distribution.md`). 要在别的目录当 `acdev` 用时 `bun link` / `npm link`.
 
 ## 工程与工具目录
@@ -54,7 +54,7 @@ source map 里的来源是相对输出文件的路径，同一层才不变，改
   不加引号 (Node 24+ 还报 DEP0190), 所以自己加好引号拼成一条命令行交给 shell.
 - 按 PATH 找程序只有 `launcher.mjs` 的 `which` (Windows 上按 `PATHEXT`: `nodejs\npm` 是给 Git Bash 的 sh 脚本, 要 `npm.cmd`), 不用 `Bun.which`.
   按 import 条件从工程目录解析包用 `Runtime.resolve`, 不用 `Bun.resolveSync`.
-- 打包: bun 上 `Bun.build`, Node 上工程自己的 Vite (见 `acde-build.md`). `acdev test` / `acdev/test` 只在 bun 上.
+- 打包: bun 上 `Bun.build`, Node 上工程自己的 Vite (见 `acde-build.md`). `acdev test` / `acde/test` 只在 bun 上.
 - 后端 preload 的文本由 `Bundler.buildPreload` 在进程内 `Bun.build` `src/build/listen.ts` 得到 (target node、esm、只压缩语法). 从源码跑时
   (`Bundler.preload` 看 `import.meta.url` 是 `.ts`) 每次现打; 打 `cli.js` 等时 `scripts/dist.ts` 先打一次, 经 `define` 把
   `ACDEV_LISTEN_JSON` 换成它的 JSON 字面量, `src/build/listen-bundle.ts` 用 `JSON.parse` 还原. 不用宏也不起子进程: 宏里不许调 `Bun.build`,

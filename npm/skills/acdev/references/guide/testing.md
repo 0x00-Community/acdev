@@ -8,7 +8,7 @@ Test files are named `*.e2e.ts` (or `.tsx`, `.js`, `.mjs`, `.mts`) and can live 
 
 ```ts
 // e2e/tasks.e2e.ts
-import { test, expect } from 'acdev/test'
+import { test, expect } from 'acde/test'
 
 test('adds a task', async ({ app }) => {
   await app!.getByRole('textbox', { name: 'New task' }).fill('Buy milk')
@@ -25,7 +25,7 @@ test('starts empty again', async ({ app }) => {
 acdev test
 ```
 
-Plain `bun test` does not match `*.e2e.*`, so unit tests and end-to-end tests stay out of each other's way. `acdev test` resolves `acdev/test` and `acdev/driver` to the acdev that is running it, so the project does not need to install anything.
+Plain `bun test` does not match `*.e2e.*`, so unit tests and end-to-end tests stay out of each other's way. `acdev test` resolves `acde/test` and `acde/driver` to the acdev that is running it, so the project does not need to install anything.
 
 ## Fixtures
 
@@ -260,7 +260,7 @@ await app.reload()
 Declared capabilities need no answer. Only the camera and the microphone ask the user (see [Capabilities](capabilities.md#camera-and-microphone)), the first time the page calls `getUserMedia()`, and idle detection (`idleDetection`, when the page calls `IdleDetector.requestPermission()`). Every test starts with an empty home, so nothing is decided yet and no prompt is answered by itself: the call waits until the test answers:
 
 ```ts
-import { expect, test } from 'acdev/test'
+import { expect, test } from 'acde/test'
 
 test('records once the user allows the microphone', async ({ app, acde }) => {
   await app!.getByRole('button', { name: 'Record' }).click()
@@ -333,10 +333,10 @@ The exit code is 0 when nothing failed and 1 otherwise. A project with no e2e te
 
 ## Editor types
 
-`acdev/test` exports the types of everything it hands you, so helpers can be typed: `Fixtures` (the test body's argument), `AppWindow` (the `app` fixture), `Locator`, `Acde`, and the option and result types listed in the [Testing API](../reference/testing.md).
+`acde/test` exports the types of everything it hands you, so helpers can be typed: `Fixtures` (the test body's argument), `AppWindow` (the `app` fixture), `Locator`, `Acde`, and the option and result types listed in the [Testing API](../reference/testing.md).
 
 ```ts
-import { test, expect, type AppWindow, type Locator } from 'acdev/test'
+import { test, expect, type AppWindow, type Locator } from 'acde/test'
 
 async function enter(app: AppWindow, keys: string[]): Promise<Locator> {
   for (const key of keys) await app.getByRole('button', { name: key }).click()
@@ -348,15 +348,15 @@ test('adds', async ({ app }) => {
 })
 ```
 
-`acdev test` resolves `acdev/test` on its own at run time, but your editor does not know where it is. For now, add `paths` to the project's `tsconfig.json` pointing at the type declarations in the install directory, with the absolute path of your home directory (`tsconfig.json` does not expand `~` or `%USERPROFILE%`):
+`acdev test` resolves `acde/test` on its own at run time, but your editor does not know where it is. For now, add `paths` to the project's `tsconfig.json` pointing at the type declarations in the install directory, with the absolute path of your home directory (`tsconfig.json` does not expand `~` or `%USERPROFILE%`):
 
 ```jsonc
 {
   "compilerOptions": {
     "skipLibCheck": true,
     "paths": {
-      "acdev/test": ["/home/me/.acdev/current/lib/acdev/dist/types/e2e/index.d.ts"],
-      "acdev/driver": ["/home/me/.acdev/current/lib/acdev/dist/types/driver/index.d.ts"]
+      "acde/test": ["/home/me/.acdev/current/lib/acdev/dist/types/e2e/index.d.ts"],
+      "acde/driver": ["/home/me/.acdev/current/lib/acdev/dist/types/driver/index.d.ts"]
       // Windows: "C:/Users/me/.acdev/current/lib/acdev/dist/types/e2e/index.d.ts"
     }
   }
@@ -367,17 +367,17 @@ test('adds', async ({ app }) => {
 
 ## The driver alone
 
-`acdev/driver` also works in any Node.js or Bun script. Outside `acdev test` nothing resolves `acdev/driver` by itself: link the installed acdev into the script's project once (it is a package named `acdev`; types come with it):
+`acde/driver` also works in any Node.js or Bun script. Outside `acdev test` nothing resolves `acde/driver` by itself: link the installed acdev into the script's project once (it is a package named `acde`; types come with it):
 
 ```sh
 cd ~/.acdev/current/lib/acdev && bun link    # npm link with Node.js
-cd ~/my-scripts && bun link acdev           # npm link acdev
+cd ~/my-scripts && bun link acde            # npm link acde
 ```
 
 The link points at the version that is installed now; link it again after `acdev` is upgraded.
 
 ```ts
-import { Acde } from 'acdev/driver'
+import { Acde } from 'acde/driver'
 
 const acdev = await Acde.launch({ dirs: ['./my-app'], headless: true })
 await acde.open('notes')

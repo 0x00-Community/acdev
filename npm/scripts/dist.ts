@@ -192,7 +192,7 @@ async function bundle(
     naming: { entry: shared ? '[dir]/[name].js' : file!, chunk: 'chunk-[hash].js' },
     minify: true,
     sourcemap: 'none',
-    external: ['acdev/launcher'],
+    external: ['acde/launcher'],
     define: preload,
   })
   if (!built.success) throw new AggregateError(built.logs, `bundling ${entries.join(', ')} failed`)
@@ -233,7 +233,7 @@ function pinTimes(path: string): void {
 
 function published() {
   return {
-    name: 'acdev',
+    name: 'acde',
     version,
     description: SELF.description,
     license: SELF.license,

@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve, sep } from 'node:path'
-import { cliEnv } from 'acdev/launcher'
+import { cliEnv } from 'acde/launcher'
 import { Color, type Palette } from '../color.ts'
 import { E2E_FILE, SKIPPED } from '../paths.ts'
 import { Runtime } from '../session/runtime.ts'

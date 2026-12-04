@@ -120,28 +120,13 @@ export function cliEnv(exe, env = process.env, platform = process.platform) {
   }
 }
 
-function checkRuntime() {
-  if (process.versions.bun) {
-    if (!atLeast(process.versions.bun, BUN_MINIMUM)) {
-      throw new Error(`acdev needs Bun ${BUN_MINIMUM.join('.')} or newer (this is ${process.versions.bun}): ` +
-        'update it (bun upgrade, or https://bun.sh)')
-    }
-    return
-  }
-  if (!atLeast(process.versions.node, NODE_MINIMUM)) {
-    throw new Error(`acdev needs Node.js ${NODE_MINIMUM.join('.')} or newer (this is ${process.version}): ` +
-      'update it (https://nodejs.org)')
-  }
-}
-
 export function run(args, exe = cliRuntime()) {
-  checkRuntime()
   const child = spawn(exe, [cliFile(), ...args], { stdio: 'inherit', env: cliEnv(exe) })
   if (WINDOWS) process.on('SIGINT', () => {})
   else for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => child.kill(signal))
   return new Promise((done) => {
     child.on('error', (error) => {
-      process.stderr.write(`acdev: ${exe}: ${error.message}\n`)
+      process.stderr.write(`acde: ${exe}: ${error.message}\n`)
       done(1)
     })
     child.on('exit', (code, signal) => done(code ?? 128 + (constants.signals[signal] ?? 0)))

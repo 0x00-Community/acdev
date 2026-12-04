@@ -1,6 +1,6 @@
 # Testing API
 
-`acdev/test` exports `test`, `expect`, `describe`, `beforeAll`, `beforeEach`, `afterAll`, `afterEach`, and everything from `acdev/driver`, including the types (`Fixtures`, `AppWindow`, `Locator`, `Acde`, `E2eSettings` and the option and result types below; `import { type AppWindow } from 'acdev/test'`). `acdev/driver` depends only on `node:` modules, so you can use it on its own in Node.js / Bun scripts.
+`acde/test` exports `test`, `expect`, `describe`, `beforeAll`, `beforeEach`, `afterAll`, `afterEach`, and everything from `acde/driver`, including the types (`Fixtures`, `AppWindow`, `Locator`, `Acde`, `E2eSettings` and the option and result types below; `import { type AppWindow } from 'acde/test'`). `acde/driver` depends only on `node:` modules, so you can use it on its own in Node.js / Bun scripts.
 
 ## test
 
@@ -114,7 +114,7 @@ interface ActResult {
 }
 ```
 
-- `launch` starts an `acdev dev` session on the project's own runtime (Bun or Node.js) and waits until the windows of all pages have appeared, or an approval prompt waits (`startTimeout`, 120 seconds by default). With `force`, it starts even when another `acdev dev` runs the project (`acdev dev --force`); without it, that case is an error. When the session does not start, it ends that `acdev dev` and throws a `LaunchError` (an `Error`, exported by `acdev/driver`). Its message says how far the start got and ends with the last 40 lines of the output of `acdev dev`; `logs` holds the whole output (`error.logs.tail(5000).text`), and `phase` is:
+- `launch` starts an `acdev dev` session on the project's own runtime (Bun or Node.js) and waits until the windows of all pages have appeared, or an approval prompt waits (`startTimeout`, 120 seconds by default). With `force`, it starts even when another `acdev dev` runs the project (`acdev dev --force`); without it, that case is an error. When the session does not start, it ends that `acdev dev` and throws a `LaunchError` (an `Error`, exported by `acde/driver`). Its message says how far the start got and ends with the last 40 lines of the output of `acdev dev`; `logs` holds the whole output (`error.logs.tail(5000).text`), and `phase` is:
   - `'exited'`: `acdev dev exited (1) before it was ready:`; `code` is the exit code (`null` in the other phases).
   - `'session'`: `acdev dev (pid 4242) did not register a session within 120 s in <dir>`, then the line `no session yet: its build did not finish, or acdev runtime did not start listening; last output:`.
   - `'window'`: `acdev dev did not start within 120 s:`, then the line `acdev runtime runs and answers, but no window appeared (pages: 0, windows: 0) and no approval prompt waits; last output:`.

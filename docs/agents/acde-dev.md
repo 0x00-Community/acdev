@@ -83,8 +83,8 @@
 - acdev runtime 退出 acdev 跟着退出 (退出码跟它; 有窗口的会话崩溃时重起, 见上), acdev 的连接断了 acdev runtime 也退出. SIGTERM / SIGHUP 转给 acdev runtime. SIGINT 和 SIGTERM 一样:
   unix 上给 acdev runtime 发 SIGTERM (只发给 acdev dev 进程的 SIGINT, 如 pm2、编辑器任务面板、agent 发的, 也要让 acdev dev 退出),
   第二次中断发 SIGKILL; Windows 上 Ctrl+C 同时到 acdev runtime, 先等它自己退 `DevSession.INTERRUPT_MS` (2 s), 再按强制结束, 第二次立刻结束.
-  unix 上 `DevSession.SAME_INTERRUPT_MS` (500 ms) 内的几个 SIGINT 算同一次中断 (从上一次算数的那个起算): 经 launcher 跑时 (`bun run acdev`、
-  `bin/acdev.mjs`、`Cli.follow` 换运行时) launcher 把 SIGINT 转给子进程, 而终端的 Ctrl+C 发给整个前台进程组, 子进程自己也收到一份, 再加上
+  unix 上 `DevSession.SAME_INTERRUPT_MS` (500 ms) 内的几个 SIGINT 算同一次中断 (从上一次算数的那个起算): 经 launcher 跑时 (`bun run acde`、
+  `bin/acde-cli.js`、`Cli.follow` 换运行时) launcher 把 SIGINT 转给子进程, 而终端的 Ctrl+C 发给整个前台进程组, 子进程自己也收到一份, 再加上
   转来的 (`Cli.follow` 时最多三份), 几毫秒内到齐; 人有意按第二次总在这之后. 只能靠时间分: Node 和 Bun 的信号处理拿不到发送者 (没有 siginfo),
   launcher 也分不出 Ctrl+C 和只发给它的 `kill -INT`; 让子进程另成进程组 (只收 launcher 转的) 会把它变成后台作业, 读终端时被 SIGTTIN 停住,
   交互的提示就坏了; 改转别的信号又改了其他命令收到的东西和退出码. Windows 上 launcher 不转 (没有发给单个进程的 SIGINT), 不合并.

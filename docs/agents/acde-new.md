@@ -35,7 +35,7 @@
   `.acde-sdk` 不在模板的 `.gitignore` 里 (那里只有 `.acde/`), 在 `SKIPPED` (导入检查等的遍历) 和 `Changes.IGNORED` (`acdev dev` 的改动和监视) 里;
   以点开头, TypeScript 的通配不会把里面的声明再收一遍. 验过: 新工程拷到别处、换一个没有 `~/.acdev` 的 HOME、删掉 `node_modules`, bun 1.4.4 和 npm 11.16 都装得上,
   `acdev check` 无警告.
-  开发 acdev 的人 `bun link` / `npm link` 把 `bin/acdev.mjs` 放上 PATH.
+  开发 acdev 的人 `bun link` / `npm link` 把 `bin/acde-cli.js` 放上 PATH.
   版本配对 (`src/sdk.ts`): `Sdk.state` 的版本取依赖指向的那份 SDK 的 `package.json` (`Sdk.path`; tarball 地址从文件名取, 别的写法读
   `node_modules` 里装的). 依赖不是这个 acdev 的那份 SDK 时 (别的路径、旧工程的 tarball 地址; 两边都解析软链后比, 全局装的 `current` 是软链) `acdev check` 打警告、`acdev dev` 开始时打一行
   (`Sdk.warning`, `AppPackage.sdkWarning`): `package.json: @acde/api is <写法>, but this acdev keeps the SDK in the project (file:./.acde-sdk): run acdev sdk update`.

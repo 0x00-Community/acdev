@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve } from 'node:path'
-import { findRuntime, requireRuntime, run, runtimes } from 'acdev/launcher'
+import { findRuntime, requireRuntime, run, runtimes } from 'acde/launcher'
 import { ACTIONS } from './driver/types.ts'
 import { Color } from './color.ts'
 import { Help } from './help.ts'

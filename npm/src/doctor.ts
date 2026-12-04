@@ -7,7 +7,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { API_LEVEL } from './manifest/index.ts'
 import {
   BUN_MINIMUM, cliFile, cliRuntime, findRuntime, installed, NODE_MINIMUM, packageRoot, runtimes, which, type FoundRuntime,
-} from 'acdev/launcher'
+} from 'acde/launcher'
 import { Agents } from './agents.ts'
 import { Color, type Palette } from './color.ts'
 import { Project } from './app.ts'

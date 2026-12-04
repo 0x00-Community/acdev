@@ -3,7 +3,7 @@ import {
 } from 'node:fs'
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { which } from 'acdev/launcher'
+import { which } from 'acde/launcher'
 import acdeVite from './vite-plugin.ts'
 import { ViteBundler, type Bundler } from './bundler.ts'
 import { ElectronApp } from '../electron/framework.ts'

@@ -72,7 +72,7 @@ it does not cover yet are listed in [docs/agents/electron.md](docs/agents/electr
 git clone --recurse-submodules https://github.com/0x00-Community/acdev.git
 cd acdev
 cargo build -p acdev                              # acdev runtime: target/debug/acdev-win
-cd npm && bun install && bun run acdev -- --help  # the CLI from source
+cd npm && bun install && bun run acde -- --help   # the CLI from source
 ```
 
 libacde depends on a Blitz fork and on acde-scene, which are private GitHub repositories fetched over ssh. Without access
