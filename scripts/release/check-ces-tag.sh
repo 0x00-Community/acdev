@@ -10,5 +10,4 @@ git merge-base --is-ancestor "$sha" refs/remotes/origin/ces || fail 'tag is not 
 cargo=$(awk '/^\[workspace.package\]/{p=1;next} /^\[/{p=0} p && /^version *=/{split($0,x,"\"");print x[2]}' Cargo.toml)
 npm=$(jq -er .version npm/package.json)
 [[ $cargo == "$version" && $npm == "$version" ]] || fail "tag $version disagrees with Cargo $cargo or npm $npm"
-[[ -n ${RELEASE_DEPS_TOKEN:-} ]] || fail 'missing RELEASE_DEPS_TOKEN for historical sources'
 printf 'version=%s\nsha=%s\ntag=%s\n' "$version" "$sha" "$tag" >> "$GITHUB_OUTPUT"

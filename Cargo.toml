@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
-# crates/*: the host window. The runtime library is libacde (library name acde), the submodule vendor/libacde-next
-# (Akira-TL/libacde-next at a pinned commit), a workspace of its own
+# crates/*: the host window. The runtime library is libacde (library name acde) from crates.io.
+# The public vendor/libacde-next submodule supplies the SDK and manifest sources.
 members = ["crates/*"]
 # npm/: the acde CLI (bun), not built as a member; vendor/: the libacde-next submodule; crates/acdevd, crates/acdev-agent
 # (the guest's, built for musl) and crates/acdevtool: workspaces of their own
@@ -25,9 +25,8 @@ license.workspace = true
 build = "src/build.rs"
 
 [dependencies]
-libacde = { path = "vendor/libacde-next" }
-# acde-scene: Akira-TL/acde-scene, the commit vendor/libacde-next pins
-acde-scene = { git = "ssh://git@github.com/Akira-TL/acde-scene.git", rev = "ddc9a179ae35f673c81205e3b983d6a4882e4596" }
+libacde = "=1.1.1-ces.1"
+acde-scene = "=0.1.0-git.69e5dd9"
 acde-hostwin = { path = "crates/hostwin", version = "=1.2.3-ces.1" }
 # doctor.rs: draws a test frame on the GPU
 log = "0"
@@ -40,7 +39,7 @@ tikv-jemallocator = "0"
 
 # bundle.rs: the bundle's Info.plist, its places folders and its log file
 [target.'cfg(target_os = "macos")'.dependencies]
-acde-dirs = { path = "vendor/libacde-next/dirs" }
+acde-dirs = "=1.1.2"
 libc = "0.2"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSBundle", "NSString"] }
 
@@ -80,7 +79,3 @@ split-debuginfo = "packed"
 strip = "symbols"
 lto = "fat"
 codegen-units = 1
-
-[patch.crates-io]
-wgpu-hal = { path = "vendor/libacde-next/vendor/wgpu-hal" }
-fontique = { path = "vendor/libacde-next/vendor/fontique" }
