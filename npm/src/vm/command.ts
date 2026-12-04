@@ -391,12 +391,12 @@ const INTERNAL: Readonly<Record<string, Handler>> = {
   },
 }
 
-export function runVm(args: readonly string[], flags: Flags): Promise<number> {
+export function runVm(args: readonly string[], flags: Flags, machine?: Machine): Promise<number> {
   const [sub = '', ...rest] = args
   const handler = Object.hasOwn(HANDLERS, sub) ? HANDLERS[sub]! : Object.hasOwn(INTERNAL, sub) ? INTERNAL[sub]! : null
   if (!handler) {
     throw new Error(`vm: ${sub ? `unknown subcommand ${JSON.stringify(sub)}` : 'a subcommand'}: `
       + `${Object.keys(HANDLERS).join(', ')} (acdev vm --help)`)
   }
-  return handler(new Machine(), rest, flags)
+  return handler(machine ?? new Machine(), rest, flags)
 }

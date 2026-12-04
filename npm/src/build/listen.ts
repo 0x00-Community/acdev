@@ -319,7 +319,7 @@ const LOOPBACK = new Set(['localhost', '127.0.0.1', '::1', '[::1]', '0.0.0.0', '
  * 127.0.0.1:<port> (a worker's health check, one backend process calling another) goes where the listen went, since the
  * port itself is not bound. Ports no process of the app serves stay TCP, so local services of the machine still answer.
  */
-export function servedSocket(host: unknown, port: unknown): string | null {
+function servedSocket(host: unknown, port: unknown): string | null {
   const name = typeof host === 'string' && host ? host.toLowerCase() : 'localhost'
   if (!LOOPBACK.has(name)) return null
   let number: number | undefined

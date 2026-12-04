@@ -123,11 +123,12 @@ describe('acdev vm provision', () => {
 
   test('laying out twice from scratch: the links package() makes replace the ones the last run left', () => {
     const root = tmp()
+    const gnu = Bun.spawnSync(['tar', '--version']).stdout.toString().includes('GNU tar')
     const lay = (target: string) => {
       const laid = join(root, `laid-${target.length}`)
       mkdirSync(join(laid, 'wants'), { recursive: true })
       symlinkSync(target, join(laid, 'wants', 'acdes-greeter-look.socket'))
-      const tar = `tar -C "${laid}" -cf - . | tar -C "${join(root, 'slash')}" -xpf - --no-overwrite-dir`
+      const tar = `tar -C "${laid}" -cf - . | tar -C "${join(root, 'slash')}" -xpf -${gnu ? ' --no-overwrite-dir' : ''}`
       return Bun.spawnSync(['bash', '-c', `set -euo pipefail; mkdir -p "${join(root, 'slash')}"; ${tar}`]).exitCode
     }
     expect([lay('../old.socket'), lay('../acdes-greeter-look.socket')]).toEqual([0, 0])

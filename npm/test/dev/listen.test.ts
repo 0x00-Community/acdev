@@ -83,8 +83,11 @@ describe('listen on a port goes to <dir>/<port>.sock', () => {
   test('listen({port: 0, host: "::"})', async () => {
     const dir = join(tmp(), 'sockets')
     const child = start('listen-zero.ts', { ACDE_APP_SOCKETS: dir })
-    await line(child, 'ready')
-    expect(await get(join(dir, '0.sock'))).toBe('listen-zero')
+    const port = Number((await line(child, 'ready ')).slice('ready '.length))
+    expect(Number.isInteger(port)).toBe(true)
+    expect(port).toBeGreaterThanOrEqual(49152)
+    expect(port).toBeLessThanOrEqual(65535)
+    expect(await get(join(dir, `${port}.sock`))).toBe('listen-zero')
     noInet(child.pid)
   })
 

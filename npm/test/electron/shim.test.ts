@@ -778,11 +778,17 @@ describe('the main process and its windows', async () => {
       new URL(request.url).pathname === '/refused' ? Response.error() : electron['net'].fetch(file, { bypassCustomProtocolHandlers: true }))
     expect(await (await electron['net'].fetch('probe-res://app/page.html')).text()).toBe('<p>hi</p>')
     const page = (path: string, scheme: string | null, window = '7') =>
-      fetch(`http://127.0.0.1:${port}${path}`, { headers: { 'acde-window': window, ...(scheme && { 'acde-scheme': scheme }) } })
+      fetch(`http://127.0.0.1:${port}${path}`, { headers: {
+        'acde-window': window,
+        ...(scheme && { 'acde-scheme': scheme, 'acde-scheme-url': `${scheme}://app${path}` }),
+      } })
     const served = await page('/page.html?x=1', 'probe-res')
     expect([served.status, await served.text()]).toEqual([200, '<p>hi</p>'])
     await expect(page('/refused', 'probe-res')).rejects.toThrow()
     expect((await page('/page.html', null)).status).toBe(404)
+    expect((await fetch(`http://127.0.0.1:${port}/page.html`, {
+      headers: { 'acde-window': '7', 'acde-scheme': 'probe-res' },
+    })).status).toBe(404)
     expect((await fetch(`${base}/protocol/probe-res/~app/page.html`, { headers: { 'acde-window': '7' } })).status).toBe(404)
     expect((await fetch(`${base}/app/package.json`, { headers: { 'acde-window': '7' } })).status).toBe(403)
     expect((await fetch(`${base}/app/package.json?doc=page-1`, { headers: { 'acde-window': '9' } })).status).toBe(403)

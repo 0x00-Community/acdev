@@ -1,5 +1,5 @@
-import { afterAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { afterAll, describe, expect, spyOn, test } from 'bun:test'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { relayed } from '../../src/vm/channel.ts'
 import { Devd } from '../../src/vm/devd.ts'
@@ -8,7 +8,7 @@ import {
   accelArgs, bundledFirmware, clearSockets, findQemu, guestArch, guestDevices, Keeper, missingFeatures, preferredAccel, qemuDirs,
 } from '../../src/vm/host.ts'
 import { defaultLink, Machine } from '../../src/vm/machine.ts'
-import { displayOf, FIT_SIZE, fitsWindow, interruptedLine } from '../../src/vm/command.ts'
+import { displayOf, FIT_SIZE, fitsWindow, interruptedLine, runVm } from '../../src/vm/command.ts'
 import { audioDriver, audioOf, gpuArgs, hardwareArgs, resolutionOf, vgaOf } from '../../src/vm/hardware.ts'
 import { Usb } from '../../src/vm/usb.ts'
 import { cleanup, collect, env, tmp } from '../helpers.ts'
@@ -16,9 +16,11 @@ import { CLI } from './helpers.ts'
 
 afterAll(cleanup)
 
+const LINUX_X64 = { platform: 'linux', arch: 'x64' } as const
+
 describe('the QEMU command line', () => {
   test('KVM, virtio display, keyboard and tablet, the serial log, the share', () => {
-    const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' })
+    const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, LINUX_X64)
     const args = machine.args({ display: 'none', share: '/srv/out' }, 'kvm').join(' ')
     for (const part of ['-accel kvm', '-device virtio-vga', '-device virtio-keyboard-pci', '-device virtio-tablet-pci',
       '-display none', `path=${machine.serial}`, `vhost-vsock-pci,guest-cid=${machine.cid()}`, 'local,path=/srv/out,mount_tag=acdev', 'file=/c.fd']) {
@@ -134,7 +136,7 @@ describe('the QEMU command line', () => {
   })
 
   test('--outputs N gives the display device N heads; one is the default', () => {
-    const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' })
+    const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, LINUX_X64)
     const one = machine.args({}, 'kvm').join(' ')
     expect(one).toContain('-device virtio-vga,id=gpu0 ')
     expect(one).not.toContain('max_outputs')
@@ -203,22 +205,34 @@ describe('the QEMU command line', () => {
     const bin = join(dir, 'bin')
     mkdirSync(bin)
     const script = (name: string, body: string) => writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 })
-    script('qemu-system-x86_64', 'while [ $# -gt 0 ]; do [ "$1" = -pidfile ] && echo $$ > "$2"; shift; done; exec sleep 60')
+    const started = join(dir, 'started')
+    script('qemu-system-x86_64', [
+      'if [ "${2:-}" = help ]; then exit 0; fi',
+      'printf "%s\\n" "$$" > "$STARTED"',
+      'while [ $# -gt 0 ]; do [ "$1" = -pidfile ] && printf "%s\\n" "$$" > "$2"; shift; done',
+      'exec sleep 60',
+    ].join('\n'))
     script('qemu-img', 'exit 0')
-    writeFileSync(join(dir, 'image.qcow2'), '')
+    const image = join(dir, 'image.qcow2')
+    writeFileSync(image, '')
     const vm = join(dir, 'vm')
-    const started = await collect([process.execPath, CLI, 'vm', 'start', '--viewer', '--wait', '0', '--image', join(dir, 'image.qcow2')], {
-      cwd: dir,
-      env: env({ ACDEV_VM_DIR: vm, ACDEVTOOL: join(dir, 'no-tool'), PATH: `${bin}:${process.env['PATH']}`,
-        OVMF_CODE: join(dir, 'image.qcow2'), OVMF_VARS: join(dir, 'image.qcow2') }),
-    })
-    expect(started.code, started.out).toBe(1)
-    expect(started.stderr).toContain('ACDEVTOOL=')
-    expect(started.stderr).toMatch(/stopped qemu \(pid (\d+)\): the start did not finish/)
-    const pid = Number(/stopped qemu \(pid (\d+)\)/.exec(started.stderr)![1])
-    await new Promise((done) => setTimeout(done, 200))
-    expect(() => process.kill(pid, 0)).toThrow()
-    expect(existsSync(join(vm, 'run', 'qemu.pid'))).toBe(false)
+    const machine = new Machine(env({
+      ACDEV_VM_DIR: vm, ACDEV_VM_ARCH: 'x86_64', ACDEV_QEMU_DIR: bin, ACDEVTOOL: join(dir, 'no-tool'),
+      OVMF_CODE: image, OVMF_VARS: image, STARTED: started,
+    }), LINUX_X64)
+    const messages = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await expect(runVm(['start'], new Map([['viewer', ''], ['wait', '0'], ['image', image]]), machine)).rejects.toThrow('ACDEVTOOL=')
+      const pid = Number(readFileSync(started, 'utf8').trim())
+      expect(messages).toHaveBeenCalledWith(`acdev vm: stopped qemu (pid ${pid}): the start did not finish`)
+      await new Promise((done) => setTimeout(done, 200))
+      expect(() => process.kill(pid, 0)).toThrow()
+      expect(existsSync(join(vm, 'run', 'qemu.pid'))).toBe(false)
+    } finally {
+      messages.mockRestore()
+      const leftover = machine.pid()
+      if (leftover !== null) machine.abandon(leftover)
+    }
   }, 60_000)
 
   test('start checks acdevd\'s version before it starts QEMU', async () => {
@@ -226,17 +240,17 @@ describe('the QEMU command line', () => {
     const bin = join(dir, 'bin')
     mkdirSync(bin)
     const script = (name: string, body: string) => writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 })
-    script('qemu-system-x86_64', `touch ${join(dir, 'qemu-ran')}`)
+    script('qemu-system-x86_64', 'touch "$QEMU_RAN"')
     script('qemu-img', 'exit 0')
     script('acdevd-old', 'echo "acdevd 0.0.1"')
-    writeFileSync(join(dir, 'image.qcow2'), '')
-    const started = await collect([process.execPath, CLI, 'vm', 'start', '--headless', '--image', join(dir, 'image.qcow2')], {
-      cwd: dir,
-      env: env({ ACDEV_VM_DIR: join(dir, 'vm'), ACDEV_DEVD: join(bin, 'acdevd-old'), PATH: `${bin}:${process.env['PATH']}`,
-        OVMF_CODE: join(dir, 'image.qcow2'), OVMF_VARS: join(dir, 'image.qcow2') }),
-    })
-    expect(started.code).toBe(1)
-    expect(started.stderr).toContain('is acdevd 0.0.1, this acdev needs')
+    const image = join(dir, 'image.qcow2')
+    writeFileSync(image, '')
+    const machine = new Machine(env({
+      ACDEV_VM_DIR: join(dir, 'vm'), ACDEV_VM_ARCH: 'x86_64', ACDEV_DEVD: join(bin, 'acdevd-old'), ACDEV_QEMU_DIR: bin,
+      OVMF_CODE: image, OVMF_VARS: image, QEMU_RAN: join(dir, 'qemu-ran'),
+    }), LINUX_X64)
+    await expect(runVm(['start'], new Map([['headless', ''], ['image', image]]), machine))
+      .rejects.toThrow('is acdevd 0.0.1, this acdev needs')
     expect(existsSync(join(dir, 'qemu-ran'))).toBe(false)
   })
 
@@ -415,7 +429,7 @@ describe('emulated hardware', () => {
     ])
     expect(audioOf(undefined)).toBe('host')
     expect(() => audioOf('pa')).toThrow('--audio pa: one of host, none, wav')
-    const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' })
+    const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, LINUX_X64)
     const args = machine.args({ display: 'none', audioDriver: 'wav' }, 'kvm').join(' ')
     expect(args).toContain(`-audiodev wav,id=snd0,path=${join(machine.logs, 'audio.wav')}`)
     expect(args).toContain('-device qemu-xhci,id=xhci -global ICH9-LPC.disable_s3=0')
