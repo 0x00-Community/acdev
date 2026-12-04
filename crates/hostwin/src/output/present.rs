@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use acde::gpu::{Backdrop, Effect, FilterEffect, Px, Scene, Shadow, wgpu};
 use acde::model::{Inbox, Pacer};
 use acde::render::{Bar, Decoration, Layer, Plane, RenderHandle};
-use acde::vello::{Composer, Hole, Kept, Op, Overrides, Vello, vello};
+use acde::vello::{Composer, Hole, Kept, Op, Overrides, vello};
 use vello::kurbo::{Affine, Rect};
 use vello::peniko::Color;
 
@@ -43,7 +43,6 @@ type Part = (Option<Backdrop>, Vec<Shadow>, Effect, Px);
 
 pub(crate) struct Presenter {
     gpu: Arc<Gpu>,
-    vello: Vello,
     composer: Composer,
     overrides: Overrides,
     render: RenderHandle,
@@ -85,13 +84,12 @@ impl Presenter {
         render: RenderHandle,
         inbox: Arc<Inbox>,
     ) -> Result<Self, String> {
-        let (vello, composer, overrides) = Self::drawing(&gpu)?;
+        let (composer, overrides) = Self::drawing(&gpu)?;
         let mut pacer = Pacer::new(Some(pace(refresh)));
         pacer.set_synced(vsync.is_some());
         let vsync = vsync.filter(|_| pacer.synced());
         Ok(Self {
             gpu,
-            vello,
             composer,
             overrides,
             render,
@@ -120,10 +118,10 @@ impl Presenter {
         })
     }
 
-    fn drawing(gpu: &Gpu) -> Result<(Vello, Composer, Overrides), String> {
-        let vello = Vello::new(&gpu.shared.device, &gpu.shared.queue)?;
+    fn drawing(gpu: &Gpu) -> Result<(Composer, Overrides), String> {
+        gpu.shared.vello(|_| Ok(()))?;
         let composer = Composer::new(&gpu.shared.device, &gpu.shared.queue);
-        Ok((vello, composer, Overrides::from(gpu.shared.images.clone())))
+        Ok((composer, Overrides::from(gpu.shared.images.clone())))
     }
 
     fn renew(&mut self, gpu: Arc<Gpu>) {
@@ -131,8 +129,8 @@ impl Presenter {
             return;
         }
         match Self::drawing(&gpu) {
-            Ok((vello, composer, overrides)) => {
-                (self.vello, self.composer, self.overrides, self.gpu) = (vello, composer, overrides, gpu);
+            Ok((composer, overrides)) => {
+                (self.composer, self.overrides, self.gpu) = (composer, overrides, gpu);
                 self.widen = None;
                 self.targets.clear();
                 self.scratch.clear();
@@ -450,7 +448,7 @@ impl Presenter {
             return;
         }
         self.composer.trim();
-        if let Err(e) = self.vello.trim() {
+        if let Err(e) = self.gpu.shared.trim_vello(IDLE_TRIM) {
             log::warn!("web window {}: dropping vello's buffers: {e}", self.id);
         }
     }
@@ -610,7 +608,7 @@ impl Presenter {
                     redrawn += 1;
                 }
                 self.velloed = true;
-                self.vello.render_clipped(items, &mut self.overrides, &canvas, extent, Color::TRANSPARENT, Some(&shared))?;
+                shared.vello(|vello| vello.render_clipped(items, &mut self.overrides, &canvas, extent, Color::TRANSPARENT, Some(&shared)))?;
             }
             let [ox, oy, ..] = drawn.xywh();
             for shadow in shadows {
@@ -642,7 +640,7 @@ impl Presenter {
                 acde::vello::clear_stale_images(scene, &self.gpu.shared);
             }
             self.velloed = true;
-            self.vello.render(over, &mut self.overrides, &canvas, size, Color::TRANSPARENT, Some(&shared))?;
+            shared.vello(|vello| vello.render(over, &mut self.overrides, &canvas, size, Color::TRANSPARENT, Some(&shared)))?;
             self.composer.place(&mut encoder, &view, [0, 0], [0, 0], target.xywh());
         }
         let [x, y, w, h] = target.xywh();
@@ -720,7 +718,7 @@ impl Presenter {
                     let target = texture.create_view(&wgpu::TextureViewDescriptor::default());
                     let place = Affine::translate((-f64::from(x), -f64::from(y)));
                     self.velloed = true;
-                    self.vello.render(vec![(above, place)], &mut self.overrides, &target, (w, h), Color::TRANSPARENT, Some(&shared))?;
+                    shared.vello(|vello| vello.render(vec![(above, place)], &mut self.overrides, &target, (w, h), Color::TRANSPARENT, Some(&shared)))?;
                     Some(target)
                 }
             };
@@ -836,7 +834,7 @@ impl Presenter {
             let target = texture.create_view(&wgpu::TextureViewDescriptor::default());
             self.velloed = true;
             let place = Affine::translate((-f64::from(x), -f64::from(y) + f64::from(top)));
-            self.vello.render(vec![(above, place)], &mut self.overrides, &target, (w, h), Color::TRANSPARENT, Some(&shared))?;
+            shared.vello(|vello| vello.render(vec![(above, place)], &mut self.overrides, &target, (w, h), Color::TRANSPARENT, Some(&shared)))?;
             widen.draw(encoder, &target, &page.view, [0, 0], [x, y, w, h], true);
         }
         Ok(())

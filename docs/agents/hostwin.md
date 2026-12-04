@@ -33,8 +33,11 @@
   分段画进临时纹理再拷过来 (libacde `docs/agents/graphics/gpu.md`「叠得太深的裁剪层」); 画不下而又分不了段时 vello 什么都不写, 纹理留着旧内容.
   这条路出的是预乘 alpha (`Page.straight` 为 false; 为 true 的非预乘页面合成器先在着色器里乘上 alpha).
   闲时放内存: 最后一次画出新内容 2 秒后 (`IDLE_TRIM`, `Presenter::trim`; `wait` 把这个时刻算进等待) 出帧线程放掉 `Composer` 的层画布和缓存的模糊纹理
-  (`Composer::trim`) 和 vello 的中间缓冲 (`Vello::trim` 重建 renderer: vello 的每个 renderer 画过一次就一直留着约 165 MiB 的缓冲和图片图集,
-  见 libacde 的 `docs/agents/graphics/gpu.md`「vello 的中间缓冲」), 设备丢了时不做. 草稿和页面纹理留着 (下一帧只重画损坏区, 合成器要读).
+  (`Composer::trim`) 和 vello 的中间缓冲 (`Shared::trim_vello(IDLE_TRIM)` 重建 renderer: vello 的每个 renderer 画过一次就一直留着约 165 MiB 的缓冲和图片图集,
+  见 libacde 的 `docs/agents/graphics/gpu.md`「vello 的中间缓冲」), 设备丢了时不做.
+  出帧线程没有自己的 `Vello`: 页面、面板、上层纹理都经 `gpu.shared.vello(…)` 用设备的那一个 renderer 画, 和进程级 `Offscreen` (2D canvas、阴影) 共用,
+  各窗口各留自己的 `Overrides`. 所以 `trim_vello` 只在 2 秒里谁也没用它画过时才重建: 页面还在画 2D canvas 时出帧线程的计时到了也不动它,
+  由最后画的那一方的计时来放. 以前出帧和离屏各一个 renderer, DOM 和 2D canvas 同时在变时两套缓冲一起留着. 草稿和页面纹理留着 (下一帧只重画损坏区, 合成器要读).
   之后的第一帧重新分配这些缓冲. 帧率面板自己的 Vello (`compose.rs` `Meter`, 只在调试时开) 和合成线程的离屏画布不放.
   「2 秒」从最后一次 **vello 画** 算起 (`trim_at`, `velloed`), 不是从最后一次出帧: 只有 WebGPU canvas 在变、DOM 没变的帧不经 vello (下一条), 所以
   canvas 一直在动 (比如选区的蚂蚁线每 100 ms 一帧) 时 vello 的中间缓冲照样在 2 秒后放掉. 最后一次出帧 2 秒后 (`idle_at`) 再放掉下一条留的上层纹理.
