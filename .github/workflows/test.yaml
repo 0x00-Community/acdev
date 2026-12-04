@@ -44,9 +44,34 @@ jobs:
           for dir in /opt/nanobrew/prefix/bin /opt/homebrew/bin "$HOME/.local/bin" "$HOME/.cargo/bin"; do
             if [[ -d $dir ]]; then printf '%s\n' "$dir" >> "$GITHUB_PATH"; fi
           done
+      - name: Verify GitHub's SSH host keys
+        if: github.ref == 'refs/heads/main' && runner.os == 'Linux'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/release/github-known-hosts.sh
       - name: Check out pinned dependencies for main
+        id: runtime
         if: github.ref == 'refs/heads/main'
         run: git submodule update --init --recursive
+      - name: Diagnose private pins on Linux
+        if: failure() && steps.runtime.outcome == 'failure' && runner.os == 'Linux'
+        shell: bash
+        run: |
+          status=0
+          git -c submodule.vendor/libacde-next.url=https://github.com/0x00-Community/libacde.git submodule update --init || exit 1
+          probe=$(mktemp -d "$RUNNER_TEMP/acdev-pins.XXXXXX")
+          trap 'rm -rf "$probe"' EXIT
+          git init --bare -q "$probe"
+          blitz=$(git -C vendor/libacde-next rev-parse HEAD:vendor/blitz)
+          scene=$(sed -n 's/^acde-scene = .*rev = "\([a-f0-9]*\)".*/\1/p' Cargo.toml)
+          for pin in "blitz:$blitz" "acde-scene:$scene"; do
+            repo=${pin%%:*}
+            commit=${pin#*:}
+            printf 'Checking %s at %s\n' "$repo" "$commit"
+            git -C "$probe" fetch --depth=1 --no-tags "git@github.com:Akira-TL/$repo.git" "$commit" || status=1
+          done
+          exit "$status"
       - name: Check out the public CES SDK
         if: github.ref == 'refs/heads/ces'
         run: git submodule update --init
