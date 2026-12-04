@@ -144,3 +144,11 @@ lib/acde-api/       @acde/api 的构建产物 (压缩的 js、d.ts、package.jso
   `bin/acdev` 不经它. `requireAcdert()`: `ACDEV_RUNTIME` (设了找不到直接报错), 全局装时安装器放在旁边的
   `libexec/acdev[.exe]` (旧装法是 `bin/acdert[.exe]`; `runtimeBeside` (旧名 `acdertBeside` 留一版), 同一版本目录), 最后 PATH; 检出跑的 acdev 只认 `ACDEV_RUNTIME` 和 PATH. 都没有时报错, 说出安装器该放的位置.
 - musl 的 libacde 在 Alpine 上编 (`-C target-feature=-crt-static`, 动态链接 Alpine 的库).
+
+## CES 预发布
+
+`ces` 只接受 bug 修复。此分支的预发布版本格式为 `1.2.3-ces.N`，其中 N 是正整数。同步改 Cargo workspace 和 npm 的版本，从此分支的发布提交打 `ces-N` 标签。`release-ces.yml` 从标签检出，并核对两个版本及提交在 CES 分支的历史中。
+
+Linux x64、Windows x64 和 Intel macOS 由 Linux x64 runner 构建，Linux ARM64 和 macOS ARM64 由 Mac ARM64 runner 构建。历史依赖检出需要 acdev 自己的只读 `RELEASE_DEPS_TOKEN`。Cargo 发布前先验证 CES 源码使用的依赖有对应 registry 版本，先发 `acde-hostwin`，再发 `acdev`。两个 crate 的 crates.io Trusted Publisher 都指向 `0x00-Community/acdev` 的 `release-ces.yml`。
+
+R2 只写 `dl-0x00` 的 `ces/acdev/ces-N/`，对象存在时校验原内容，最后提供 `release.json`。此渠道使用显式版本，无 `latest`。安装时运行该版本目录下的 `install.sh --version <版本>`，Windows 对应 `install.ps1 -Version <版本>`。可以通过 `ACDEV_INSTALL` 指定独立安装目录。

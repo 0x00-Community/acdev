@@ -56,6 +56,7 @@ const { values } = parseArgs({
     sdk: { type: 'string' },
     commit: { type: 'string' },
     runtime: { type: 'string' },
+    ces: { type: 'boolean', default: false },
     version: { type: 'string', default: SELF.version },
     out: { type: 'string', default: join(ROOT, '.dist') },
   },
@@ -65,6 +66,7 @@ const api = resolve(values.api!)
 const version = values.version!
 const out = resolve(values.out!)
 if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) throw new Error(`--version ${version}: x.y.z`)
+if (values.ces && !/^1\.2\.3-ces\.[1-9][0-9]*$/.test(version)) throw new Error('expected a CES prerelease version')
 if (!existsSync(join(api, 'package.json')) || !existsSync(join(api, 'src', 'index.d.ts'))) {
   throw new Error(`--api ${api}: not the @acde/api package (package.json and src/index.d.ts)`)
 }
@@ -162,14 +164,25 @@ const sums = readdirSync(dir).filter((file) => file !== 'SHA256SUMS' && !file.st
 writeFileSync(join(dir, 'SHA256SUMS'), sums.join(''))
 writeFileSync(join(out, 'latest'), `${version}\n`)
 const files = readdirSync(dir).filter((file) => !file.startsWith('.')).sort()
-const latest = { version, tag: `v${version}`, commit, sdk: sdkVersion, base: `${Pkgs.ACDEV}/${version}/`, files }
+const distribution = values.ces ? `${Pkgs.BASE}/ces/acdev` : Pkgs.ACDEV
+const tag = values.ces ? `ces-${version.slice('1.2.3-ces.'.length)}` : `v${version}`
+const prefix = values.ces ? tag : version
+const latest = { version, tag, commit, sdk: sdkVersion, base: `${distribution}/${prefix}/`, files }
 writeFileSync(join(out, 'latest.json'), `${JSON.stringify(latest, null, 2)}\n`)
 const scripts = ['install.sh', 'install.ps1'].map((file) => readFileSync(join(INSTALLERS, file), 'utf8'))
 const addresses = Pkgs.scriptProblems(scripts[0]!, scripts[1]!)
 if (addresses.length > 0) throw new Error(addresses.join('\n'))
-copyFileSync(join(INSTALLERS, 'install.sh'), join(out, 'install.sh'))
-copyFileSync(join(INSTALLERS, 'install.ps1'), join(out, 'install.ps1'))
-copyFileSync(join(INSTALLERS, 'install.md'), join(out, 'install.md'))
+for (const file of ['install.sh', 'install.ps1', 'install.md']) {
+  const source = join(INSTALLERS, file)
+  if (values.ces) {
+    let script = readFileSync(source, 'utf8').replaceAll(Pkgs.ACDEV, distribution)
+    if (file === 'install.sh') script = script.replaceAll('$ACDEV_DIST/$version/', `$ACDEV_DIST/${tag}/`)
+    if (file === 'install.ps1') script = script.replaceAll('$dist/$Version/', `$dist/${tag}/`)
+    writeFileSync(join(out, file), script)
+  } else {
+    copyFileSync(source, join(out, file))
+  }
+}
 console.log(`${tarball}\n${sum}`)
 
 function headCommit(): string {

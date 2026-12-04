@@ -8,7 +8,7 @@ members = ["crates/*"]
 exclude = ["npm", "vendor", "crates/acdevd", "crates/acdev-agent", "crates/acdevtool"]
 
 [workspace.package]
-version = "1.2.3"
+version = "1.2.3-ces.1"
 license = "AGPL-3.0-only"
 edition = "2024"
 repository = "https://github.com/0x00-Community/acdev"
@@ -16,6 +16,8 @@ publish = false
 
 [package]
 name = "acdev"
+description = "Developer runtime for Dopame OS applications"
+repository.workspace = true
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -26,7 +28,7 @@ build = "src/build.rs"
 libacde = { path = "vendor/libacde-next" }
 # acde-scene: Akira-TL/acde-scene, the commit vendor/libacde-next pins
 acde-scene = { git = "ssh://git@github.com/Akira-TL/acde-scene.git", rev = "ddc9a179ae35f673c81205e3b983d6a4882e4596" }
-acde-hostwin = { path = "crates/hostwin" }
+acde-hostwin = { path = "crates/hostwin", version = "=1.2.3-ces.1" }
 # doctor.rs: draws a test frame on the GPU
 log = "0"
 serde_json = "1"

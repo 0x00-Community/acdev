@@ -9,7 +9,10 @@ ustar, owner 0, mode 755 and time 2000-01-01, so the same programs give the same
 case ${1:-} in -h | --help) echo "$usage" && exit 0 ;; esac
 [ $# -eq 3 ] || { echo "$usage" >&2 && exit 2; }
 version=$1 built=$2 out=$3
-case $version in *[!0-9.]* | '' | .* | *.) echo "pack: version $version: x.y.z" >&2 && exit 2 ;; esac
+if ! printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-ces\.[1-9][0-9]*)?$'; then
+  echo "pack: invalid version $version" >&2
+  exit 2
+fi
 [ -d "$built/vm" ] || { echo "pack: $built has no vm/ (the guest programs)" >&2 && exit 1; }
 mkdir -p "$out"
 stage=$(mktemp -d)

@@ -1,0 +1,55 @@
+#!/bin/sh
+set -eu
+[ "$#" -eq 2 ] || { echo 'usage: publish-ces.sh RELEASE TAG' >&2; exit 2; }
+release=$1
+tag=$2
+fail() { echo "CES publish: $*" >&2; exit 1; }
+printf '%s\n' "$tag" | grep -Eq '^ces-[1-9][0-9]*$' || fail 'expected a CES tag'
+version=1.2.3-ces.${tag#ces-}
+[ "${R2_BUCKET:-}" = dl-0x00 ] || fail 'expected the dl-0x00 bucket'
+: "${R2_ACCOUNT_ID:?}" "${R2_ACCESS_KEY_ID:?}" "${R2_SECRET_ACCESS_KEY:?}"
+dir=$release/$version
+base=https://dl.0x00.community/ces/acdev/$tag
+endpoint=https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com/$R2_BUCKET/ces/acdev/$tag
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+
+manifest=$release/latest.json
+jq -e --arg version "$version" --arg tag "$tag" --arg base "$base/" '
+  .version == $version and .tag == $tag and
+  .base == $base and (.commit | test("^[a-f0-9]{40}$"))
+' "$manifest" >/dev/null || fail 'invalid CES manifest'
+(cd "$dir" && sha256sum -c SHA256SUMS) || fail 'local checksum mismatch'
+
+r2() {
+  printf 'user = "%s:%s"\n' "$R2_ACCESS_KEY_ID" "$R2_SECRET_ACCESS_KEY" |
+    curl -K - --aws-sigv4 'aws:amz:auto:s3' --retry 3 --connect-timeout 20 "$@"
+}
+
+publish() {
+  name=$1 path=$2 content_type=$3
+  code=$(r2 -sS -o "$scratch/response" -w '%{http_code}' -T "$path" \
+    -H "Content-Type: $content_type" -H 'Cache-Control: public, max-age=31536000, immutable' \
+    -H 'If-None-Match: *' "$endpoint/$name") || fail "PUT $name failed"
+  case $code in 200 | 201 | 204 | 412) ;; *) fail "PUT $name returned HTTP $code" ;; esac
+  digest=$(sha256sum "$path" | cut -d' ' -f1)
+  curl -fsSL --retry 3 --connect-timeout 20 --max-time 180 "$base/$name?sha256=$digest" -o "$scratch/public" ||
+    fail "GET $name failed"
+  cmp -s "$path" "$scratch/public" || fail "$name already exists with different bytes or failed verification"
+}
+
+while read -r checksum file; do
+  case $file in '' | .* | *[!A-Za-z0-9._-]*) fail "invalid filename $file" ;; esac
+  case $file in
+    *.tar.gz) type=application/gzip ;;
+    *.tar.xz) type=application/x-xz ;;
+    *.tar.zst) type=application/zstd ;;
+    *) fail "unexpected CES archive $file" ;;
+  esac
+  publish "$file" "$dir/$file" "$type"
+done < "$dir/SHA256SUMS"
+publish install.sh "$release/install.sh" text/plain
+publish install.ps1 "$release/install.ps1" text/plain
+publish SHA256SUMS "$dir/SHA256SUMS" text/plain
+publish release.json "$manifest" application/json
+echo "Published and verified $base/release.json"

@@ -9,6 +9,7 @@ import { Pkgs } from '../../npm/src/pkgs.ts'
 const { values } = parseArgs({
   options: {
     dir: { type: 'string', default: 'out' },
+    ces: { type: 'boolean', default: false },
     version: { type: 'string' },
     targets: { type: 'string', default: '' },
   },
@@ -24,9 +25,11 @@ function fail(message: string): never {
 }
 
 if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) fail(`--version ${version || '(missing)'}: x.y.z`)
+if (values.ces && !/^1\.2\.3-ces\.[1-9][0-9]*$/.test(version)) fail('expected a CES prerelease version')
 if (!existsSync(dir)) fail(`${dir}: no such directory`)
 
 const TARGETS = ['x86_64-unknown-linux-gnu', 'aarch64-apple-darwin', 'x86_64-apple-darwin', 'x86_64-pc-windows-msvc']
+if (values.ces) TARGETS.push('aarch64-unknown-linux-gnu')
 const targets = values.targets!.split(',').filter(Boolean)
 if (targets.length === 0) fail('--targets: the triples this release ships, comma-separated')
 for (const target of targets) if (!TARGETS.includes(target)) fail(`--targets: unknown target ${target} (one of ${TARGETS.join(', ')})`)
@@ -72,9 +75,10 @@ if (problems.length === 0) {
     files?: string[]
   }
   if (manifest.version !== version) problems.push(`latest.json says ${manifest.version}, the release is ${version}`)
-  if (manifest.tag !== `v${version}`) problems.push(`latest.json: tag ${manifest.tag}, not v${version}`)
+  const tag = values.ces ? `ces-${version.slice('1.2.3-ces.'.length)}` : `v${version}`
+  if (manifest.tag !== tag) problems.push(`latest.json: tag ${manifest.tag}, not ${tag}`)
   if (!/^[0-9a-f]{40}$/.test(manifest.commit ?? '')) problems.push(`latest.json: commit ${manifest.commit} is not a full sha`)
-  const base = `${Pkgs.ACDEV}/${version}/`
+  const base = `${values.ces ? `${Pkgs.BASE}/ces/acdev/${tag}` : `${Pkgs.ACDEV}/${version}`}/`
   if (manifest.base !== base) problems.push(`latest.json: base ${manifest.base}, not ${base}`)
   const shipped = readdirSync(join(dir, version)).sort()
   if (JSON.stringify([...(manifest.files ?? [])].sort()) !== JSON.stringify(shipped)) {
