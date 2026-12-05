@@ -81,27 +81,40 @@ export function installStatus(text: string): InstallStatus | null {
   const name = typeof current === 'string' ? current
     : typeof current === 'object' && current !== null && typeof (current as { name?: unknown }).name === 'string'
       ? (current as { name: string }).name : null
-  return { state: parsed.state, step: step + 1, steps: steps.length, name }
+  return { state: parsed.state, step: steps.length > 0 ? Math.min(step + 1, steps.length) : step + 1, steps: steps.length, name }
 }
+
+export const GUEST_PATH = 'export PATH="/run/current-system/sw/bin:$PATH"'
+
+export const BOOT = { fixed: 'boot: mkinitcpio', kept: 'boot: as installed' } as const
+
+export const TARGET = '/run/acdev-target'
 
 export const FIX_BOOT = (disk: string) => [
   'set -e',
   `esp=$(lsblk -lnpo NAME,PARTTYPE ${disk} | awk '$2 == "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" {print $1}')`,
   `root=$(lsblk -lnpo NAME,TYPE ${disk} | awk '$2 == "part" {print $1}' | grep -vx "$esp")`,
-  'mount -t acfs "$root" /mnt',
-  'mount "$esp" /mnt/boot',
-  "sed -i 's/ autodetect//' /mnt/etc/mkinitcpio.conf",
-  'sed -i \'/^LINUX_OPTIONS=/s/"$/ console=tty0 console=ttyS0,115200n8"/\' /mnt/etc/sdboot-manage.conf',
-  "arch-chroot /mnt sh -c 'mkinitcpio -P && sdboot-manage gen'",
+  `t=${TARGET}`,
+  'mkdir -p "$t"',
+  'mount -t acfs "$root" "$t"',
+  'mount "$esp" "$t/boot"',
+  'if [ -e "$t/etc/mkinitcpio.conf" ]; then',
+  `sed -i 's/ autodetect//' "$t/etc/mkinitcpio.conf"`,
+  'sed -i \'/^LINUX_OPTIONS=/s/"$/ console=tty0 console=ttyS0,115200n8"/\' "$t/etc/sdboot-manage.conf"',
+  `arch-chroot "$t" sh -c 'mkinitcpio -P && sdboot-manage gen'`,
+  `echo '${BOOT.fixed}'`,
+  'else',
+  `echo '${BOOT.kept}'`,
+  'fi',
   'sync',
-  'umount -R /mnt',
+  'umount -R "$t"',
 ].join('\n')
 
 export const CHECK = 'findmnt -no SOURCE,FSTYPE / && uname -r'
 
 export class IsoInstall {
   static readonly FROM_ISO = '.from-iso.qcow2'
-  static readonly KNOWN_OS = 'f866410 (2026-11-22)'
+  static readonly KNOWN_OS = 'os f866410 (2026-11-22) and acinstaller 0.1.0 of the CES ISO 47510311070-1 (2026-12-05)'
   static readonly SIZE = '32G'
   static readonly BOOT_SECONDS = 600
   static readonly INSTALL_SECONDS = 3600
@@ -134,8 +147,10 @@ export class IsoInstall {
       this.#say(`booting ${iso} (the installer)`)
       const accel = await this.#boot(['-drive', `file=${iso},media=cdrom,readonly=on,if=none,id=cd0`, '-device', 'ide-cd,drive=cd0,bootindex=0'])
       const target = await this.#install()
-      this.#say('fixing the initramfs and the boot entries for any disk')
-      this.#note(await this.#exec(FIX_BOOT(target), 900_000))
+      const boot = await this.#exec(FIX_BOOT(target), 900_000)
+      this.#note(boot)
+      this.#say(boot.includes(BOOT.fixed) ? 'made the initramfs and the boot entries fit any disk, with a serial console'
+        : 'the installed system has no mkinitcpio (NixOS): its initramfs and boot entries stay as installed')
       await this.#exec('sync', 60_000)
       await this.#down()
       this.#say('checking the first boot of the installed system')
@@ -224,7 +239,7 @@ export class IsoInstall {
   async #exec(command: string, timeoutMs: number): Promise<string> {
     const agent = await GuestAgent.open(this.#work.qga)
     try {
-      const done = await agent.exec(command, timeoutMs)
+      const done = await agent.exec(`${GUEST_PATH}\n${command}`, timeoutMs)
       if (done.code !== 0) throw new Error(`${command.split('\n')[0]}: exit ${done.code}: ${done.stderr.toString().trim().slice(-500)}`)
       return done.stdout.toString()
     } finally {

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import { Machine } from '../../src/vm/machine.ts'
-import { emptyDisk, FIX_BOOT, InstallerChanged, installPlan, installStatus, isoIsNewer, stamp } from '../../src/vm/image/install.ts'
+import { BOOT, emptyDisk, FIX_BOOT, GUEST_PATH, InstallerChanged, installPlan, installStatus, isoIsNewer, stamp, TARGET } from '../../src/vm/image/install.ts'
 
 describe('acdev vm fetch from the ISO', () => {
   test('the ISO wins only when its time stamp is newer than the published image', () => {
@@ -36,6 +36,9 @@ describe('acdev vm fetch from the ISO', () => {
       .toEqual({ state: 'running', step: 2, steps: 3, name: 'copy' })
     expect(installStatus(JSON.stringify({ state: 'done', step: 2, steps: [{ name: 'a' }, { name: 'b' }, { name: 'c' }] })))
       .toEqual({ state: 'done', step: 3, steps: 3, name: 'c' })
+    const ces = ['step.partition', 'step.format', 'step.copy', 'step.settings', 'step.kernels', 'step.user', 'step.boot', 'step.finish']
+    expect(installStatus(JSON.stringify({ state: 'done', step: 8, steps: ces, percent: null, detail: null, error: null })))
+      .toEqual({ state: 'done', step: 8, steps: 8, name: null })
   })
 
   test('the plan installs the whole disk, portable, with the password only in the plan', () => {
@@ -44,6 +47,33 @@ describe('acdev vm fetch from the ISO', () => {
     expect(plan['portable']).toBe(true)
     expect(plan['password']).toBe('secret')
     expect(FIX_BOOT('/dev/vda')).toContain("lsblk -lnpo NAME,PARTTYPE /dev/vda")
+  })
+
+  test('the CES ISO (NixOS, acinstaller 0.1.0): its probe gives the empty disk, its installed system keeps its boot entries', () => {
+    const probe = JSON.stringify({
+      uefi: true, arch: 'x86_64', source: '/run/current-system/sw/bin/dopame-install', minRoot: 21474836480, espSize: 1073741824,
+      disks: [{
+        path: '/dev/vda', model: null, size: 34359738368, transport: 'virtio', removable: false, table: null, sectorSize: 512,
+        busy: false, partitions: [], free: [],
+      }],
+      dopame: null, timezones: ['Asia/Shanghai'], activation: false,
+    })
+    expect(emptyDisk(probe)).toBe('/dev/vda')
+    expect(GUEST_PATH).toBe('export PATH="/run/current-system/sw/bin:$PATH"')
+    const script = FIX_BOOT('/dev/vda')
+    const branch = script.slice(script.indexOf('if [ -e "$t/etc/mkinitcpio.conf" ]; then'), script.indexOf('\nfi\n') + 3)
+    expect(branch.split('\n')).toEqual([
+      'if [ -e "$t/etc/mkinitcpio.conf" ]; then',
+      'sed -i \'s/ autodetect//\' "$t/etc/mkinitcpio.conf"',
+      'sed -i \'/^LINUX_OPTIONS=/s/"$/ console=tty0 console=ttyS0,115200n8"/\' "$t/etc/sdboot-manage.conf"',
+      'arch-chroot "$t" sh -c \'mkinitcpio -P && sdboot-manage gen\'',
+      `echo '${BOOT.fixed}'`,
+      'else',
+      `echo '${BOOT.kept}'`,
+      'fi',
+    ])
+    expect(script).toContain(`t=${TARGET}\nmkdir -p "$t"\nmount -t acfs "$root" "$t"\nmount "$esp" "$t/boot"\nif [ -e`)
+    expect(script.endsWith('sync\numount -R "$t"')).toBe(true)
   })
 })
 

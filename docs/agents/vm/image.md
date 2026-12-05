@@ -33,13 +33,20 @@ os CI 的 secret, 用不着: 所有操作经 guest agent 以 root 跑.
    `{where: {mode: disk, disk}, user, fullName, password (随机, 不留存; provision 另建测试用户), host, timezone, locale, sudoNoPassword: false, portable: true}`;
 4. 后台跑 `acinstall install < 计划`, 每 10 s 读 `/run/acinstaller/status.json` (`{state, step, steps}`, `step` 从 0 起, `steps` 是名字或 `{name}` 的列表),
    打 `installing: step N of M (名字)`, 直到 `state` 不是 `running` (最多 3600 s); 不是 `done` 就报「the installation failed」并打出安装日志最后 30 行;
-5. 挂上装好的盘, 去掉 initramfs 的 `autodetect`、内核参数加串口, `arch-chroot` 里 `mkinitcpio -P && sdboot-manage gen` (同 from-iso.sh), 关机;
+5. 挂上装好的盘 (`FIX_BOOT`, 挂在 `/run/acdev-target`: NixOS 的 live 系统没有 `/mnt`): 装好的系统有 `/etc/mkinitcpio.conf` (Arch 底的 os) 时去掉 initramfs 的 `autodetect`、内核参数加串口,
+   `arch-chroot` 里 `mkinitcpio -P && sdboot-manage gen` (同 from-iso.sh); 没有时 (NixOS 底的 CES 系统, initramfs 和启动项由系统的配置生成,
+   本来就不绑硬件) 原样不动, 内核参数里也就没有串口. 脚本打 `boot: mkinitcpio` 或 `boot: as installed`, 进度行说走了哪条. 关机;
 6. 换新的 UEFI 变量、`-snapshot` 再启动一次, 查根是 acfs (`findmnt`), 关机;
 7. `qemu-img convert -c -O qcow2 -o compression_type=zstd` 写出镜像.
-全程写 `logs/install-<名>.log`. 对着的安装器格式: os `f866410`  时的 `acinstall probe` (`{disks: [{path, busy, partitions}]}`)、上面的计划、
-`status.json`; 回来的形状对不上时 (不是 JSON、缺字段) 报「the installer's format changed」(`InstallerChanged`), 和装机本身失败分开, 那时要更新 acdev.
+全程写 `logs/install-<名>.log`. 对着的安装器格式: os `f866410` 时的 `acinstall probe` (`{disks: [{path, busy, partitions}]}`)、上面的计划、
+`status.json`; CES ISO 里的 acinstaller 0.1.0 (NixOS 底, 装机由 `dopame-install` 跑 `nixos-install`) 是同样的形状, probe 多了 `source`、
+`activation` 等字段 (`activation` 为假: live 系统没有 dopame-ota, 不用激活码). 回来的形状对不上时 (不是 JSON、缺字段、`acinstall` 跑不起来)
+报「the installer's format changed」(`InstallerChanged`), 和装机本身失败分开, 那时要更新 acdev.
+经 guest agent 跑的每条命令前面都加 `GUEST_PATH` (`/run/current-system/sw/bin` 放进 `PATH`): NixOS 上 qemu-guest-agent 服务自己的 `PATH`
+只有 coreutils、findutils、grep、sed、systemd, `acinstall`、`lsblk`、`findmnt` 都不在里面; Arch 上没有这个目录, 加了也不变.
 aarch64 (Apple 芯片) 没有 ISO 也没有镜像: 直接说没有本架构的 ISO, 让用 `start --image FILE` 给一个已有的镜像 (`ACDEV_VM_DIST` 上有 `latest-qcow2-aarch64` 时取它).
-未核实: WHPX、HVF 下 live ISO 能不能起、装机多久 (Linux KVM 上 from-iso.sh 约 10 到 20 分钟). `start` 不改基础镜像; `--fresh` 丢掉覆盖盘和 UEFI 变量重来, 换了 `--image`
+装机多久: Linux KVM 上 from-iso.sh 约 10 到 20 分钟; Apple 芯片的 Mac (M3 Pro, QEMU 11.1.4, 工作目录在 USB 外置盘) 上 x86_64 客户机 HVF 起不来、退回 TCG,
+CES ISO 整个装出来 914 s (live 系统 41 s 后 guest agent 应答, 装机约 13 分钟, 首次启动检查约 30 s, 压缩约 80 s). 未核实: WHPX 下 live ISO 能不能起、装机多久. `start` 不改基础镜像; `--fresh` 丢掉覆盖盘和 UEFI 变量重来, 换了 `--image`
 也重建覆盖盘.
 
 **`--fresh` 清掉什么, 之后要做什么**: 客户机里装的、配的东西都在覆盖盘 (`disk.qcow2`) 上, `--fresh` 连它和 UEFI 变量一起丢, 回到基础镜像:

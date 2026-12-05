@@ -64,7 +64,7 @@ export async function getImage(installer: Installer, url: string, file: string, 
     await new IsoInstall(installer.machine, installer.work(), installer.kvm, name, say).run(isoFile, file)
   } catch (error) {
     if (!(error instanceof InstallerChanged)) throw error
-    throw new Error(`vm: the installer's format changed (acdev knows acinstall as of os ${IsoInstall.KNOWN_OS}): ${error.message}; update acdev`)
+    throw new Error(`vm: the installer's format changed (acdev knows acinstall as of ${IsoInstall.KNOWN_OS}): ${error.message}; update acdev`)
   }
   rmSync(isoFile, { force: true })
   say(`installed ${name}`)
