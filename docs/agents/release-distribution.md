@@ -23,12 +23,18 @@ acde 找二进制 (`acde-binaries.md`) 和发版用的是同一份, 两边不会
   `@dopame/acdev-vm` 列五个 VM 平台包, 另以 `dependencies` 带上 guest 包. acde 不依赖 VM 的包 (规格: 默认只装窗口模拟).
 - **只装本机的那个**: 包管理器按平台包的 `os` / `cpu` 跳过别的平台, 没有 `postinstall`、不下载. 规格只要 `os` / `cpu`, 没写 `libc`:
   Linux 包是 glibc 2.39 的构建, musl 系统上装得上但起不来, acde 查版本时报「will not start」.
+- **平台包** 另有 `preferUnplugged: true` (yarn PnP 也把二进制解出来); 所有包都带 `LICENSE`、`publishConfig.access: public`.
+- **压缩包**: `scripts/release/tarball.ts` 自己写 ustar + gzip, 和 `npm pack` 一样是 `package/` 布局, 文件名也同 `npm pack` (`dopame-acdev-win-linux-x64-<版本>.tgz`).
+  二进制和 `bin/acde-cli.js` 权限 755、其余 644, 属主 0, 时间固定, 同样的输入得到同样的字节; 长路径用 ustar 的 prefix 字段.
 
 ### 组装、检查、发布
 
 - **`dist.ts --npm <目录>`**: 把检查过的 `lib/acdev` 暂存树 (打包、混淆、`shipLeaks` 之后) 拷进目录, 加上 `bin/acde-cli.js`, 写 npm 用的 `package.json`
   (`published()` 加 `bin` 和 `optionalDependencies`, 没有 `private`). 源码里的 `npm/package.json` 不变, 检出照旧没有平台包 (`Finder.place` 认检出).
   目录非空且不是 acde 包时拒绝. 还没带 SDK: `Sdk.dir()` 只认安装器的 `lib/` 布局或 `file:` 依赖, 从 npm 装的 acde 跑 `new` / `check` 要等 SDK 上 npm (#17 第 3 节「SDK published on npm」).
+- **`scripts/release/npm-packages.ts --version V --built DIR --acde DIR --out DIR [--placeholders]`**: `--built` 是 `build-target.sh` 的输出
+  (`<triple>/acdev-win[.exe]`、`acdevtool[.exe]`、`acdev-vm[.exe]`, `vm/acdev-vm-<arch>`), 平台键对 triple 见文件里的 `TARGETS`. 缺一个程序就失败.
+  `--out` 里只许有这次的包. `--placeholders` 是演练: 缺的程序换成一个打印 `ACDEV-RELEASE-PLACEHOLDER` 并退出 1 的脚本, 输出里逐个标 `PLACEHOLDER`.
 
 ## 发布工作流 (`.github/workflows/release.yaml`)
 

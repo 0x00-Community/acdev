@@ -23,6 +23,7 @@
     "src",
     "test",
     "scripts",
+    "../scripts/release",
     "launcher.mjs",
     "bin"
   ],

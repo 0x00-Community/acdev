@@ -34,4 +34,5 @@
 - `acde -v [--acdev-win P] [--acdev-vm P]`: 每种一行, 找到的打版本行加路径和来源, 找不到的打原因和修法.
 
 测试: `test/binaries/` 用假二进制 (`fake.ts` 写一个打指定版本行的脚本) 测找、查、缓存和表; `test/commands/binaries.test.ts` 黑盒跑 CLI: 协议不符时只被问了 `--version`、没被叫去 `serve`、没构建;
-缺的时候只提缺的那种; 第二次不再问. 平台包的真实布局 (全局 npm、工程依赖、npx) 只在 `Finder` 的单元测试里用假目录测, 装真包要等发布.
+缺的时候只提缺的那种; 第二次不再问. 平台包的布局 (全局 npm、工程依赖、npx) 在 `Finder` 的单元测试里用假目录测; `test/release/npm-packages.test.ts`
+把发版组装出的包解成 `node_modules`, 查 `Finder` 和伞包的 `index.js` 找到同一个二进制.
