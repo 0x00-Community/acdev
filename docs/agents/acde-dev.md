@@ -73,8 +73,8 @@
   和 libacde `docs/agents/dev/dev-ipc.md`. 宿主窗口的桌面会话里 `acdev console` 不带 `--web` 只读桌面的日志 (`PageLogs.read` 只在客户机里合并各页面),
   应用的 build 条目要 `--web <应用>` 看.
 - **后端的调试器** (`--inspect-backend[=PORT]`, `DevSession.inspectPort`): 运行时给后端的环境从零建 (libacde `docs/agents/web/backend.md`), 开发者终端里的
-  `BUN_INSPECT` / `NODE_OPTIONS` 到不了后端, 所以由 acdev dev 显式要: 给运行时设 `ACDE_INSPECT_BACKEND=<端口>` (不带端口是 0, 系统挑空闲端口), 没给这个选项时
-  删掉继承来的同名变量, 打开它的只有这个选项; 运行时的启动器在后端的 bun / node 后面加 `--inspect=127.0.0.1:<端口>` (两边同一个写法).
+  `BUN_INSPECT` / `NODE_OPTIONS` 到不了后端, 所以由 acdev dev 显式要: 给 `serve` 加 `--inspect-backend <端口>` (不带端口是 0, 系统挑空闲端口), 打开它的只有这个选项;
+  运行时的启动器在后端的 bun / node 后面加 `--inspect=127.0.0.1:<端口>` (两边同一个写法).
   - 端口: 给定端口只能用在单应用会话 (`target.kind === 'app'`, 一个窗口一个实例, 只有一个后端); 有桌面的会话里应用各有后端, 装着的应用也会被打开,
     acdev 数不清有几个, 所以 `DevSession.inspectRefusal` 在起运行时之前拒绝, 退出 1, 叫人去掉端口. 端口被占时 bun / node 照样起后端, 只是没有调试器, 自己打一行原因.
   - 地址: 后端自己宣布 (Bun 是 `Listening:` 下的 `ws://…` 和 `Inspect in browser:` 下的 `https://debug.bun.sh/#…`, Node 是 `Debugger listening on ws://…`),
