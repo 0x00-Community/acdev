@@ -36,7 +36,7 @@ dev 只多了改动后自动重建刷新和调试接口；“装好后的样子�
 （`Project.build` 报 `acdev: <命令>: --out <绝对路径>: a directory that does not hold the project …`，命令取 `BuildOptions.command`，
 `acdev dev` 不传时按 `dev` 选项算 `dev` 或 `build`）。
 构建先写进旁边的 `<out>.next` (`Project.stage`)，产物的检查 (`BuildOptions.verify`，`AppPackage.check`) 也在那里做，都成功后才删掉旧的 `out` 再改名过去；
-失败时删掉 `<out>.next`，`out` 原样留着上一次好的构建 (运行时经 `ACDE_PATH` 读它: 失败后新开的窗口、重载、重起的后端照样能用)。放在旁边而不是系统临时目录:
+失败时删掉 `<out>.next`，`out` 原样留着上一次好的构建 (运行时经 `--package-dir` 读它: 失败后新开的窗口、重载、重起的后端照样能用)。放在旁边而不是系统临时目录:
 source map 里的来源是相对输出文件的路径，同一层才不变，改名也不会跨设备。`acdev dev` 的监听把 `<out>.next` 和 `out` 一样跳过 (`DevSession.output`)。
 构建中途被杀时 `<out>.next` 留到下一次构建开头再删。
 框架的产物 (`Frameworks` 的 `Output.web`、`Output.server.dir`) 在构建的临时目录里时 (`mkdtemp`, 系统临时目录), `Project.#place` 把它改名搬进 `<out>.next`,

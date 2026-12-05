@@ -44,6 +44,7 @@ export interface DevOptions {
   readonly lock?: boolean
   readonly test?: boolean
   readonly inspectBackend?: number
+  readonly settings?: readonly string[]
   readonly binary: Pick<Checked, 'path' | 'level' | 'minLevel'>
 }
 
@@ -128,6 +129,7 @@ export class DevSession {
   readonly #lock: boolean
   readonly #test: boolean
   readonly #inspectBackend: number | undefined
+  readonly #settings: readonly string[]
   readonly #endpoint = DevClient.endpoint()
   #link: DevClient | null = null
   readonly #dirty = new Set<Unit>()
@@ -163,6 +165,7 @@ export class DevSession {
     }
     this.#test = options.test === true
     this.#inspectBackend = options.inspectBackend
+    this.#settings = options.settings ?? []
   }
 
   get multiple(): boolean {
@@ -315,18 +318,17 @@ export class DevSession {
     const runtime: Running = { child: null, running: false, stopping: false }
     let places: Places | null = null
     try {
-      places = DevSession.places()
+      places = DevSession.places(this.#settings.includes('--memory-storage'))
       const packageDirs = [...new Set(this.#units.map((u) => u.built!.dir))]
       const what = this.#units.map((u) => `${u.pkg.name} (${u.built!.dir})`).join(', ')
       const headless = this.#headless ? ' (headless)' : ''
       console.log(`acde: dev ${target.kind} ${target.id}${headless}: ${what}; rebuilding and reloading on change`)
       if (!places.temporary) console.log(`acde: Documents, Downloads and the other shared places are folders in ${places.dir}; they stay between sessions`)
       const env: NodeJS.ProcessEnv = { ...Serve.env(process.env), ...DevSession.placesEnv(places.dir) }
-      const { argv, warnings } = Serve.args({
-        target, packageDirs, dev: this.#endpoint, headless: this.#headless, places: places.dir, backendRuntime: Runtime.bun ? 'bun' : 'node',
-        ...(this.#inspectBackend !== undefined && { inspectBackend: this.#inspectBackend }),
-      }, process.env)
-      for (const warning of warnings) console.error(`acde: warning: ${warning}`)
+      const argv = Serve.args({
+        target, packageDirs, settings: this.#settings, dev: this.#endpoint, headless: this.#headless, places: places.dir,
+        backendRuntime: Runtime.bun ? 'bun' : 'node', ...(this.#inspectBackend !== undefined && { inspectBackend: this.#inspectBackend }),
+      })
       let interrupted = 0
       let counted = -Infinity
       signals.push(['SIGINT', () => {
@@ -402,8 +404,7 @@ export class DevSession {
 
   static readonly PLACES = { desktop: 'DESKTOP', documents: 'DOCUMENTS', downloads: 'DOWNLOAD', music: 'MUSIC', pictures: 'PICTURES', videos: 'VIDEOS' }
 
-  static places(env: NodeJS.ProcessEnv = process.env): Places {
-    const temporary = env['ACDE_STORAGE'] === ''
+  static places(temporary: boolean, env: NodeJS.ProcessEnv = process.env): Places {
     const data = env['XDG_DATA_HOME']
     const dir = temporary
       ? mkdtempSync(join(tmpdir(), 'acdev-places-'))

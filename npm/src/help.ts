@@ -1,4 +1,5 @@
 import { Color, type Palette } from './color.ts'
+import { Settings } from './session/settings.ts'
 
 export interface HelpOption {
   readonly flag: string
@@ -28,6 +29,8 @@ const ACDEV_WIN: HelpOption = {
   about: 'The acdev-win binary to run, such as a build of your own (default: this platform\'s @dopame/acdev-win package; '
     + 'its version must be acde\'s, and one given here must speak acde\'s protocol)',
 }
+
+const RUNTIME: readonly HelpOption[] = Settings.RUNTIME.map((setting) => ({ flag: Settings.usage(setting), about: setting.about }))
 
 const ACDEV_VM: HelpOption = {
   flag: '--acdev-vm PATH',
@@ -138,6 +141,7 @@ export class Help {
           'Builds, runs in acdev-win, and rebuilds and reloads what changed. One project: its desktop or app. '
             + 'Several projects or --desktop: all in that desktop (default: the desktop project among them, '
             + 'else dopame).',
+          'The runtime settings, from --package-dir on, go to acdev-win as they are; acde reads no environment variable of its own.',
         ],
         options: [
           { flag: '--headless', about: 'No host window (machines without a display, CI)' },
@@ -157,8 +161,12 @@ export class Help {
           },
           { flag: '--lock', about: 'Open the lock page of the desktop project alone, with a stand-in acde:lock (see the lock page checks)' },
           ACDEV_WIN,
+          ...RUNTIME,
         ],
-        examples: ['acde dev', 'acde dev --headless', 'acde dev ./app ./desk', 'acde dev --inspect-backend=9229'],
+        examples: [
+          'acde dev', 'acde dev --headless', 'acde dev ./app ./desk', 'acde dev --inspect-backend=9229',
+          'acde dev --size 1280x800 --color-scheme dark --memory-storage',
+        ],
       },
       {
         name: 'test',

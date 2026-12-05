@@ -12,13 +12,14 @@ const SKIPPED = new Set(['node_modules', 'dist', 'target'])
 const OURS = /\b(?:ACDEV?_[A-Z0-9_]*[A-Z0-9]|OVMF_(?:CODE|VARS))\b/g
 const READS = /(?:process\.env|Bun\.env)(?:\[\s*['"`]|\.)(ACDEV?_[A-Z0-9_]+)/g
 
-type Why = 'vm' | 'backend' | 'electron' | 'define' | 'script-local' | 'test-gate' | 'pending'
+type Why = 'vm' | 'backend' | 'electron' | 'define' | 'script-local' | 'test-gate' | 'retired' | 'pending'
 
 interface Allowed {
   readonly why: Why
   readonly files: readonly string[]
 }
 
+const RETIRED = 'npm/src/env/retired.ts'
 const vm = (...files: string[]): Allowed => ({ why: 'vm', files })
 const pending = (...files: string[]): Allowed => ({ why: 'pending', files })
 
@@ -74,18 +75,15 @@ const ALLOWED: Readonly<Record<string, Allowed>> = {
   ACDEV_VM: pending('npm/src/help.ts'),
   ACDEV_WIN: pending('npm/src/e2e/settings.ts', 'npm/src/help.ts'),
   ACDE_MS: pending('npm/src/doctor.ts'),
-  ACDEV_JS_DIR: pending('npm/src/session/serve.ts'),
   ...Object.fromEntries([
-    'ACDE_AUDIO', 'ACDE_CANVAS_MAX_COMMANDS', 'ACDE_CAPTURE', 'ACDE_CODE_CACHE', 'ACDE_CODE_CACHE_DIR', 'ACDE_DEBUG_DIR',
-    'ACDE_FRAME_STYLE', 'ACDE_GPU_CACHE_DIR', 'ACDE_HEADLESS', 'ACDE_HOST_DUMP', 'ACDE_HOST_FAULT', 'ACDE_HUD', 'ACDE_NO_VSYNC',
-    'ACDE_PAINT_VERIFY', 'ACDE_PATH', 'ACDE_PROFILE_DIR', 'ACDE_PROFILE_SECONDS', 'ACDE_SCALE', 'ACDE_WEB_FPS',
-  ].map((name) => [name, pending('npm/src/session/serve.ts')])),
-  ACDE_COLOR_SCHEME: pending('npm/src/e2e/index.ts', 'npm/src/session/serve.ts'),
-  ACDE_SIZE: pending('npm/src/e2e/index.ts', 'npm/src/session/serve.ts'),
-  ACDE_STORAGE: pending('npm/src/dev.ts', 'npm/src/e2e/index.ts', 'npm/src/session/serve.ts', 'npm/src/uninstall.ts'),
-  ACDE_GPU_ALLOW_CPU: pending('.github/workflows/test.yaml', 'npm/src/session/serve.ts'),
+    'ACDE_AUDIO', 'ACDE_CANVAS_MAX_COMMANDS', 'ACDE_CAPTURE', 'ACDE_CODE_CACHE', 'ACDE_CODE_CACHE_DIR', 'ACDE_COLOR_SCHEME',
+    'ACDE_DEBUG_DIR', 'ACDE_FRAME_STYLE', 'ACDE_GPU_CACHE_DIR', 'ACDE_HEADLESS', 'ACDE_HOST_DUMP', 'ACDE_HOST_FAULT', 'ACDE_HUD',
+    'ACDE_NO_VSYNC', 'ACDE_PAINT_VERIFY', 'ACDE_PATH', 'ACDE_PROFILE_DIR', 'ACDE_PROFILE_SECONDS', 'ACDE_SCALE', 'ACDE_SIZE',
+    'ACDE_WEB_FPS', 'ACDEV_JS_DIR',
+  ].map((name) => [name, { why: 'retired', files: [RETIRED] } satisfies Allowed])),
+  ACDE_STORAGE: { why: 'retired', files: [RETIRED, 'npm/src/uninstall.ts'] },
+  ACDE_GPU_ALLOW_CPU: { why: 'retired', files: ['.github/workflows/test.yaml', RETIRED] },
   ACDE_TEST_DESKTOP: pending('npm/src/e2e/settings.ts'),
-  ACDEV_TEST_SESSION: pending('npm/src/session/sessions.ts'),
   ...Object.fromEntries(['DIRS', 'FILE', 'GUEST_HOME', 'HEADLESS', 'MARKS', 'OUT', 'PATTERN', 'RESULTS', 'RETRIES', 'TIMEOUT',
     'TRACE', 'UPDATE', 'VIDEO', 'ACDEV_WIN'].map((name) => [`ACDEV_TEST_${name}`, pending('npm/src/e2e/settings.ts')])),
 }

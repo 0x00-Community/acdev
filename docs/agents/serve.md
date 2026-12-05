@@ -79,7 +79,7 @@ acdev-win --version
 
 二进制在运行路径上不读我们自己的环境变量 (`ACDE_*` / `ACDEV_*`), 由 `npm/test/host/serve.test.ts` 守着: 一项总跑, 查 `src/` 和 `crates/hostwin/src` 测试以外的代码里没有 `"ACDE_…"` / `"ACDEV_…"` 字面量; 有真的二进制时 (`ACDEV_HOST_E2E=1`) 再把一堆互相矛盾的 `ACDE_*` 放进环境起 `serve --headless --size 800x600`, 就绪行必须照参数 (800x600、没有 `dev`、没有 CDP)。libacde 里按环境读的代码只在 `Settings::from_env` (给 acdes 用), `acdev-win` 先 `give` 了就走不到。还读的只有系统和生态的: `HOME`、`PATH`、`XDG_*` (含共享位置的 `XDG_<名>_DIR`)、`TMPDIR`、`DISPLAY` / `WAYLAND_DISPLAY`、`LANG` / `LC_*` / `LANGUAGE`、代理变量、`RUST_LOG` (没给 `--log` 时)、`MESA_D3D12_DEFAULT_ADAPTER_NAME`、wgpu 自己的 `WGPU_*`。
 
-运行时给子进程设的变量不归这条规则管 (#17 第 5 节「Between parent and child」说的是 acde 起二进制; 后端怎么拿身份是 #29 / `acde:backend` 的 `info`), 现在照旧:
+运行时给子进程设的变量不归这条规则管 (#17 第 5 节「Between parent and child」说的是 acde 起二进制), 现在照旧; 换成参数或 `acde:backend` 的 `info` 要改 libacde (它建后端的环境) 和 `npm/src/session/` 里读它们的 preload, 两边一起改:
 
 - 应用后端: `ACDE_APP_ID`、`ACDE_APP_DATA`、`ACDE_APP_SOCKETS`、`ACDE_APP_CHANNEL`、`ACDE_APP_CONTROL`、`ACDE_APP_CALLS`、`ACDE_PLACES`、`PORT`、`NODE_ENV`、代理变量。
 - 桌面后端: `ACDE_DEV`、`ACDE_STORAGE`、`ACDE_MANAGER=stdio`。
@@ -91,7 +91,8 @@ macOS 通知以前经环境变量 `ACDE_NOTIFY_*` 把文字交给 `osascript`, �
 
 `acdev dev` 起 `acdev-win serve --control-fd 3 --app|--desktop|--lock … --package-dir <构建目录>… --dev <端点> --places <目录> --backend-runtime bun|node [--headless] [--inspect-backend N]`,
 `stdio` 第 4 项是管道, 读到那一行 (`Serve.ready`) 才连 dev IPC (以前是轮询端点)。给它的环境里去掉了所有 `ACDE_*` / `ACDEV_*`。
-用户还在用的运行时环境变量 (`ACDE_PATH`、`ACDE_SIZE`、`ACDE_STORAGE`、`ACDE_HUD`、`ACDE_GPU_ALLOW_CPU` …) 由 `acdev dev` 读, 换成上表的参数 (`Serve.FROM_ENV`); 运行时不收的值 (`ACDE_SCALE=9`) 带一行 warning 丢掉。这层转换是 CLI 自己读环境, 留到 #29 改成 `acdev` 的参数。
+上表的运行时设置 (除 `--gpu-allow-cpu`、`--log` 和交给启动器的几项) 也是 `acde dev` 自己的同名参数 (`npm/src/session/settings.ts` 的 `Settings.RUNTIME`),
+JS 这边先验值、把目录换成绝对路径, 再原样接在构建结果后面; acde 不读环境变量, 见 `acde-dev.md`。
 
 ## macOS 应用包 (`src/bundle.rs`)
 

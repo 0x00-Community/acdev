@@ -83,7 +83,7 @@ describe('acde dev with a stand-in acdert', () => {
     'a plain acde dev starts beside it and the tools in the project pick the plain one', async () => {
     const base = tmp()
     const alpha = project(join(base, 'alpha'), { type: 'app', id: 'alpha' })
-    const tested = start([alpha, '--headless', '--force'], base, { ACDEV_TEST_SESSION: '1' })
+    const tested = start([alpha, '--headless', '--force', '--test-session'], base)
     try {
       await until('the session file of the test', () => existsSync(tested.file))
       const marked = JSON.parse(readFileSync(tested.file, 'utf8')) as Session

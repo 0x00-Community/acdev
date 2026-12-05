@@ -22,11 +22,10 @@ export function start(args: string[], cwd: string, extra: Record<string, string>
   const acdert = fakeAcdert(root)
   writeFileSync(log, '')
   const vars = {
-    TMPDIR: root, XDG_RUNTIME_DIR: root, XDG_CACHE_HOME: join(root, 'cache'), FAKE_ACDERT_LOG: log,
-    ACDE_PATH: '/inherited', ...extra,
+    TMPDIR: root, XDG_RUNTIME_DIR: root, XDG_CACHE_HOME: join(root, 'cache'), FAKE_ACDERT_LOG: log, ...extra,
   }
   const childEnv = env(vars)
-  const child = Bun.spawn([process.execPath, CLI, 'dev', '--acdev-win', acdert, ...args], {
+  const child = Bun.spawn([process.execPath, CLI, 'dev', '--acdev-win', acdert, '--package-dir', '/inherited', ...args], {
     cwd, env: childEnv, stdout: 'pipe', stderr: 'pipe',
   })
   const out = (dir: string) => devOut(dir, { platform: process.platform, env: childEnv, home: homedir() })

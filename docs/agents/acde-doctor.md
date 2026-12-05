@@ -28,8 +28,7 @@
 `acde doctor: N errors, M warnings` / `no errors, M warnings` / `everything acde needs is here`; `--json` 是 `{ok, checks: [{id, title, status, summary, fix?}]}`.
 
 - **运行时自检** (`Doctor.selfCheck`): `display` (`runtime.display`, 只在 Linux): `WAYLAND_DISPLAY` / `DISPLAY` 都没有是警告, fix 是 `acde dev --headless` 或在图形会话里跑.
-  `gpu` (`runtime.gpu`): 起一个普通的 `acdev-win serve --headless --control-fd 3`, 带上 `acde dev` 也会从环境换成的参数 (`Serve.args`, 如 `ACDE_GPU_ALLOW_CPU=1` 的 `--gpu-allow-cpu`;
-  不加 doctor 专用参数), 读它就绪时那一行的 `gpu` (见 `serve.md`「控制描述符」), 读完就结束它. `ready: false` 时它的 `error` 是错误内容, 没写那一行就退出时是错误
+  `gpu` (`runtime.gpu`): 起一个普通的 `acdev-win serve --headless --control-fd 3` (`Serve.args`; 不读环境, 不加 doctor 专用参数), 读它就绪时那一行的 `gpu` (见 `serve.md`「控制描述符」), 读完就结束它. `ready: false` 时它的 `error` 是错误内容, 没写那一行就退出时是错误
   (带 stderr 最后一行), 60 s 没写也是错误. 不画一帧回读像素: 就绪意味着这块 GPU 上已经建好了窗口 (或 headless 的屏) 和合成器, 而且设备过了渲染器的门槛 (#46 起).
   `Doctor.gpuCheck` 只读就绪行, 不自己定门槛 (门槛在 libacde 的 `Capacity::VELLO`, 就绪行各项见 `serve.md`「控制描述符」):
   - `ready: false` 是错误, 内容是它的 `error` (没有驱动、或驱动给的不够渲染器用: `… vello cannot draw on it: 4 storage buffers per shader stage, vello needs 8`;

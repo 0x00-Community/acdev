@@ -50,7 +50,7 @@ class Acde {
   static launch(options?: {
     dirs?: string[]; desktop?: string; app?: string; out?: string
     cwd?: string; env?: Record<string, string>; headless?: boolean
-    timeout?: number; startTimeout?: number; force?: boolean
+    timeout?: number; startTimeout?: number; force?: boolean; acdevWin?: string; args?: string[]
   }): Promise<Acde>
   static attach(options?: { session?: number; cwd?: string; env?: Record<string, string>; timeout?: number }): Promise<Acde>
 
@@ -114,7 +114,7 @@ interface ActResult {
 }
 ```
 
-- `launch` starts an `acde dev` session on the project's own runtime (Bun or Node.js) and waits until the windows of all pages have appeared, or an approval prompt waits (`startTimeout`, 120 seconds by default). With `force`, it starts even when another `acde dev` runs the project (`acde dev --force`); without it, that case is an error. When the session does not start, it ends that `acde dev` and throws a `LaunchError` (an `Error`, exported by `acde/driver`). Its message says how far the start got and ends with the last 40 lines of the output of `acde dev`; `logs` holds the whole output (`error.logs.tail(5000).text`), and `phase` is:
+- `launch` starts an `acde dev` session on the project's own runtime (Bun or Node.js) and waits until the windows of all pages have appeared, or an approval prompt waits (`startTimeout`, 120 seconds by default). With `force`, it starts even when another `acde dev` runs the project (`acde dev --force`); without it, that case is an error. `acdevWin` is `acde dev --acdev-win`; `args` are more `acde dev` arguments, such as the runtime settings (`['--size', '1280x800', '--fake-capture']`). `env` adds variables to the environment of `acde dev`, which starts without any `ACDE_*` / `ACDEV_*` variable. When the session does not start, it ends that `acde dev` and throws a `LaunchError` (an `Error`, exported by `acde/driver`). Its message says how far the start got and ends with the last 40 lines of the output of `acde dev`; `logs` holds the whole output (`error.logs.tail(5000).text`), and `phase` is:
   - `'exited'`: `acde dev exited (1) before it was ready:`; `code` is the exit code (`null` in the other phases).
   - `'session'`: `acde dev (pid 4242) did not register a session within 120 s in <dir>`, then the line `no session yet: its build did not finish, or acdev-win did not start listening; last output:`.
   - `'window'`: `acde dev did not start within 120 s:`, then the line `acdev-win runs and answers, but no window appeared (pages: 0, windows: 0) and no approval prompt waits; last output:`.

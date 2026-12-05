@@ -55,7 +55,7 @@ Files and folders dropped into a window arrive the standard way: `dataTransfer.f
 - In an app that does not declare the capability, the query answers `denied` and `getUserMedia()` rejects with `NotAllowedError`, without a prompt.
 - Constraints are judged first: a request that no device can meet rejects with `OverconstrainedError` and asks nobody.
 - `enumerateDevices()` lists one entry without a label for a kind that is not allowed yet.
-- To try a page without a real camera or microphone, start the session with `ACDE_CAPTURE=fake`: the devices are then `Fake camera` and `Fake microphone`.
+- To try a page without a real camera or microphone, start the session with `acde dev --fake-capture`: the devices are then `Fake camera` and `Fake microphone`.
 
 ## Rendering and canvas
 

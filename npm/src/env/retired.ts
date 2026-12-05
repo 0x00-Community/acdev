@@ -1,0 +1,51 @@
+import type { Env } from '../session/sockets.ts'
+
+export interface Retired {
+  readonly name: string
+  readonly commands: readonly string[] | null
+  readonly instead: string
+}
+
+const DEV = ['dev']
+
+const setting = (name: string, flag: string, value = ''): Retired =>
+  ({ name, commands: DEV, instead: `pass --${flag}${value ? ` ${value}` : ''}` })
+
+export class RetiredEnv {
+  static readonly LIST: readonly Retired[] = [
+    setting('ACDE_PATH', 'package-dir', 'DIR (once for each directory)'),
+    setting('ACDE_HEADLESS', 'headless'),
+    setting('ACDE_SIZE', 'size', 'WxH'),
+    setting('ACDE_SCALE', 'scale', 'N'),
+    { name: 'ACDE_STORAGE', commands: DEV, instead: 'pass --storage DIR, or --memory-storage for what the empty value did' },
+    setting('ACDE_COLOR_SCHEME', 'color-scheme', 'light|dark'),
+    setting('ACDE_FRAME_STYLE', 'frame-style', 'mac|windows'),
+    setting('ACDE_AUDIO', 'null-audio'),
+    setting('ACDE_CAPTURE', 'fake-capture'),
+    setting('ACDE_HUD', 'hud'),
+    setting('ACDE_NO_VSYNC', 'no-vsync'),
+    setting('ACDE_HOST_DUMP', 'host-dump', 'DIR'),
+    setting('ACDE_HOST_FAULT', 'host-fault', 'FAULT[:MS]'),
+    setting('ACDE_GPU_CACHE_DIR', 'gpu-cache-dir', 'DIR'),
+    setting('ACDE_CODE_CACHE', 'no-code-cache'),
+    setting('ACDE_CODE_CACHE_DIR', 'code-cache-dir', 'DIR'),
+    setting('ACDE_PAINT_VERIFY', 'paint-verify'),
+    setting('ACDE_CANVAS_MAX_COMMANDS', 'canvas-max-commands', 'N'),
+    setting('ACDE_WEB_FPS', 'web-fps', 'N'),
+    setting('ACDE_PROFILE_DIR', 'profile-dir', 'DIR'),
+    setting('ACDE_PROFILE_SECONDS', 'profile-seconds', 'N'),
+    setting('ACDE_DEBUG_DIR', 'debug-dir', 'DIR'),
+    setting('ACDEV_JS_DIR', 'js-dir', 'DIR'),
+    {
+      name: 'ACDE_GPU_ALLOW_CPU',
+      commands: DEV,
+      instead: 'nothing to pass: acdev-win draws on a software adapter by itself when the machine has no GPU',
+    },
+  ]
+
+  static warnings(command: string, env: Env = process.env): string[] {
+    return RetiredEnv.LIST
+      .filter((retired) => env[retired.name] !== undefined && (retired.commands === null || retired.commands.includes(command)))
+      .map((retired) => `${retired.name} is set, but acde no longer reads it: ${retired.instead} (acde ${command} --help)`)
+  }
+}

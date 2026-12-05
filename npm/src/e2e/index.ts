@@ -11,7 +11,6 @@ import { Locator } from '../driver/locator.ts'
 import { Logs } from '../driver/logs.ts'
 import { Poll } from '../driver/poll.ts'
 import { Screenshots } from '../driver/screenshot.ts'
-import { Sessions } from '../session/sessions.ts'
 import { Video } from '../driver/video.ts'
 import { AppWindow } from '../driver/window.ts'
 import { E2e, type E2eSettings } from './settings.ts'
@@ -71,12 +70,10 @@ export class E2eRun {
       XDG_DATA_HOME: dir('data'),
       XDG_STATE_HOME: dir('state'),
       XDG_CACHE_HOME: dir('cache'),
-      ACDE_STORAGE: '',
-      ACDE_SIZE: E2e.SIZE,
-      ACDE_COLOR_SCHEME: 'light',
-      [Sessions.TEST_ENV]: '1',
     }
   }
+
+  static readonly ARGS: readonly string[] = ['--size', E2e.SIZE, '--color-scheme', 'light', '--memory-storage', '--test-session']
 
   static results(settings: E2eSettings, name: string): string {
     const file = settings.file ? [E2e.slug(settings.file.replace(/\.e2e\.[cm]?[jt]sx?$/, ''))] : []
@@ -161,6 +158,7 @@ export class E2eRun {
       startTimeout: E2eRun.startTimeout(timeout),
       force: true,
       ...(settings.acdevWin !== null && { acdevWin: settings.acdevWin }),
+      args: E2eRun.ARGS,
     })
   }
 

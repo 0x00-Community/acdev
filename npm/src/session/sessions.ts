@@ -51,7 +51,6 @@ export class Sessions {
   static readonly RETRY_MS = 50
   static readonly READS = 3
   static readonly PROBE_MS = 1_000
-  static readonly TEST_ENV = 'ACDEV_TEST_SESSION'
   static readonly VM = 'vm'
 
   static guest(started = Date.now()): Session {

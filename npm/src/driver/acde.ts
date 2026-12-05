@@ -8,6 +8,7 @@ import { cliEnv, cliFile, runtimes } from 'acde/launcher'
 import { DevClient } from '../session/ipc.ts'
 import { PackageManager } from '../pm.ts'
 import { Runtime, type Child } from '../session/runtime.ts'
+import { Serve } from '../session/serve.ts'
 import { Sessions, type Session } from '../session/sessions.ts'
 import { Logs, PageLogs } from './logs.ts'
 import type { ClockState } from './clock.ts'
@@ -130,8 +131,9 @@ export class Acde {
       ...(options.force ? ['--force'] : []),
       ...(options.acdevWin !== undefined ? ['--acdev-win', resolve(cwd, options.acdevWin)] : []),
       '--verbose',
+      ...(options.args ?? []),
     ]
-    const env = cliEnv(runtime, { ...process.env, ...options.env, ACDEV_FOLLOWED: '1' })
+    const env = cliEnv(runtime, { ...Serve.env(process.env), ...options.env, ACDEV_FOLLOWED: '1' })
     const child = Runtime.spawn(argv, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] })
     const logs = new Logs()
     logs.follow(child.process.stdout!, 'stdout')

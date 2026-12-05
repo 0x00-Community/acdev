@@ -404,22 +404,22 @@ Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20_000)
 describe('the shared places of acde dev', () => {
   test('are one folder per user that stays between sessions, with every place in it', () => {
     const data = tmp()
-    const first = DevSession.places({ XDG_DATA_HOME: data })
+    const first = DevSession.places(false, { XDG_DATA_HOME: data })
     expect(first).toEqual({ dir: join(data, 'acdev', 'places'), temporary: false })
     writeFileSync(join(first.dir, 'documents', 'note.md'), 'kept')
-    const again = DevSession.places({ XDG_DATA_HOME: data })
+    const again = DevSession.places(false, { XDG_DATA_HOME: data })
     expect(again.dir).toBe(first.dir)
     expect(readFileSync(join(again.dir, 'documents', 'note.md'), 'utf8')).toBe('kept')
     for (const name of Object.keys(DevSession.PLACES)) expect(statSync(join(again.dir, name)).isDirectory()).toBe(true)
     if (!WINDOWS) expect(statSync(first.dir).mode & 0o777).toBe(0o700)
     const home = tmp()
-    expect(DevSession.places({ HOME: home }).dir).toBe(join(home, '.local', 'share', 'acdev', 'places'))
+    expect(DevSession.places(false, { HOME: home }).dir).toBe(join(home, '.local', 'share', 'acdev', 'places'))
   })
 
-  test('with ACDE_STORAGE empty (acde test, an agent session) each session gets empty ones of its own', () => {
+  test('with --memory-storage (acde test, an agent session) each session gets empty ones of its own', () => {
     const data = tmp()
-    const one = DevSession.places({ XDG_DATA_HOME: data, ACDE_STORAGE: '' })
-    const two = DevSession.places({ XDG_DATA_HOME: data, ACDE_STORAGE: '' })
+    const one = DevSession.places(true, { XDG_DATA_HOME: data })
+    const two = DevSession.places(true, { XDG_DATA_HOME: data })
     expect(one.temporary && two.temporary).toBe(true)
     expect(one.dir).not.toBe(two.dir)
     expect(one.dir.startsWith(join(data, 'acdev'))).toBe(false)

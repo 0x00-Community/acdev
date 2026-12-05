@@ -22,15 +22,21 @@
   那边加了每次启动都打的行, 要加进 `LIFECYCLE`. `--verbose` 时 stderr 直接继承, 什么都不丢 (带 `--inspect-backend` 时仍经管道, 全部照转, 只为认出调试地址). driver (`Acde.launch`, MCP 的 `start`、`acdev test`)
   总带 `--verbose`, 日志照旧完整.
 - 参数 (`src/session/serve.ts`): `acdev-win serve --control-fd 3 --app|--desktop|--lock <id> --package-dir <每个构建结果> --dev <端点> --places <目录>
-  --backend-runtime bun|node`, `--headless` 时加 `--headless`, `--inspect-backend` 时加 `--inspect-backend N`. 环境里去掉所有 `ACDE_*` / `ACDEV_*`;
-  开发者还设着的运行时变量 (`ACDE_PATH` 接在构建结果后面、`ACDE_SIZE`、`ACDE_STORAGE`、`ACDE_HUD`、`ACDE_GPU_ALLOW_CPU` …) 由 acdev dev 读, 换成对应参数 (`Serve.FROM_ENV`),
-  不合法的值打一行 warning 丢掉 (#29 再把这些换成 `acdev` 自己的参数).
+  --backend-runtime bun|node`, `--headless` 时加 `--headless`, `--inspect-backend` 时加 `--inspect-backend N`. 环境里去掉所有 `ACDE_*` / `ACDEV_*`.
+- 运行时设置 (`src/session/settings.ts` 的 `Settings.RUNTIME`): `acde dev` 自己的参数, 名字和 `serve` 的一样 (`--package-dir` 可多次、`--size`、`--storage` /
+  `--memory-storage`、`--color-scheme`、`--fake-capture`、`--hud` …, 对照见 `serve.md` 的表), 照表的顺序原样接在构建结果的 `--package-dir` 后面交给 `serve`.
+  `Settings.argv` 先在 JS 这边验值 (`serve` 会拒的一律在构建前拒, 一行 `acde: dev: --scale 9: a scale from 0.5 to 4 (acde dev --help)`, 退出 1), 目录按当前目录
+  换成绝对路径 (`acde test` 的子进程在工程目录里跑, 相对路径不能留给它). `--gpu-allow-cpu` 不在表里: 只有 acdes 会话的设备读它, acdev-win 的宿主窗口
+  只有软件适配器时自己就用. 这张表也是帮助 (`help.ts` 的 `RUNTIME`) 和命令行声明 (`Cli.SPECS.dev`) 的来源.
+- 不读环境: 以前 acdev dev 读来换成参数的 `ACDE_*` 现在一个都不读; 还设着时 `src/env/retired.ts` (`RetiredEnv`) 按命令打一行 warning 指明对应参数
+  (`acde: warning: ACDE_SIZE is set, but acde no longer reads it: pass --size WxH (acde dev --help)`), 照常往下跑. 拒绝而不忽略会让留着旧变量的脚本
+  和 CI 起不来, 所以只提示.
 - 就绪: `stdio` 第 4 项是管道 (fd 3), 读到 `acdev-win` 写的那一行 JSON (`Serve.ready`) 才连 `dev` 端点; `ready: false` 时把 `error` 打出来,
   没写就退出时照旧按退出码处理. 10 s 还没那一行时提示一次. 以前是每 50 ms 试连端点.
 - 锁屏页预览 (`--lock`): 对一个桌面工程起 `<运行时> lock <桌面 id>`, 单应用启动器单独打开清单 `lock` 写的页面, 页面拿到的 `acde:lock` 是
   启动器的假实现 (`js/launcher/src/app/lock.ts`): 固定用户、头像 null; `right-password` 解锁, `wrong-password` 回 auth (403), `busy-password` 回 busy (409),
   `throttled-password` 回 throttled (429, `retryAfter` 3), 别的密码回 auth. 约定与 dopame `docs/agents/verify.md` 的锁屏页无头检查一致.
-- 共享位置: `DevSession.places` 给 `$XDG_DATA_HOME/acdev/places` (没设时 `~/.local/share/acdev/places`), 下有 desktop、documents、downloads、music、pictures、videos, 每个用户一份、各会话共用、会话之间留着 (同网页存储: 应用写的文稿重启后还在). `ACDE_STORAGE` 设成空 (`acdev test` 的每个测试、给 Agent 的会话) 时照旧在系统临时目录建 `acdev-places-*`, 会话结束时删掉. 启动时打印用的是哪个目录. 经 `XDG_<名>_DIR` 交给运行时 (运行时找公共位置先看这些变量, Windows 也一样), 另传 `--places <目录>` 让启动器按清单 `fs.roots` 授予这些位置; 应用碰不到本机真实的文档、下载等. 应用私有目录仍是运行时的 `$XDG_DATA_HOME/acde/files/<应用 id>`.
+- 共享位置: `DevSession.places` 给 `$XDG_DATA_HOME/acdev/places` (没设时 `~/.local/share/acdev/places`), 下有 desktop、documents、downloads、music、pictures、videos, 每个用户一份、各会话共用、会话之间留着 (同网页存储: 应用写的文稿重启后还在). 带 `--memory-storage` (`acdev test` 的每个测试、给 Agent 的会话) 时照旧在系统临时目录建 `acdev-places-*`, 会话结束时删掉. 启动时打印用的是哪个目录. 经 `XDG_<名>_DIR` 交给运行时 (运行时找公共位置先看这些变量, Windows 也一样), 另传 `--places <目录>` 让启动器按清单 `fs.roots` 授予这些位置; 应用碰不到本机真实的文档、下载等. 应用私有目录仍是运行时的 `$XDG_DATA_HOME/acde/files/<应用 id>`.
 - 没有显示 (`Runtime.noDisplay`: Linux 上 `WAYLAND_DISPLAY` 和 `DISPLAY` 都没有): 不带 `--headless` 的 `acdev dev` 和 `acdev test --headed`
   在构建前就报 `no display here (no WAYLAND_DISPLAY or DISPLAY): run acdev dev --headless` (test 说去掉 `--headed`) 并退出 1; 否则 acdev runtime 只报
   `acde_shell registry … Connection reset by peer` 和 libseat 的错. 不带 `--headless` 的 acdev runtime 非零退出 (不是信号, 码 < 128) 时
@@ -74,9 +80,9 @@
   - 不变量的例外: 后端平时没有 TCP 监听; 这个调试端口是唯一的例外, 只在 `127.0.0.1`, 只在带这个选项的 acdev dev 会话里 (运行时只在开发模式下认这个变量).
 - **同时开有窗口和无头的两个会话**: dev socket (`<会话目录>/<pid>.sock`)、会话文件、后端的 socket 目录 (运行时按自己的 pid 分) 和 DevTools 端口
   (`127.0.0.1` 上系统挑的) 各自独立; 截图、调试工具、热重载在无头会话里走同一条 dev IPC, 和有窗口的一样. 同一个工程目录第二个 `acdev dev` 要
-  `--force` (一个工程一个会话, 见下). 两个运行时共用的是用户目录下的状态: 网页存储 `$XDG_DATA_HOME/acde/storage` (`ACDE_STORAGE` 改根目录)、
+  `--force` (一个工程一个会话, 见下). 两个运行时共用的是用户目录下的状态: 网页存储 `$XDG_DATA_HOME/acde/storage` (`--storage` 改根目录)、
   窗口位置 `$XDG_STATE_HOME/acde/windows.json`、文件夹授权 `$XDG_STATE_HOME/acde/grants/`、批准决定 `$XDG_CONFIG_HOME/acde/permissions.json`
-  (不看 `ACDE_STORAGE`), 会互相改写. 给 agent 的那个会话照 `acdev test` 的做法 (`E2eRun.env`) 设 `ACDE_STORAGE=` (空: 前三样只在内存),
+  (不看 `--storage`), 会互相改写. 给 agent 的那个会话照 `acdev test` 的做法 (`E2eRun.ARGS`) 带 `--memory-storage` (前三样只在内存),
   要连批准决定也分开再设自己的 `XDG_CONFIG_HOME`. 推荐用户的有窗口会话跑主检出, agent 的无头会话跑各自的工作树: 目录不同就不用 `--force`,
   监听互不触发, 半成品也不会出现在用户屏幕上.
 - acdev runtime 退出 acdev 跟着退出 (退出码跟它; 有窗口的会话崩溃时重起, 见上), acdev 的连接断了 acdev runtime 也退出. SIGTERM / SIGHUP 转给 acdev runtime. SIGINT 和 SIGTERM 一样:
@@ -107,8 +113,8 @@
     被别的进程复用时会话文件留着; 所以连一下各自的 `endpoint` (`Sessions.answers`, 最多 `PROBE_MS` 1 s; 只连上就断开, 不发东西), `ECONNREFUSED` /
     `ENOENT` 算死, 用 `removeIfCurrent` 删掉它的会话文件, 连上、超时或别的错算活 (拿不准不删). 会话文件是连上 acdev runtime 之后才写的, 活着的会话总连得上.
   - `acdev test` 的会话 (`Acde.launch({force: true})`) 用自己的输出目录, 带 `--force`, 不认领 (`--workers` 时同一工程同时有几个); 它们还是**测试会话**:
-    `E2eRun.env` 设 `ACDEV_TEST_SESSION=1` (`Sessions.TEST_ENV`), `cli.ts` 见到它给 `DevOptions.test`, 会话文件写 `test: true`, 给 acdev runtime 的环境去掉
-    这个变量; 测试会话不带 `--force` 时也不认领, 但照样查会话文件. 一个工程一个会话的判断 (`Sessions.running`)、按目录挑会话 (`Sessions.pick` 没给 pid
+    `E2eRun.ARGS` 带 `--test-session` (帮助和 skill 里不列, 只给 `acde test` 用), `cli.ts` 见到它给 `DevOptions.test`, 会话文件写 `test: true`;
+    测试会话不带 `--force` 时也不认领, 但照样查会话文件. 一个工程一个会话的判断 (`Sessions.running`)、按目录挑会话 (`Sessions.pick` 没给 pid
     的各支, 含"只有一个"和报错里的计数与列表) 和 MCP 的 `start` 都跳过测试会话 (它跑着时不挡 `acdev dev`, `acdev eval` 等也不会挑中这个转瞬即逝的
     会话); 只有 `--session <pid>` (MCP 的 `sessions {use}`) 到得了它. 只剩测试会话时报 `no acdev dev is running, only sessions of acdev test, which
     are reached only with --session <pid>` 并列出; `Sessions.what` 在它后面标 `acdev test`.

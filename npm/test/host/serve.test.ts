@@ -33,14 +33,14 @@ describe('acdev-win reads no variable of ours', () => {
     expect(named).toEqual([])
   })
 
-  test('acde dev hands the runtime no variable of ours: they become serve arguments or stay out', () => {
-    const env = { HOME: '/home/me', PATH: '/bin', ACDE_PATH: ['/a', '/b'].join(process.platform === 'win32' ? ';' : ':'),
-      ACDE_SIZE: '1280x800', ACDE_SCALE: '9', ACDE_STORAGE: '', ACDE_HUD: '1', ACDEV_RUNTIME: '/x', ACDE_DEV: '/elsewhere' }
+  test('acde dev hands the runtime no variable of ours: its settings are arguments, the environment is left out', () => {
+    const env = { HOME: '/home/me', PATH: '/bin', ACDE_PATH: '/a', ACDE_SIZE: '1280x800', ACDE_STORAGE: '', ACDEV_RUNTIME: '/x', ACDE_DEV: '/elsewhere' }
     expect(Serve.env(env)).toEqual({ HOME: '/home/me', PATH: '/bin' })
-    const { argv, warnings } = Serve.args({ target: { kind: 'app', id: 'notes' }, packageDirs: ['/built'], dev: '/dev.sock', headless: true }, env)
-    expect(argv).toEqual(['serve', '--control-fd', '3', '--app', 'notes', '--package-dir', '/built', '--package-dir', '/a', '--package-dir', '/b',
+    const settings = ['--package-dir', '/a', '--size', '1280x800', '--memory-storage', '--hud']
+    const argv = Serve.args({ target: { kind: 'app', id: 'notes' }, packageDirs: ['/built'], settings, dev: '/dev.sock', headless: true })
+    expect(argv).toEqual(['serve', '--control-fd', '3', '--app', 'notes', '--package-dir', '/built', '--package-dir', '/a',
       '--size', '1280x800', '--memory-storage', '--hud', '--headless', '--dev', '/dev.sock'])
-    expect(warnings).toEqual(['ACDE_SCALE=9 is not a scale from 0.5 to 4; left out'])
+    expect(Serve.args({ target: null, headless: true })).toEqual(['serve', '--control-fd', '3', '--headless'])
   })
 })
 

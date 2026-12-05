@@ -119,10 +119,36 @@ Shows the project's `@acde/api` and the SDK version this acde pairs with. `acde 
 
 ```text
 acde dev [dir...] [--out DIR] [--app ID] [--desktop ID|DIR] [--headless] [--verbose] [--force] [--lock] [--inspect-backend[=PORT]]
-         [--acdev-win PATH]
+         [--acdev-win PATH] [runtime settings]
 ```
 
-Builds, starts acdev-win, and rebuilds and reloads on changes. `--acdev-win PATH` runs that acdev-win instead of the one in the platform package next to acde; either is checked before anything is built (see [The runtime](../start/install.md#the-runtime)). `--headless` opens no window; use it on a machine without a display. `--verbose` also prints the runtime's own info log; by default the terminal shows what the pages and backends print, what happens to each app, and the runtime's warnings and errors. On Linux without `WAYLAND_DISPLAY` or `DISPLAY`, `acde dev` without `--headless` stops with `acde: no display here (no WAYLAND_DISPLAY or DISPLAY): run acde dev --headless` and exits with code 1. Only one `acde dev` runs a project at a time, even when two start at the same moment: a second one exits with code 1 before it builds and names the running one (`acde: acde dev <pid> already runs <dir>; stop it first (acde stop --session <pid>), or pass --force to start another`); `--force` starts it anyway. The shared places an app declares in `fs.roots` (Documents, Downloads and the others) are not your own folders but `$XDG_DATA_HOME/acdev/places/<name>` (default `~/.local/share/acdev/places`), which stay between sessions; `acde dev` prints where they are when it starts, and deleting the folder starts empty. With `ACDE_STORAGE=` (empty) the session gets empty ones instead, removed when it ends. `--inspect-backend` starts the apps' backends with their debugger on `127.0.0.1` (each on a free port; `--inspect-backend=PORT` on that port, only in a session of one app, else it exits with code 1 before starting) and prints where to attach (`acde: <app> backend: debugger at …`); see [Debugging it](../guide/backend.md#debugging-it). `--lock` opens the lock page of a desktop project (`lock` in its manifest) alone, with a stand-in `acde:lock`: `user()` is a fixed user without an avatar, `unlock('right-password')` unlocks, `wrong-password` fails with code `auth`, `busy-password` with `busy`, `throttled-password` with `throttled` and `retryAfter` 3, any other password with `auth`. Ctrl+C, SIGINT and SIGTERM end the session and its runtime, and remove its files; files left by a session that was killed are removed by the next `acde dev` or session command. See [acde dev](../guide/dev.md) and [Without a display](../guide/tools.md#without-a-display).
+Builds, starts acdev-win, and rebuilds and reloads on changes. `--acdev-win PATH` runs that acdev-win instead of the one in the platform package next to acde; either is checked before anything is built (see [The runtime](../start/install.md#the-runtime)). `--headless` opens no window; use it on a machine without a display. `--verbose` also prints the runtime's own info log; by default the terminal shows what the pages and backends print, what happens to each app, and the runtime's warnings and errors. On Linux without `WAYLAND_DISPLAY` or `DISPLAY`, `acde dev` without `--headless` stops with `acde: no display here (no WAYLAND_DISPLAY or DISPLAY): run acde dev --headless` and exits with code 1. Only one `acde dev` runs a project at a time, even when two start at the same moment: a second one exits with code 1 before it builds and names the running one (`acde: acde dev <pid> already runs <dir>; stop it first (acde stop --session <pid>), or pass --force to start another`); `--force` starts it anyway. The shared places an app declares in `fs.roots` (Documents, Downloads and the others) are not your own folders but `$XDG_DATA_HOME/acdev/places/<name>` (default `~/.local/share/acdev/places`), which stay between sessions; `acde dev` prints where they are when it starts, and deleting the folder starts empty. With `--memory-storage` the session gets empty ones instead, removed when it ends. `--inspect-backend` starts the apps' backends with their debugger on `127.0.0.1` (each on a free port; `--inspect-backend=PORT` on that port, only in a session of one app, else it exits with code 1 before starting) and prints where to attach (`acde: <app> backend: debugger at …`); see [Debugging it](../guide/backend.md#debugging-it). `--lock` opens the lock page of a desktop project (`lock` in its manifest) alone, with a stand-in `acde:lock`: `user()` is a fixed user without an avatar, `unlock('right-password')` unlocks, `wrong-password` fails with code `auth`, `busy-password` with `busy`, `throttled-password` with `throttled` and `retryAfter` 3, any other password with `auth`. Ctrl+C, SIGINT and SIGTERM end the session and its runtime, and remove its files; files left by a session that was killed are removed by the next `acde dev` or session command. See [acde dev](../guide/dev.md) and [Without a display](../guide/tools.md#without-a-display).
+
+The runtime settings go to acdev-win as they are. acde checks each value first and stops with one line naming the argument (`acde: dev: --scale 9: a scale from 0.5 to 4 (acde dev --help)`, exit code 1) before it builds. Relative folders are taken from the current directory.
+
+| Argument | Effect |
+| --- | --- |
+| `--package-dir DIR` | Another package directory the runtime loads after the builds, such as an installed desktop; repeat it for more |
+| `--size WxH` | The screen size in CSS pixels, such as `1280x800` |
+| `--scale N` | The scale factor when headless, 0.5 to 4 |
+| `--storage DIR` | Where web storage (`localStorage`, IndexedDB, cookies) lives; default the user's data directory |
+| `--memory-storage` | Web storage in memory only: every session starts empty, and the shared places are temporary folders removed when it ends; not with `--storage` |
+| `--color-scheme light\|dark` | The color scheme pages see |
+| `--frame-style mac\|windows` | The title bar style: `mac` (traffic lights) or `windows` (Windows buttons); default `windows` in the host window on Windows, else `mac` |
+| `--null-audio` | No sound |
+| `--fake-capture` | A fake camera and microphone (`Fake camera`, `Fake microphone`) in place of the system's devices, for `getUserMedia()` |
+| `--hud` | The frame meter is on from the start |
+| `--no-vsync` | Do not wait for the display's refresh (macOS) |
+| `--host-dump DIR` | Write the composited frames to `DIR` |
+| `--host-fault FAULT[:MS]` | Inject a compositor fault, such as a lost GPU device, for testing recovery |
+| `--gpu-cache-dir DIR` | Where the GPU pipeline cache lives |
+| `--no-code-cache` / `--code-cache-dir DIR` | Do not keep compiled JavaScript between runs / where it is kept |
+| `--paint-verify`, `--canvas-max-commands N`, `--web-fps N` | Rendering diagnostics: check every painted frame, at most N canvas commands per frame, draw the pages at N frames a second |
+| `--profile-dir DIR`, `--profile-seconds N` | Write V8 sampling profiles of the pages to `DIR`, each sampling N seconds |
+| `--debug-dir DIR` | The directory the pages' `debug` service serves |
+| `--js-dir DIR` | A debug acdev-win reads its built-in JavaScript from `DIR` |
+
+acde reads no environment variable of its own; the ones it used to read are listed in [Environment variables](env.md#retired).
 
 ### acde push
 

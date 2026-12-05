@@ -9,6 +9,7 @@ import { Help } from './help.ts'
 import { Exit, Output } from './output.ts'
 import type { AppPackage, Built } from './package.ts'
 import { Runtime } from './session/runtime.ts'
+import { Settings } from './session/settings.ts'
 import { STARTERS } from './starters.ts'
 import { Versions } from './versions.ts'
 
@@ -16,12 +17,14 @@ interface Spec {
   readonly args: readonly [number, number]
   readonly flags?: readonly string[]
   readonly switches?: readonly string[]
+  readonly repeats?: readonly string[]
 }
 
 interface Args {
   readonly command: string
   readonly args: readonly string[]
   readonly flags: ReadonlyMap<string, string>
+  readonly lists: ReadonlyMap<string, readonly string[]>
 }
 
 class Cli {
@@ -38,8 +41,9 @@ class Cli {
     sdk: { args: [0, 2] },
     dev: {
       args: [0, Infinity],
-      flags: ['out', 'app', 'desktop', 'inspect-backend'],
-      switches: ['headless', 'verbose', 'force', 'lock', 'inspect-backend'],
+      flags: ['out', 'app', 'desktop', 'inspect-backend', ...Settings.flags(Settings.RUNTIME)],
+      switches: ['headless', 'verbose', 'force', 'lock', 'inspect-backend', 'test-session', ...Settings.switches(Settings.RUNTIME)],
+      repeats: Settings.repeats(Settings.RUNTIME),
     },
     doctor: { args: [0, 1], switches: ['json', 'online', 'fix', 'yes'] },
     webs: { args: [0, 0], flags: ['session'] },
@@ -105,6 +109,7 @@ class Cli {
     const hint = `(acde ${command} --help)`
     const valued = [...(spec.flags ?? []), ...flagsOf(command)]
     const flags = new Map<string, string>()
+    const lists = new Map<string, string[]>()
     const args: string[] = []
     let positional = false
     for (let i = 0; i < rest.length; i++) {
@@ -121,18 +126,21 @@ class Cli {
       const [flag, inline] = arg.startsWith('--')
         ? (arg.slice(2).split(/=(.*)/s, 2) as [string, string | undefined])
         : [Cli.SHORT[arg.slice(1)]!, undefined]
-      if (spec.switches?.includes(flag) && inline === undefined) flags.set(flag, '')
+      let value: string
+      if (spec.switches?.includes(flag) && inline === undefined) value = ''
       else if (!valued.includes(flag)) throw new Error(`${command}: unknown argument ${arg} ${hint}`)
-      else if (inline !== undefined) flags.set(flag, inline)
-      else if (rest[i + 1] !== undefined) flags.set(flag, rest[++i]!)
+      else if (inline !== undefined) value = inline
+      else if (rest[i + 1] !== undefined) value = rest[++i]!
       else throw new Error(`${command}: --${flag} needs a value ${hint}`)
+      flags.set(flag, value)
+      if (spec.repeats?.includes(flag)) lists.set(flag, [...(lists.get(flag) ?? []), value])
     }
     const [min, max] = spec.args
     if (args.length < min || args.length > max) {
       const count = min === max ? min : max === Infinity ? `${min} or more` : `${min} to ${max}`
       throw new Error(`${command}: ${count} arguments, not ${args.length} ${hint}`)
     }
-    return { command, args, flags }
+    return { command, args, flags, lists }
   }
 
   static readonly HELP = Help.commands(STARTERS.map((s) => s.name), ACTIONS)
@@ -192,7 +200,9 @@ class Cli {
       console.log(Cli.usage(topic))
       return 0
     }
-    const { command, args, flags } = Cli.parse(argv)
+    const { command, args, flags, lists } = Cli.parse(argv)
+    const { RetiredEnv } = await import('./env/retired.ts')
+    for (const warning of RetiredEnv.warnings(command)) console.error(`acde: warning: ${warning}`)
     const { Tools } = await import('./tools.ts')
     if (Tools.COMMANDS.has(command)) return await Tools.run(command, args, flags)
     if (command === 'devtools') {
@@ -266,7 +276,7 @@ class Cli {
     }
     if (command === 'new') return await Cli.create(args[0] ?? '', flags)
     if (command === 'dev') {
-      const [{ DevSession }, { Sessions }] = await Promise.all([import('./dev.ts'), import('./session/sessions.ts')])
+      const { DevSession } = await import('./dev.ts')
       const session = new DevSession({
         dirs: args,
         ...(flags.has('out') && { out: flags.get('out')! }),
@@ -277,7 +287,8 @@ class Cli {
         ...(flags.has('force') && { force: true }),
         ...(flags.has('lock') && { lock: true }),
         ...(flags.has('inspect-backend') && { inspectBackend: DevSession.inspectPort(flags.get('inspect-backend')!) }),
-        ...(process.env[Sessions.TEST_ENV] === '1' && { test: true }),
+        ...(flags.has('test-session') && { test: true }),
+        settings: Settings.argv(command, Settings.RUNTIME, { flags, lists }),
         binary: await Cli.binary('acdev-win', flags),
       })
       return await session.run()

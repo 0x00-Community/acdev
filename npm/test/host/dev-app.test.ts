@@ -61,7 +61,6 @@ describe.skipIf(skip)('acde dev --app on the host, driven through the CLI agains
       XDG_CONFIG_HOME: join(home, 'config'),
       XDG_CACHE_HOME: join(home, 'cache'),
       TMPDIR: join(home, 'tmp'),
-      ACDE_HEADLESS: '1',
     }
     mkdirSync(env['TMPDIR']!, { recursive: true })
     dev = Bun.spawn([process.execPath, CLI, 'dev', project, '--acdev-win', RUNTIME, '--app', 'hello-backend', '--headless', '--force'], {

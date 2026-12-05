@@ -23,23 +23,24 @@
 | `NO_COLOR` | Set and not empty: no color in acdev's output |
 | `FORCE_COLOR` | Set and not `0` or `false`: color even when the output is not a terminal |
 
-## Runtime settings (acde dev)
+## Retired
 
-The runtime binary, `acdev-win`, reads none of these: `acde dev` (and so `acde test`) reads them and starts `acdev-win serve` with the matching arguments, and it starts `acdev-win` with no `ACDE_*` / `ACDEV_*` variable in its environment. A value the runtime would not take (such as `ACDE_SCALE=9`) is left out with a warning.
+acde reads none of these any more; each is an argument now. When one is still set, the command that used to read it prints a warning naming the argument and goes on without it.
 
-| Variable | Effect | `acdev-win serve` argument |
-| --- | --- | --- |
-| `ACDE_PATH` | Extra package directories (separated by `;` on Windows), after the ones `acde dev` builds | `--package-dir DIR` (one per directory) |
-| `ACDE_HEADLESS=1` | Don't open a window (as `acde dev --headless`) | `--headless` |
-| `ACDE_SIZE` | Screen size, such as `1280x800` | `--size WxH` |
-| `ACDE_SCALE` | Scale factor when headless (0.5–4) | `--scale N` |
-| `ACDE_COLOR_SCHEME` | `light` / `dark` | `--color-scheme` |
-| `ACDE_STORAGE` | Root directory for web storage; set it to empty to keep storage in memory only | `--storage DIR` / `--memory-storage` |
-| `ACDE_AUDIO=null` | No sound | `--null-audio` |
-| `ACDE_CAPTURE=fake` | A fake camera and microphone (`Fake camera`, `Fake microphone`) in place of the system's devices, for `getUserMedia()` | `--fake-capture` |
-| `ACDE_FRAME_STYLE` | Title bar style: `mac` (traffic lights) or `windows` (Windows buttons). Unset: `windows` in the host window on Windows, else `mac` | `--frame-style` |
-| `ACDE_HUD=1` | The frame meter is on from the start | `--hud` |
-| `ACDE_GPU_ALLOW_CPU=1` | No effect in acde dev: the runtime already uses a software adapter (lavapipe, WARP) when the machine has no GPU. Kept so existing scripts keep working | `--gpu-allow-cpu` |
+| Variable | Now |
+| --- | --- |
+| `ACDE_PATH` | `acde dev --package-dir DIR`, once for each directory |
+| `ACDE_HEADLESS=1` | `acde dev --headless` |
+| `ACDE_SIZE` | `acde dev --size WxH` |
+| `ACDE_SCALE` | `acde dev --scale N` |
+| `ACDE_COLOR_SCHEME` | `acde dev --color-scheme light\|dark` |
+| `ACDE_STORAGE` | `acde dev --storage DIR`; empty: `acde dev --memory-storage` |
+| `ACDE_AUDIO=null` | `acde dev --null-audio` |
+| `ACDE_CAPTURE=fake` | `acde dev --fake-capture` |
+| `ACDE_FRAME_STYLE` | `acde dev --frame-style mac\|windows` |
+| `ACDE_HUD=1` | `acde dev --hud` |
+| `ACDE_NO_VSYNC`, `ACDE_HOST_DUMP`, `ACDE_HOST_FAULT`, `ACDE_GPU_CACHE_DIR`, `ACDE_CODE_CACHE`, `ACDE_CODE_CACHE_DIR`, `ACDE_PAINT_VERIFY`, `ACDE_CANVAS_MAX_COMMANDS`, `ACDE_WEB_FPS`, `ACDE_PROFILE_DIR`, `ACDE_PROFILE_SECONDS`, `ACDE_DEBUG_DIR`, `ACDEV_JS_DIR` | The `acde dev` argument of the same name: `--no-vsync`, `--host-dump DIR`, `--host-fault FAULT[:MS]`, `--gpu-cache-dir DIR`, `--no-code-cache`, `--code-cache-dir DIR`, `--paint-verify`, `--canvas-max-commands N`, `--web-fps N`, `--profile-dir DIR`, `--profile-seconds N`, `--debug-dir DIR`, `--js-dir DIR` |
+| `ACDE_GPU_ALLOW_CPU=1` | Nothing: acdev-win draws on a software adapter (lavapipe, WARP) by itself when the machine has no GPU |
 
 ## App backends
 

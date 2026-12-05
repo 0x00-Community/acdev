@@ -204,7 +204,7 @@ export class Doctor {
   static readonly NOT_READY_FIX = 'update the GPU driver (on Linux its Vulkan driver), or run on a machine with a GPU'
 
   static async gpu(acdevWin: string, timeout = Doctor.RUNTIME_MS): Promise<Check> {
-    const { argv } = Serve.args({ target: null, headless: true }, process.env)
+    const argv = Serve.args({ target: null, headless: true })
     const child = Runtime.spawn([acdevWin, ...argv], { env: Serve.env(process.env), stdio: ['ignore', 'ignore', 'pipe', 'pipe'] })
     let stderr = ''
     child.process.stderr!.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk))

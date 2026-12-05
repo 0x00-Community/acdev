@@ -14,7 +14,7 @@ Once installed, a running Dopame session picks it up by itself (open it from the
 
 In this order; for a given id, the first one found wins:
 
-1. Directories in `ACDE_PATH` (this is how `acde dev` hands over its builds);
+1. The package directories the runtime was started with (`acde dev` hands over its builds, then each `--package-dir`);
 2. `$XDG_DATA_HOME/acde/packages/*`;
 3. `$XDG_DATA_DIRS/acde/packages/*` (system-wide installs).
 

@@ -13,7 +13,7 @@ import { project, start } from './standin.ts'
 afterAll(cleanup)
 
 describe('acde dev with a stand-in acdert', () => {
-  test('several projects: built, one desktop (dopame), ACDE_PATH, a session file; tools reach the stand-in; ' +
+  test('several projects: built, one desktop (dopame), --package-dir after the builds, a session file; tools reach the stand-in; ' +
     'a change reloads only its project', async () => {
     const base = tmp()
     const alpha = project(join(base, 'alpha'), { type: 'app', id: 'alpha' })
@@ -355,6 +355,50 @@ describe('acde dev with a stand-in acdert', () => {
       await plain.stop()
     }
     expect(await plain.output).not.toContain('debugger at')
+  }, 60_000)
+
+  test('the runtime settings are acde dev arguments, passed on to acdev-win; the old variables are ignored with a warning '
+    + 'that names the argument', async () => {
+    const base = tmp()
+    const alpha = project(join(base, 'alpha'), { type: 'app', id: 'alpha' })
+    const dev = start(['--size', '800x600', '--color-scheme', 'dark', '--memory-storage', '--hud', '--package-dir', 'more',
+      '--profile-dir', 'profiles'], alpha, { ACDE_SIZE: '111x111', ACDE_PATH: '/old', ACDE_GPU_ALLOW_CPU: '1', ACDE_HEADLESS: '1' })
+    try {
+      const started = await until('the runtime', () => dev.entries().find((e) => e.argv)) as {
+        settings: Record<string, unknown>; path: string; ours: string[]; headless: string | null
+      }
+      expect(started.settings).toMatchObject({ size: '800x600', 'color-scheme': 'dark', 'memory-storage': true, hud: true,
+        'profile-dir': join(alpha, 'profiles') })
+      expect(started.path).toBe([dev.out(alpha), '/inherited', join(alpha, 'more')].join(delimiter))
+      expect(started.headless).toBeNull()
+      expect(started.ours).toEqual([])
+      await until('the session file', () => existsSync(dev.file))
+    } finally {
+      await dev.stop()
+    }
+    const output = await dev.output
+    expect(output).toContain('acde: warning: ACDE_SIZE is set, but acde no longer reads it: pass --size WxH (acde dev --help)\n')
+    expect(output).toContain('acde: warning: ACDE_PATH is set, but acde no longer reads it: pass --package-dir DIR (once for each '
+      + 'directory) (acde dev --help)\n')
+    expect(output).toContain('acde: warning: ACDE_HEADLESS is set, but acde no longer reads it: pass --headless (acde dev --help)\n')
+    expect(output).toContain('acde: warning: ACDE_GPU_ALLOW_CPU is set, but acde no longer reads it: nothing to pass: acdev-win '
+      + 'draws on a software adapter by itself when the machine has no GPU (acde dev --help)\n')
+  }, 60_000)
+
+  test('a runtime setting acde dev cannot pass on stops it before it builds: one line naming the argument', async () => {
+    const base = tmp()
+    const alpha = project(join(base, 'alpha'), { type: 'app', id: 'alpha' })
+    for (const [args, said] of [
+      [['--scale', '9'], 'dev: --scale 9: a scale from 0.5 to 4 (acde dev --help)'],
+      [['--size', 'big'], 'dev: --size big: a screen size such as 1280x800 (acde dev --help)'],
+      [['--color-scheme', 'blue'], 'dev: --color-scheme blue: light or dark (acde dev --help)'],
+      [['--storage', 'here', '--memory-storage'], 'dev: --storage or --memory-storage, not both (acde dev --help)'],
+    ] as const) {
+      const dev = start([...args], alpha)
+      expect(await dev.child.exited).toBe(1)
+      expect(await dev.output).toContain(`acde: ${said}`)
+      expect(dev.entries().filter((e) => e.argv)).toEqual([])
+    }
   }, 60_000)
 
   test('--inspect-backend=PORT is for one app: a desktop session refuses it before it starts', async () => {

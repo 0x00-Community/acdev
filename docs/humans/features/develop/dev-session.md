@@ -25,14 +25,14 @@ Before starting, acdev asks the runtime for its **contract level**. If a project
 ## The runtime window
 
 - **An app alone** uses the host's own window controls (title bar, buttons, minimize and maximize act on the real window), and the window carries the app's title in the Dock, ⌘Tab or the task bar.
-- **A desktop** is one host window that holds the whole desktop: the desktop page, the app windows inside it with their runtime title bars, panels such as a Dock or a menu bar, and frosted glass between windows. Its size is `ACDE_SIZE`, else 90% × 85% of the main display, at most 1440 × 900.
+- **A desktop** is one host window that holds the whole desktop: the desktop page, the app windows inside it with their runtime title bars, panels such as a Dock or a menu bar, and frosted glass between windows. Its size is `--size`, else 90% × 85% of the main display, at most 1440 × 900.
 - Frames follow the display's refresh (on macOS through the display link), and an idle window draws nothing.
 - **F12** (fn+F12 on a Mac keyboard) opens Chrome or Edge DevTools for the page in that window; **Shift+F12** toggles a frame-rate overlay.
 - An app alone, with no desktop to show its menus, shows them in its title bar.
 - File pickers, notifications, the clipboard and drag and drop go through the host system (portal on Linux, the native dialogs on macOS and Windows).
 - Some capabilities exist only on some hosts (for example the network and WebGPU modules only on Linux); `acdev check --platform` lists them.
 
-**Headless** (`--headless`) runs the same pages without a window: the screen is `ACDE_SIZE` (default 1440 × 900), screenshots and input work as usual, the clipboard is the session's own (your system clipboard is untouched), notifications only go to the log, and file pickers must be answered beforehand with `acdev choose`. On Linux without `WAYLAND_DISPLAY` or `DISPLAY`, `acdev dev` refuses to start without `--headless` and says so.
+**Headless** (`--headless`) runs the same pages without a window: the screen is `--size` (default 1440 × 900), screenshots and input work as usual, the clipboard is the session's own (your system clipboard is untouched), notifications only go to the log, and file pickers must be answered beforehand with `acdev choose`. On Linux without `WAYLAND_DISPLAY` or `DISPLAY`, `acdev dev` refuses to start without `--headless` and says so.
 
 ## Rebuild and reload
 
@@ -57,9 +57,9 @@ By default `acdev dev` prints what your code prints (the pages' `console.*`, the
 
 ## Your files stay out of it
 
-Desktop, Documents, Downloads, Music, Pictures and Videos are folders of their own, so an app that asks for them does not touch your real ones: `$XDG_DATA_HOME/acdev/places/<name>` (by default `~/.local/share/acdev/places`). They stay between sessions, like the app's storage, so files your app wrote are still there after a restart; `acdev dev` prints where they are when it starts. Delete the folder to start empty. With `ACDE_STORAGE=` (empty), as in a session for a coding agent and in `acdev test`, the session gets empty ones of its own instead, removed when it ends. The app's private folder is the runtime's usual one.
+Desktop, Documents, Downloads, Music, Pictures and Videos are folders of their own, so an app that asks for them does not touch your real ones: `$XDG_DATA_HOME/acdev/places/<name>` (by default `~/.local/share/acdev/places`). They stay between sessions, like the app's storage, so files your app wrote are still there after a restart; `acdev dev` prints where they are when it starts. Delete the folder to start empty. With `--memory-storage`, as in a session for a coding agent and in `acdev test`, the session gets empty ones of its own instead, removed when it ends. The app's private folder is the runtime's usual one.
 
-Two sessions share some state under your user folders (web storage, window positions, folder grants, camera/microphone decisions). An agent's headless session can be separated the way `acdev test` does it (`ACDE_STORAGE=` keeps storage in memory).
+Two sessions share some state under your user folders (web storage, window positions, folder grants, camera/microphone decisions). An agent's headless session can be separated the way `acdev test` does it (`--memory-storage` keeps storage in memory).
 
 ## One session per project
 

@@ -87,13 +87,13 @@ describe('acde doctor', () => {
 
   test('the GPU comes from one headless serve: not ready is an error, a CPU adapter a warning that it draws slowly', async () => {
     const s = standIn()
-    const gpu = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'gpu', ACDE_GPU_ALLOW_CPU: '1' }, s.acdevWin)
+    const gpu = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'gpu', ACDE_GPU_ALLOW_CPU: '1', ACDE_SIZE: '9x9' }, s.acdevWin)
     expect(gpu.code).toBe(1)
     expect(line(gpu.stdout, 'gpu')).toBe('error  gpu: no usable Metal driver was found')
     expect(fixAfter(gpu.stdout, 'gpu')).toBe(Doctor.NOT_READY_FIX)
     const started = readFileSync(s.env['FAKE_ACDERT_LOG']!, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as { bare?: string[]; ours?: string[] })
       .find((entry) => entry.bare)!
-    expect(started.bare).toEqual(['--control-fd', '3', '--gpu-allow-cpu', '--headless'])
+    expect(started.bare).toEqual(['--control-fd', '3', '--headless'])
     expect(started.ours).toEqual([])
     const cannot = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'cannot' }, s.acdevWin)
     expect(cannot.code).toBe(1)
