@@ -74,14 +74,14 @@ error  gpu: the system has a GPU (card0, kernel driver xe) but no usable Vulkan 
 
 Install the driver (see [The runtime](../start/install.md#the-runtime)). The runtime also refuses a GPU whose driver offers less than its renderer needs, and says so in the same error (`… vello cannot draw on it: 4 storage buffers per shader stage, vello needs 8`); it tries the machine's other adapters first. So when `gpu` is `ok` or `warn`, pages are drawn.
 
-With only a software adapter (llvmpipe or lavapipe on Linux, WARP on Windows, for example on a cloud machine or a CI runner without a GPU), `gpu` is a warning, not an error. Pages are drawn correctly, the same pixels as on a GPU, and `acde shot` and screenshots in `acde test` are right, but drawing happens on the CPU, so a page that animates the whole screen shows only a few frames a second. No setting is needed for it:
+With only a software adapter (llvmpipe or lavapipe on Linux, WARP on Windows, for example on a cloud machine or a CI runner without a GPU), `gpu` is a warning, not an error. Pages are drawn, and `acde shot` and screenshots in `acde test` work (on lavapipe they match a GPU's, apart from text, which uses the machine's fonts), but drawing happens on the CPU, so a page that animates the whole screen shows only a few frames a second. No setting is needed for it:
 
 ```text
-warn   gpu: llvmpipe (LLVM X.Y.Z, 256 bits) (Vulkan, CPU, driver llvmpipe Mesa X.Y.Z): a software adapter: acdev-win draws pages correctly here, but on the CPU, so animation is slow
-       fix: for smooth animation, run on a machine with a GPU and its driver (on Linux its Vulkan driver); what acde dev, acde shot and acde test show here is what the app draws
+warn   gpu: llvmpipe (LLVM X.Y.Z, 256 bits) (Vulkan, CPU, driver llvmpipe Mesa X.Y.Z): a software adapter: acdev-win draws pages here, but on the CPU, so animation is slow
+       fix: for smooth animation, run on a machine with a GPU and its driver (on Linux its Vulkan driver); acde dev, acde shot and acde test work here
 ```
 
-When it works on a GPU, the line names the GPU, the graphics API and the driver, such as `ok     gpu: Intel(R) Graphics (PTL) (Vulkan, integrated GPU, driver Intel open-source Mesa driver Mesa 26.2.5-arch3.1): acdev-win draws pages on it`. If the device had to open without the adapter's optional features, the line adds `(its device opened with no optional features, so WebGPU pages get none of the adapter's optional features)`: pages still draw, but a WebGPU page that requests such a feature gets an error. An acdev-win older than this acde does not report whether its renderer fits the device; for a software adapter doctor then says a white preview may be the machine and suggests the acdev-win of this acde.
+When it works on a GPU, the line names the GPU, the graphics API and the driver, such as `ok     gpu: Intel(R) Graphics (PTL) (Vulkan, integrated GPU, driver Intel open-source Mesa driver Mesa 26.2.5-arch3.1): acdev-win draws pages on it`. If the device had to open without the adapter's optional features, the line adds `(its device opened with no optional features, so WebGPU pages get none of the adapter's optional features)`, or for the last fallback `(its device opened with vello's minimum limits, so WebGPU pages get none of the adapter's optional features and only the lowest limits)`: pages still draw, but a WebGPU page that requests such a feature or a higher limit gets an error. An acdev-win older than this acde does not report whether its renderer fits the device; for a software adapter doctor then says a white preview may be the machine and suggests the acdev-win of this acde.
 
 On Linux in a shell with no graphical session (over SSH, for example):
 

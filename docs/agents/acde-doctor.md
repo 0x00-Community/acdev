@@ -35,9 +35,9 @@
   - `ready: false` 是错误, 内容是它的 `error` (没有驱动、或驱动给的不够渲染器用: `… vello cannot draw on it: 4 storage buffers per shader stage, vello needs 8`;
     宿主窗口先试别的适配器, 都不行才这样), fix 是 `Doctor.NOT_READY_FIX`. 所以 `ok` / `warn` 时页面一定画得出来.
   - 硬件适配器是 `ok`: `<名字>: acdev-win draws pages on it`; `tier` 不是 `WebGPU features` 时后面加 `(its device opened with <档位>, so WebGPU pages get
-    none of the adapter's optional features)`.
-  - CPU 适配器 (`cpu` 为真, llvmpipe / lavapipe / WARP) 是**警告**, 和 skill 一致 (#46): `Doctor.CPU_SAYS` (画得对, 在 CPU 上画、动画慢), fix 是 `Doctor.CPU_FIX`
-    (要流畅就换有 GPU 和驱动的机器; 这里 acde dev、acde shot、acde test 看到的就是应用画的). WSL 上 fix 是 `Doctor.WSL_FIX`
+    none of the adapter's optional features)`, 档位是 `vello's minimum limits` (`Doctor.FLOOR_TIER`) 时再加 `and only the lowest limits`.
+  - CPU 适配器 (`cpu` 为真, llvmpipe / lavapipe / WARP) 是**警告**, 和 skill 一致 (#46): `Doctor.CPU_SAYS` (画得出来, 在 CPU 上画、动画慢), fix 是 `Doctor.CPU_FIX`
+    (要流畅就换有 GPU 和驱动的机器; acde dev、acde shot、acde test 在这里都能用). WSL 上 fix 是 `Doctor.WSL_FIX`
     (`WGPU_ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER=1`, 经 Dozen 用真显卡). 不用设 `ACDE_GPU_ALLOW_CPU`: acdev-win 不看它 (`hostwin.md`「GPU」).
   - 没有 `tier` 这一项的就绪行是 #46 之前的 acdev-win (协议仍是 1): 硬件照旧 `acdev-win serve started on it`; CPU 是警告 `Doctor.LEGACY_CPU_SAYS`
     (它不报渲染器合不合这块设备, 白屏可能是机器的事), fix `Doctor.LEGACY_CPU_FIX` (用这个 acde 的 acdev-win).
@@ -69,5 +69,5 @@
   MCP 收下来, 每个最多留最后 20 行. 时限: acde 子命令 60 s, 包管理器 15 min.
   MCP 的 `doctor_fix` (`{dir?}`, `dir` 要在工作目录里): 同一个 `Doctor.fix`, 只做不问的那几个; 问的那几个跳过并点名. 不给它 `allow` 参数: 同意要来自用户本人.
   不修的: 待答的批准、GPU 驱动和系统库、macOS 隔离、PATH 上别的 acde、工程的代码和配置.
-- 测试: `test/commands/doctor.test.ts` 用假 acdev-win (`test/fixtures/dev/fake-acdert.ts`, `FAKE_ACDERT_DOCTOR` 选就绪行: `ok`、`cpu`、`reduced`、`legacy`、`legacy-cpu`、`gpu` / `cannot` (没就绪)、`garbage`) 和假 acdev-vm (`test/binaries/fake.ts`),
+- 测试: `test/commands/doctor.test.ts` 用假 acdev-win (`test/fixtures/dev/fake-acdert.ts`, `FAKE_ACDERT_DOCTOR` 选就绪行: `ok`、`cpu`、`reduced`、`floor`、`legacy`、`legacy-cpu`、`gpu` / `cannot` (没就绪)、`garbage`) 和假 acdev-vm (`test/binaries/fake.ts`),
   `--online` 用本地起的假 registry. 真 GPU、真平台包没有在这次改动里跑过.

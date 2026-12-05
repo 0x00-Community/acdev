@@ -416,7 +416,7 @@ if (process.env['FAKE_ACDERT_FAILS']) {
 const CPU = DOCTOR === 'cpu' || DOCTOR === 'legacy-cpu'
 const ADAPTER = { name: 'Fake GPU', backend: 'metal', type: CPU ? 'Cpu' : 'IntegratedGpu', driver: '', driverInfo: '', vendor: 0, device: 0 }
 const GPU = DOCTOR?.startsWith('legacy') ? ADAPTER : {
-  ...ADAPTER, cpu: CPU, tier: DOCTOR === 'reduced' ? 'no optional features' : 'WebGPU features',
+  ...ADAPTER, cpu: CPU, tier: DOCTOR === 'reduced' ? 'no optional features' : DOCTOR === 'floor' ? "vello's minimum limits" : 'WebGPU features',
   renderer: { computeShaders: true, storageBuffersPerStage: 8, workgroupInvocations: 256 },
 }
 if (settings['dev'] === undefined && !target) {

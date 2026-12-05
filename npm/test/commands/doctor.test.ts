@@ -101,7 +101,7 @@ describe('acde doctor', () => {
       + '4 storage buffers per shader stage, vello needs 8')
     const cpu = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'cpu' }, s.acdevWin)
     expect(line(cpu.stdout, 'gpu')).toBe(`warn   gpu: Fake GPU (Metal, CPU): ${Doctor.CPU_SAYS}`)
-    expect(Doctor.CPU_SAYS).toBe('a software adapter: acdev-win draws pages correctly here, but on the CPU, so animation is slow')
+    expect(Doctor.CPU_SAYS).toBe('a software adapter: acdev-win draws pages here, but on the CPU, so animation is slow')
     expect(fixAfter(cpu.stdout, 'gpu')).toBe(Doctor.CPU_FIX)
     expect(cpu.code).toBe(0)
     const garbage = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'garbage' }, s.acdevWin)
@@ -119,6 +119,9 @@ describe('acde doctor', () => {
     const reduced = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'reduced' }, s.acdevWin)
     expect(line(reduced.stdout, 'gpu')).toBe('ok     gpu: Fake GPU (Metal, integrated GPU): acdev-win draws pages on it (its device opened with '
       + 'no optional features, so WebGPU pages get none of the adapter\'s optional features)')
+    const floor = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'floor' }, s.acdevWin)
+    expect(line(floor.stdout, 'gpu')).toBe('ok     gpu: Fake GPU (Metal, integrated GPU): acdev-win draws pages on it (its device opened with '
+      + 'vello\'s minimum limits, so WebGPU pages get none of the adapter\'s optional features and only the lowest limits)')
   }, 60_000)
 
   test('a runtime from before acdev-win serve is an error that says what its --version said; nothing else starts it', async () => {

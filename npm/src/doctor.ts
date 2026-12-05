@@ -192,9 +192,10 @@ export class Doctor {
   }
 
   static readonly FULL_TIER = 'WebGPU features'
-  static readonly CPU_SAYS = 'a software adapter: acdev-win draws pages correctly here, but on the CPU, so animation is slow'
+  static readonly FLOOR_TIER = "vello's minimum limits"
+  static readonly CPU_SAYS = 'a software adapter: acdev-win draws pages here, but on the CPU, so animation is slow'
   static readonly CPU_FIX = 'for smooth animation, run on a machine with a GPU and its driver (on Linux its Vulkan driver); '
-    + 'what acde dev, acde shot and acde test show here is what the app draws'
+    + 'acde dev, acde shot and acde test work here'
   static readonly LEGACY_CPU_SAYS = 'a software adapter: pages render on the CPU and animate slowly; this acdev-win does not report '
     + 'whether its renderer fits the device, so a white preview here may be the machine'
   static readonly LEGACY_CPU_FIX = `use the acdev-win of acde ${Versions.acde()}, which reports it, or install the GPU's driver `
@@ -237,8 +238,9 @@ export class Doctor {
     const driver = [gpu.driver, gpu.driverInfo].filter(Boolean).join(' ')
     const name = `${gpu.name} (${api}, ${kind}${driver ? `, driver ${driver}` : ''})`
     const reports = gpu.tier !== undefined
-    const tier = gpu.tier && gpu.tier !== Doctor.FULL_TIER
-      ? ` (its device opened with ${gpu.tier}, so WebGPU pages get none of the adapter's optional features)` : ''
+    const less = gpu.tier === Doctor.FLOOR_TIER ? "none of the adapter's optional features and only the lowest limits"
+      : "none of the adapter's optional features"
+    const tier = gpu.tier && gpu.tier !== Doctor.FULL_TIER ? ` (its device opened with ${gpu.tier}, so WebGPU pages get ${less})` : ''
     if (!(gpu.cpu ?? gpu.type === 'Cpu')) {
       return Doctor.ok('runtime.gpu', 'gpu', reports ? `${name}: acdev-win draws pages on it${tier}` : `${name}: acdev-win serve started on it`)
     }
