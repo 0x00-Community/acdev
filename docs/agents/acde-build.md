@@ -86,6 +86,13 @@ Node 上 `node` 跑. 配置写了 `entry` 时不认 Vite 和 `build` 脚本 (`Fr
   第一次处理 CSS 时载入 wasm 约 50 ms, 之后 Bootstrap 4 那样大小 (约 190 KB) 的样式表每张约 40 ms. 只在第一次遇到 `.css` 时载入.
 - Bun 1.4 的毛病: 同一资源同时被 HTML 和 CSS 引用时 HTML 里的引用原样留下、文件不出; fixture 因此两边引用不同的文件.
 
+**`backend.files`** (`Project.#carry`): 相对工程的路径原样拷进后端目录, 链接和权限位照旧; 在后端打好之后拷, 所以框架构建 (`build` 脚本) 生成的文件也行,
+这时还没有的报 `no <文件> (backend.files in …) after the build`. 所有后端形态都拷: acdev 自己打的后端 (`#ownBackend`: 页面入口、`entry: "/"`、桌面里的应用 `apps/<id>/backend/`),
+框架产出的后端 (`#place` 里 `Output.server` 那一支: Next standalone、Nuxt、SvelteKit、Astro、React Router / Remix、Angular) 拷进 `backend/`; Electron 例外 (`Output.backendFilesIn: 'web'`):
+主进程从 `web/` 里的工程副本跑, `backend/` 只有垫片, 所以拷进 `web/` (工程副本不带的点目录里的文件这样才进包). 没有后端可放时是错误: 不是框架的应用和桌面里的应用在
+`Project.check` 里报 `there is no backend to carry them`, 框架应用要构建完才知道, 由 `#app` 报 `the build made no backend to carry them`. `Project.check` 对 `backend.files`
+只查在不在工程里 (所有形态, 包括框架应用和桌面里的应用), 不查文件在不在: 构建会生成的文件在干净的检出上还没有.
+
 **后端** (`Bundler.backend`): `backend/server.js` 是 ES 模块, target node (Vite 上 SSR `noExternal: true`), npm 包打进去, Node 内置模块和
 `bun` / `bun:*` 留作 import. 入口是生成的一层 (`Bundler.wrapper`): `await import(用户入口)`, `export default` 它的默认导出, 默认导出有 `fetch` 且
 有 `Symbol.for('acde.serve')` 时交给它. 旁边写 `{"type": "module"}` 的 `package.json` (免得 Node 打 `MODULE_TYPELESS_PACKAGE_JSON`) 和 preload

@@ -69,6 +69,17 @@ describe('an Electron project as an acde app', () => {
     expect(built.app).toMatchObject({ requests: ['electron-window'], lifetime: 'self', multiple: true, opensItself: true, hostPaths: true, label: 'Notes' })
   })
 
+  test('backend.files land beside the main process, in web/, even from a folder the copy of the project leaves out', async () => {
+    const { Project } = await import('../../src/app.ts')
+    const { dir } = project()
+    write(join(dir, '.tools', 'helper'), 'helper')
+    write(join(dir, 'acde.config.jsonc'), JSON.stringify({ type: 'app', id: 'notes', backend: { files: ['.tools/helper'] } }))
+    const out = join(tmp(), 'out')
+    await new Project(dir).build(out)
+    expect(readFileSync(join(out, 'web', '.tools', 'helper'), 'utf8')).toBe('helper')
+    expect(existsSync(join(out, 'backend', '.tools'))).toBe(false)
+  }, 60_000)
+
   test('the build script runs up to its packager step; a main script it still does not make is an error', async () => {
     expect(ElectronApp.beforePackaging('vue-tsc --noEmit && vite build && electron-builder -c x.json5')).toEqual(['vue-tsc --noEmit', 'vite build'])
     expect(ElectronApp.beforePackaging('webpack --mode production')).toEqual(['webpack --mode production'])

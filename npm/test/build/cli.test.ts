@@ -255,6 +255,83 @@ describe('backends', () => {
     expect(readFileSync(join(out, 'backend/bin/tool'), 'utf8')).toBe('made')
   })
 
+  test("backend.files reach the backend a framework builds (Next.js's standalone server)", async () => {
+    const dir = tmp()
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'nx', dependencies: { next: '16.0.0' } }))
+    mkdirSync(join(dir, 'node_modules/next'), { recursive: true })
+    writeFileSync(join(dir, 'node_modules/next/package.json'), JSON.stringify({ name: 'next', version: '16.0.0', bin: { next: 'cli.js' } }))
+    writeFileSync(join(dir, 'node_modules/next/cli.js'), [
+      "const fs = require('node:fs')",
+      "fs.mkdirSync('.next/standalone', { recursive: true })",
+      "fs.writeFileSync('.next/standalone/server.js', 'module.exports = {}\\n')",
+    ].join('\n'))
+    mkdirSync(join(dir, 'bin'))
+    writeFileSync(join(dir, 'bin/tool'), 'tool')
+    writeFileSync(join(dir, 'acde.config.jsonc'), JSON.stringify({ type: 'app', id: 'nx', backend: { files: ['bin/tool'] } }))
+    const checked = await cli(['check'], dir)
+    expect(checked.stderr).toBe('')
+    expect(checked.code).toBe(0)
+    const out = join(tmp(), 'out')
+    const built = await cli(['build', '--out', out], dir)
+    expect(built.code).toBe(0)
+    const manifest = JSON.parse(readFileSync(join(out, 'package.json'), 'utf8'))
+    expect(manifest.acde.apps[0].backend.entry).toBe('/app/nx/backend/server.js')
+    expect(readFileSync(join(out, 'backend/bin/tool'), 'utf8')).toBe('tool')
+  })
+
+  test('backend.files with no backend to carry them fail check and build, whatever the app is', async () => {
+    const dir = tmp()
+    writeFileSync(join(dir, 'package.json'), '{"name": "bare"}')
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><title>bare</title>')
+    mkdirSync(join(dir, 'bin'))
+    writeFileSync(join(dir, 'bin/tool'), 'tool')
+    writeFileSync(join(dir, 'acde.config.jsonc'), JSON.stringify({ type: 'app', id: 'bare', backend: { files: ['bin/tool'] } }))
+    const said = 'backend.files in acde.config.jsonc: there is no backend to carry them'
+    const checked = await cli(['check'], dir)
+    expect(checked.code).toBe(1)
+    expect(checked.stderr).toContain(said)
+    const built = await cli(['build', '--out', join(dir, '.acde')], dir)
+    expect(built.code).toBe(1)
+    expect(built.stderr).toContain(said)
+    const scripted = tmp()
+    writeFileSync(join(scripted, 'package.json'), JSON.stringify({
+      name: 'scripted', scripts: { build: 'bun -e "require(\'fs\').mkdirSync(\'dist\',{recursive:true});require(\'fs\').writeFileSync(\'dist/index.html\',\'<!doctype html>\')"' },
+    }))
+    mkdirSync(join(scripted, 'node_modules'))
+    mkdirSync(join(scripted, 'bin'))
+    writeFileSync(join(scripted, 'bin/tool'), 'tool')
+    writeFileSync(join(scripted, 'acde.config.jsonc'), JSON.stringify({ type: 'app', id: 'scripted', framework: 'script', backend: { files: ['bin/tool'] } }))
+    const framed = await cli(['build', '--out', join(tmp(), 'out')], scripted)
+    expect(framed.code).toBe(1)
+    expect(framed.stderr).toContain('backend.files in acde.config.jsonc: the build made no backend to carry them')
+  })
+
+  test('backend.files travel with a desktop app and with a backend that renders the pages', async () => {
+    const desk = tmp()
+    writeFileSync(join(desk, 'package.json'), '{"name": "desk"}')
+    writeFileSync(join(desk, 'index.html'), '<!doctype html><title>desk</title>')
+    mkdirSync(join(desk, 'notes/data'), { recursive: true })
+    writeFileSync(join(desk, 'notes/index.html'), '<!doctype html><title>notes</title>')
+    writeFileSync(join(desk, 'notes/server.ts'), 'export default { fetch: () => new Response("ok") }\n')
+    writeFileSync(join(desk, 'notes/data/words.txt'), 'words')
+    writeFileSync(join(desk, 'acde.config.jsonc'), JSON.stringify({
+      type: 'desktop', id: 'desk',
+      apps: [{ id: 'notes', entry: 'notes/index.html', backend: { entry: 'notes/server.ts', files: ['notes/data'] } }],
+    }))
+    const out = join(tmp(), 'out')
+    const built = await cli(['build', '--out', out], desk)
+    expect(built.code).toBe(0)
+    expect(readFileSync(join(out, 'apps/notes/backend/notes/data/words.txt'), 'utf8')).toBe('words')
+    const rendered = tmp()
+    writeFileSync(join(rendered, 'package.json'), '{"name": "rendered"}')
+    writeFileSync(join(rendered, 'server.ts'), 'export default { fetch: () => new Response("ok") }\n')
+    writeFileSync(join(rendered, 'words.txt'), 'words')
+    writeFileSync(join(rendered, 'acde.config.jsonc'), JSON.stringify({ type: 'app', id: 'rendered', entry: '/', backend: { files: ['words.txt'] } }))
+    const renderedOut = join(tmp(), 'out')
+    expect((await cli(['build', '--out', renderedOut], rendered)).code).toBe(0)
+    expect(readFileSync(join(renderedOut, 'backend/words.txt'), 'utf8')).toBe('words')
+  })
+
   test('backend.files outside the project fail check in a framework app and in a desktop app too', async () => {
     const app = tmp()
     writeFileSync(join(app, 'package.json'), JSON.stringify({ name: 'scripted', scripts: { build: 'true' } }))

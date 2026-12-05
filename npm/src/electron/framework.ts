@@ -27,6 +27,7 @@ export interface ElectronOutput {
   readonly server: { readonly dir: string; readonly entry: string }
   readonly dotDirs: readonly string[]
   readonly resources?: string
+  readonly backendFilesIn: 'web'
   readonly app: {
     readonly preload: string
     readonly world: 'isolated'
@@ -206,6 +207,7 @@ export class ElectronApp {
       server: { dir: backend, entry: 'server.js' },
       // Electron Forge builds the main script and the pages into .webpack or .vite
       dotDirs: mainTop.startsWith('.') && main.includes('/') ? [mainTop] : [],
+      backendFilesIn: 'web',
       app: {
         preload: PRELOAD_MODULE.slice(1), world: 'isolated', requests: [REQUEST_KIND], port: PORT, lifetime: 'self', multiple: true,
         opensItself: true, hostPaths: true, openFiles: true, hidden: true, runtime: 'node', label: productName,

@@ -20,6 +20,7 @@ export interface Output {
    * (`/app/<id>/.webpack/`): the runtime serves no dot segment under the app's prefix. */
   readonly dotDirs?: readonly string[]
   readonly resources?: string
+  readonly backendFilesIn?: 'web'
   readonly app?: {
     readonly preload?: string
     readonly world?: 'main' | 'isolated'

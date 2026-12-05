@@ -14,7 +14,7 @@
   `builder-effective-config.yaml` 或安装包时、`release`、`out/make`), 加生产依赖 (`dependencies` + `optionalDependencies` 的闭包, 按 Node 的查找从工程目录往上找,
   符号链接解开, 同名不同版本的放进依赖它的包的 `node_modules`), 加 `web/node_modules/electron` (换成 acdev 的: `index.js` / `index.mjs` 都取
   `globalThis[Symbol.for('acde.electron')]`, `index.mjs` 逐个导出 `ElectronShim.EXPORTS`), 加 `web/__acde_electron/renderer.js` (预加载模块).
-  `backend/` 是 `server.js` (把工程信息交给 `start`)、`electron-main.js` (主进程一侧)、`electron-utility.js` (utility 进程一侧) 和 acde-listen.js. 清单: `entry` 是后端渲染的 `/` (框架输出 `page: null`,
+  `backend/` 是 `server.js` (把工程信息交给 `start`)、`electron-main.js` (主进程一侧)、`electron-utility.js` (utility 进程一侧) 和 acde-listen.js; 配置里的 `backend.files` 拷进 `web/` 而不是 `backend/` (`Output.backendFilesIn`), 主进程按相对路径在那里找. 清单: `entry` 是后端渲染的 `/` (框架输出 `page: null`,
   窗口的第一个请求由 hub 回答, 见下面「窗口身份」), `window.preload` 是
   `renderer.js`, `backend` 端口 39517、`lifetime: 'self'`, `multiple: true`, `requests: ['electron-window']`, `capabilities.open` 加上自己 (开自己的新窗口要它),
   `capabilities.fs.paths: true` (文件对话框要宿主路径).

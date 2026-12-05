@@ -195,6 +195,7 @@ export class Project {
       }
       if (this.#server(config.backend)) errors.push(...unloadableAddons(this.dir))
       if (config.backend) need(config.backend.entry, 'backend.entry')
+      errors.push(...this.#unborne(config, 'backend.files'))
       if (!Project.rendered(config.entry)) need(config.entry ?? 'index.html', 'entry')
       else if (config.entry !== '/')
         errors.push(`entry ${JSON.stringify(config.entry)} in ${this.from}: an entry ending in / means the backend renders the pages, and it is "/"`)
@@ -209,7 +210,7 @@ export class Project {
     for (const app of config.apps ?? []) {
       need(app.entry, `apps ${app.id}: entry`)
       icon(app.icon, `apps ${app.id}: icon`)
-      errors.push(...this.#outside(app, `apps ${app.id}: backend.files`))
+      errors.push(...this.#outside(app, `apps ${app.id}: backend.files`), ...this.#unborne(app, `apps ${app.id}: backend.files`))
     }
     return errors
   }
@@ -282,6 +283,8 @@ export class Project {
       try {
         const built = await framework.build({ id, dir: this.dir, pkg: this.pkg, scratch, bundler: this.#bundler, dev: this.#dev })
         const placed = await this.#place(built, config, out, base, assets, scratch)
+        if (!placed.backend && Project.#files(config).length > 0)
+          throw new Error(`backend.files in ${this.from}: the build made no backend to carry them`)
         const extra = built.app ?? {}
         const merged: AppConfig = {
           ...config,
@@ -349,6 +352,7 @@ export class Project {
     const backend = join(out, 'backend')
     Project.#take(built.server.dir, backend, scratch, outputs)
     await this.#bundler.preload(dirname(join(backend, built.server.entry)))
+    this.#carry(config, built.backendFilesIn === 'web' ? web : backend, 'backend.files')
     assets[`${base}backend/`] = ['backend']
     return { entry: built.page ? base + built.page : base, backend: `${base}backend/${built.server.entry}` }
   }
@@ -378,6 +382,11 @@ export class Project {
     return Project.#files(config)
       .filter((file) => !contains(this.dir, resolve(this.dir, file)))
       .map((file) => `${what} in ${this.from}: ${file} is outside the project`)
+  }
+
+  #unborne(config: WindowAppConfig, what: string): string[] {
+    if (Project.#files(config).length === 0 || this.#server(config.backend)) return []
+    return [`${what} in ${this.from}: there is no backend to carry them (server.ts, or "backend": { "entry": … })`]
   }
 
   #carry(config: WindowAppConfig, backend: string, what: string): void {
