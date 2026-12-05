@@ -15,11 +15,6 @@ export class Output {
     'error:': 'error', 'warning:': 'warn', 'note:': 'dim', 'hint:': 'dim', 'ok:': 'ok',
   }
 
-  static debug(env: NodeJS.ProcessEnv = process.env): boolean {
-    const value = env['ACDEV_DEBUG']
-    return value !== undefined && value !== '' && value !== '0'
-  }
-
   static palette(stream: Sink, env: NodeJS.ProcessEnv = process.env): Palette {
     return Color.palette(Color.enabled(stream, env))
   }
@@ -52,11 +47,11 @@ export class Output {
     return text.replace(/^(?:Error: )+/, '')
   }
 
-  static fail(error: unknown, stream: Sink = process.stderr, env: NodeJS.ProcessEnv = process.env): void {
+  static fail(error: unknown, stream: Sink = process.stderr, env: NodeJS.ProcessEnv = process.env, stack = false): void {
     const c = Output.palette(stream, env)
     const [head = '', ...rest] = Output.message(error).split('\n')
     const said = Help.block(Help.unbroken(head), Help.terminal(stream), '      ', `${c.error('acde:')} `)
     stream.write(`${[...said, ...rest].join('\n')}\n`)
-    if (Output.debug(env) && error instanceof Error && error.stack) stream.write(`${error.stack}\n`)
+    if (stack && error instanceof Error && error.stack) stream.write(`${error.stack}\n`)
   }
 }

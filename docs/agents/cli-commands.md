@@ -42,7 +42,7 @@
 stderr 输出 (`src/output.ts` `Output`): `cli.ts` 一开始 `Output.install()` 把 `console.error` / `console.warn` 换成自己写 stderr
 (`util.format` 后按行给开头的标签上色, 已带颜色码的行不动), 不再经运行时: Bun 在 stderr 是终端时会把 `console.error` 整行染红, Node
 不会, 换掉后两边逐字节一样. 顶层的错误 (`Output.fail`) 是一行 `acdev: <消息>` (`acde:` 红), 去掉消息开头的 `Error: ` (acdev runtime 转来的错误
-带着它); 调用栈只在 `ACDEV_DEBUG` 非空且不是 `0` 时接着打.
+带着它); 调用栈只在参数里 (`--` 之前) 有全局的 `--debug` 时接着打: `Cli.global` 把它从参数里拿掉, 顶层的 catch 再看一次原参数; `Cli.follow` 换运行时重跑时传原参数, 子进程也带着它.
 `acdev build`、`acdev install` (打开提示之前那一行)、非交互 `acdev new` 的最后一行带耗时 (`(840 ms)`, 1 s 起 `(1.2 s)`; 交互式 `acdev new` 从答完问题算起, 写在结尾一行);
 落在当前目录里的路径打相对路径 (`Cli.shown`, 先取真实路径再比, macOS 的 `/var` → `/private/var` 不算在外面), 外面的打绝对路径.
 不带命令打三行快速上手 (版本、`acdev new my-app` → `cd my-app` → `acdev dev`、指向 `acdev --help`), 退出码 0; 未知命令、未知参数、缺值、参数个数不对只打一行 (说清哪里不对, 指向 `acdev --help` 或 `acdev <命令> --help`), 退出码 1.

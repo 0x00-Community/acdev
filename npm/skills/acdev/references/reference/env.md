@@ -17,7 +17,6 @@
 | `ACDEV_VM_PASSWORD` | The password `acde vm provision` and `acde test --vm` set for the guest's test user; default `dopame-dev` |
 | `ACDEV_DEVD` | The acdevd binary (the device daemon) `acde vm start` puts in the guest; when the file is not there, acde stops with an error. Default: the one the installer put next to acde for the guest's architecture (`libexec/acdevd-<arch>`) |
 | `ACDEV_BUNDLER=vite` | Bundle with Vite on Bun too |
-| `ACDEV_DEBUG=1` | An error also prints its stack trace (normally only the one-line message) |
 | `ACDEV_BROWSER` | The browser `acde devtools` and F12 in `acde dev` open DevTools in: a path, or `none` to open nothing and only print the address. Unset: Edge, then Chrome on Windows; Chrome, then Edge on macOS; Chrome, Chromium or Edge on `PATH` on Linux |
 | `CI` | When set, `toHaveScreenshot` does not write new baselines; a missing baseline fails right away |
 | `NO_COLOR` | Set and not empty: no color in acdev's output |
@@ -25,7 +24,7 @@
 
 ## Retired
 
-acde reads none of these any more; each is an argument now. When one is still set, `acde dev`, `acde test` and `acde mcp` print a warning naming the argument and go on without it (`acde test` stays silent about `ACDE_HEADLESS`, `ACDE_SIZE`, `ACDE_COLOR_SCHEME` and `ACDE_STORAGE`, which every test sets itself). `acde test` and `acde mcp` take the same arguments as `acde dev` and pass them to the sessions they start.
+acde reads none of these any more; each is an argument now. When one is still set, the commands that used to read it print a warning naming the argument and go on without it (the runtime settings: `acde dev`, `acde test` and `acde mcp`; `acde test` stays silent about `ACDE_HEADLESS`, `ACDE_SIZE`, `ACDE_COLOR_SCHEME` and `ACDE_STORAGE`, which every test sets itself). `acde test` and `acde mcp` take the same arguments as `acde dev` and pass them to the sessions they start.
 
 | Variable | Now |
 | --- | --- |
@@ -40,6 +39,7 @@ acde reads none of these any more; each is an argument now. When one is still se
 | `ACDE_FRAME_STYLE` | `acde dev --frame-style mac\|windows` |
 | `ACDE_HUD=1` | `acde dev --hud` |
 | `ACDE_NO_VSYNC`, `ACDE_HOST_DUMP`, `ACDE_HOST_FAULT`, `ACDE_GPU_CACHE_DIR`, `ACDE_CODE_CACHE`, `ACDE_CODE_CACHE_DIR`, `ACDE_PAINT_VERIFY`, `ACDE_CANVAS_MAX_COMMANDS`, `ACDE_WEB_FPS`, `ACDE_PROFILE_DIR`, `ACDE_PROFILE_SECONDS`, `ACDE_DEBUG_DIR`, `ACDEV_JS_DIR` | The `acde dev` argument of the same name: `--no-vsync`, `--host-dump DIR`, `--host-fault FAULT[:MS]`, `--gpu-cache-dir DIR`, `--no-code-cache`, `--code-cache-dir DIR`, `--paint-verify`, `--canvas-max-commands N`, `--web-fps N`, `--profile-dir DIR`, `--profile-seconds N`, `--debug-dir DIR`, `--js-dir DIR` |
+| `ACDEV_DEBUG=1` | `--debug` with any command |
 | `ACDE_GPU_ALLOW_CPU=1` | Nothing: acdev-win draws on a software adapter (lavapipe, WARP) by itself when the machine has no GPU |
 
 ## App backends

@@ -38,6 +38,7 @@ export class RetiredEnv {
     setting('ACDE_PROFILE_SECONDS', 'profile-seconds', 'N'),
     setting('ACDE_DEBUG_DIR', 'debug-dir', 'DIR'),
     setting('ACDEV_JS_DIR', 'js-dir', 'DIR'),
+    { name: 'ACDEV_DEBUG', commands: null, instead: 'pass --debug' },
     {
       name: 'ACDE_GPU_ALLOW_CPU',
       commands: SESSIONS,

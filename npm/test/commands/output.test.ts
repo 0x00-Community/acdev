@@ -75,7 +75,7 @@ describe('colour and error output', () => {
     expect(painted.text).toBe('\x1b[1;31merror:\x1b[22;39m x\n')
   })
 
-  test('an error says its message: no Error: prefix, a stack only with ACDEV_DEBUG', () => {
+  test('an error says its message: no Error: prefix, a stack only when asked (acde --debug)', () => {
     const error = new Error('Error: no web nope (acde webs lists them)')
     const plain = sink(false)
     Output.fail(error, plain, {})
@@ -84,7 +84,7 @@ describe('colour and error output', () => {
     Output.fail('no desktop nope', terminal, {})
     expect(terminal.text).toBe('\x1b[1;31macde:\x1b[22;39m no desktop nope\n')
     const debugging = sink(false)
-    Output.fail(error, debugging, { ACDEV_DEBUG: '1' })
+    Output.fail(error, debugging, {}, true)
     expect(debugging.text).toStartWith('acde: no web nope (acde webs lists them)\nError: Error: no web nope')
     expect(debugging.text).toContain('    at ')
   })
@@ -135,6 +135,20 @@ describe('colour and error output', () => {
       expect(forced.stderr).toStartWith('\x1b[1;31macde:\x1b[22;39m ')
       expect(forced.stderr.split('\n')).toHaveLength(2)
     })
+
+  test('--debug anywhere before -- adds the stack trace to the error; ACDEV_DEBUG is only a warning now', async () => {
+    const cwd = tmp()
+    const plain = await collect([process.execPath, CLI, 'frob'], { cwd, env: env({ NO_COLOR: '1' }) })
+    expect(plain.stderr).not.toContain('    at ')
+    const debugged = await collect([process.execPath, CLI, 'frob', '--debug'], { cwd, env: env({ NO_COLOR: '1' }) })
+    expect(debugged.code).toBe(1)
+    expect(debugged.stderr).toStartWith(plain.stderr)
+    expect(debugged.stderr).toContain('    at ')
+    const old = await collect([process.execPath, CLI, 'webs', '--session', '999999999'], { cwd, env: env({ NO_COLOR: '1', ACDEV_DEBUG: '1' }) })
+    expect(old.code).toBe(1)
+    expect(old.stderr).toStartWith('acde: warning: ACDEV_DEBUG is set, but acde no longer reads it: pass --debug (acde webs --help)\n')
+    expect(old.stderr).not.toContain('    at ')
+  })
 
   test('exit codes: 0 done, 1 error, 2 nothing done, 3 cancelled; the CLI reference lists them', () => {
     expect(Exit).toEqual({ DONE: 0, ERROR: 1, NOTHING: 2, DECLINED: 3 })

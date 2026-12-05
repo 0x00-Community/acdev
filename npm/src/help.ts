@@ -701,6 +701,7 @@ export class Help {
     const options = [
       ['-h, --help', 'Print this help; after a command (acde new --help), print that command\'s help'],
       ['-v, --version', 'Print the versions of acde and the SDK, and of the acdev-win and acdev-vm it finds (--acdev-win / --acdev-vm PATH: those)'],
+      ['--debug', 'With any command: an error prints its stack trace after its message'],
     ] as const
     const flags = ' '.repeat(17)
     out.push('', c.heading('Options:'))

@@ -186,7 +186,15 @@ class Cli {
     return await Binaries.require(kind, flags.get(kind))
   }
 
-  static async main(argv: readonly string[]): Promise<number> {
+  static global(argv: readonly string[]): { argv: string[]; debug: boolean } {
+    const end = argv.indexOf('--')
+    const before = end < 0 ? argv : argv.slice(0, end)
+    const after = end < 0 ? [] : argv.slice(end)
+    return { argv: [...before.filter((arg) => arg !== '--debug'), ...after], debug: before.includes('--debug') }
+  }
+
+  static async main(given: readonly string[]): Promise<number> {
+    const { argv } = Cli.global(given)
     const [first = ''] = argv
     if (argv.length === 0) {
       const c = Color.palette()
@@ -218,7 +226,7 @@ class Cli {
       const { Devtools } = await import('./devtools.ts')
       return await Devtools.run({ ...window, ...(session !== undefined && { session }), say })
     }
-    const followed = await Cli.follow(command, args[0] ?? '.', argv)
+    const followed = await Cli.follow(command, args[0] ?? '.', given)
     if (followed !== null) return followed
     if (command === 'test') {
       const timeout = flags.has('timeout') ? Number(flags.get('timeout')) : undefined
@@ -494,6 +502,6 @@ Output.install()
 try {
   process.exitCode = await Cli.main(process.argv.slice(2))
 } catch (error) {
-  Output.fail(error)
+  Output.fail(error, process.stderr, process.env, Cli.global(process.argv.slice(2)).debug)
   process.exitCode = 1
 }
