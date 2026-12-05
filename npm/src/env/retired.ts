@@ -21,6 +21,7 @@ export class RetiredEnv {
     setting('ACDE_SIZE', 'size', 'WxH', NOT_TEST),
     setting('ACDE_SCALE', 'scale', 'N'),
     { name: 'ACDE_STORAGE', commands: NOT_TEST, instead: 'pass --storage DIR, or --memory-storage for what the empty value did' },
+    { name: 'ACDE_STORAGE', commands: ['uninstall'], instead: 'pass --storage DIR, the directory acde dev --storage used' },
     setting('ACDE_COLOR_SCHEME', 'color-scheme', 'light|dark', NOT_TEST),
     setting('ACDE_FRAME_STYLE', 'frame-style', 'mac|windows'),
     setting('ACDE_AUDIO', 'null-audio'),

@@ -25,6 +25,7 @@ export interface UninstallOptions {
   readonly dir?: string
   readonly sessions?: readonly Session[]
   readonly data?: boolean
+  readonly storage?: string
   readonly env?: NodeJS.ProcessEnv
 }
 
@@ -103,7 +104,7 @@ export class Uninstall {
         return Uninstall.DECLINED
       }
     }
-    const data = Uninstall.data(entry, options.env)
+    const data = Uninstall.data(entry, options.env, options.storage ?? null)
     const entries = Uninstall.entries(entry, options.env)
     const listed = [...data, ...entries.map(Uninstall.describeEntries)]
     let drop = options.data
@@ -184,23 +185,22 @@ export class Uninstall {
     }
   }
 
-  static data(entry: Installed, env: NodeJS.ProcessEnv = process.env): string[] {
+  static data(entry: Installed, env: NodeJS.ProcessEnv = process.env, moved: string | null = null): string[] {
     const data = join(Uninstall.#home(env, 'DATA'), 'acde')
     const config = join(Uninstall.#home(env, 'CONFIG'), 'acde', 'storage')
     const grants = join(Uninstall.#home(env, 'STATE'), 'acde', 'grants')
-    const set = env['ACDE_STORAGE']
-    const storage = set === undefined ? join(data, 'storage') : set || null
-    const legacy = set === undefined ? config : null
+    const storage = moved ?? join(data, 'storage')
+    const legacy = moved === null ? config : null
     const apps = entry.apps.filter((id) => Project.ID.test(id))
     const desktops = entry.desktops.filter((id) => Project.ID.test(id))
     const under = (parent: string, child: string): [string, string] => [parent, join(parent, child)]
     const paths: [string, string][] = [
       ...apps.flatMap((id) => [
-        ...(storage ? [under(storage, `app-${id}`)] : []), under(join(data, 'apps'), id), under(join(data, 'files'), id),
+        under(storage, `app-${id}`), under(join(data, 'apps'), id), under(join(data, 'files'), id),
         under(grants, `${id}.json`), ...(legacy ? [under(legacy, `app-${id}.json`)] : []),
       ]),
       ...desktops.flatMap((id) => [
-        ...(storage ? [under(storage, `desktop-${id}`)] : []), ...(legacy ? [under(legacy, `${id}.json`)] : []),
+        under(storage, `desktop-${id}`), ...(legacy ? [under(legacy, `${id}.json`)] : []),
       ]),
     ]
     return paths.filter(([parent, path]) => Uninstall.#inside(parent, path) && existsSync(path)).map(([, path]) => path)

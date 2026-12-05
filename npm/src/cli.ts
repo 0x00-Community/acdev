@@ -37,7 +37,7 @@ class Cli {
     check: { args: [0, 1], flags: ['platform'] },
     build: { args: [0, 1], flags: ['out', ...Settings.flags(Settings.BUILD)], switches: Settings.switches(Settings.BUILD) },
     install: { args: [0, 1], flags: ['out', ...Settings.flags(Settings.BUILD)], switches: Settings.switches(Settings.BUILD) },
-    uninstall: { args: [0, 1], switches: ['yes', 'data', 'keep-data'] },
+    uninstall: { args: [0, 1], flags: ['storage'], switches: ['yes', 'data', 'keep-data'] },
     sdk: { args: [0, 2], flags: ['sdk'] },
     dev: {
       args: [0, Infinity],
@@ -299,7 +299,9 @@ class Cli {
         throw new Error('uninstall: --data or --keep-data, not both (acde uninstall --help)')
       const data = flags.has('data') ? true : flags.has('keep-data') ? false : undefined
       const say = (line: string) => console.log(line)
-      return await Uninstall.run(args[0], { yes: flags.has('yes'), confirm, say, ...(data !== undefined && { data }) })
+      if (flags.get('storage') === '') throw new Error('uninstall: --storage needs the directory acde dev --storage used (acde uninstall --help)')
+      const storage = flags.has('storage') ? { storage: resolve(flags.get('storage')!) } : {}
+      return await Uninstall.run(args[0], { yes: flags.has('yes'), confirm, say, ...(data !== undefined && { data }), ...storage })
     }
     if (command === 'doctor') return await Cli.doctor(args[0], flags)
     if (command === 'mcp') {

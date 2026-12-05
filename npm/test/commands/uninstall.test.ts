@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Uninstall } from '../../src/uninstall.ts'
-import { cleanup, tmp } from '../helpers.ts'
+import { cleanup, collect, env, tmp } from '../helpers.ts'
 
 afterAll(cleanup)
 
@@ -94,7 +94,7 @@ describe('acde uninstall and the apps\' data', () => {
     for (const path of keep.data) expect(existsSync(path), path).toBe(true)
   })
 
-  test('ACDE_STORAGE moves the storage; empty, there is none and no legacy file', () => {
+  test('--storage names where the storage was moved to (acde dev --storage), and there is no legacy file then', () => {
     const m = machine()
     const entry = Uninstall.find('notes', m.packages)!
     const moved = join(m.env.HOME, 'elsewhere')
@@ -103,8 +103,20 @@ describe('acde uninstall and the apps\' data', () => {
       join(m.env.XDG_DATA_HOME, 'acde', 'apps', 'notes'), join(m.env.XDG_DATA_HOME, 'acde', 'files', 'notes'),
       join(m.env.XDG_STATE_HOME, 'acde', 'grants', 'notes.json'),
     ]
-    expect(Uninstall.data(entry, { ...m.env, ACDE_STORAGE: moved })).toEqual([join(moved, 'app-notes'), ...rest])
-    expect(Uninstall.data(entry, { ...m.env, ACDE_STORAGE: '' })).toEqual(rest)
+    expect(Uninstall.data(entry, m.env, moved)).toEqual([join(moved, 'app-notes'), ...rest])
+  })
+
+  test('acde uninstall --storage DIR removes the storage there; the default storage and the legacy file stay', async () => {
+    const m = machine()
+    const moved = join(m.env.HOME, 'elsewhere')
+    mkdirSync(join(moved, 'app-notes'), { recursive: true })
+    const cli = join(import.meta.dir, '../../src/cli.ts')
+    const ran = await collect([process.execPath, cli, 'uninstall', 'notes', '--yes', '--data', '--storage', moved], { env: env(m.env) })
+    expect(ran.code, ran.stderr).toBe(0)
+    expect(existsSync(join(moved, 'app-notes'))).toBe(false)
+    expect(existsSync(join(m.env.XDG_DATA_HOME, 'acde', 'storage', 'app-notes'))).toBe(true)
+    expect(existsSync(join(m.env.XDG_CONFIG_HOME, 'acde', 'storage', 'app-notes.json'))).toBe(true)
+    expect(existsSync(join(m.env.XDG_DATA_HOME, 'acde', 'apps', 'notes'))).toBe(false)
   })
 
   test('an app id that is not a valid id never reaches the file system, and only <id>:<capability> keys go', async () => {

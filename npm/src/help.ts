@@ -131,6 +131,7 @@ export class Help {
           { flag: '--yes', about: 'Remove without asking (the data stays unless --data)' },
           { flag: '--data', about: 'Also remove the apps\' data' },
           { flag: '--keep-data', about: 'Keep the apps\' data without asking' },
+          { flag: '--storage DIR', about: 'Where the apps\' web storage is, when acde dev ran with --storage DIR (default: the user\'s data directory)' },
         ],
         examples: ['acde uninstall', 'acde uninstall com.example.app --yes --data'],
       },

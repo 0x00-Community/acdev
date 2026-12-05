@@ -29,7 +29,7 @@ acde reads none of these any more; each is an argument now. When one is still se
 | `ACDE_SIZE` | `acde dev --size WxH` |
 | `ACDE_SCALE` | `acde dev --scale N` |
 | `ACDE_COLOR_SCHEME` | `acde dev --color-scheme light\|dark` |
-| `ACDE_STORAGE` | `acde dev --storage DIR`; empty: `acde dev --memory-storage` |
+| `ACDE_STORAGE` | `acde dev --storage DIR`; empty: `acde dev --memory-storage`; for `acde uninstall`, `--storage DIR` |
 | `ACDE_AUDIO=null` | `acde dev --null-audio` |
 | `ACDE_CAPTURE=fake` | `acde dev --fake-capture` |
 | `ACDE_FRAME_STYLE` | `acde dev --frame-style mac\|windows` |
