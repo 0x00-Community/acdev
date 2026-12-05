@@ -10,6 +10,7 @@ import {
 } from './manifest/index.ts'
 import { Project, type BuildOptions } from './app.ts'
 import { Imports, type ImportFindings, type ImportOwner } from './build/imports.ts'
+import { Unpackaged } from './build/unpackaged.ts'
 import { Output } from './output.ts'
 import { Jsonc } from './session/runtime.ts'
 import { Sdk } from './sdk.ts'
@@ -234,7 +235,7 @@ export class AppPackage {
     AppPackage.#throw({ ...this.imports(), warnings: [] })
     const verify = (dir: string, acde: PackageManifest) => AppPackage.#throw(AppPackage.check(dir, acde))
     const built = await this.project!.build(out, { ...options, verify })
-    AppPackage.#throw({ errors: AppPackage.linksLeaving(out), warnings: [] })
+    AppPackage.#throw({ errors: AppPackage.linksLeaving(out), warnings: options.dev ? [] : Unpackaged.find(this.dir, out, this.project!.leftOut) })
     const desktops = (built.acde.desktops ?? []).map((d) => d.id)
     const apps = built.acde.apps.map((app) => app.id)
     return { dir: out, id: this.project!.id, desktops, apps, level: AppPackage.#level(built.acde) }

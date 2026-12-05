@@ -63,26 +63,32 @@ const PE_MACHINE: Record<number, string> = { 0x8664: 'x64', 0xaa64: 'arm64', 0x1
 
 /** Reads the exported (and imported) symbol names of a Mach-O, ELF or PE shared library with a small parser. */
 export class NativeBinary {
+  static readonly HEAD = 8
+
+  static format(head: Buffer): Format | null {
+    if (head.length >= 4 && head.toString('latin1', 0, 4) === '\x7fELF') return 'elf'
+    if (head.length >= 4 && (head.readUInt32LE(0) === 0xfeedfacf || head.readUInt32LE(0) === 0xfeedface)) return 'mach-o'
+    if (head.length >= 8 && (head.readUInt32BE(0) === 0xcafebabe || head.readUInt32BE(0) === 0xcafebabf)) {
+      const slices = head.readUInt32BE(4)
+      return slices > 0 && slices < 32 ? 'mach-o' : null
+    }
+    if (head.length >= 2 && head.toString('latin1', 0, 2) === 'MZ') return 'pe'
+    return null
+  }
+
   static read(path: string): AddonBinary {
     const fd = openSync(path, 'r')
     try {
       const file = new Reader(fd)
-      const magic = file.bytes(0, 4)
-      let format: Format
+      const head = file.bytes(0, Math.min(NativeBinary.HEAD, file.size))
+      const format = NativeBinary.format(head)
+      const magic = head.length >= 4 ? head.readUInt32BE(0) : 0
       let slices: Symbols[]
-      if (magic.readUInt32BE(0) === 0xcafebabe || magic.readUInt32BE(0) === 0xcafebabf) {
-        format = 'mach-o'
-        slices = NativeBinary.#fat(file, magic.readUInt32BE(0) === 0xcafebabf)
-      } else if (magic.readUInt32LE(0) === 0xfeedfacf || magic.readUInt32LE(0) === 0xfeedface) {
-        format = 'mach-o'
-        slices = [NativeBinary.#macho(file, 0)]
-      } else if (magic.toString('latin1') === '\x7fELF') {
-        format = 'elf'
-        slices = [NativeBinary.#elf(file)]
-      } else if (magic.toString('latin1', 0, 2) === 'MZ') {
-        format = 'pe'
-        slices = [NativeBinary.#pe(file)]
-      } else throw new Error('not a Mach-O, ELF or PE library')
+      if (format === 'mach-o' && (magic === 0xcafebabe || magic === 0xcafebabf)) slices = NativeBinary.#fat(file, magic === 0xcafebabf)
+      else if (format === 'mach-o') slices = [NativeBinary.#macho(file, 0)]
+      else if (format === 'elf') slices = [NativeBinary.#elf(file)]
+      else if (format === 'pe') slices = [NativeBinary.#pe(file)]
+      else throw new Error('not a Mach-O, ELF or PE library')
       return { format, arch: slices.map((s) => s.arch), abi: NativeBinary.abi(slices.flatMap((s) => s.exported), slices.flatMap((s) => s.imported)) }
     } finally {
       closeSync(fd)

@@ -93,6 +93,13 @@ Node 上 `node` 跑. 配置写了 `entry` 时不认 Vite 和 `build` 脚本 (`Fr
 `Project.check` 里报 `there is no backend to carry them`, 框架应用要构建完才知道, 由 `#app` 报 `the build made no backend to carry them`. `Project.check` 对 `backend.files`
 只查在不在工程里 (所有形态, 包括框架应用和桌面里的应用), 不查文件在不在: 构建会生成的文件在干净的检出上还没有.
 
+**包外的原生程序** (`src/build/unpackaged.ts`, `Unpackaged.find`): 包只装构建产物、`public/` 和 `backend.files`, `vendor/` 之类不按名字收. `AppPackage.build` 在
+`linksLeaving` 之后 (`dev: true` 的重建不跑; `build`、`install`、`push` 会跑) 走一遍工程 (跳过 `node_modules`、点开头的目录、输出目录和框架有意不带的目录
+(`Output.leftOut` → `Project.leftOut`: Electron 的打包器输出 `dist/` 等, 里面的 `.app` 是原生程序), 不跟链接), 前 8 字节是
+Mach-O / ELF / PE (`NativeBinary.format`; `cafebabe` 后的数要像 fat 头的切片数 (1..31), 否则是 Java class) 且不小于 64 字节的算原生程序; 包里有同样大小、
+同样 sha256 的文件就算带上了 (`public/bin/ffmpeg` 落在 `web/bin/ffmpeg` 也认). 工程或包任一边走到 `MAX_FILES` 个文件就什么都不报 (没走完的包里可能就有那份拷贝). 剩下的按顶层目录各报一行 warning (最多列 3 个), 不失败: 判不准
+"该不该带" (工具链、测试用的二进制), 所以只提醒, CI 照绿. 只认原生程序, 模板和测试夹具里都没有, 那些 `stderr === ''` 的测试不受影响.
+
 **后端** (`Bundler.backend`): `backend/server.js` 是 ES 模块, target node (Vite 上 SSR `noExternal: true`), npm 包打进去, Node 内置模块和
 `bun` / `bun:*` 留作 import. 入口是生成的一层 (`Bundler.wrapper`): `await import(用户入口)`, `export default` 它的默认导出, 默认导出有 `fetch` 且
 有 `Symbol.for('acde.serve')` 时交给它. 旁边写 `{"type": "module"}` 的 `package.json` (免得 Node 打 `MODULE_TYPELESS_PACKAGE_JSON`) 和 preload

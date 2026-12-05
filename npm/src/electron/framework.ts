@@ -28,6 +28,7 @@ export interface ElectronOutput {
   readonly dotDirs: readonly string[]
   readonly resources?: string
   readonly backendFilesIn: 'web'
+  readonly leftOut?: readonly string[]
   readonly app: {
     readonly preload: string
     readonly world: 'isolated'
@@ -91,9 +92,10 @@ export class ElectronApp {
       throw new Error(`Electron: the main script ${ElectronApp.#main(b.pkg)} is missing and there is no build script to make it`)
     if (!ElectronApp.#hasMain(b)) throw new Error(`Electron: the build left no main script at ${ElectronApp.#main(b.pkg)}`)
     const web = join(b.scratch, 'electron-web')
-    ElectronApp.#copyApp(b.dir, web, b.pkg)
+    const packaged = ElectronApp.#packagerOutput(b.dir, b.pkg)
+    ElectronApp.#copyApp(b.dir, web, b.pkg, packaged)
     ElectronApp.#copyDependencies(b.dir, web, b.pkg)
-    return ElectronApp.#package(b, web, ElectronApp.#electronVersion(b.dir, b.pkg))
+    return { ...(await ElectronApp.#package(b, web, ElectronApp.#electronVersion(b.dir, b.pkg))), leftOut: [...packaged] }
   }
 
   static async #packagedBuild(b: ElectronBuild): Promise<ElectronOutput> {
@@ -278,8 +280,7 @@ export class ElectronApp {
     return out
   }
 
-  static #copyApp(dir: string, web: string, pkg: Readonly<Record<string, unknown>>): void {
-    const packaged = ElectronApp.#packagerOutput(dir, pkg)
+  static #copyApp(dir: string, web: string, pkg: Readonly<Record<string, unknown>>, packaged: ReadonlySet<string>): void {
     const mainTop = ElectronApp.#main(pkg).split('/')[0]
     mkdirSync(web, { recursive: true })
     cpSync(dir, web, {

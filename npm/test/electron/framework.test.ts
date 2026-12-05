@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, spyOn, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { ElectronApp } from '../../src/electron/framework.ts'
@@ -7,7 +7,7 @@ import { cleanup, tmp } from '../helpers.ts'
 
 afterAll(cleanup)
 
-function write(file: string, text: string): void {
+function write(file: string, text: string | Buffer): void {
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file, text)
 }
@@ -78,6 +78,25 @@ describe('an Electron project as an acde app', () => {
     await new Project(dir).build(out)
     expect(readFileSync(join(out, 'web', '.tools', 'helper'), 'utf8')).toBe('helper')
     expect(existsSync(join(out, 'backend', '.tools'))).toBe(false)
+  }, 60_000)
+
+  test("the packager's own output it leaves out on purpose is not reported as a native program the package misses", async () => {
+    const { AppPackage } = await import('../../src/package.ts')
+    const { dir } = project()
+    const macho = Buffer.concat([Buffer.from([0xcf, 0xfa, 0xed, 0xfe, 7, 0, 0, 1]), Buffer.alloc(64)])
+    write(join(dir, 'dist', 'mac-arm64', 'Notes.app', 'Contents', 'MacOS', 'Notes'), macho)
+    write(join(dir, 'vendor', 'helper'), Buffer.concat([macho, Buffer.from('helper')]))
+    const { Unpackaged } = await import('../../src/build/unpackaged.ts')
+    const out = join(tmp(), 'out')
+    const said = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await new AppPackage(dir).build(out, { command: 'build' })
+      expect(said.mock.calls.flat().join('\n')).not.toContain('native program')
+      expect(readFileSync(join(out, 'web', 'vendor', 'helper')).length).toBe(macho.length + 6)
+      expect(Unpackaged.find(dir, out).map((line) => line.split(';')[0])).toEqual(['dist/: a native program is not in the package (dist/mac-arm64/Notes.app/Contents/MacOS/Notes)'])
+    } finally {
+      said.mockRestore()
+    }
   }, 60_000)
 
   test('the build script runs up to its packager step; a main script it still does not make is an error', async () => {

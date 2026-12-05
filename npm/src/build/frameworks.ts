@@ -21,6 +21,7 @@ export interface Output {
   readonly dotDirs?: readonly string[]
   readonly resources?: string
   readonly backendFilesIn?: 'web'
+  readonly leftOut?: readonly string[]
   readonly app?: {
     readonly preload?: string
     readonly world?: 'main' | 'isolated'

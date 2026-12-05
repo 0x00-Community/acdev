@@ -79,6 +79,7 @@ export class Project {
   readonly entryGiven: boolean
   readonly #bundler: Bundler
   #dev = false
+  #leftOut: string[] = []
 
   constructor(dir: string) {
     this.dir = realpathSync(resolve(dir))
@@ -215,8 +216,13 @@ export class Project {
     return errors
   }
 
+  get leftOut(): readonly string[] {
+    return this.#leftOut
+  }
+
   async build(out: string, options: BuildOptions = {}): Promise<BuiltPackage> {
     this.#dev = options.dev === true
+    this.#leftOut = []
     out = resolve(out)
     const errors = this.check()
     if (errors.length > 0) throw new Error(errors.join('\n'))
@@ -282,6 +288,7 @@ export class Project {
       const scratch = mkdtempSync(join(tmpdir(), 'acde-'))
       try {
         const built = await framework.build({ id, dir: this.dir, pkg: this.pkg, scratch, bundler: this.#bundler, dev: this.#dev })
+        this.#leftOut.push(...(built.leftOut ?? []).map((path) => resolve(this.dir, path)))
         const placed = await this.#place(built, config, out, base, assets, scratch)
         if (!placed.backend && Project.#files(config).length > 0)
           throw new Error(`backend.files in ${this.from}: the build made no backend to carry them`)
