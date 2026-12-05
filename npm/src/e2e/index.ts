@@ -160,6 +160,7 @@ export class E2eRun {
       cwd: settings.dirs[0]!,
       startTimeout: E2eRun.startTimeout(timeout),
       force: true,
+      ...(settings.acdevWin !== null && { acdevWin: settings.acdevWin }),
     })
   }
 

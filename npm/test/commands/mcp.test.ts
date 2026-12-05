@@ -19,8 +19,9 @@ afterAll(cleanup)
 
 type Block = { type: string; text?: string; data?: string; mimeType?: string }
 
-async function connect(cwd: string, env: Record<string, string>, args: string[] = []) {
-  const transport = new StdioClientTransport({ command: process.execPath, args: [CLI, 'mcp', ...args], cwd, env, stderr: 'pipe' })
+async function connect(cwd: string, env: Record<string, string>, acdevWin: string, args: string[] = []) {
+  const argv = [CLI, 'mcp', '--acdev-win', acdevWin, ...args]
+  const transport = new StdioClientTransport({ command: process.execPath, args: argv, cwd, env, stderr: 'pipe' })
   const client = new Client({ name: 'acde-test', version: '0.0.0' })
   await client.connect(transport)
   const call = async (name: string, args: Record<string, unknown> = {}) => {
@@ -33,7 +34,7 @@ async function connect(cwd: string, env: Record<string, string>, args: string[] 
 describe('acde mcp', () => {
   test('lists its tools; start runs acde dev here; the tools drive it; logs; stop', async () => {
     const s = standIn()
-    const { client, call } = await connect(s.project, s.env)
+    const { client, call } = await connect(s.project, s.env, s.acdevWin)
     try {
       const tools = (await client.listTools()).tools
       expect(tools.map((t) => t.name).sort()).toEqual([
@@ -61,7 +62,7 @@ describe('acde mcp', () => {
       const checked = await call('doctor')
       expect(checked.error).toBe(false)
       expect(checked.text)
-        .toContain(`ok     runtime: acdev-win 0.0.0 (contract level ${API_LEVEL}, min level 1, protocol 1, target fake) at ${s.env['ACDEV_RUNTIME']} (from ACDEV_RUNTIME)`)
+        .toContain(`ok     acdev-win: 0.0.0, contract level ${API_LEVEL} (min ${API_LEVEL}), protocol 1, given by --acdev-win (${s.acdevWin})`)
       expect(checked.text).toContain('ok     project: alpha, app (acde.config.jsonc): acde check finds nothing wrong')
       expect(checked.text.split('\n').at(-1)).toMatch(/^acde doctor: /)
 
@@ -169,15 +170,15 @@ describe('acde mcp', () => {
 
   test('attaches to an acde dev running elsewhere, and stops what it started when the client goes', async () => {
     const s = standIn()
-    const outside = await Acde.launch({ cwd: s.project, env: s.env })
+    const outside = await Acde.launch({ cwd: s.project, env: s.env, acdevWin: s.acdevWin })
     try {
-      const { client, call } = await connect(s.root, s.env, ['--session', String(outside.session.pid)])
+      const { client, call } = await connect(s.root, s.env, s.acdevWin, ['--session', String(outside.session.pid)])
       expect((await call('webs')).text).toContain('alpha#7')
       const logs = await call('logs')
       expect(logs.error).toBe(true)
       expect(logs.text).toContain('started elsewhere')
       await client.close()
-      const here = await connect(s.project, s.env)
+      const here = await connect(s.project, s.env, s.acdevWin)
       try {
         const other = await here.call('start', { headless: true })
         expect(other.error).toBe(true)
@@ -202,7 +203,7 @@ describe('acde mcp', () => {
       await outside.close()
     }
 
-    const { client, call } = await connect(s.project, s.env)
+    const { client, call } = await connect(s.project, s.env, s.acdevWin)
     const started = await call('start', { headless: true })
     const pid = Number(/^acde dev (\d+)/.exec(started.text)![1])
     expect((await call('clipboard', { text: 'isolated' })).text).toBe('"isolated"')
@@ -225,7 +226,7 @@ describe('acde mcp', () => {
       pid: process.pid, endpoint, dirs: [s.project], apps: ['alpha'], desktop: null, headless: false, started: 1,
       options: { desktop: null, app: null },
     }, join(s.root, 'acde-dev'))
-    const { client, call } = await connect(s.project, s.env)
+    const { client, call } = await connect(s.project, s.env, s.acdevWin)
     try {
       const started = await call('start')
       expect(started.error).toBe(true)
@@ -253,7 +254,7 @@ describe('acde mcp', () => {
       pid: process.pid, endpoint, dirs: [s.project], apps: ['alpha'], desktop: null, headless: false, started: 1,
       options: { desktop: null, app: null },
     }, join(s.root, 'acde-dev'))
-    const { client, call } = await connect(s.project, s.env)
+    const { client, call } = await connect(s.project, s.env, s.acdevWin)
     try {
       const started = await call('start')
       expect(started.error).toBe(true)
@@ -270,7 +271,7 @@ describe('acde mcp', () => {
   test('act close on the only window of a single-app session succeeds and says the session ended; ' +
     'the next call says it stopped; another action that loses the connection is an error', async () => {
     const s = standIn()
-    const started = await connect(s.project, s.env)
+    const started = await connect(s.project, s.env, s.acdevWin)
     try {
       const pid = Number(/^acde dev (\d+)/.exec((await started.call('start', { headless: true })).text)![1])
       const closed = await started.call('act', { ref: 'w1', action: 'close' })
@@ -283,8 +284,8 @@ describe('acde mcp', () => {
       await started.client.close()
     }
 
-    const outside = await Acde.launch({ cwd: s.project, env: s.env })
-    const attached = await connect(s.project, s.env)
+    const outside = await Acde.launch({ cwd: s.project, env: s.env, acdevWin: s.acdevWin })
+    const attached = await connect(s.project, s.env, s.acdevWin)
     try {
       const pid = outside.session.pid
       const closed = await attached.call('act', { ref: 'w1', action: 'close' })
@@ -299,7 +300,7 @@ describe('acde mcp', () => {
       await outside.close()
     }
 
-    const crashing = await connect(s.project, { ...s.env, FAKE_ACDERT_DIES_ON: 'click' })
+    const crashing = await connect(s.project, { ...s.env, FAKE_ACDERT_DIES_ON: 'click' }, s.acdevWin)
     try {
       const pid = Number(/^acde dev (\d+)/.exec((await crashing.call('start', { headless: true })).text)![1])
       const lost = await crashing.call('act', { ref: 'w1.3', action: 'click' })
@@ -312,7 +313,7 @@ describe('acde mcp', () => {
 
   test('choose_folder then act; closing stdin with an act in flight ends acde mcp and its session', async () => {
     const s = standIn()
-    const child = Bun.spawn([process.execPath, CLI, 'mcp'], {
+    const child = Bun.spawn([process.execPath, CLI, 'mcp', '--acdev-win', s.acdevWin], {
       cwd: s.project, env: { ...s.env, FAKE_ACDERT_HANGS_ON: 'hover' }, stdin: 'pipe', stdout: 'pipe', stderr: 'ignore',
     })
     const answers = new Map<number, (result: unknown) => void>()
@@ -359,7 +360,7 @@ describe('acde mcp', () => {
 
   test('approval prompts: start says what an app waits for; permissions, answer and revoke', async () => {
     const s = standIn()
-    const { client, call } = await connect(s.project, { ...s.env, FAKE_ACDERT_WAITS: '1' })
+    const { client, call } = await connect(s.project, { ...s.env, FAKE_ACDERT_WAITS: '1' }, s.acdevWin)
     try {
       const started = await call('start', { headless: true })
       expect(started.error).toBe(false)

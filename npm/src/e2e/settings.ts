@@ -16,6 +16,7 @@ export interface E2eSettings {
   readonly video: VideoMode
   readonly out: string
   readonly guestHome: string | null
+  readonly acdevWin: string | null
 }
 
 export type VideoMode = 'off' | 'on' | 'failed'
@@ -35,6 +36,7 @@ export class E2e {
   static readonly VIDEO = 'ACDEV_TEST_VIDEO'
   static readonly OUT = 'ACDEV_TEST_OUT'
   static readonly GUEST_HOME = 'ACDEV_TEST_GUEST_HOME'
+  static readonly ACDEV_WIN = 'ACDEV_TEST_ACDEV_WIN'
   static readonly TIMEOUT_MS = 60_000
   static readonly SIZE = '1280x800'
 
@@ -56,6 +58,7 @@ export class E2e {
       ...(settings.desktop !== null && { [E2e.DESKTOP]: settings.desktop }),
       ...(settings.file !== null && { [E2e.FILE]: settings.file }),
       ...(settings.guestHome !== null && { [E2e.GUEST_HOME]: settings.guestHome }),
+      ...(settings.acdevWin !== null && { [E2e.ACDEV_WIN]: settings.acdevWin }),
     }
   }
 
@@ -78,6 +81,7 @@ export class E2e {
       video: video === 'on' || video === 'failed' ? video : 'off',
       out: env[E2e.OUT] || E2e.build(dirs[0]!),
       guestHome: env[E2e.GUEST_HOME] || null,
+      acdevWin: env[E2e.ACDEV_WIN] || null,
     }
   }
 

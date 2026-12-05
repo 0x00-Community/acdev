@@ -222,6 +222,7 @@ export interface LaunchOptions {
   readonly timeout?: number
   readonly startTimeout?: number
   readonly force?: boolean
+  readonly acdevWin?: string
 }
 
 export interface PermissionPrompt {

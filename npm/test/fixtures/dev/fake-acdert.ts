@@ -353,12 +353,13 @@ function webs() {
 }
 
 const OLD = process.env['FAKE_ACDERT_OLD']
+const TARGET = `${process.arch === 'arm64' ? 'aarch64' : 'x86_64'}-${{ darwin: 'apple-darwin', win32: 'pc-windows-msvc' }[process.platform as string] ?? 'unknown-linux-gnu'}`
 if (process.argv[2] === '--version') {
   const level = process.env['FAKE_ACDERT_LEVEL'] ?? String(API_LEVEL)
   const protocol = process.env['FAKE_ACDERT_PROTOCOL'] ?? '1'
   console.log(level === 'none' ? 'acdert 0.0.5'
     : OLD ? `acde ${OLD} (contract level ${level})`
-    : `acdev-win 0.0.0 (contract level ${level}, min level 1, protocol ${protocol}, target fake)`)
+    : `acdev-win 0.0.0 (contract level ${level}, min level ${process.env['FAKE_ACDERT_MIN'] ?? level}, protocol ${protocol}, target ${process.env['FAKE_ACDERT_TARGET'] ?? TARGET})`)
   process.exit(0)
 }
 

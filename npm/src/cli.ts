@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve } from 'node:path'
-import { findRuntime, requireRuntime, run, runtimes } from 'acde/launcher'
+import { run, runtimes } from 'acde/launcher'
+import { flagsOf } from './binaries/table.ts'
 import { ACTIONS } from './driver/types.ts'
 import { Color } from './color.ts'
 import { Help } from './help.ts'
@@ -102,6 +103,7 @@ class Cli {
     if (!command) throw new Error('a command (acde --help lists them)')
     if (!spec) throw new Error(`unknown command ${JSON.stringify(command)} (acde --help lists the commands)`)
     const hint = `(acde ${command} --help)`
+    const valued = [...(spec.flags ?? []), ...flagsOf(command)]
     const flags = new Map<string, string>()
     const args: string[] = []
     let positional = false
@@ -120,7 +122,7 @@ class Cli {
         ? (arg.slice(2).split(/=(.*)/s, 2) as [string, string | undefined])
         : [Cli.SHORT[arg.slice(1)]!, undefined]
       if (spec.switches?.includes(flag) && inline === undefined) flags.set(flag, '')
-      else if (!spec.flags?.includes(flag)) throw new Error(`${command}: unknown argument ${arg} ${hint}`)
+      else if (!valued.includes(flag)) throw new Error(`${command}: unknown argument ${arg} ${hint}`)
       else if (inline !== undefined) flags.set(flag, inline)
       else if (rest[i + 1] !== undefined) flags.set(flag, rest[++i]!)
       else throw new Error(`${command}: --${flag} needs a value ${hint}`)
@@ -142,20 +144,32 @@ class Cli {
     return Help.command(found)
   }
 
-  static async versions(): Promise<string[]> {
-    const { API_LEVEL } = await import('./manifest/index.ts')
+  static async versions(given: ReadonlyMap<string, string>): Promise<string[]> {
+    const [{ API_LEVEL }, { Binaries, KINDS }] = await Promise.all([import('./manifest/index.ts'), import('./binaries/index.ts')])
     const lines = [Versions.acde(), `sdk ${Versions.sdk()} (contract level ${API_LEVEL})`]
-    const acdert = findRuntime().path
-    if (!acdert) return [...lines, 'acdev-win: not found (ACDEV_RUNTIME, next to acde, PATH)']
-    const probe = await Runtime.level(acdert)
-    const { said, failed } = probe
-    if (failed) return [...lines, `acdev-win does not run (${failed}): ${acdert}`]
-    const old = Runtime.preServeMessage(acdert, probe, findRuntime().from === 'ACDEV_RUNTIME')
-    if (old) return [...lines, `${said.split(/\r?\n/)[0]}: ${old}`]
-    const named = said.split(/\r?\n/).map((line) => line.trim())
-      .find((line) => /^(?:acdev-win|acde|acdert) \S+ \(contract level \d+[,)]/.test(line))
-    return [...lines, named ? `${named}: ${acdert}`
-      : `acdev-win without a contract level (older, level 0): ${acdert}`]
+    for (const kind of Object.values(KINDS)) {
+      const { checked, problem } = await Binaries.probe(kind.name, given.get(kind.flag))
+      lines.push(checked ? `${checked.said}: ${checked.path} (${checked.from})` : `${kind.name}: ${problem!.reason} (${problem!.fix})`)
+    }
+    return lines
+  }
+
+  static versionArgs(argv: readonly string[]): Map<string, string> {
+    const given = new Map<string, string>()
+    const kinds = ['acdev-win', 'acdev-vm']
+    for (let i = 1; i < argv.length; i++) {
+      const [flag, inline] = argv[i]!.startsWith('--') ? (argv[i]!.slice(2).split(/=(.*)/s, 2) as [string, string | undefined]) : ['', undefined]
+      if (!kinds.includes(flag)) throw new Error(`--version: unknown argument ${argv[i]} (it takes --acdev-win PATH and --acdev-vm PATH)`)
+      const value = inline ?? argv[++i]
+      if (value === undefined) throw new Error(`--version: --${flag} needs a value`)
+      given.set(flag, value)
+    }
+    return given
+  }
+
+  static async binary(kind: 'acdev-win' | 'acdev-vm', flags: ReadonlyMap<string, string>) {
+    const { Binaries } = await import('./binaries/index.ts')
+    return await Binaries.require(kind, flags.get(kind))
   }
 
   static async main(argv: readonly string[]): Promise<number> {
@@ -168,7 +182,7 @@ class Cli {
       return 0
     }
     if (['--version', '-v', 'version'].includes(first)) {
-      for (const line of await Cli.versions()) console.log(line)
+      for (const line of await Cli.versions(Cli.versionArgs(argv))) console.log(line)
       return 0
     }
     const end = argv.indexOf('--')
@@ -204,9 +218,14 @@ class Cli {
       const video = flags.has('video') ? flags.get('video') || 'failed' : undefined
       if (video !== undefined && video !== 'on' && video !== 'failed' && video !== 'off')
         throw Output.option('test', 'video', video, 'failed (the default: only for failing tests), on or off')
+      if (flags.has('vm') && flags.has('acdev-win'))
+        throw new Error('test: --acdev-win is for window emulation, and --vm runs the tests in the VM; leave one out (acde test --help)')
       const { TestRunner } = await import('./e2e/runner.ts')
+      const binary = flags.has('vm') ? null : await Cli.binary('acdev-win', flags)
+      const acdevWin = binary?.source === 'argument' ? binary.path : undefined
       return await TestRunner.run({
         targets: args,
+        ...(acdevWin !== undefined && { acdevWin }),
         ...(flags.has('desktop') && { desktop: flags.get('desktop')! }),
         ...(flags.has('headed') && { headed: true }),
         ...(flags.has('vm') && { vm: true }),
@@ -222,7 +241,10 @@ class Cli {
       })
     }
     if (command === 'skills') return (await import('./skills.ts')).Skills.run(args, flags)
-    if (command === 'vm') return (await import('./vm/command.ts')).runVm(args, flags)
+    if (command === 'vm') {
+      if (flags.has('acdev-vm')) await Cli.binary('acdev-vm', flags)
+      return (await import('./vm/command.ts')).runVm(args, flags)
+    }
     if (command === 'push') return (await import('./push/index.ts')).run(args, flags)
     if (command === 'uninstall') {
       const { Uninstall } = await import('./uninstall.ts')
@@ -237,7 +259,10 @@ class Cli {
     if (command === 'doctor') return await Cli.doctor(args[0], flags)
     if (command === 'mcp') {
       const { Mcp } = await import('./mcp.ts')
-      return await Mcp.serve(flags.has('session') ? { session: Tools.pid(flags.get('session')!, command) } : {})
+      return await Mcp.serve({
+        ...(flags.has('session') && { session: Tools.pid(flags.get('session')!, command) }),
+        ...(flags.has('acdev-win') && { acdevWin: resolve(flags.get('acdev-win')!) }),
+      })
     }
     if (command === 'new') return await Cli.create(args[0] ?? '', flags)
     if (command === 'dev') {
@@ -253,8 +278,7 @@ class Cli {
         ...(flags.has('lock') && { lock: true }),
         ...(flags.has('inspect-backend') && { inspectBackend: DevSession.inspectPort(flags.get('inspect-backend')!) }),
         ...(process.env[Sessions.TEST_ENV] === '1' && { test: true }),
-        acdert: await requireRuntime(),
-        runtimeFromEnv: findRuntime().from === 'ACDEV_RUNTIME',
+        binary: await Cli.binary('acdev-win', flags),
       })
       return await session.run()
     }
@@ -339,7 +363,12 @@ class Cli {
 
   static async doctor(dir: string | undefined, flags: ReadonlyMap<string, string>): Promise<number> {
     if (flags.has('yes') && !flags.has('fix')) throw new Error('doctor: --yes is for --fix (acde doctor --help)')
-    const options = { ...(dir !== undefined && { dir }), online: flags.has('online') }
+    const options = {
+      ...(dir !== undefined && { dir }),
+      online: flags.has('online'),
+      ...(flags.has('acdev-win') && { acdevWin: flags.get('acdev-win')! }),
+      ...(flags.has('acdev-vm') && { acdevVm: flags.get('acdev-vm')! }),
+    }
     const json = flags.has('json')
     const [{ Doctor }, { confirm: ask }] = await Promise.all([import('./doctor.ts'), import('@clack/prompts')])
     const checks = await Doctor.run(options)

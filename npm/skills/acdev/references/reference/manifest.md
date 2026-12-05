@@ -29,7 +29,7 @@ There is a single manifest validator: the runtime and `acde check` / `acde build
 
 ## Contract level
 
-`apiLevel` says which version of the contract between packages and the runtime a package follows. The current level is 1 (`API_LEVEL` in `@acde/api`; `acde --version` prints its own and the runtime's, and the runtime binary (`libexec/acdev-win` of the install) prints its own with `--version`). The runtime loads only packages of its own level:
+`apiLevel` says which version of the contract between packages and the runtime a package follows. The current level is 1 (`API_LEVEL` in `@acde/api`; `acde --version` prints its own and the runtime's, and the runtime binary, acdev-win, prints its own with `--version`). The runtime loads only packages of its own level:
 
 | Package | What the runtime and `acde check` say |
 | --- | --- |

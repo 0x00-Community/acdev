@@ -27,14 +27,13 @@ describe.skipIf(skip)('acde dev --lock opens the lock page alone, with the stand
     const run = runtimeDir()
     env = {
       ...process.env as Record<string, string>,
-      ACDEV_RUNTIME: RUNTIME,
       ACDEV_BROWSER: 'none',
       XDG_RUNTIME_DIR: run,
       XDG_DATA_HOME: join(home, 'data'),
       XDG_CONFIG_HOME: join(home, 'config'),
       XDG_CACHE_HOME: join(home, 'cache'),
     }
-    dev = Bun.spawn([process.execPath, CLI, 'dev', project, '--lock', '--headless', '--force'], {
+    dev = Bun.spawn([process.execPath, CLI, 'dev', project, '--acdev-win', RUNTIME, '--lock', '--headless', '--force'], {
       cwd: project, env, stdout: Bun.file(join(home, 'dev.out.log')), stderr: Bun.file(join(home, 'dev.err.log')),
     })
     const deadline = Date.now() + START_MS

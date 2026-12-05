@@ -128,6 +128,7 @@ export class Acde {
       ...(options.out !== undefined ? ['--out', options.out] : []),
       ...(options.headless ? ['--headless'] : []),
       ...(options.force ? ['--force'] : []),
+      ...(options.acdevWin !== undefined ? ['--acdev-win', resolve(cwd, options.acdevWin)] : []),
       '--verbose',
     ]
     const env = cliEnv(runtime, { ...process.env, ...options.env, ACDEV_FOLLOWED: '1' })

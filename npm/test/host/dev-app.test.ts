@@ -55,7 +55,6 @@ describe.skipIf(skip)('acde dev --app on the host, driven through the CLI agains
     const run = runtimeDir()
     env = {
       ...process.env as Record<string, string>,
-      ACDEV_RUNTIME: RUNTIME,
       ACDEV_BROWSER: 'none',
       XDG_RUNTIME_DIR: run,
       XDG_DATA_HOME: join(home, 'data'),
@@ -65,7 +64,7 @@ describe.skipIf(skip)('acde dev --app on the host, driven through the CLI agains
       ACDE_HEADLESS: '1',
     }
     mkdirSync(env['TMPDIR']!, { recursive: true })
-    dev = Bun.spawn([process.execPath, CLI, 'dev', project, '--app', 'hello-backend', '--headless', '--force'], {
+    dev = Bun.spawn([process.execPath, CLI, 'dev', project, '--acdev-win', RUNTIME, '--app', 'hello-backend', '--headless', '--force'], {
       cwd: project, env, stdout: Bun.file(join(home, 'dev.out.log')), stderr: Bun.file(join(home, 'dev.err.log')),
     })
     await until('the page to show in acde webs', ['webs'], (ran) => ran.code === 0 && ran.out.includes('hello-backend'))

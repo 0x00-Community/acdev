@@ -180,7 +180,14 @@ export function fakePm(name: string, script: string): string {
   return bin
 }
 
-export function standIn(): { root: string; env: Record<string, string>; project: string } {
+export interface StandIn {
+  readonly root: string
+  readonly env: Record<string, string>
+  readonly project: string
+  readonly acdevWin: string
+}
+
+export function standIn(): StandIn {
   const root = tmp()
   const log = join(root, 'fake.log')
   const acdert = fakeAcdert(root)
@@ -189,8 +196,8 @@ export function standIn(): { root: string; env: Record<string, string>; project:
   mkdirSync(project)
   writeFileSync(join(project, 'acde.config.jsonc'), JSON.stringify({ type: 'app', id: 'alpha' }))
   writeFileSync(join(project, 'index.html'), '<!doctype html><title>Alpha</title><p>alpha</p>')
-  const vars = env({ TMPDIR: root, XDG_RUNTIME_DIR: root, ACDEV_RUNTIME: acdert, FAKE_ACDERT_LOG: log })
-  return { root, project: realpathSync(project), env: vars }
+  const vars = env({ TMPDIR: root, XDG_RUNTIME_DIR: root, FAKE_ACDERT_LOG: log })
+  return { root, project: realpathSync(project), env: vars, acdevWin: acdert }
 }
 
 export function testEndpoint(): string {

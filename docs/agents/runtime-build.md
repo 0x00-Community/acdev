@@ -24,7 +24,7 @@ target/debug/acdev-win doctor
 - `release` / `dist`: 正式发布 (体积优先、链接时优化), 只在量性能、发版前用.
 - 链接器: Rust 1.90 起 x86_64 Linux 默认用自带的 rust-lld, 本机 rustc 1.97.1 编出的二进制 `.comment` 里是 `Linker: LLD`, 不用另装.
 
-构建运行时库要有 bun: libacde 的 `build.rs` 把它的 `js/` 的页面包打进二进制 (`ACDEV_BUN` 指定 bun 的路径). 直接起是 `target/debug/acdev-win app <目录>` 或 `desktop <目录>` (没有管家时桌面是本地会话, 见 libacde 的 `docs/agents/runtime/layout.md`「本地会话」). 用 `acdev` (`npm/`): `ACDEV_RUNTIME=<本仓库>/target/debug/acdev-win acdev dev`.
+构建运行时库要有 bun: libacde 的 `build.rs` 把它的 `js/` 的页面包打进二进制 (`ACDEV_BUN` 指定 bun 的路径). 直接起是 `target/debug/acdev-win app <目录>` 或 `desktop <目录>` (没有管家时桌面是本地会话, 见 libacde 的 `docs/agents/runtime/layout.md`「本地会话」). 用 `acde` (`npm/`): `acde dev --acdev-win <本仓库>/target/debug/acdev-win`.
 
 ## Windows 的 N-API 导出
 

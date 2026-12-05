@@ -9,7 +9,7 @@ acdev 是 Dopame 的开发仓库, 方向是多平台模拟器. 本仓库有三�
 运行时库是子模块 `vendor/libacde-next` 里的 libacde, Dopame OS 上的系统态运行时是 acdes.
 
 窗口模拟器 `acdev-win` (以前叫 `acdev runtime`) 在 Linux / Windows / macOS 的别人桌面里开宿主原生窗口, 跑一个应用 (`acdev-win serve --app <id>`) 或一个桌面
-(`acdev-win serve --desktop <id|包目录>`); `acdev dev` 拉起的就是它. 它只有 `serve` 和 `--version`, 设置全是参数 (见 `serve.md`). `acdev` 找运行时的顺序: `ACDEV_RUNTIME`, 装在 acdev 旁边的, PATH 上的 (`npm/src/cli.ts`).
+(`acdev-win serve --desktop <id|包目录>`); `acdev dev` 拉起的就是它. 它只有 `serve` 和 `--version`, 设置全是参数 (见 `serve.md`). `acde` 找它: `--acdev-win` 参数, 否则 acde 旁边的平台包 `@dopame/acdev-win-<平台>`, 起之前先查 `--version` (`npm/src/binaries/`, 见 `acde-binaries.md`).
 
 ## 仓库结构
 

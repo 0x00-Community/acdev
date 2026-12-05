@@ -9,7 +9,7 @@ acdev 的开发者 CLI, 是本仓库的 `npm/` 子包 (原 acde-cli 仓库, 连�
 
 - 对外介绍见仓库根的 `README.md`, 开发说明在 `AGENTS.md` 和 `docs/agents/` 里. TypeScript, 跑在开发者已有的 bun ≥ 1.4 或 Node.js ≥ 22.3 (`process.getBuiltinModule`) 上: 这是装好的 acdev (`dist/cli.js`) 的要求. 从检出直接跑源码 (`node bin/acde-cli.js`, PATH 上没有 bun 时 launcher 用 Node 跑 `src/cli.ts`) 要 Node.js ≥ 22.18, 它起默认擦除类型 (https://nodejs.org/en/blog/release/v22.18.0 「Type stripping is enabled by default」); 更早的 22.x 要 `--experimental-strip-types`. 只擦除类型时不支持要转译的写法 (构造函数参数属性、`enum`、`namespace`), 所以 `tsconfig.json` 开了 `erasableSyntaxOnly`, 这类写法类型检查就报错. 测试 `bun test`, 类型检查 `bun run typecheck`.
 - 启动快: `src/cli.ts` 只静态导入轻模块 (`test/commands/launcher.test.ts` 核对清单), 其余在用到的命令里 `await import()`;
-  `-v` 探 acdev runtime 用 `Runtime.level` (`DevSession.runtimeLevel` 转给它), 帮助用 `src/starters.ts` 和 `driver/types.ts` 的 `ACTIONS`.
+  `-v` 经 `Binaries.probe` 探两种二进制 (`acde-binaries.md`), 帮助用 `src/starters.ts` 和 `driver/types.ts` 的 `ACTIONS`.
   发布包的 cli.js 开 splitting (`chunk-<hash>.js`), 懒导入的模块才真的晚加载. `bun run startup [acdev 路径] [--max-version-ms N] [--max-help-ms N]`
   (`scripts/startup.ts`) 量 `acdev -v` 和 `acdev --help` 的中位数 (先跑一次热身), 超过上限退出 1.
 - 仓库脚本: `bun run acde <命令> [参数]` 从源码跑 CLI (即 `bun bin/acde-cli.js`, 经 launcher 的 `run`, 退出码原样传回);
@@ -43,8 +43,7 @@ source map 里的来源是相对输出文件的路径，同一层才不变，改
 不复制; 跨卷 (`EXDEV`, 如 Linux 的 tmpfs 或外接盘上的 `--out`)、两个产物目录互相包含、目标已存在时照旧复制。打包好的 Electron 应用 (VSCodium 580 MB)
 每次 `acdev dev` 少拷一遍、少删一遍, 构建从约 4.5 s 到约 2 s (macOS, 同一卷)。
 
-安装后的可执行文件 `acdev` 与运行时 `acdev runtime` 在安装目录的 `bin/`，运行时的宿主文件在 `libexec/app/`，模板在 `lib/acdev/templates/`，
-软件开发工具包（Software Development Kit, SDK）在 `lib/acde-api/`。应用工程可以保留自己使用的 `bin/`、`templates/` 和 `packages/`。
+模拟器二进制 acdev-win、acdev-vm 不在 acde 包里, 是 npm 平台包, 见 `acde-binaries.md`. 模板在包里的 `templates/`, SDK 是依赖 `@acde/api`. 应用工程可以保留自己使用的 `bin/`、`templates/` 和 `packages/`。
 
 ## bun 和 Node
 

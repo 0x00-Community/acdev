@@ -338,33 +338,6 @@ describe.skipIf(NO_INSTALL_SH)('dist and install.sh', () => {
     expect(usage.stdout).toContain('Usage: acde <command>')
   }, 60_000)
 
-  test('acde doctor --fix --yes runs the installer again when the acdev-win next to acde is gone', async () => {
-    const home = tmp()
-    expect((await install(home, ['--no-modify-path'])).code).toBe(0)
-    const runtime = join(home, '.acdev', 'versions', '0.0.2', 'libexec', 'acdev-win')
-    rmSync(runtime)
-    const acde = join(home, '.acdev', 'bin', 'acdev')
-    const vars = {
-      HOME: home, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, ACDEV_DIST: base,
-      XDG_CONFIG_HOME: '', XDG_DATA_HOME: '', CLAUDE_CONFIG_DIR: '', CODEX_HOME: '',
-    }
-    const does = `run the installer of acde 0.0.2 again (${base}/install.sh), which downloads the acdev-win released with it, ` +
-      'checks it against SHA256SUMS and puts it next to acde'
-    const checked = await run(['sh', acde, 'doctor'], vars, home)
-    const none = 'acde dev needs the Dopame runtime (libexec/acdev-win of an install) and found none: '
-    expect(checked.stdout).toContain(`${none}no ${realpathSync(home)}`)
-    const asked = await run(['sh', acde, 'doctor', '--fix'], vars, home)
-    expect(asked.stdout).toContain(`skipped: ${does} (it asks first: pass --yes to allow it)\n`)
-    expect(asked.stdout).toContain('fixed: install the acdev skill for the coding agents found here (acde skills install)\n')
-    expect(existsSync(runtime)).toBe(false)
-    const fixed = await run(['sh', acde, 'doctor', '--fix', '--yes'], vars, home)
-    expect(fixed.out).toContain('installed acdev 0.0.2 with acdev runtime 0.0.2')
-    expect(fixed.stdout).toContain(`fixed: ${does}\n`)
-    expect(existsSync(runtime)).toBe(true)
-    expect(readlinkSync(join(home, '.acdev', 'current'))).toBe('versions/0.0.2')
-    expect(existsSync(join(home, '.zshrc'))).toBe(false)
-  }, 120_000)
-
   test('the installed skill is linked through current, so another version brings its own', async () => {
     const home = tmp()
     expect((await install(home, ['--no-modify-path'])).code).toBe(0)
@@ -565,16 +538,14 @@ describe('the release archive and the installed CLI', () => {
     }
   }, 300_000)
 
-  test('acde dev without a runtime says what to do in English, and acde new/check/build need none', async () => {
+  test('acde dev without an acdev-win says what to do in English, and acde new/check/build need none', async () => {
     const s = standIn()
-    const home = tmp()
     const ran = await run([process.execPath, join(ROOT, 'src', 'cli.ts'), 'dev'], {
-      ...s.env, ACDEV_RUNTIME: '', PATH: `${dirname(process.execPath)}:/nonexistent`,
+      ...s.env, PATH: `${dirname(process.execPath)}:/nonexistent`,
     }, s.project)
     expect(ran.code).toBe(1)
-    expect(ran.out).toContain('acde dev needs the Dopame runtime (libexec/acdev-win of an install) and found none')
-    expect(ran.out).toContain('set ACDEV_RUNTIME to the runtime binary')
-    expect(home).toBeTruthy()
+    expect(ran.out).toContain('acdev-win (window emulation) is not installed: no @dopame/acdev-win-')
+    expect(ran.out).toContain('this acde runs from its checkout, which has no packages: pass --acdev-win <path of an acdev-win build>')
   }, 60_000)
 })
 

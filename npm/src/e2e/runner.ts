@@ -26,6 +26,7 @@ export interface RunnerOptions {
   readonly video?: VideoMode
   readonly vm?: boolean
   readonly lastFailed?: boolean
+  readonly acdevWin?: string
 }
 
 interface Suite {
@@ -221,6 +222,7 @@ export class TestRunner {
         video: options.video ?? 'off',
         out: E2e.build(suite.project, slot),
         guestHome,
+        acdevWin: options.acdevWin ?? null,
       }
       const report = join(scratch, `report-${index}.xml`)
       const argv = [

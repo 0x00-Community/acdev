@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  Binaries, Binary, BinaryProblem, Finder, flagsOf, platformKey, row, TABLE, VersionCache, type CheckOptions, type Machine,
+  Binaries, Binary, BinaryProblem, Finder, flagsOf, platformKey, row, VersionCache, type CheckOptions, type Machine,
 } from '../../src/binaries/index.ts'
 import { cleanup, tmp, WINDOWS } from '../helpers.ts'
 import { fakeBinary, localTarget, versionLine } from './fake.ts'
@@ -215,19 +215,22 @@ describe.skipIf(WINDOWS)('checking a binary before it starts', () => {
 })
 
 describe('the table of which binary a command starts', () => {
-  test('one row per command; dev, test and mcp start acdev-win, vm acdev-vm, doctor probes both; the rest neither', () => {
-    expect(row('dev')).toEqual({ uses: ['acdev-win'], starts: true })
-    expect(row('test')).toEqual({ uses: ['acdev-win'], starts: true })
-    expect(row('test', new Map([['vm', '']]))).toEqual({ uses: ['acdev-vm'], starts: false })
-    expect(row('vm').uses).toEqual(['acdev-vm'])
-    expect(row('doctor').uses).toEqual(['acdev-win', 'acdev-vm'])
-    for (const name of ['new', 'check', 'build', 'sdk', 'help', 'version']) expect(row(name).uses).toEqual([])
-    expect(row('eval')).toEqual({ uses: ['acdev-win'], starts: false })
+  test('one row per command: dev and test start acdev-win first, mcp and vm start theirs later, doctor probes both', () => {
+    expect(row('dev')).toEqual({ uses: ['acdev-win'], how: 'starts' })
+    expect(row('test')).toEqual({ uses: ['acdev-win'], how: 'starts' })
+    expect(row('test', new Map([['vm', '']]))).toEqual({ uses: ['acdev-vm'], how: 'talks' })
+    expect(row('mcp')).toEqual({ uses: ['acdev-win'], how: 'later' })
+    expect(row('vm')).toEqual({ uses: ['acdev-vm'], how: 'later' })
+    expect(row('doctor')).toEqual({ uses: ['acdev-win', 'acdev-vm'], how: 'probes' })
+    for (const name of ['new', 'check', 'build', 'sdk', 'help', 'version']) expect(row(name)).toEqual({ uses: [], how: 'none' })
+    expect(row('eval')).toEqual({ uses: ['acdev-win'], how: 'talks' })
     expect(flagsOf('dev')).toEqual(['acdev-win'])
+    expect(flagsOf('test')).toEqual(['acdev-win'])
+    expect(flagsOf('vm')).toEqual(['acdev-vm'])
     expect(flagsOf('doctor')).toEqual(['acdev-win', 'acdev-vm'])
     expect(flagsOf('build')).toEqual([])
     expect(flagsOf('eval')).toEqual([])
     expect(() => row('nope')).toThrow('acde has no row for "nope" in its binary table')
-    expect(Object.keys(TABLE)).toContain('test --vm')
+    expect(() => row('toString')).toThrow('acde has no row for "toString" in its binary table')
   })
 })

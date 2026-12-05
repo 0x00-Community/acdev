@@ -42,39 +42,9 @@ export function which(name, env = process.env) {
   return null
 }
 
-export const RUNTIME = `acdev-win${EXE}`
-
 export function libexecBeside(name, root = ROOT) {
   if (!installed(root)) return null
   return join(root, '..', '..', 'libexec', name)
-}
-
-export function runtimeBeside(root = ROOT) {
-  return libexecBeside(RUNTIME, root)
-}
-
-export function findRuntime(root = ROOT, env = process.env) {
-  const set = env.ACDEV_RUNTIME
-  if (set) {
-    if (existsSync(set)) return { path: set, from: 'ACDEV_RUNTIME' }
-    const problem = `ACDEV_RUNTIME=${set}: no such file; point ACDEV_RUNTIME at the runtime binary, or unset it`
-    return { path: null, from: 'ACDEV_RUNTIME', problem }
-  }
-  const beside = runtimeBeside(root)
-  if (beside && existsSync(beside)) return { path: beside, from: 'install' }
-  const missing = beside ? `no ${beside}, which the acde installer puts there: run the installer again, or ` : ''
-  return {
-    path: null,
-    from: null,
-    problem: `acde dev needs the Dopame runtime (libexec/acdev-win of an install) and found none: ${missing}` +
-      'set ACDEV_RUNTIME to the runtime binary (target/release/acdev-win of an acdev checkout)',
-  }
-}
-
-export function requireRuntime(root = ROOT, env = process.env) {
-  const found = findRuntime(root, env)
-  if (found.path) return found.path
-  throw new Error(`${found.problem} (acde doctor checks the whole setup)`)
 }
 
 export function atLeast(version, minimum) {
@@ -132,7 +102,3 @@ export function run(args, exe = cliRuntime()) {
     child.on('exit', (code, signal) => done(code ?? 128 + (constants.signals[signal] ?? 0)))
   })
 }
-
-export const acdertBeside = runtimeBeside
-export const findAcdert = findRuntime
-export const requireAcdert = requireRuntime

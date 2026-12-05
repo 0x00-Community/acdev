@@ -8,7 +8,8 @@ import { ACTIONS } from '../../src/driver/acde.ts'
 import { Help } from '../../src/help.ts'
 import { AppPackage } from '../../src/package.ts'
 import { Tools } from '../../src/tools.ts'
-import { brokenSdk, cleanup, collect, env, standIn, tmp } from '../helpers.ts'
+import { platformKey } from '../../src/binaries/index.ts'
+import { brokenSdk, cleanup, collect, env, fakeAcdert, standIn, tmp } from '../helpers.ts'
 
 const CLI = join(import.meta.dir, '../../src/cli.ts')
 const APP = join(import.meta.dir, '../fixtures/app')
@@ -230,20 +231,26 @@ describe('mistakes', () => {
     expect(bare.stderr).toBe('')
   })
 
-  test('--version: acde, then the SDK and the acdert it finds; --help: all, or one command', async () => {
-    const version = await cli(['--version'], APP, { ACDEV_RUNTIME: join(tmp(), 'gone') })
+  test('--version: acde, the SDK, then each binary it finds or why it found none; --help: all, or one command', async () => {
+    const version = await cli(['--version'], APP)
     expect(version.code).toBe(0)
-    const [acde, sdk] = version.stdout.trim().split('\n')
+    const [acde, sdk, win, vm] = version.stdout.trim().split('\n')
     expect(acde).toBe(JSON.parse(readFileSync(join(import.meta.dirname, '../..', 'package.json'), 'utf8')).version)
     const api = join(import.meta.dirname, '../..', 'node_modules', '@acde', 'api', 'package.json')
     expect(sdk).toBe(`sdk ${JSON.parse(readFileSync(api, 'utf8')).version} (contract level ${API_LEVEL})`)
+    expect(win).toStartWith(`acdev-win: acdev-win (window emulation) is not installed: no @dopame/acdev-win-${platformKey()} `
+      + '(this acde runs from its checkout, which has no packages: pass --acdev-win <path of an acdev-win build>')
+    expect(vm).toStartWith(`acdev-vm: acdev-vm (VM emulation) is not installed: no @dopame/acdev-vm-${platformKey()} `)
     const s = standIn()
-    const found = await cli(['-v'], APP, { ACDEV_RUNTIME: s.env['ACDEV_RUNTIME']! })
-    expect(found.stdout.trim().split('\n')[2]).toBe(`acdev-win 0.0.0 (contract level ${API_LEVEL}, min level 1, protocol 1, target fake): ${s.env['ACDEV_RUNTIME']}`)
-    const old = await cli(['-v'], APP, { ACDEV_RUNTIME: s.env['ACDEV_RUNTIME']!, FAKE_ACDERT_OLD: '1.3.0' })
-    expect(old.stdout.trim().split('\n')[2]).toBe(`acde 1.3.0 (contract level ${API_LEVEL}): ${s.env['ACDEV_RUNTIME']} is an acdev-win `
-      + 'from before acdev-win serve (1.3); rebuild it (cargo build --release in acdev) or reinstall; ACDEV_RUNTIME names it: point '
-      + 'ACDEV_RUNTIME at the rebuilt target/release/acdev-win')
+    const found = await cli(['-v', '--acdev-win', s.acdevWin], APP)
+    const said = found.stdout.trim().split('\n')[2]!
+    expect(said).toStartWith(`acdev-win 0.0.0 (contract level ${API_LEVEL}, min level ${API_LEVEL}, protocol 1, target `)
+    expect(said).toEndWith(`): ${s.acdevWin} (--acdev-win)`)
+    const old = await cli(['-v', `--acdev-win=${fakeAcdert(tmp())}`], APP, { FAKE_ACDERT_OLD: '1.3.0' })
+    expect(old.stdout.trim().split('\n')[2]).toMatch(/^acdev-win: acdev-win \(window emulation\) at \S+: --version says "acde 1\.3\.0 /)
+    expect((await cli(['--version', '--acdev-vm'], APP)).stderr).toBe('acde: --version: --acdev-vm needs a value\n')
+    expect((await cli(['--version', '--headless'], APP)).stderr)
+      .toBe('acde: --version: unknown argument --headless (it takes --acdev-win PATH and --acdev-vm PATH)\n')
     for (const argv of [['--help'], ['help'], ['-h']]) {
       const help = await cli(argv, APP)
       expect(help.code).toBe(0)

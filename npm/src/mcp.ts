@@ -73,6 +73,7 @@ export interface Result {
 export interface McpOptions {
   readonly session?: Pin
   readonly cwd?: string
+  readonly acdevWin?: string
 }
 
 export class Mcp {
@@ -80,12 +81,14 @@ export class Mcp {
 
   readonly server: McpServer
   readonly #cwd: string
+  readonly #acdevWin: string | undefined
   #pinned: Pin | undefined
   #attached: Acde | null = null
   #launched: Acde | null = null
 
   constructor(options: McpOptions = {}) {
     this.#cwd = options.cwd ?? process.cwd()
+    this.#acdevWin = options.acdevWin
     this.#pinned = options.session
     this.server = new McpServer({ name: 'acde', version: Versions.acde() }, { instructions: INSTRUCTIONS })
     this.#register()
@@ -149,7 +152,11 @@ export class Mcp {
         annotations: { readOnlyHint: true, openWorldHint: true },
       },
       (args) => this.#safe(async () => {
-        const checks = await Doctor.run({ ...(args.dir !== undefined && { dir: args.dir }), online: args.online === true })
+        const checks = await Doctor.run({
+          ...(args.dir !== undefined && { dir: args.dir }),
+          online: args.online === true,
+          ...(this.#acdevWin !== undefined && { acdevWin: this.#acdevWin }),
+        })
         return Mcp.#text(Doctor.format(checks))
       }),
     )
@@ -159,8 +166,7 @@ export class Mcp {
       {
         description: 'Check this machine as doctor does, then fix what acde may fix without asking: install the acdev '
           + 'skill, add .acde/ to .gitignore, make the sessions directory again. What downloads, installs or stops '
-          + 'something (the acde installer again for a missing or mismatched acdev-win, the project\'s install, '
-          + 'stopping a session that does not answer) is skipped here and named: that needs the user, who runs acde '
+          + 'something (the project\'s install, stopping a session that does not answer) is skipped here and named: that needs the user, who runs acde '
           + 'doctor --fix in a terminal (it asks) or agrees to acde doctor --fix --yes. Approvals, GPU drivers and '
           + 'the project\'s code are never touched. Answers what it did, then the checks again.',
         inputSchema: z.object({
@@ -173,7 +179,7 @@ export class Mcp {
         const dir = resolve(args.dir ?? '.')
         if (!Doctor.inside(Doctor.real(dir), Doctor.real(process.cwd())))
           throw new Error(`${dir} is not inside the working directory ${process.cwd()}`)
-        const options = { dir }
+        const options = { dir, ...(this.#acdevWin !== undefined && { acdevWin: this.#acdevWin }) }
         const lines: string[] = []
         await Doctor.fix(await Doctor.run(options), {
           yes: false, output: 'capture', say: (line) => lines.push(line), confirm: null,
@@ -378,6 +384,7 @@ export class Mcp {
       ...(args.desktop !== undefined && { desktop: args.desktop }),
       ...(args.app !== undefined && { app: args.app }),
       ...(args.headless === true && { headless: true }),
+      ...(this.#acdevWin !== undefined && { acdevWin: this.#acdevWin }),
     })
     this.#launched = acde
     this.#pinned = acde.session.pid

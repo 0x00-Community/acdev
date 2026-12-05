@@ -7,7 +7,7 @@ import type { Kind } from './kinds.ts'
 export { Binary, BinaryProblem, VersionCache, type Checked, type CheckOptions, type Machine, type VersionLine } from './check.ts'
 export { Finder, type Found, type Missing, type Place, type Source } from './find.ts'
 export { KINDS, PLATFORMS, platformKey, platformPackage, type Kind } from './kinds.ts'
-export { flagsOf, row, SESSION_COMMANDS, TABLE, type Row } from './table.ts'
+export { flagsOf, row, SESSION_COMMANDS, TABLE, type How, type Row } from './table.ts'
 
 export interface Probed {
   readonly found: Found | Missing

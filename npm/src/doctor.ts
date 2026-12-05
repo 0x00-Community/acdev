@@ -1,18 +1,15 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, lstatSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import type { Readable } from 'node:stream'
 import { createRequire } from 'node:module'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { API_LEVEL } from './manifest/index.ts'
-import {
-  BUN_MINIMUM, cliFile, cliRuntime, findRuntime, installed, NODE_MINIMUM, packageRoot, runtimes, which, type FoundRuntime,
-} from 'acde/launcher'
+import { BUN_MINIMUM, cliFile, cliRuntime, installed, NODE_MINIMUM, packageRoot, runtimes, which } from 'acde/launcher'
+import { Binaries, type Checked, type Probed } from './binaries/index.ts'
 import { Agents } from './agents.ts'
 import { Color, type Palette } from './color.ts'
 import { Project } from './app.ts'
 import { Creator } from './create.ts'
-import { DevSession, type RuntimeProbe } from './dev.ts'
 import { Help } from './help.ts'
 import type { PermissionPrompt } from './driver/acde.ts'
 import { Sdk } from './sdk.ts'
@@ -29,7 +26,7 @@ import { Versions } from './versions.ts'
 
 export type Status = 'ok' | 'warn' | 'error' | 'skip'
 
-export type RepairAction = 'reinstall' | 'sessions-dir' | 'stop' | 'dependencies' | 'skill' | 'gitignore'
+export type RepairAction = 'sessions-dir' | 'stop' | 'dependencies' | 'skill' | 'gitignore'
 
 export interface Repair {
   readonly action: RepairAction
@@ -66,21 +63,16 @@ export interface FixOptions {
 export interface DoctorOptions {
   readonly dir?: string
   readonly online?: boolean
+  readonly acdevWin?: string
 }
 
 type Available = Readonly<Record<'bun' | 'node', string | null>>
-
-const FROM: Readonly<Record<NonNullable<FoundRuntime['from']>, string>> = {
-  ACDEV_RUNTIME: 'from ACDEV_RUNTIME',
-  install: 'installed next to acdev',
-}
 
 export class Doctor {
   static readonly DIST = Pkgs.ACDEV
   static readonly RUNTIME_MS = 60_000
   static readonly SESSION_MS = 3_000
   static readonly ONLINE_MS = 5_000
-  static readonly FETCH_MS = 30_000
   static readonly ACDE_MS = 60_000
   static readonly INSTALL_MS = 15 * 60_000
   static readonly KEEP_LINES = 20
@@ -89,20 +81,16 @@ export class Doctor {
   static readonly STATUSES: readonly Status[] = ['ok', 'warn', 'error', 'skip']
 
   static async run(options: DoctorOptions = {}): Promise<Check[]> {
-    const found = findRuntime()
-    const probe = found.path ? await DevSession.runtimeLevel(found.path) : null
-    const runs = found.path !== null && probe !== null && probe.failed === null && probe.serves
+    const win = await Binaries.probe('acdev-win', options.acdevWin)
     const available = runtimes()
-    const reinstall = Doctor.reinstallable(found) ? Doctor.reinstall() : null
     return [
       Doctor.acde(),
       Doctor.onPath(),
       Doctor.runtimes(available),
-      Doctor.runtime(found, probe, reinstall),
-      runs ? Doctor.contract(probe, found, reinstall)
-        : Doctor.skip('contract', 'contract level', 'needs an acdev-win that runs'),
-      ...(runs ? await Doctor.selfCheck(found.path!)
-        : [Doctor.skip('runtime', 'runtime check', 'needs an acdev-win that runs')]),
+      Doctor.binary(win),
+      win.checked ? Doctor.contract(win.checked) : Doctor.skip('contract', 'contract level', 'needs an acdev-win that runs'),
+      ...(win.checked ? await Doctor.selfCheck(win.checked.path)
+        : [Doctor.skip('runtime.gpu', 'gpu', 'needs an acdev-win that runs')]),
       ...(await Doctor.sessions()),
       ...Doctor.project(resolve(options.dir ?? '.'), options.dir !== undefined, available),
       Doctor.skill(),
@@ -162,48 +150,23 @@ export class Doctor {
     return Doctor.ok('runtimes', 'Bun and Node.js', summary)
   }
 
-  static runtime(found: FoundRuntime, probe: RuntimeProbe | null, reinstall: Repair | null = null): Check {
-    if (!found.path || !probe)
-      return Doctor.mend(Doctor.error('runtime.binary', 'runtime', found.problem ?? 'not found', Doctor.runtimeFix(found)),
-        reinstall)
-    const where = `${found.path} (${FROM[found.from!]})`
-    if (probe.failed) {
-      const fix = Doctor.runFix(found, probe)
-      const quarantine = process.platform === 'darwin' && fix.startsWith('macOS keeps it in quarantine')
-      const failing = Doctor.error('runtime.binary', 'runtime', `${where} does not run: ${probe.failed}`, fix)
-      return quarantine ? failing : Doctor.mend(failing, reinstall)
-    }
-    const old = Runtime.preServe(found.path, probe, found.from === 'ACDEV_RUNTIME')
-    if (old) {
-      const failing = Doctor.error('runtime.binary', 'runtime', `${probe.said.split(/\r?\n/)[0] || 'it'} at ${where}: ${old.problem}`, old.fix)
-      return Doctor.mend(failing, reinstall)
-    }
-    if (probe.level === 0) {
-      const told = probe.said ? `says ${JSON.stringify(probe.said)}` : 'printed nothing'
-      const summary = `${where}: --version ${told}, no contract level: it is older than contract levels`
-      return Doctor.mend(Doctor.error('runtime.binary', 'runtime', summary, Doctor.runtimeFix(found)), reinstall)
-    }
-    return Doctor.ok('runtime.binary', 'runtime', `${probe.said.split(/\r?\n/)[0]} at ${where}`)
+  static binary(probed: Probed): Check {
+    const { kind } = probed.found
+    const { checked, problem } = probed
+    if (!checked) return Doctor.error(kind, kind, problem!.reason, problem!.fix)
+    const source = checked.source === 'argument' ? `given by ${checked.from}` : `from the package ${checked.from}`
+    return Doctor.ok(kind, kind, `${checked.version}, contract level ${checked.level} (min ${checked.minLevel}), protocol `
+      + `${checked.protocol}, ${source} (${checked.path})`)
   }
 
-  static contract(probe: RuntimeProbe, found: FoundRuntime, reinstall: Repair | null = null): Check {
-    const version = probe.version ?? 'unknown'
-    const acde = Versions.acde()
-    if (probe.level !== API_LEVEL) {
-      const summary = `acde builds level ${API_LEVEL} apps, but acdev-win ${version} runs level ${probe.level}: acde dev refuses to start it`
-      return Doctor.mend(Doctor.error('contract', 'contract level', summary, Doctor.pairFix()), reinstall)
+  static contract(checked: Checked): Check {
+    const runs = checked.minLevel === checked.level ? `level ${checked.level}` : `levels ${checked.minLevel}–${checked.level}`
+    const summary = `acde builds level ${API_LEVEL} apps; acdev-win ${checked.version} runs ${runs}`
+    if (API_LEVEL < checked.minLevel || API_LEVEL > checked.level) {
+      return Doctor.error('contract', 'contract level', `${summary}: acde dev refuses to start it`,
+        `use the acdev-win of acde ${Versions.acde()}`)
     }
-    if (probe.protocol !== Serve.PROTOCOL) {
-      const summary = `acde ${acde} speaks protocol ${Serve.PROTOCOL} with acdev-win, but acdev-win ${version} speaks ${probe.protocol ?? 'none'}`
-      return Doctor.mend(Doctor.error('contract', 'contract level', summary, Doctor.pairFix()), reinstall)
-    }
-    const both = `level ${API_LEVEL} and protocol ${Serve.PROTOCOL} on both sides`
-    if (found.from !== 'ACDEV_RUNTIME' && version !== acde) {
-      return Doctor.mend(Doctor.warn('contract', 'contract level', `${both}, but acde ${acde} pairs with acdev-win ${acde} `
-        + `and this one is ${version}`, Doctor.pairFix()), reinstall)
-    }
-    const built = found.from === 'ACDEV_RUNTIME' ? ', given by ACDEV_RUNTIME' : ''
-    return Doctor.ok('contract', 'contract level', `${both} (acdev-win ${version}${built}, acde ${acde}, SDK ${Versions.sdk()})`)
+    return Doctor.ok('contract', 'contract level', `${summary} (acde ${Versions.acde()}, SDK ${Versions.sdk()})`)
   }
 
   static async selfCheck(acdevWin: string): Promise<Check[]> {
@@ -496,22 +459,6 @@ export class Doctor {
     return `run the installer again: curl -fsSL ${base}/install.sh | sh`
   }
 
-  static reinstallable(found: FoundRuntime): boolean {
-    return installed(packageRoot()) && !Doctor.fromNpm() && found.from !== 'ACDEV_RUNTIME'
-  }
-
-  static reinstall(env: NodeJS.ProcessEnv = process.env): Repair {
-    const version = Versions.acde()
-    const script = process.platform === 'win32' ? 'install.ps1' : 'install.sh'
-    return {
-      action: 'reinstall',
-      target: version,
-      ask: true,
-      does: `run the installer of acde ${version} again (${Doctor.dist(env)}/${script}), which downloads the acdev-win ` +
-        `released with it, checks it against SHA256SUMS and puts it next to acde`,
-    }
-  }
-
   static dist(env: NodeJS.ProcessEnv = process.env): string {
     return (env['ACDEV_DIST'] || Doctor.DIST).replace(/\/+$/, '')
   }
@@ -580,27 +527,6 @@ export class Doctor {
         return `made ${repair.target} again`
       case 'dependencies':
         return await Doctor.#run(PackageManager.of(repair.target).install, { cwd: repair.target }, output, Doctor.INSTALL_MS)
-      case 'reinstall':
-        return await Doctor.#reinstall(repair.target, output)
-    }
-  }
-
-  static async #reinstall(version: string, output: Output): Promise<string> {
-    const windows = process.platform === 'win32'
-    const script = windows ? 'install.ps1' : 'install.sh'
-    const url = `${Doctor.dist()}/${script}`
-    const response = await fetch(url, { signal: AbortSignal.timeout(Doctor.FETCH_MS) })
-    if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`)
-    const dir = mkdtempSync(join(tmpdir(), 'acde-doctor-'))
-    try {
-      const file = join(dir, script)
-      writeFileSync(file, await response.text())
-      const argv = windows
-        ? ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', file, '-Version', version, '-NoModifyPath']
-        : ['sh', file, '--version', version, '--no-modify-path']
-      return await Doctor.#run(argv, { env: { ...process.env, ACDEV_INSTALL: Doctor.installRoot() } }, output, Doctor.INSTALL_MS)
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
     }
   }
 
@@ -628,33 +554,6 @@ export class Doctor {
   static home(): string {
     const root = packageRoot()
     return installed(root) ? resolve(root, '..', '..') : root
-  }
-
-  static runtimeFix(found: FoundRuntime): string {
-    if (found.from === 'ACDEV_RUNTIME') return 'point ACDEV_RUNTIME at the runtime binary, or unset it'
-    if (installed(packageRoot()))
-      return `${Doctor.installer(process.env, Versions.acde())} ` +
-        '(it puts the acdev-win that pairs with acde next to it)'
-    return 'build the runtime (cargo build --release -p acdev in an acdev checkout) and set ACDEV_RUNTIME '
-      + 'to its target/release/acdev-win'
-  }
-
-  static pairFix(): string {
-    if (installed(packageRoot()))
-      return `${Doctor.installer(process.env, Versions.acde())} (it installs the acdev-win that pairs with acde)`
-    return `use acdev-win ${Versions.acde()}: rebuild it (cargo build --release in acdev) and set ACDEV_RUNTIME to its target/release/acdev-win`
-  }
-
-  static runFix(found: FoundRuntime, probe: RuntimeProbe): string {
-    const path = found.path!
-    if (process.platform === 'darwin' && Doctor.quarantined(path)) return `macOS keeps it in quarantine: xattr -d com.apple.quarantine ${path}`
-    if (/error while loading shared libraries|cannot open shared object file/.test(probe.stderr))
-      return 'install the system library named above, which acdev-win links against'
-    return Doctor.runtimeFix(found)
-  }
-
-  static quarantined(path: string): boolean {
-    return spawnSync('xattr', ['-p', 'com.apple.quarantine', path], { stdio: 'ignore' }).status === 0
   }
 
   static pathFix(home: string): string {

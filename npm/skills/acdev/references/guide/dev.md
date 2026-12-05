@@ -68,6 +68,6 @@ DevTools open in a browser profile of acdev's own, not your everyday one. `ACDEV
 
 ## Runtime
 
-`acde dev` runs the runtime binary at `ACDEV_RUNTIME` (a path; when the file is not there, it stops with an error), otherwise the one the installer put next to acde (`libexec/acdev-win` of the install); with neither it stops with an error. `acde --version` shows which one it finds, and `acde doctor` checks that it runs here; see [The runtime](../start/install.md#the-runtime) and [Check the setup](doctor.md).
+`acde dev` runs the acdev-win given by `--acdev-win PATH`, otherwise the one in the platform package `@dopame/acdev-win-<platform>` next to acde. It asks the binary for its `--version` line first and stops with an error, before it builds anything, when the binary is missing, is of another version (from a package), speaks another protocol, does not run the app's contract level, or is built for another machine; the error says how to install or pass the right one. `acde --version` shows which one it finds, and `acde doctor` checks that it runs here; see [The runtime](../start/install.md#the-runtime) and [Check the setup](doctor.md).
 
 When the runtime (`acdev-win`) exits before the session is ready (for example because it cannot use the GPU), `acde dev` prints its log line (and the reason the runtime gave, as `acde: acdev-win: <reason>`), then `acde: acdev-win exited (1) before it was ready; acde doctor checks the runtime, the GPU and this setup`, and exits with that code.

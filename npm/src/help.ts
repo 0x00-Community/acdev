@@ -23,6 +23,17 @@ const SESSION: HelpOption = {
     + 'the acde vm guest (the login page until someone logs in)',
 }
 
+const ACDEV_WIN: HelpOption = {
+  flag: '--acdev-win PATH',
+  about: 'The acdev-win binary to run, such as a build of your own (default: this platform\'s @dopame/acdev-win package; '
+    + 'its version must be acde\'s, and one given here must speak acde\'s protocol)',
+}
+
+const ACDEV_VM: HelpOption = {
+  flag: '--acdev-vm PATH',
+  about: 'The acdev-vm binary, such as a build of your own (default: this platform\'s @dopame/acdev-vm package)',
+}
+
 export class Help {
   static readonly WIDTH = 80
   static readonly MAX = 100
@@ -145,6 +156,7 @@ export class Help {
               + 'protocol) and print where to attach; each backend gets a free port, or PORT in a session of one app',
           },
           { flag: '--lock', about: 'Open the lock page of the desktop project alone, with a stand-in acde:lock (see the lock page checks)' },
+          ACDEV_WIN,
         ],
         examples: ['acde dev', 'acde dev --headless', 'acde dev ./app ./desk', 'acde dev --inspect-backend=9229'],
       },
@@ -175,6 +187,7 @@ export class Help {
           { flag: '--video[=on]', about: 'An animated PNG of the screen of failing tests (=on: of every test)' },
           { flag: '-u, --update-screenshots', about: 'Rewrite the screenshot baselines' },
           { flag: '--last-failed', about: 'Run only the tests that failed in the last run' },
+          { ...ACDEV_WIN, about: `${ACDEV_WIN.about}; not with --vm` },
         ],
         examples: ['acde test', 'acde test e2e/notes.e2e.ts -t saves --headed'],
       },
@@ -192,6 +205,8 @@ export class Help {
           { flag: '--json', about: 'Print one JSON object' },
           { flag: '--fix', about: 'Then fix what acde may (the skill, .acde/ in .gitignore, the sessions directory)' },
           { flag: '--yes', about: 'With --fix, also do what downloads or stops something, without asking' },
+          ACDEV_WIN,
+          ACDEV_VM,
         ],
         examples: ['acde doctor', 'acde doctor --fix'],
       },
@@ -480,7 +495,7 @@ export class Help {
         args: '',
         summary: 'Serve the session tools over MCP (stdio)',
         about: ['An MCP server on stdio with the session tools, and start / logs to run acde dev itself.'],
-        options: [SESSION],
+        options: [SESSION, { ...ACDEV_WIN, about: `${ACDEV_WIN.about}; start runs acde dev with it` }],
         examples: ['claude mcp add acde -- acde mcp'],
       },
       {
@@ -536,6 +551,7 @@ export class Help {
         ],
         options: [
           { flag: '--headless', about: 'start: no window (screenshots still work)' },
+          { ...ACDEV_VM, about: `${ACDEV_VM.about}; checked when given` },
           { flag: '--vnc', about: 'start: a VNC display on 127.0.0.1:5900 instead of a window' },
           {
             flag: '--outputs N',
@@ -668,7 +684,7 @@ export class Help {
     }
     const options = [
       ['-h, --help', 'Print this help; after a command (acde new --help), print that command\'s help'],
-      ['-v, --version', 'Print the versions of acde, the SDK and the acdev-win it finds'],
+      ['-v, --version', 'Print the versions of acde and the SDK, and of the acdev-win and acdev-vm it finds (--acdev-win / --acdev-vm PATH: those)'],
     ] as const
     const flags = ' '.repeat(17)
     out.push('', c.heading('Options:'))

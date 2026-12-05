@@ -10,8 +10,8 @@ acde doctor
 ok     acde: X.Y.Z on Bun 1.4.4 (/Users/me/.acdev/versions/X.Y.Z)
 ok     PATH: acde on PATH is this one (/Users/me/.acdev/bin/acdev)
 ok     Bun and Node.js: Bun 1.4+ at /Users/me/.bun/bin/bun; Node.js 22.3+ at /opt/homebrew/bin/node
-ok     runtime: acdev-win X.Y.Z (contract level 1, min level 1, protocol 1, target aarch64-apple-darwin) at /Users/me/.acdev/versions/X.Y.Z/libexec/acdev-win (installed next to acde)
-ok     contract level: level 1 and protocol 1 on both sides (acdev-win X.Y.Z, acde X.Y.Z, SDK X.Y.Z)
+ok     acdev-win: X.Y.Z, contract level 1 (min 1), protocol 1, from the package @dopame/acdev-win-darwin-arm64 (/Users/me/notes/node_modules/@dopame/acdev-win-darwin-arm64/bin/acdev-win)
+ok     contract level: acde builds level 1 apps; acdev-win X.Y.Z runs level 1 (acde X.Y.Z, SDK X.Y.Z)
 ok     gpu: Apple M3 Pro (Metal, integrated GPU): acdev-win serve started on it
 ok     acde dev sessions: none running
 ok     project: notes, app (acde.config.jsonc): acde check finds nothing wrong
@@ -40,8 +40,8 @@ The last line counts errors and warnings. The exit code is 1 when any check is a
 | `acde` | The version of acde and the JavaScript runtime it runs on |
 | `PATH` | Whether the `acde` on PATH is this one, not another install or checkout |
 | `Bun and Node.js` | Bun 1.4+ and Node.js 22.3+ on PATH; `acde test` and projects that use bun need Bun |
-| `runtime` | The runtime binary `acde dev` would run (`ACDEV_RUNTIME`, else `libexec/acdev-win` of the install), and whether it runs |
-| `contract level` | Whether the runtime runs the contract level and the protocol this acde uses, and whether an installed runtime is the release this acde pairs with (the same version as acde; a runtime given by `ACDEV_RUNTIME` may be any version) |
+| `acdev-win` | The acdev-win `acde dev` would run (`--acdev-win PATH`, else the platform package next to acde) and its `--version` line: a package of acde's own version, or a given binary of any version that speaks acde's protocol, built for this machine |
+| `contract level` | Whether that acdev-win runs the contract level this acde builds apps for |
 | `gpu`, `display` | The GPU the runtime picks: `acde doctor` starts `acdev-win serve --headless` once and reads the adapter it reports when it is ready (a software adapter is a warning); and on Linux whether a host window can open (`WAYLAND_DISPLAY` or `DISPLAY`) |
 | `acde dev sessions`, `approval` | The running `acde dev` sessions, and every camera or microphone prompt that waits for an answer |
 | `project` | `acde check` of the project |
@@ -53,12 +53,14 @@ The last line counts errors and warnings. The exit code is 1 when any check is a
 
 ## Common findings
 
-No runtime:
+No acdev-win (here in a project that has acde as a dev dependency):
 
 ```text
-error  runtime: acde dev needs the Dopame runtime (libexec/acdev-win of an install) and found none: no /Users/me/.acdev/versions/X.Y.Z/libexec/acdev-win, which the acde installer puts there: run the installer again, or set ACDEV_RUNTIME to the runtime binary (target/release/acdev-win of an acdev checkout)
-       fix: run the installer again: curl -fsSL https://dl.0x00.community/agentcomputer/acdev/install.sh | sh (it puts the acdev-win that pairs with acde next to it)
+error  acdev-win: acdev-win (window emulation) is not installed: no @dopame/acdev-win-darwin-arm64
+       fix: install it into /Users/me/notes: npm install -D @dopame/acdev-win-darwin-arm64@X.Y.Z
 ```
+
+One of another version from a package, or one given by `--acdev-win` that speaks another protocol, is an error of the same check that says which and how to fix it; `acde dev` refuses to start either.
 
 A runtime that does not start reports why: a missing system library (`it exited with code 127: … error while loading shared libraries: …`), a file that is not executable (`EACCES`), or on macOS a binary that a download left in quarantine, with `xattr -d com.apple.quarantine <path>` as the fix.
 
@@ -93,7 +95,6 @@ warn   approval: recorder waits for approval of microphone in acde dev 4242, so 
 | `acde skills install` | The acdev skill is not installed for any coding agent, or an installed one is outdated or broken | No |
 | Add `.acde/` to the project's `.gitignore` | git does not ignore the build output | No |
 | Remove and make again the sessions directory | It is a link or a file, not a directory | No |
-| Run the installer of this acde version again (`install.sh --version <this version> --no-modify-path`, `install.ps1 -Version … -NoModifyPath` on Windows) | The runtime next to acde is missing, does not run, or is of another contract level or release; only for an installed acde, and not when `ACDEV_RUNTIME` names the runtime | Yes: it downloads the runtime and replaces the install, all or nothing, as the installer always does |
 | The project's install (`bun install`, `npm install`, …) | Its dependencies are not installed | Yes: it downloads packages and runs their install scripts |
 | `acde stop --session <pid>` | A running `acde dev` does not answer | Yes: it ends a process you started |
 
@@ -113,9 +114,7 @@ ok     acde: X.Y.Z on Bun 1.4.4 (/Users/me/.acdev/versions/X.Y.Z)
 
 ## acde dev points here
 
-A runtime built before acdev-win (a stale `target/release/acdev` after a pull, whose `--version` says `acdev X (contract level N)`) is an error of `runtime`, and `acde dev` refuses to start it: `<path> is an acdev-win from before acdev-win serve (1.3); rebuild it (cargo build --release in acdev) or reinstall`, plus, when `ACDEV_RUNTIME` names it, to point `ACDEV_RUNTIME` at the rebuilt `target/release/acdev-win`.
-
-When `acde dev` finds no runtime, its error ends with `(acde doctor checks the whole setup)`. When the runtime exits before the session is ready, `acde dev` prints the runtime's log line and then:
+A binary whose `--version` line is not an acdev-win line (a stale `target/release/acdev` after a pull, or another program) is an error of `acdev-win`, and `acde dev` refuses to start it: `<path>: --version says "…", not an acdev-win version line (an older or another program)`, with the fix to change the `--acdev-win` argument or to use the acdev-win of acde's version. `acde dev` checks the binary before it builds anything. When the runtime exits before the session is ready, `acde dev` prints the runtime's log line and then:
 
 ```text
 acde: acdev-win exited (1) before it was ready; acde doctor checks the runtime, the GPU and this setup
@@ -134,6 +133,6 @@ acde: acdev-win exited (1) before it was ready; acde doctor checks the runtime, 
 }
 ```
 
-`ok` is false when a check is an error. A check that `--fix` can repair carries `"repair": {"action", "target", "ask", "does"}` (`ask` is true for the fixes that ask first), and with `--fix` the object also has `"fixed": [{"repair", "result", "said"}]`, `result` being `fixed`, `failed` or `skipped`; the progress lines then go to stderr. The ids are `acde`, `path`, `runtimes`, `runtime.binary` (the runtime binary; its title is `runtime`), `contract`, `runtime` (when the runtime has no `serve` to check with), `runtime.gpu`, `runtime.display`, `sessions`, `approval`, `project`, `platform`, `dependencies`, `gitignore`, `skill` and `latest`; `fix` is left out when there is none. The MCP server has the same check as its `doctor` tool, and the fixes that do not ask as `doctor_fix` (it names the others and leaves them to the user); see [MCP](mcp.md).
+`ok` is false when a check is an error. A check that `--fix` can repair carries `"repair": {"action", "target", "ask", "does"}` (`ask` is true for the fixes that ask first), and with `--fix` the object also has `"fixed": [{"repair", "result", "said"}]`, `result` being `fixed`, `failed` or `skipped`; the progress lines then go to stderr. The ids are `acde`, `path`, `runtimes`, `acdev-win`, `contract`, `runtime.gpu`, `runtime.display`, `sessions`, `approval`, `project`, `platform`, `dependencies`, `gitignore`, `skill` and `latest`; `fix` is left out when there is none. The MCP server has the same check as its `doctor` tool, and the fixes that do not ask as `doctor_fix` (it names the others and leaves them to the user); see [MCP](mcp.md).
 
 The runtime binary has no check of its own: everything here runs in `acde doctor`.

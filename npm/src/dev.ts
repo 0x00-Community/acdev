@@ -14,7 +14,8 @@ import { AppPackage, type Built } from './package.ts'
 import { unhandledActions } from './manifest/actions.ts'
 import { Project } from './app.ts'
 import { contains, devOut, E2E_FILE, SKIPPED } from './paths.ts'
-import { Runtime, type Child, type RuntimeProbe } from './session/runtime.ts'
+import type { Checked } from './binaries/index.ts'
+import { Runtime, type Child } from './session/runtime.ts'
 import { Serve } from './session/serve.ts'
 import { Claims, Sessions, type Reloaded } from './session/sessions.ts'
 import { TreeWatch, type Watching } from './watch.ts'
@@ -43,8 +44,7 @@ export interface DevOptions {
   readonly lock?: boolean
   readonly test?: boolean
   readonly inspectBackend?: number
-  readonly acdert: string
-  readonly runtimeFromEnv?: boolean
+  readonly binary: Pick<Checked, 'path' | 'level' | 'minLevel'>
 }
 
 interface Unit {
@@ -73,7 +73,6 @@ interface Served {
   readonly fixed: readonly string[]
 }
 
-export type { RuntimeProbe }
 
 export class DevSession {
   static readonly DEFAULT_DESKTOP = 'dopame'
@@ -122,9 +121,7 @@ export class DevSession {
   readonly #units: Unit[]
   readonly #desktop: Unit | string | null
   readonly #app: string | undefined
-  readonly #acdert: string
-  readonly #runtimeFromEnv: boolean
-  #probe: RuntimeProbe | null = null
+  readonly #binary: Pick<Checked, 'path' | 'level' | 'minLevel'>
   readonly #headless: boolean
   readonly #verbose: boolean
   readonly #force: boolean
@@ -137,7 +134,6 @@ export class DevSession {
   readonly #started = Date.now()
   #building = false
   #shown: string | null = null
-  #level: number | null = null
   #reloaded: Reloaded | null = null
   #presses: Promise<void> = Promise.resolve()
 
@@ -157,8 +153,7 @@ export class DevSession {
       )
     }
     this.#app = options.app
-    this.#acdert = options.acdert
-    this.#runtimeFromEnv = options.runtimeFromEnv === true
+    this.#binary = options.binary
     this.#headless = options.headless === true
     this.#verbose = options.verbose === true
     this.#force = options.force === true
@@ -255,27 +250,16 @@ export class DevSession {
   static readonly WINDOW_HINT =
     'if acdev-win could not open a window here (no display, e.g. over ssh), run acde dev --headless'
 
-  static runtimeLevel(acdert: string): Promise<RuntimeProbe> {
-    return Runtime.level(acdert)
-  }
-
-  static refusal(unit: { readonly pkg: AppPackage; readonly built: Built | null }, runtime: number): string | null {
+  static refusal(unit: { readonly pkg: AppPackage; readonly built: Built | null }, binary: Pick<Checked, 'level' | 'minLevel'>): string | null {
     const level = unit.built?.level ?? null
-    if (level === null || level === runtime) return null
-    return `${unit.pkg.name}: needs level ${level}, runtime is level ${runtime}`
+    if (level === null || (level >= binary.minLevel && level <= binary.level)) return null
+    const runs = binary.minLevel === binary.level ? `is level ${binary.level}` : `supports levels ${binary.minLevel}–${binary.level}`
+    return `${unit.pkg.name}: needs level ${level}, runtime ${runs}`
   }
 
-  async #checkLevels(): Promise<void> {
-    if (this.#units.every((u) => u.built?.level === null)) return
-    const { level, said, failed } = this.#probe ?? await DevSession.runtimeLevel(this.#acdert)
-    this.#level = level
-    const refused = this.#units.map((u) => DevSession.refusal(u, level)).filter((r) => r !== null)
-    if (refused.length === 0) return
-    const told = said ? `says ${JSON.stringify(said)}` : 'printed nothing'
-    const why = failed ? `\n${this.#acdert} --version: ${failed} (acde doctor checks the whole setup)`
-      : level === 0 ? `\n${this.#acdert} --version ${told}, no contract level: ` +
-        'it is older than contract levels; use an acdev-win that has them' : ''
-    throw new Error(`${refused.join('\n')}${why}`)
+  #checkLevels(): void {
+    const refused = this.#units.map((u) => DevSession.refusal(u, this.#binary)).filter((r) => r !== null)
+    if (refused.length > 0) throw new Error(`${refused.join('\n')} (${this.#binary.path})`)
   }
 
   static #refusal(pid: number, dir: string): Error {
@@ -302,9 +286,6 @@ export class DevSession {
   async run(): Promise<number> {
     const display = this.#headless ? null : Runtime.noDisplay()
     if (display) throw new Error(`${display}: run acde dev --headless`)
-    this.#probe = await DevSession.runtimeLevel(this.#acdert)
-    const old = Runtime.preServeMessage(this.#acdert, this.#probe, this.#runtimeFromEnv)
-    if (old) throw new Error(old)
     const claims = await this.#claim()
     try {
       return await this.#run()
@@ -326,7 +307,7 @@ export class DevSession {
     const target = this.#plan()
     const refused = DevSession.inspectRefusal(this.#inspectBackend, target)
     if (refused) throw new Error(refused)
-    await this.#checkLevels()
+    this.#checkLevels()
     this.#shown = target.kind === 'app' ? null : target.id
     DevClient.prepare(this.#endpoint)
     const watchers: Watching[] = []
@@ -442,7 +423,7 @@ export class DevSession {
   #spawn(argv: readonly string[], env: NodeJS.ProcessEnv, runtime: Running): Child {
     const piped = !this.#verbose || this.#inspectBackend !== undefined
     const stdio: StdioOptions = ['inherit', 'inherit', piped ? 'pipe' : 'inherit', 'pipe']
-    const started = Runtime.spawn([this.#acdert, ...argv], { env, stdio })
+    const started = Runtime.spawn([this.#binary.path, ...argv], { env, stdio })
     if (piped) DevSession.quiet(started.process.stderr!, process.stderr, this.#verbose)
     runtime.child = started
     runtime.running = true
@@ -698,7 +679,7 @@ export class DevSession {
     try {
       unit.pkg = new AppPackage(unit.pkg.dir)
       const built = await unit.pkg.build(unit.out, { dev: true })
-      const refused = this.#level === null ? null : DevSession.refusal({ pkg: unit.pkg, built }, this.#level)
+      const refused = DevSession.refusal({ pkg: unit.pkg, built }, this.#binary)
       if (refused) throw new Error(refused)
       unit.built = built
       DevSession.#warnUnhandled(built)

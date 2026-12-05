@@ -10,15 +10,17 @@ import { DevSession } from '../../src/dev.ts'
 import { Sessions } from '../../src/session/sessions.ts'
 import { Runtime } from '../../src/session/runtime.ts'
 import { Versions } from '../../src/versions.ts'
-import { cleanup, collect, env, standIn, tmp, WINDOWS } from '../helpers.ts'
+import { platformKey } from '../../src/binaries/index.ts'
+import { cleanup, collect, env, fakeAcdert, standIn, tmp, WINDOWS } from '../helpers.ts'
 
 const CLI = join(import.meta.dir, '../../src/cli.ts')
 const NO_ACDERT = `${dirname(process.execPath)}${WINDOWS ? ';' : ':'}${WINDOWS ? 'C:\\nonexistent' : '/nonexistent'}`
 
 afterAll(cleanup)
 
-function doctor(args: string[], cwd: string, vars: Record<string, string>) {
-  return collect([process.execPath, CLI, 'doctor', ...args], { cwd, env: env(vars) })
+function doctor(args: string[], cwd: string, vars: Record<string, string>, acdevWin?: string) {
+  const given = acdevWin === undefined ? [] : ['--acdev-win', acdevWin]
+  return collect([process.execPath, CLI, 'doctor', ...args, ...given], { cwd, env: env(vars) })
 }
 
 function isolated(): Record<string, string> {
@@ -39,47 +41,43 @@ function fixAfter(out: string, title: string): string {
 }
 
 describe('acde doctor', () => {
-  test('no acdert: an error that says where it looked and how to get one; the checks that need it are skipped', async () => {
+  test('no acdev-win: an error that says it is not installed and how to get one; the checks that need it are skipped', async () => {
     const s = standIn()
-    const ran = await doctor([], s.project, { ...s.env, ACDEV_RUNTIME: '', PATH: NO_ACDERT })
+    const ran = await collect([process.execPath, CLI, 'doctor'], { cwd: s.project, env: env(s.env) })
     expect(ran.code).toBe(1)
-    expect(line(ran.stdout, 'runtime')).toBe(
-      'error  runtime: acde dev needs the Dopame runtime (libexec/acdev-win of an install) and found none: ' +
-      'set ACDEV_RUNTIME to the runtime binary (target/release/acdev-win of an acdev checkout)',
-    )
-    expect(fixAfter(ran.stdout, 'runtime')).toContain('set ACDEV_RUNTIME to its target/release/acdev-win')
+    expect(line(ran.stdout, 'acdev-win'))
+      .toBe(`error  acdev-win: acdev-win (window emulation) is not installed: no @dopame/acdev-win-${platformKey()}`)
+    expect(fixAfter(ran.stdout, 'acdev-win')).toStartWith('this acde runs from its checkout, which has no packages: '
+      + 'pass --acdev-win <path of an acdev-win build>')
     expect(line(ran.stdout, 'contract level')).toBe('skip   contract level: needs an acdev-win that runs')
-    expect(line(ran.stdout, 'runtime check')).toBe('skip   runtime check: needs an acdev-win that runs')
+    expect(line(ran.stdout, 'gpu')).toBe('skip   gpu: needs an acdev-win that runs')
     expect(ran.stdout.trim().split('\n').at(-1)).toMatch(/^acde doctor: 1 error, \d+ warnings?$/)
   }, 60_000)
 
-  test('ACDEV_RUNTIME that is not there, or that does not run, is an error with the reason', async () => {
+  test('--acdev-win that is not there, or that does not run, is an error with the reason and one fix', async () => {
     const s = standIn()
     const gone = join(tmp(), 'gone')
-    const missing = await doctor([], s.project, { ...s.env, ACDEV_RUNTIME: gone })
+    const missing = await doctor([], s.project, s.env, gone)
     expect(missing.code).toBe(1)
-    expect(line(missing.stdout, 'runtime'))
-      .toBe(`error  runtime: ACDEV_RUNTIME=${gone}: no such file; point ACDEV_RUNTIME at the runtime binary, or unset it`)
+    expect(line(missing.stdout, 'acdev-win')).toBe(`error  acdev-win: --acdev-win ${gone}: no such file`)
+    expect(fixAfter(missing.stdout, 'acdev-win')).toBe('pass the path of an acdev-win binary')
     if (WINDOWS) return
     const broken = join(tmp(), 'acdert')
     writeFileSync(broken, '#!/bin/sh\necho "acdert: error while loading shared libraries: libgbm.so.1" >&2\nexit 127\n', { mode: 0o755 })
-    const ran = await doctor([], s.project, { ...s.env, ACDEV_RUNTIME: broken })
+    const ran = await doctor([], s.project, s.env, broken)
     expect(ran.code).toBe(1)
-    expect(line(ran.stdout, 'runtime')).toBe(
-      `error  runtime: ${broken} (from ACDEV_RUNTIME) does not run: it exited with code 127: ` +
-      'acdert: error while loading shared libraries: libgbm.so.1',
-    )
-    expect(fixAfter(ran.stdout, 'runtime'))
-      .toBe('install the system library named above, which acdev-win links against')
+    expect(line(ran.stdout, 'acdev-win')).toBe(`error  acdev-win: acdev-win (window emulation) at ${broken} does not start: `
+      + '--version exited with code 127: acdert: error while loading shared libraries: libgbm.so.1')
+    expect(fixAfter(ran.stdout, 'acdev-win')).toBe('install the system library named above')
   }, 60_000)
 
-  test('a working acdert: found, its contract level, and the checks it runs on itself', async () => {
+  test('a working acdev-win: its source, version and contract level, and the checks it runs on itself', async () => {
     const s = standIn()
-    const ran = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'ok' })
-    expect(line(ran.stdout, 'runtime'))
-      .toBe(`ok     runtime: acdev-win 0.0.0 (contract level ${API_LEVEL}, min level 1, protocol 1, target fake) at ${s.env['ACDEV_RUNTIME']} (from ACDEV_RUNTIME)`)
-    expect(line(ran.stdout, 'contract level')).toBe(`ok     contract level: level ${API_LEVEL} and protocol 1 on both sides `
-      + `(acdev-win 0.0.0, given by ACDEV_RUNTIME, acde ${Versions.acde()}, SDK ${Versions.sdk()})`)
+    const ran = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'ok' }, s.acdevWin)
+    expect(line(ran.stdout, 'acdev-win')).toBe(`ok     acdev-win: 0.0.0, contract level ${API_LEVEL} (min ${API_LEVEL}), protocol 1, `
+      + `given by --acdev-win (${s.acdevWin})`)
+    expect(line(ran.stdout, 'contract level')).toBe(`ok     contract level: acde builds level ${API_LEVEL} apps; acdev-win 0.0.0 runs `
+      + `level ${API_LEVEL} (acde ${Versions.acde()}, SDK ${Versions.sdk()})`)
     expect(line(ran.stdout, 'gpu')).toBe('ok     gpu: Fake GPU (Metal, integrated GPU): acdev-win serve started on it')
     expect(line(ran.stdout, 'project')).toBe('ok     project: alpha, app (acde.config.jsonc): acde check finds nothing wrong')
     expect(line(ran.stdout, 'acde dev sessions')).toBe('ok     acde dev sessions: none running')
@@ -88,7 +86,7 @@ describe('acde doctor', () => {
 
   test('the GPU comes from one headless serve: not ready is an error, a CPU adapter a warning', async () => {
     const s = standIn()
-    const gpu = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'gpu', ACDE_GPU_ALLOW_CPU: '1' })
+    const gpu = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'gpu', ACDE_GPU_ALLOW_CPU: '1' }, s.acdevWin)
     expect(gpu.code).toBe(1)
     expect(line(gpu.stdout, 'gpu')).toBe('error  gpu: no usable Metal driver was found')
     expect(fixAfter(gpu.stdout, 'gpu')).toBe('update the GPU driver (on Linux its Vulkan driver), or run on a machine with a GPU')
@@ -96,54 +94,56 @@ describe('acde doctor', () => {
       .find((entry) => entry.bare)!
     expect(started.bare).toEqual(['--control-fd', '3', '--gpu-allow-cpu', '--headless'])
     expect(started.ours).toEqual([])
-    const cpu = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'cpu' })
+    const cpu = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'cpu' }, s.acdevWin)
     expect(line(cpu.stdout, 'gpu'))
       .toBe('warn   gpu: Fake GPU (Metal, CPU): this is a software adapter, so pages render on the CPU and animate slowly')
-    const garbage = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'garbage' })
+    const garbage = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'garbage' }, s.acdevWin)
     expect(garbage.code).toBe(1)
     expect(line(garbage.stdout, 'gpu')).toBe('error  gpu: acdev-win serve --headless exited (3) before it was ready: acdert: it broke')
   }, 60_000)
 
-  test('a runtime from before acdev-win serve is an error that says to rebuild it, not to pair versions', async () => {
+  test('a runtime from before acdev-win serve is an error that says what its --version said; nothing else starts it', async () => {
     const s = standIn()
-    const ran = await doctor([], s.project, { ...s.env, FAKE_ACDERT_OLD: '1.3.0' })
+    const ran = await doctor([], s.project, { ...s.env, FAKE_ACDERT_OLD: '1.3.0' }, s.acdevWin)
     expect(ran.code).toBe(1)
-    expect(line(ran.stdout, 'runtime')).toBe(`error  runtime: acde 1.3.0 (contract level ${API_LEVEL}) at ${s.env['ACDEV_RUNTIME']} `
-      + `(from ACDEV_RUNTIME): ${s.env['ACDEV_RUNTIME']} is an acdev-win from before acdev-win serve (1.3)`)
-    expect(fixAfter(ran.stdout, 'runtime')).toBe('rebuild it (cargo build --release in acdev) or reinstall; ACDEV_RUNTIME names it: '
-      + 'point ACDEV_RUNTIME at the rebuilt target/release/acdev-win')
+    expect(line(ran.stdout, 'acdev-win')).toBe(`error  acdev-win: acdev-win (window emulation) at ${s.acdevWin}: --version says `
+      + `"acde 1.3.0 (contract level ${API_LEVEL})", not an acdev-win version line (an older or another program)`)
+    expect(fixAfter(ran.stdout, 'acdev-win')).toBe(`change the --acdev-win argument, or use acdev-win ${Versions.acde()}`)
     expect(line(ran.stdout, 'contract level')).toBe('skip   contract level: needs an acdev-win that runs')
-    expect(line(ran.stdout, 'runtime check')).toBe('skip   runtime check: needs an acdev-win that runs')
+    expect(line(ran.stdout, 'gpu')).toBe('skip   gpu: needs an acdev-win that runs')
     const entries = readFileSync(s.env['FAKE_ACDERT_LOG']!, 'utf8').split('\n').filter(Boolean)
-    expect(entries.filter((entry) => entry.includes('"old"'))).toEqual([])
+    expect(entries.filter((entry) => entry.includes('"old"') || entry.includes('"bare"'))).toEqual([])
   }, 60_000)
 
   test('another protocol is an error; a self-built acdev-win of another version is fine', async () => {
     const s = standIn()
-    const ran = await doctor([], s.project, { ...s.env, FAKE_ACDERT_PROTOCOL: '2' })
+    const ran = await doctor([], s.project, { ...s.env, FAKE_ACDERT_PROTOCOL: '2' }, s.acdevWin)
     expect(ran.code).toBe(1)
-    expect(line(ran.stdout, 'contract level')).toBe(`error  contract level: acde ${Versions.acde()} speaks protocol 1 with acdev-win, `
-      + 'but acdev-win 0.0.0 speaks 2')
+    expect(line(ran.stdout, 'acdev-win')).toBe(`error  acdev-win: acdev-win (window emulation) at ${s.acdevWin} speaks protocol 2, `
+      + `and acde ${Versions.acde()} speaks 1`)
   }, 60_000)
 
   test('a runtime of another contract level is an error: acde dev would refuse it', async () => {
     const s = standIn()
     const other = API_LEVEL + 1
-    const ran = await doctor([], s.project, { ...s.env, FAKE_ACDERT_LEVEL: String(other) })
+    const ran = await doctor([], s.project, { ...s.env, FAKE_ACDERT_LEVEL: String(other) }, s.acdevWin)
     expect(ran.code).toBe(1)
     expect(line(ran.stdout, 'contract level')).toBe(
-      `error  contract level: acde builds level ${API_LEVEL} apps, but acdev-win 0.0.0 runs level ${other}: ` +
-      'acde dev refuses to start it',
+      `error  contract level: acde builds level ${API_LEVEL} apps; acdev-win 0.0.0 runs level ${other}: acde dev refuses to start it`,
     )
+    const covers = await doctor([], s.project, { ...s.env, FAKE_ACDERT_LEVEL: String(other), FAKE_ACDERT_MIN: String(API_LEVEL) },
+      fakeAcdert(tmp()))
+    expect(line(covers.stdout, 'contract level')).toStartWith(`ok     contract level: acde builds level ${API_LEVEL} apps; `
+      + `acdev-win 0.0.0 runs levels ${API_LEVEL}–${other} `)
   }, 60_000)
 
   test('--json: the same checks as one object', async () => {
     const s = standIn()
-    const ran = await doctor(['--json'], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'gpu' })
+    const ran = await doctor(['--json'], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'gpu' }, s.acdevWin)
     expect(ran.code).toBe(1)
     const report = JSON.parse(ran.stdout) as { ok: boolean; checks: Check[] }
     expect(report.ok).toBe(false)
-    const ids = ['acde', 'runtime.binary', 'contract', 'runtime.gpu', 'project']
+    const ids = ['acde', 'acdev-win', 'contract', 'runtime.gpu', 'project']
     expect(report.checks.map((check) => check.id)).toEqual(expect.arrayContaining(ids))
     expect(report.checks.find((check) => check.id === 'runtime.gpu')).toEqual({
       id: 'runtime.gpu', title: 'gpu', status: 'error', summary: 'no usable Metal driver was found',
@@ -153,32 +153,32 @@ describe('acde doctor', () => {
 
   test('the project: acde check findings, a directory that is not a project, dependencies that are not installed', async () => {
     const s = standIn()
-    const named = await doctor([tmp()], s.project, s.env)
+    const named = await doctor([tmp()], s.project, s.env, s.acdevWin)
     expect(named.code).toBe(1)
     expect(line(named.stdout, 'project')).toMatch(/^error  project: no acde project in .* \(no acde\.config\.jsonc, no acde field in package\.json\)$/)
     const nowhere = join(tmp(), 'nowhere')
-    const absent = await doctor([nowhere], s.project, s.env)
+    const absent = await doctor([nowhere], s.project, s.env, s.acdevWin)
     expect(absent.code).toBe(1)
     expect(line(absent.stdout, 'project')).toBe(`error  project: ${nowhere} does not exist: pass the directory of an `
       + 'acde project, or leave it out to check this machine only')
-    const here = await doctor([], tmp(), s.env)
+    const here = await doctor([], tmp(), s.env, s.acdevWin)
     expect(line(here.stdout, 'project')).toMatch(
       /^skip {3}project: no acde project in .*: run acde doctor in a project, or pass its directory, to check it too$/)
     const bad = join(tmp(), 'bad')
     mkdirSync(bad)
     writeFileSync(join(bad, 'acde.config.jsonc'), JSON.stringify({ type: 'app', id: 'Not An Id' }))
     writeFileSync(join(bad, 'index.html'), '<!doctype html><title>Bad</title>')
-    const wrong = await doctor([bad], s.project, s.env)
+    const wrong = await doctor([bad], s.project, s.env, s.acdevWin)
     expect(wrong.code).toBe(1)
     expect(line(wrong.stdout, 'project')).toMatch(/^error  project: /)
     expect(fixAfter(wrong.stdout, 'project')).toBe('acde check lists them')
     writeFileSync(join(s.project, 'package.json'), JSON.stringify({ name: 'alpha', packageManager: 'bun@1.4.4', dependencies: { 'left-pad': '1.3.0' } }))
-    const deps = await doctor([], s.project, s.env)
+    const deps = await doctor([], s.project, s.env, s.acdevWin)
     expect(line(deps.stdout, 'dependencies')).toBe('warn   dependencies: not installed: left-pad')
     expect(fixAfter(deps.stdout, 'dependencies')).toBe('bun install')
     mkdirSync(join(dirname(s.project), 'node_modules', 'left-pad'), { recursive: true })
     writeFileSync(join(dirname(s.project), 'node_modules', 'left-pad', 'package.json'), '{"name":"left-pad","version":"1.3.0"}')
-    const hoisted = await doctor([], s.project, s.env)
+    const hoisted = await doctor([], s.project, s.env, s.acdevWin)
     expect(line(hoisted.stdout, 'dependencies')).toMatch(/^ok     dependencies: installed with bun \(runs on Bun /)
   }, 60_000)
 
@@ -190,7 +190,7 @@ describe('acde doctor', () => {
     writeFileSync(join(s.project, 'package.json'), JSON.stringify({
       name: 'alpha', packageManager: 'bun@1.4.4', devDependencies: { '@acde/api': old },
     }))
-    const missing = await doctor([], s.project, s.env)
+    const missing = await doctor([], s.project, s.env, s.acdevWin)
     expect(sdkLines(missing.stdout)).toHaveLength(1)
     expect(sdkLines(missing.stdout)[0]).toStartWith(said)
     expect(fixAfter(missing.stdout, 'dependencies')).toBe('run acde sdk update')
@@ -198,18 +198,18 @@ describe('acde doctor', () => {
     const installed = join(dirname(s.project), 'node_modules', '@acde', 'api')
     mkdirSync(installed, { recursive: true })
     writeFileSync(join(installed, 'package.json'), JSON.stringify({ name: '@acde/api', version: '0.0.1' }))
-    const stale = await doctor([], s.project, s.env)
+    const stale = await doctor([], s.project, s.env, s.acdevWin)
     expect(sdkLines(stale.stdout)).toHaveLength(1)
     expect(line(stale.stdout, 'dependencies')).toStartWith(said)
     expect(fixAfter(stale.stdout, 'dependencies')).toBe('run acde sdk update')
     expect(stale.stdout).not.toContain('acde check lists them')
-    const elsewhere = await doctor([s.project], tmp(), s.env)
+    const elsewhere = await doctor([s.project], tmp(), s.env, s.acdevWin)
     expect(sdkLines(elsewhere.stdout)).toHaveLength(1)
     expect(fixAfter(elsewhere.stdout, 'dependencies')).toBe(`run acde sdk update ${realpathSync(s.project)}`)
-    const below = await doctor(['alpha'], dirname(s.project), s.env)
+    const below = await doctor(['alpha'], dirname(s.project), s.env, s.acdevWin)
     expect(sdkLines(below.stdout)).toHaveLength(1)
     expect(fixAfter(below.stdout, 'dependencies')).toBe('run acde sdk update alpha')
-    expect(fixAfter((await doctor(['.'], s.project, s.env)).stdout, 'dependencies')).toBe('run acde sdk update')
+    expect(fixAfter((await doctor(['.'], s.project, s.env, s.acdevWin)).stdout, 'dependencies')).toBe('run acde sdk update')
     mkdirSync(join(s.root, 'my app'))
     expect(Doctor.sdkFix(join(s.root, 'my app'), true, s.root)).toBe('run acde sdk update "my app"')
   }, 60_000)
@@ -218,7 +218,7 @@ describe('acde doctor', () => {
     const s = standIn()
     writeFileSync(join(dirname(s.project), 'package.json'), '{ not json')
     writeFileSync(join(s.project, 'package.json'), JSON.stringify({ name: 'alpha' }))
-    const ran = await doctor([], s.project, s.env)
+    const ran = await doctor([], s.project, s.env, s.acdevWin)
     expect(ran.code).toBe(1)
     expect(ran.stderr).not.toMatch(/^acde: /m)
     expect(line(ran.stdout, 'project')).toMatch(/^ok     project: alpha/)
@@ -234,13 +234,13 @@ describe('acde doctor', () => {
 
   test('an app that waits for approval in a running acde dev: a warning that names it', async () => {
     const s = standIn()
-    const dev = Bun.spawn([process.execPath, CLI, 'dev'], {
+    const dev = Bun.spawn([process.execPath, CLI, 'dev', '--acdev-win', s.acdevWin], {
       cwd: s.project, env: env({ ...s.env, FAKE_ACDERT_WAITS: '1' }), stdout: 'ignore', stderr: 'ignore',
     })
     try {
       const dir = Sessions.dir(env(s.env))
       for (let i = 0; i < 200 && Sessions.list(dir).length === 0; i++) await sleep(50)
-      const ran = await doctor([], s.project, s.env)
+      const ran = await doctor([], s.project, s.env, s.acdevWin)
       expect(line(ran.stdout, 'acde dev sessions')).toMatch(/^ok {5}acde dev sessions: 1 running: /)
       expect(line(ran.stdout, 'approval')).toBe(
         `warn   approval: alpha waits for approval of camera in acde dev ${dev.pid}, so its getUserMedia waits until the prompt is answered`,
@@ -254,7 +254,7 @@ describe('acde doctor', () => {
 
   test('acde dev: an acdert that exits before it is ready points at acde doctor', async () => {
     const s = standIn()
-    const ran = await collect([process.execPath, CLI, 'dev'], { cwd: s.project, env: env({ ...s.env, FAKE_ACDERT_FAILS: '1' }) })
+    const ran = await collect([process.execPath, CLI, 'dev', '--acdev-win', s.acdevWin], { cwd: s.project, env: env({ ...s.env, FAKE_ACDERT_FAILS: '1' }) })
     expect(ran.code).toBe(1)
     expect(ran.stderr).toContain('web layer unavailable: fake acdert has no GPU')
     expect(ran.stderr).toContain('acde: acdev-win exited (1) before it was ready; ' +
@@ -272,10 +272,10 @@ describe('acde doctor', () => {
     expect(Runtime.noDisplay({}, 'darwin')).toBeNull()
     expect(Runtime.noDisplay({}, 'win32')).toBeNull()
     if (process.platform !== 'linux') return
-    const dev = await collect([process.execPath, CLI, 'dev'], { cwd: s.project, env: bare })
+    const dev = await collect([process.execPath, CLI, 'dev', '--acdev-win', s.acdevWin], { cwd: s.project, env: bare })
     expect([dev.code, dev.stderr.trim()])
       .toEqual([1, 'acde: no display here (no WAYLAND_DISPLAY or DISPLAY): run acde dev --headless'])
-    const headed = await collect([process.execPath, CLI, 'test', '--headed'], { cwd: s.project, env: bare })
+    const headed = await collect([process.execPath, CLI, 'test', '--headed', '--acdev-win', s.acdevWin], { cwd: s.project, env: bare })
     expect([headed.code, headed.stderr.trim()])
       .toEqual([1, 'acde: no display here (no WAYLAND_DISPLAY or DISPLAY): run acde test without --headed'])
   }, 60_000)
@@ -380,9 +380,9 @@ describe('acde doctor --fix', () => {
     const s = standIn()
     const vars: Record<string, string> = { ...s.env, ...isolated(), FAKE_ACDERT_DOCTOR: 'ok' }
     const git = spawnSync('git', ['init', '-q'], { cwd: s.project })
-    const before = await doctor([], s.project, vars)
+    const before = await doctor([], s.project, vars, s.acdevWin)
     expect(line(before.stdout, 'agent skill')).toBe('warn   agent skill: the acdev skill is not installed for any coding agent')
-    const ran = await doctor(['--fix'], s.project, vars)
+    const ran = await doctor(['--fix'], s.project, vars, s.acdevWin)
     expect(ran.stdout).toContain(`fixing: ${SKILL}\n`)
     expect(ran.stdout).toContain(`fixed: ${SKILL}\n`)
     expect(existsSync(join(vars['HOME']!, '.agents', 'skills', 'acdev', 'SKILL.md'))).toBe(true)
@@ -394,7 +394,7 @@ describe('acde doctor --fix', () => {
       expect(line(after, 'git')).toBe('ok     git: .acde/ (the build output) is ignored')
     }
     expect(ran.code).toBe(0)
-    const again = await doctor(['--fix'], s.project, vars)
+    const again = await doctor(['--fix'], s.project, vars, s.acdevWin)
     expect(again.stdout).toContain('acde doctor: nothing here it can fix; the fix lines say what to do')
     expect(again.stdout).not.toContain('after fixing')
   }, 120_000)
@@ -407,14 +407,14 @@ describe('acde doctor --fix', () => {
     writeFileSync(join(s.project, 'package.json'),
       JSON.stringify({ name: 'alpha', packageManager: 'bun@1.4.4', dependencies: { 'local-dep': 'file:./local-dep' } }))
     const does = `install the project's dependencies (bun install in ${s.project})`
-    const asked = await doctor(['--fix'], s.project, vars)
+    const asked = await doctor(['--fix'], s.project, vars, s.acdevWin)
     expect(asked.stdout).toContain(`skipped: ${does} (it asks first: pass --yes to allow it)\n`)
     expect(existsSync(join(s.project, 'node_modules'))).toBe(false)
-    const yes = await doctor(['--fix', '--yes'], s.project, vars)
+    const yes = await doctor(['--fix', '--yes'], s.project, vars, s.acdevWin)
     expect(yes.stdout).toContain(`fixed: ${does}\n`)
     expect(existsSync(join(s.project, 'node_modules', 'local-dep', 'package.json'))).toBe(true)
     expect(line(yes.stdout.slice(yes.stdout.indexOf('after fixing')), 'dependencies')).toMatch(/^ok     dependencies: installed with bun/)
-    const refused = await doctor(['--yes'], s.project, vars)
+    const refused = await doctor(['--yes'], s.project, vars, s.acdevWin)
     expect(refused.code).toBe(1)
     expect(refused.stderr).toBe('acde: doctor: --yes is for --fix (acde doctor --help)\n')
   }, 120_000)
@@ -424,10 +424,10 @@ describe('acde doctor --fix', () => {
     const vars: Record<string, string> = { ...s.env, ...isolated(), FAKE_ACDERT_DOCTOR: 'ok' }
     const dir = Sessions.dir(env(vars))
     writeFileSync(dir, 'not a directory')
-    const broken = await doctor([], s.project, vars)
+    const broken = await doctor([], s.project, vars, s.acdevWin)
     expect(broken.code).toBe(1)
     expect(line(broken.stdout, 'acde dev sessions')).toBe(`error  acde dev sessions: ${dir} is not a plain directory; remove it and run again`)
-    const ran = await doctor(['--fix'], s.project, vars)
+    const ran = await doctor(['--fix'], s.project, vars, s.acdevWin)
     expect(ran.stdout).toContain(`made ${dir} again\n`)
     expect(statSync(dir).isDirectory()).toBe(true)
     expect(line(ran.stdout.slice(ran.stdout.indexOf('after fixing')), 'acde dev sessions')).toBe('ok     acde dev sessions: none running')
@@ -437,7 +437,7 @@ describe('acde doctor --fix', () => {
   test('--fix --json: one object on stdout with what was fixed; the progress goes to stderr', async () => {
     const s = standIn()
     const vars: Record<string, string> = { ...s.env, ...isolated(), FAKE_ACDERT_DOCTOR: 'ok' }
-    const ran = await doctor(['--fix', '--json'], s.project, vars)
+    const ran = await doctor(['--fix', '--json'], s.project, vars, s.acdevWin)
     const report = JSON.parse(ran.stdout) as { ok: boolean; fixed: { repair: Repair; result: string }[]; checks: Check[] }
     expect(report.fixed).toContainEqual(expect.objectContaining({ repair: expect.objectContaining({ action: 'skill' }), result: 'fixed' }))
     expect(report.checks.find((check) => check.id === 'skill')?.status).toBe('ok')

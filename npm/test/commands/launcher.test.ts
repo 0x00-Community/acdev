@@ -1,28 +1,10 @@
-import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, test } from 'bun:test'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
-import { cliEnv, cliFile, cliRuntime, findRuntime, requireRuntime } from '../../launcher.mjs'
+import { cliEnv, cliFile, cliRuntime } from '../../launcher.mjs'
 import { cleanup, tmp, WINDOWS } from '../helpers.ts'
 
 afterAll(cleanup)
-
-const EXE = WINDOWS ? '.exe' : ''
-
-function binary(path: string): string {
-  mkdirSync(join(path, '..'), { recursive: true })
-  writeFileSync(path, '')
-  chmodSync(path, 0o755)
-  return path
-}
-
-function failure(): string | null {
-  try {
-    requireRuntime()
-    return null
-  } catch (error) {
-    return (error as Error).message
-  }
-}
 
 function checkout(): string {
   const root = join(tmp(), 'acdev')
@@ -39,92 +21,6 @@ function install(): { root: string } {
   writeFileSync(join(root, 'dist', 'cli.js'), '')
   return { root }
 }
-
-describe('launcher: where acdert comes from', () => {
-  const saved = {
-    ACDEV_RUNTIME: process.env['ACDEV_RUNTIME'],
-    PATH: process.env['PATH'],
-    PATHEXT: process.env['PATHEXT'],
-  }
-
-  beforeEach(() => {
-    delete process.env['ACDEV_RUNTIME']
-    process.env['PATH'] = ''
-    if (WINDOWS) process.env['PATHEXT'] = '.EXE'
-  })
-
-  afterEach(() => {
-    for (const [key, value] of Object.entries(saved)) {
-      if (value === undefined) delete process.env[key]
-      else process.env[key] = value
-    }
-  })
-
-  test('ACDEV_RUNTIME wins; one that does not exist is an error, not a silent fallback', () => {
-    const mine = binary(join(tmp(), 'mine', `acdert${EXE}`))
-    process.env['ACDEV_RUNTIME'] = mine
-    expect(requireRuntime()).toBe(mine)
-    process.env['ACDEV_RUNTIME'] = join(tmp(), 'gone')
-    expect(failure()).toMatch(/^ACDEV_RUNTIME=.*gone: no such file/)
-  })
-
-  test('a runtime on PATH is not looked for: PATH has the CLI acdev', () => {
-    const dir = tmp()
-    binary(join(dir, `acdev-win${EXE}`))
-    process.env['PATH'] = dir
-    expect(() => requireRuntime()).toThrow('acde dev needs the Dopame runtime')
-  })
-
-  test('an installed acde takes the runtime the installer put in libexec; ACDEV_RUNTIME still wins', () => {
-    const { root } = install()
-    binary(join(root, '..', 'acde-api', 'package.json'))
-    const beside = binary(join(root, '..', '..', 'libexec', `acdev-win${EXE}`))
-    const env = { PATH: tmp(), PATHEXT: '.EXE' }
-    expect(requireRuntime(root, env)).toBe(beside)
-    const mine = binary(join(tmp(), `acdev-win${EXE}`))
-    expect(requireRuntime(root, { ...env, ACDEV_RUNTIME: mine })).toBe(mine)
-  })
-
-  test('nothing found: an English error names where the installer puts it and ACDEV_RUNTIME', () => {
-    expect(failure()).toBe(
-      'acde dev needs the Dopame runtime (libexec/acdev-win of an install) and found none: '
-        + 'set ACDEV_RUNTIME to the runtime binary (target/release/acdev-win of an acdev checkout) (acde doctor checks the whole setup)',
-    )
-    const { root } = install()
-    binary(join(root, '..', 'acde-api', 'package.json'))
-    let message = ''
-    try {
-      requireRuntime(root, { PATH: '' })
-    } catch (error) {
-      message = (error as Error).message
-    }
-    const beside = join(root, '..', '..', 'libexec', `acdev-win${EXE}`)
-    expect(message).toBe(
-      `acde dev needs the Dopame runtime (libexec/acdev-win of an install) and found none: no ${beside}, `
-        + 'which the acde installer puts there: run the installer again, or set ACDEV_RUNTIME to the runtime binary '
-        + '(target/release/acdev-win of an acdev checkout) (acde doctor checks the whole setup)',
-    )
-  })
-
-  test('findRuntime says where the runtime came from, and what is wrong when it found none', () => {
-    const { root } = install()
-    binary(join(root, '..', 'acde-api', 'package.json'))
-    const beside = binary(join(root, '..', '..', 'libexec', `acdev-win${EXE}`))
-    const mine = binary(join(tmp(), `acdev-win${EXE}`))
-    expect(findRuntime(root, { ACDEV_RUNTIME: mine })).toEqual({ path: mine, from: 'ACDEV_RUNTIME' })
-    expect(findRuntime(root, {})).toEqual({ path: beside, from: 'install' })
-    const gone = findRuntime(root, { ACDEV_RUNTIME: join(tmp(), 'gone') })
-    expect(gone.path).toBeNull()
-    expect(gone.from).toBe('ACDEV_RUNTIME')
-    expect(gone.problem).toMatch(/^ACDEV_RUNTIME=.*gone: no such file; point ACDEV_RUNTIME at the runtime binary, or unset it$/)
-    expect(findRuntime(checkout(), { PATH: '' })).toEqual({
-      path: null,
-      from: null,
-      problem: 'acde dev needs the Dopame runtime (libexec/acdev-win of an install) and found none: '
-        + 'set ACDEV_RUNTIME to the runtime binary (target/release/acdev-win of an acdev checkout)',
-    })
-  })
-})
 
 describe('launcher: what runs the CLI', () => {
   test('the bundled cli.js when there is one, else cli.ts; on bun, this bun', () => {
@@ -197,7 +93,7 @@ describe('start-up', () => {
     const source = readFileSync(join(import.meta.dir, '../../src/cli.ts'), 'utf8')
     const imported = [...source.matchAll(/^import (?!type )[^\n]* from '([^']+)'/gm)].map((m) => m[1]).sort()
     expect(imported).toEqual([
-      './color.ts', './driver/types.ts', './help.ts', './output.ts', './session/runtime.ts', './starters.ts', './versions.ts',
+      './binaries/table.ts', './color.ts', './driver/types.ts', './help.ts', './output.ts', './session/runtime.ts', './starters.ts', './versions.ts',
       'acde/launcher',
       'node:fs', 'node:path',
     ])

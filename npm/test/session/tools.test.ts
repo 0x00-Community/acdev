@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { API_LEVEL } from '../../src/manifest/index.ts'
 import { DevClient } from '../../src/session/ipc.ts'
 import { Sessions, type Session } from '../../src/session/sessions.ts'
+import { Versions } from '../../src/versions.ts'
 import {
   cleanup, env, fakeAcdert, fakeBrowser, skipping, testEndpoint, tmp, until, WINDOWS,
 } from '../helpers.ts'
@@ -62,7 +63,7 @@ describe('acde dev with a stand-in acdert', () => {
       expect(existsSync(Sessions.file(process.pid, dev.sessions))).toBe(false)
       const acdert = fakeAcdert(dev.root)
       const pid = dev.child.pid
-      const second = await dev.tool(['dev', alpha, '--headless'], base, undefined, { ACDEV_RUNTIME: acdert })
+      const second = await dev.tool(['dev', alpha, '--headless', '--acdev-win', acdert], base)
       expect(second.code).toBe(1)
       expect(second.stderr).toBe(`acde: acde dev ${pid} already runs ${realpathSync(alpha)}; `
         + `stop it first (acde stop --session ${pid}), or pass --force to start another\n`)
@@ -139,7 +140,7 @@ describe('acde dev with a stand-in acdert', () => {
       const file = forced.file
       await until('the session file of the forced one', () => existsSync(file))
       expect(await next.stop()).toBe(0)
-      const plain = await next.tool(['dev', alpha, '--headless'], base, undefined, { ACDEV_RUNTIME: fakeAcdert(root) })
+      const plain = await next.tool(['dev', alpha, '--headless', '--acdev-win', fakeAcdert(root)], base)
       expect(plain.code).toBe(1)
       expect(plain.stderr).toContain(`acde: acde dev ${forced.child.pid} already runs ${alpha}`)
     } finally {
@@ -160,10 +161,9 @@ describe('acde dev with a stand-in acdert', () => {
       const log = join(root, 'fake.log')
       writeFileSync(log, '')
       const vars = {
-        TMPDIR: root, XDG_RUNTIME_DIR: root, ACDEV_RUNTIME: fakeAcdert(root), FAKE_ACDERT_LOG: log,
-        FAKE_ACDERT_LINGER_MS: String(linger),
+        TMPDIR: root, XDG_RUNTIME_DIR: root, FAKE_ACDERT_LOG: log, FAKE_ACDERT_LINGER_MS: String(linger),
       }
-      const launcher = spawn(process.execPath, [LAUNCHER, 'dev', alpha, '--headless'], {
+      const launcher = spawn(process.execPath, [LAUNCHER, 'dev', alpha, '--headless', '--acdev-win', fakeAcdert(root)], {
         cwd: base, env: env(vars), stdio: 'ignore', detached: true,
       })
       const exited = new Promise<number | null>((done) => launcher.once('exit', (code) => done(code)))
@@ -493,20 +493,22 @@ describe('acde dev with a stand-in acdert', () => {
     for (const [level, runtime] of [[String(API_LEVEL + 1), API_LEVEL + 1]] as const) {
       const dev = start([], alpha, { FAKE_ACDERT_LEVEL: level })
       expect(await dev.child.exited).toBe(1)
-      expect(await dev.output).toContain(`alpha: needs level ${API_LEVEL}, runtime is level ${runtime}`)
+      expect(await dev.output).toContain(`alpha: needs level ${API_LEVEL}, runtime is level ${runtime} (${dev.acdert})`)
       expect(dev.entries().filter((e) => e.argv)).toEqual([])
     }
   }, 30_000)
 
-  test('a runtime from before acdev-win serve: acde dev refuses before it builds or starts anything, and says to rebuild it', async () => {
+  test('a runtime from before acdev-win serve: acde dev refuses before it builds or starts anything, and says what it is', async () => {
     const base = tmp()
     const alpha = project(join(base, 'alpha'), { type: 'app', id: 'alpha' })
-    for (const extra of [{ FAKE_ACDERT_OLD: '1.3.0' }, { FAKE_ACDERT_LEVEL: 'none' }] as Record<string, string>[]) {
+    for (const [extra, says] of [
+      [{ FAKE_ACDERT_OLD: '1.3.0' }, `"acde 1.3.0 (contract level ${API_LEVEL})"`], [{ FAKE_ACDERT_LEVEL: 'none' }, '"acdert 0.0.5"'],
+    ] as [Record<string, string>, string][]) {
       const dev = start([], alpha, extra)
       expect(await dev.child.exited).toBe(1)
       const said = await dev.output
-      expect(said).toContain(' is an acdev-win from before acdev-win serve (1.3); rebuild it (cargo build --release in acdev) '
-        + 'or reinstall; ACDEV_RUNTIME names it: point ACDEV_RUNTIME at the rebuilt target/release/acdev-win\n')
+      expect(said).toContain(`: --version says ${says}, not an acdev-win version line (an older or another program): `
+        + `change the --acdev-win argument, or use acdev-win ${Versions.acde()}\n`)
       expect(said).not.toContain('is not supported')
       expect(dev.entries().filter((e) => e.argv || 'old' in e)).toEqual([])
       expect(existsSync(dev.file)).toBe(false)

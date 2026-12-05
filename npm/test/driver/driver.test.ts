@@ -172,7 +172,7 @@ describe('the driver against acde dev with a stand-in acdert', () => {
   test('a screenshot waits for a window whose page is not there yet', async () => {
     const s = standIn()
     const env = { ...s.env, FAKE_ACDERT_PAGELESS_SHOTS: '3' }
-    const acde = await Acde.launch({ cwd: s.project, env, timeout: 2_000 })
+    const acde = await Acde.launch({ cwd: s.project, acdevWin: s.acdevWin, env, timeout: 2_000 })
     try {
       check((await acde.screenshot('alpha#7')).png.subarray(1, 4).toString()).toBe('PNG')
     } finally {
@@ -182,7 +182,7 @@ describe('the driver against acde dev with a stand-in acdert', () => {
 
   test('launch, find by role and text, act, wait for what comes later, assert, open, logs, close', async () => {
     const s = standIn()
-    const acde = await Acde.launch({ cwd: s.project, env: s.env, timeout: 2_000 })
+    const acde = await Acde.launch({ cwd: s.project, acdevWin: s.acdevWin, env: s.env, timeout: 2_000 })
     try {
       check(acde.session.apps).toEqual(['alpha'])
       check((await acde.webs()).map((w) => w.name)).toEqual(['desktop', 'alpha#7'])
@@ -292,7 +292,7 @@ describe('the driver against acde dev with a stand-in acdert', () => {
   test('a same-origin _blank link and window.open open another window of the app; the first keeps its page',
     async () => {
       const s = standIn()
-      const acde = await Acde.launch({ cwd: s.project, env: { ...s.env, FAKE_ACDERT_OPENS: '1' }, timeout: 2_000 })
+      const acde = await Acde.launch({ cwd: s.project, acdevWin: s.acdevWin, env: { ...s.env, FAKE_ACDERT_OPENS: '1' }, timeout: 2_000 })
       try {
         const first = acde.window({ id: 7 })
         const field = first.getByRole('textbox', { name: 'New task' })
@@ -318,7 +318,7 @@ describe('the driver against acde dev with a stand-in acdert', () => {
     async () => {
       const s = standIn()
       const env = { ...s.env, FAKE_ACDERT_OPENS: '1', FAKE_ACDERT_ORIGIN: 'http://localhost:5173' }
-      const acde = await Acde.launch({ cwd: s.project, env, timeout: 2_000 })
+      const acde = await Acde.launch({ cwd: s.project, acdevWin: s.acdevWin, env, timeout: 2_000 })
       try {
         const first = acde.window({ id: 7 })
         await first.getByRole('link', { name: 'Other page' }).click()
@@ -337,7 +337,7 @@ describe('the driver against acde dev with a stand-in acdert', () => {
     'any other loss of the connection is an error', async () => {
     const s = standIn()
     const launch = (extra: Record<string, string> = {}, desktop?: string) =>
-      Acde.launch({ cwd: s.project, env: { ...s.env, ...extra }, timeout: 2_000, ...(desktop && { desktop }) })
+      Acde.launch({ cwd: s.project, acdevWin: s.acdevWin, env: { ...s.env, ...extra }, timeout: 2_000, ...(desktop && { desktop }) })
     const said = (acde: Acde) => `closed w1; acdev-win exited with it, so acde dev ${acde.session.pid} ended`
     const message = (error: Error) => error.message
 
@@ -389,7 +389,7 @@ describe('the driver against acde dev with a stand-in acdert', () => {
 
   test('approval prompts: wait, allow, deny, list; revoke; simulated drops; the pointer', async () => {
     const s = standIn()
-    const acde = await Acde.launch({ cwd: s.project, env: { ...s.env, FAKE_ACDERT_WAITS: '1' }, timeout: 2_000 })
+    const acde = await Acde.launch({ cwd: s.project, acdevWin: s.acdevWin, env: { ...s.env, FAKE_ACDERT_WAITS: '1' }, timeout: 2_000 })
     try {
       check((await acde.permissions()).pending.map((p) => p.id)).toEqual([1, 2])
       check((await acde.waitForPrompt({ capability: 'microphone' })).app).toBe('beta')
@@ -434,7 +434,7 @@ describe('the driver against acde dev with a stand-in acdert', () => {
   test('select, check, drag, label / placeholder / title locators, attributes, routes and waits, clipboard, element pictures and '
     + 'screenshot baselines', async () => {
     const s = standIn()
-    const acde = await Acde.launch({ cwd: s.project, env: s.env, timeout: 2_000 })
+    const acde = await Acde.launch({ cwd: s.project, acdevWin: s.acdevWin, env: s.env, timeout: 2_000 })
     try {
       const alpha = acde.window('alpha')
       const priority = alpha.getByLabel('Priority')
@@ -542,7 +542,7 @@ describe('the driver against acde dev with a stand-in acdert', () => {
 
   test('headless: acde dev --headless runs acdev-win serve --headless and says so in its session', async () => {
     const s = standIn()
-    const acde = await Acde.launch({ cwd: s.project, env: s.env, headless: true })
+    const acde = await Acde.launch({ cwd: s.project, acdevWin: s.acdevWin, env: s.env, headless: true })
     try {
       check(acde.session.headless).toBe(true)
       check(Sessions.describe(acde.session)).toContain('app alpha (headless)')
@@ -556,7 +556,7 @@ describe('the driver against acde dev with a stand-in acdert', () => {
   test('a launch that fails says why, with the output of acde dev', async () => {
     const s = standIn()
     writeFileSync(join(s.project, 'acde.config.jsonc'), '{ "type": "app" ')
-    const error = await Acde.launch({ cwd: s.project, env: s.env }).catch((e: Error) => e)
+    const error = await Acde.launch({ cwd: s.project, acdevWin: s.acdevWin, env: s.env }).catch((e: Error) => e)
     check(error).toBeInstanceOf(LaunchError)
     const exited = error as LaunchError
     check(exited.message).toMatch(/^acde dev exited \(1\) before it was ready:\n/)
@@ -568,7 +568,7 @@ describe('the driver against acde dev with a stand-in acdert', () => {
   test('a launch that stalls says in which phase, and keeps the whole output of acde dev', async () => {
     const s = standIn()
     const stalled = async (env: Record<string, string>) => {
-      const error = await Acde.launch({ cwd: s.project, env: { ...s.env, ...env }, startTimeout: 5_000 })
+      const error = await Acde.launch({ cwd: s.project, acdevWin: s.acdevWin, env: { ...s.env, ...env }, startTimeout: 5_000 })
         .catch((e: Error) => e)
       check(error).toBeInstanceOf(LaunchError)
       return error as LaunchError
@@ -598,7 +598,7 @@ describe('the driver against acde dev with a stand-in acdert', () => {
     const script = join(s.root, 'script.ts')
     const driver = join(import.meta.dir, '../../src/driver/index.ts')
     writeFileSync(script, `import { Acde } from ${JSON.stringify(driver)}
-const acde = await Acde.launch({ cwd: ${JSON.stringify(s.project)} })
+const acde = await Acde.launch({ cwd: ${JSON.stringify(s.project)}, acdevWin: ${JSON.stringify(s.acdevWin)} })
 await acde.close()
 console.log('closed')
 `)

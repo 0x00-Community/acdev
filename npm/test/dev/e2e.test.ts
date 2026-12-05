@@ -77,7 +77,7 @@ interface Started {
 }
 
 async function acdeTest(s: ReturnType<typeof standIn>, args: string[], env: Record<string, string> = {}) {
-  const child = Bun.spawn([process.execPath, CLI, 'test', ...args], {
+  const child = Bun.spawn([process.execPath, CLI, 'test', '--acdev-win', s.acdevWin, ...args], {
     cwd: s.project, env: { ...s.env, ...env }, stdout: 'pipe', stderr: 'pipe',
   })
   const [code, stdout, stderr] = await Promise.all([

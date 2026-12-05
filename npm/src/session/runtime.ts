@@ -21,21 +21,6 @@ export interface Child {
   kill(signal?: NodeJS.Signals): void
 }
 
-export interface RuntimeProbe {
-  readonly level: number
-  readonly said: string
-  readonly stderr: string
-  readonly failed: string | null
-  readonly serves: boolean
-  readonly version: string | null
-  readonly protocol: number | null
-}
-
-export interface PreServe {
-  readonly problem: string
-  readonly fix: string
-}
-
 export interface Captured {
   readonly code: number | null
   readonly stdout: string
@@ -48,7 +33,6 @@ export class Runtime {
   static readonly bun = typeof process.versions['bun'] === 'string'
   static readonly CONDITIONS = ['node', 'import', 'module', 'default']
   static readonly KILL_MS = 5_000
-  static readonly VERSION_MS = 10_000
 
   static spawn(argv: readonly string[], options: SpawnOptions = {}): Child {
     const [file, ...args] = argv
@@ -95,39 +79,6 @@ export class Runtime {
       spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], options)
     }
     child.kill('SIGKILL')
-  }
-
-  static async level(acdert: string, timeout = Runtime.VERSION_MS): Promise<RuntimeProbe> {
-    const ran = await Runtime.capture([acdert, '--version'], { timeout })
-    const level = /\(contract level (\d+)[,)]/.exec(ran.stdout)
-    const stderr = ran.stderr.trim()
-    const last = stderr.split(/\r?\n/).at(-1)
-    const failed = ran.error
-      ?? (ran.timedOut ? `it did not exit within ${timeout / 1000} s`
-        : ran.code !== 0 ? `it exited with code ${ran.code}${last ? `: ${last}` : ''}` : null)
-    const said = ran.stdout.trim()
-    const first = said.split(/\r?\n/)[0] ?? ''
-    const protocol = /[(,] ?protocol (\d+)[,)]/.exec(first)
-    return {
-      level: level ? Number(level[1]) : 0, said, stderr, failed, serves: Runtime.SERVES.test(first),
-      version: /^\S+ (\S+)/.exec(first)?.[1] ?? null, protocol: protocol ? Number(protocol[1]) : null,
-    }
-  }
-
-  static readonly SERVES = /^acdev-win \S+/
-
-  static preServe(path: string, probe: RuntimeProbe, fromEnv: boolean): PreServe | null {
-    if (probe.failed !== null || probe.serves) return null
-    const named = fromEnv ? '; ACDEV_RUNTIME names it: point ACDEV_RUNTIME at the rebuilt target/release/acdev-win' : ''
-    return {
-      problem: `${path} is an acdev-win from before acdev-win serve (1.3)`,
-      fix: `rebuild it (cargo build --release in acdev) or reinstall${named}`,
-    }
-  }
-
-  static preServeMessage(path: string, probe: RuntimeProbe, fromEnv: boolean): string | null {
-    const old = Runtime.preServe(path, probe, fromEnv)
-    return old && `${old.problem}; ${old.fix}`
   }
 
   static async capture(argv: readonly string[], options: SpawnOptions & { readonly timeout: number }): Promise<Captured> {

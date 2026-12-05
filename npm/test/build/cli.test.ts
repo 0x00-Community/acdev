@@ -275,9 +275,9 @@ describe('acde install / dev', () => {
     expect(existsSync(join(dest, 'web/index.html'))).toBe(true)
   })
 
-  test('dev with an ACDEV_RUNTIME that does not exist fails before building', async () => {
+  test('dev with an --acdev-win that does not exist fails before building', async () => {
     const out = join(tmp(), 'out')
-    const result = await cli(['dev', '--out', out], APP, { ACDEV_RUNTIME: join(tmp(), 'no-acdert') })
+    const result = await cli(['dev', '--out', out, '--acdev-win', join(tmp(), 'no-acdert')], APP)
     expect(result.code).toBe(1)
     expect(result.stderr).toContain('no-acdert: no such file')
     expect(existsSync(out)).toBe(false)
