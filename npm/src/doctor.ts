@@ -191,10 +191,16 @@ export class Doctor {
     IntegratedGpu: 'integrated GPU', DiscreteGpu: 'discrete GPU', VirtualGpu: 'virtual GPU', Cpu: 'CPU', Other: 'GPU',
   }
 
-  static readonly CPU_SAYS = 'a software adapter: pages render on the CPU and animate slowly, and one without 16-bit float '
-    + 'shaders (llvmpipe and lavapipe often lack them) may show the preview blank: acde dev cannot show what the app draws here'
-  static readonly CPU_FIX = 'install the GPU\'s driver (on Linux its Vulkan driver); on a machine without a GPU, test the DOM and APIs here '
-    + '(acde inspect, acde eval, acde test without screenshots) and take screenshots on a machine with a GPU'
+  static readonly FULL_TIER = 'WebGPU features'
+  static readonly CPU_SAYS = 'a software adapter: acdev-win draws pages correctly here, but on the CPU, so animation is slow'
+  static readonly CPU_FIX = 'for smooth animation, run on a machine with a GPU and its driver (on Linux its Vulkan driver); '
+    + 'what acde dev, acde shot and acde test show here is what the app draws'
+  static readonly LEGACY_CPU_SAYS = 'a software adapter: pages render on the CPU and animate slowly; this acdev-win does not report '
+    + 'whether its renderer fits the device, so a white preview here may be the machine'
+  static readonly LEGACY_CPU_FIX = `use the acdev-win of acde ${Versions.acde()}, which reports it, or install the GPU's driver `
+    + '(on Linux its Vulkan driver)'
+  static readonly WSL_FIX = 'on WSL, WGPU_ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER=1 uses the GPU through Dozen (Vulkan on Direct3D 12, not a conformant driver)'
+  static readonly NOT_READY_FIX = 'update the GPU driver (on Linux its Vulkan driver), or run on a machine with a GPU'
 
   static async gpu(acdevWin: string, timeout = Doctor.RUNTIME_MS): Promise<Check> {
     const { argv } = Serve.args({ target: null, headless: true }, process.env)
@@ -215,7 +221,7 @@ export class Doctor {
         const last = stderr.trim().split(/\r?\n/).at(-1)
         return Doctor.error('runtime.gpu', 'gpu', `acdev-win serve --headless exited (${code}) before it was ready${last ? `: ${last}` : ''}`)
       }
-      if (!said.ready) return Doctor.error('runtime.gpu', 'gpu', said.error, 'update the GPU driver (on Linux its Vulkan driver), or run on a machine with a GPU')
+      if (!said.ready) return Doctor.error('runtime.gpu', 'gpu', said.error, Doctor.NOT_READY_FIX)
       return Doctor.gpuCheck(said)
     } finally {
       clearTimeout(timer)
@@ -224,21 +230,28 @@ export class Doctor {
     }
   }
 
-  static gpuCheck(ready: Ready): Check {
+  static gpuCheck(ready: Ready, wsl = Doctor.wsl()): Check {
     const { gpu } = ready
     const api = Doctor.GPU_APIS[gpu.backend] ?? gpu.backend
     const kind = Doctor.GPU_KINDS[gpu.type] ?? 'GPU'
     const driver = [gpu.driver, gpu.driverInfo].filter(Boolean).join(' ')
     const name = `${gpu.name} (${api}, ${kind}${driver ? `, driver ${driver}` : ''})`
-    if (gpu.type !== 'Cpu') return Doctor.ok('runtime.gpu', 'gpu', `${name}: acdev-win serve started on it`)
-    let release = ''
+    const reports = gpu.tier !== undefined
+    const tier = gpu.tier && gpu.tier !== Doctor.FULL_TIER
+      ? ` (its device opened with ${gpu.tier}, so WebGPU pages get none of the adapter's optional features)` : ''
+    if (!(gpu.cpu ?? gpu.type === 'Cpu')) {
+      return Doctor.ok('runtime.gpu', 'gpu', reports ? `${name}: acdev-win draws pages on it${tier}` : `${name}: acdev-win serve started on it`)
+    }
+    if (!reports) return Doctor.warn('runtime.gpu', 'gpu', `${name}: ${Doctor.LEGACY_CPU_SAYS}`, wsl ? Doctor.WSL_FIX : Doctor.LEGACY_CPU_FIX)
+    return Doctor.warn('runtime.gpu', 'gpu', `${name}: ${Doctor.CPU_SAYS}${tier}`, wsl ? Doctor.WSL_FIX : Doctor.CPU_FIX)
+  }
+
+  static wsl(): boolean {
     try {
-      release = readFileSync('/proc/sys/kernel/osrelease', 'utf8')
-    } catch {}
-    const fix = release.toLowerCase().includes('microsoft')
-      ? 'on WSL, WGPU_ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER=1 uses the GPU through Dozen (Vulkan on Direct3D 12, not a conformant driver)'
-      : Doctor.CPU_FIX
-    return Doctor.warn('runtime.gpu', 'gpu', `${name}: ${Doctor.CPU_SAYS}`, fix)
+      return readFileSync('/proc/sys/kernel/osrelease', 'utf8').toLowerCase().includes('microsoft')
+    } catch {
+      return false
+    }
   }
 
   static async sessions(): Promise<Check[]> {

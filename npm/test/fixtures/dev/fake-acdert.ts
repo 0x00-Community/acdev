@@ -413,7 +413,12 @@ if (process.env['FAKE_ACDERT_FAILS']) {
   process.exit(1)
 }
 
-const GPU = { name: 'Fake GPU', backend: 'metal', type: DOCTOR === 'cpu' ? 'Cpu' : 'IntegratedGpu', driver: '', driverInfo: '', vendor: 0, device: 0 }
+const CPU = DOCTOR === 'cpu' || DOCTOR === 'legacy-cpu'
+const ADAPTER = { name: 'Fake GPU', backend: 'metal', type: CPU ? 'Cpu' : 'IntegratedGpu', driver: '', driverInfo: '', vendor: 0, device: 0 }
+const GPU = DOCTOR?.startsWith('legacy') ? ADAPTER : {
+  ...ADAPTER, cpu: CPU, tier: DOCTOR === 'reduced' ? 'no optional features' : 'WebGPU features',
+  renderer: { computeShaders: true, storageBuffersPerStage: 8, workgroupInvocations: 256 },
+}
 if (settings['dev'] === undefined && !target) {
   record({ bare: process.argv.slice(3), ours: Object.keys(process.env).filter((k) => /^ACDEV?_/i.test(k)) })
   if (DOCTOR === 'garbage') {
@@ -422,6 +427,11 @@ if (settings['dev'] === undefined && !target) {
   }
   if (DOCTOR === 'gpu') {
     say({ ready: false, pid: process.pid, error: 'no usable Metal driver was found' })
+    process.exit(1)
+  }
+  if (DOCTOR === 'cannot') {
+    say({ ready: false, pid: process.pid,
+      error: 'web layer unavailable: Fake GPU: vello\'s minimum limits: vello cannot draw on it: 4 storage buffers per shader stage, vello needs 8' })
     process.exit(1)
   }
   say({ ready: true, pid: process.pid, version: '0.0.0', protocol: 1, dev: null, cdp: null, headless: !!settings['headless'],

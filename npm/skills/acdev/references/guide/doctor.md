@@ -13,7 +13,7 @@ ok     Bun and Node.js: Bun 1.4+ at /Users/me/.bun/bin/bun; Node.js 22.3+ at /op
 ok     acdev-win: X.Y.Z, contract level 1 (min 1), protocol 1, from the package @dopame/acdev-win-darwin-arm64 (/opt/homebrew/lib/node_modules/acde/node_modules/@dopame/acdev-win-darwin-arm64/bin/acdev-win)
 skip   acdev-vm: acdev-vm (VM emulation) is not installed: no @dopame/acdev-vm-darwin-arm64; only acde vm uses it (to add it: install it next to acde: npm install -g acde@X.Y.Z @dopame/acdev-vm@X.Y.Z)
 ok     contract level: acde builds level 1 apps; acdev-win X.Y.Z runs level 1 (acde X.Y.Z, SDK X.Y.Z)
-ok     gpu: Apple M3 Pro (Metal, integrated GPU): acdev-win serve started on it
+ok     gpu: Apple M3 Pro (Metal, integrated GPU): acdev-win draws pages on it
 ok     acde dev sessions: none running
 ok     project: notes, app (acde.config.jsonc): acde check finds nothing wrong
 ok     platform: macos (desktop, standalone) has every required capability
@@ -72,14 +72,16 @@ A runtime that cannot draw is an error of the `gpu` check, with the same reason 
 error  gpu: the system has a GPU (card0, kernel driver xe) but no usable Vulkan driver was found: install the GPU's Vulkan driver (for example vulkan-intel, vulkan-radeon, nvidia-utils) or point VK_DRIVER_FILES at its ICD (wgpu: No suitable graphics adapter found; …)
 ```
 
-Install the driver (see [The runtime](../start/install.md#the-runtime)). With only a software adapter (llvmpipe or lavapipe on Linux, WARP on Windows, for example on a cloud machine without a GPU), `gpu` is a warning, not an error: acde dev starts, the backend answers and reloads work, but pages render on the CPU, a page that animates the whole screen shows only a few frames a second, and a software adapter without 16-bit float shaders may show the preview blank:
+Install the driver (see [The runtime](../start/install.md#the-runtime)). The runtime also refuses a GPU whose driver offers less than its renderer needs, and says so in the same error (`… vello cannot draw on it: 4 storage buffers per shader stage, vello needs 8`); it tries the machine's other adapters first. So when `gpu` is `ok` or `warn`, pages are drawn.
+
+With only a software adapter (llvmpipe or lavapipe on Linux, WARP on Windows, for example on a cloud machine or a CI runner without a GPU), `gpu` is a warning, not an error. Pages are drawn correctly, the same pixels as on a GPU, and `acde shot` and screenshots in `acde test` are right, but drawing happens on the CPU, so a page that animates the whole screen shows only a few frames a second. No setting is needed for it:
 
 ```text
-warn   gpu: llvmpipe (LLVM X.Y.Z, 256 bits) (Vulkan, CPU, driver llvmpipe Mesa X.Y.Z): a software adapter: pages render on the CPU and animate slowly, and one without 16-bit float shaders (llvmpipe and lavapipe often lack them) may show the preview blank: acde dev cannot show what the app draws here
-       fix: install the GPU's driver (on Linux its Vulkan driver); on a machine without a GPU, test the DOM and APIs here (acde inspect, acde eval, acde test without screenshots) and take screenshots on a machine with a GPU
+warn   gpu: llvmpipe (LLVM X.Y.Z, 256 bits) (Vulkan, CPU, driver llvmpipe Mesa X.Y.Z): a software adapter: acdev-win draws pages correctly here, but on the CPU, so animation is slow
+       fix: for smooth animation, run on a machine with a GPU and its driver (on Linux its Vulkan driver); what acde dev, acde shot and acde test show here is what the app draws
 ```
 
-A blank window there is the machine, not your app. When it works, the line names the GPU, the graphics API and the driver, such as `ok     gpu: Intel(R) Graphics (PTL) (Vulkan, integrated GPU, driver Intel open-source Mesa driver Mesa 26.2.5-arch3.1): acdev-win serve started on it`.
+When it works on a GPU, the line names the GPU, the graphics API and the driver, such as `ok     gpu: Intel(R) Graphics (PTL) (Vulkan, integrated GPU, driver Intel open-source Mesa driver Mesa 26.2.5-arch3.1): acdev-win draws pages on it`. If the device had to open without the adapter's optional features, the line adds `(its device opened with no optional features, so WebGPU pages get none of the adapter's optional features)`: pages still draw, but a WebGPU page that requests such a feature gets an error. An acdev-win older than this acde does not report whether its renderer fits the device; for a software adapter doctor then says a white preview may be the machine and suggests the acdev-win of this acde.
 
 On Linux in a shell with no graphical session (over SSH, for example):
 

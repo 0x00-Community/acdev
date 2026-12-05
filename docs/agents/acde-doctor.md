@@ -30,11 +30,20 @@
 - **运行时自检** (`Doctor.selfCheck`): `display` (`runtime.display`, 只在 Linux): `WAYLAND_DISPLAY` / `DISPLAY` 都没有是警告, fix 是 `acde dev --headless` 或在图形会话里跑.
   `gpu` (`runtime.gpu`): 起一个普通的 `acdev-win serve --headless --control-fd 3`, 带上 `acde dev` 也会从环境换成的参数 (`Serve.args`, 如 `ACDE_GPU_ALLOW_CPU=1` 的 `--gpu-allow-cpu`;
   不加 doctor 专用参数), 读它就绪时那一行的 `gpu` (见 `serve.md`「控制描述符」), 读完就结束它. `ready: false` 时它的 `error` 是错误内容, 没写那一行就退出时是错误
-  (带 stderr 最后一行), 60 s 没写也是错误. 不画一帧回读像素: 就绪意味着这块 GPU 上已经建好了窗口 (或 headless 的屏) 和合成器.
-  CPU 适配器 (`type: Cpu`, llvmpipe / lavapipe / WARP) 是**警告**, 和文档一致 (#46): 内容是 `Doctor.CPU_SAYS` (在 CPU 上画、动画慢, 没有 16 位浮点着色器的软件适配器
-  可能整个预览是空白: acde dev 在这里显示不了应用画的东西), fix 是 `Doctor.CPU_FIX` (装 GPU 驱动; 没有 GPU 的机器上在这里测 DOM 和 API, 截图到有 GPU 的机器上做);
-  WSL 上 fix 指向 `WGPU_ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER=1`. 就绪行里没有适配器支不支持 float16 的信息, 所以 JS 判断不了「这台一定是空白」, 只能说「可能」;
-  要说准, 需要 acdev-win 在就绪行的 `gpu` 里加上适配器的特性 (比如 wgpu 的 `SHADER_F16`), 那是 Rust 侧的改动 (#46 的后续).
+  (带 stderr 最后一行), 60 s 没写也是错误. 不画一帧回读像素: 就绪意味着这块 GPU 上已经建好了窗口 (或 headless 的屏) 和合成器, 而且设备过了渲染器的门槛 (#46 起).
+  `Doctor.gpuCheck` 只读就绪行, 不自己定门槛 (门槛在 libacde 的 `Capacity::VELLO`, 就绪行各项见 `serve.md`「控制描述符」):
+  - `ready: false` 是错误, 内容是它的 `error` (没有驱动、或驱动给的不够渲染器用: `… vello cannot draw on it: 4 storage buffers per shader stage, vello needs 8`;
+    宿主窗口先试别的适配器, 都不行才这样), fix 是 `Doctor.NOT_READY_FIX`. 所以 `ok` / `warn` 时页面一定画得出来.
+  - 硬件适配器是 `ok`: `<名字>: acdev-win draws pages on it`; `tier` 不是 `WebGPU features` 时后面加 `(its device opened with <档位>, so WebGPU pages get
+    none of the adapter's optional features)`.
+  - CPU 适配器 (`cpu` 为真, llvmpipe / lavapipe / WARP) 是**警告**, 和 skill 一致 (#46): `Doctor.CPU_SAYS` (画得对, 在 CPU 上画、动画慢), fix 是 `Doctor.CPU_FIX`
+    (要流畅就换有 GPU 和驱动的机器; 这里 acde dev、acde shot、acde test 看到的就是应用画的). WSL 上 fix 是 `Doctor.WSL_FIX`
+    (`WGPU_ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER=1`, 经 Dozen 用真显卡). 不用设 `ACDE_GPU_ALLOW_CPU`: acdev-win 不看它 (`hostwin.md`「GPU」).
+  - 没有 `tier` 这一项的就绪行是 #46 之前的 acdev-win (协议仍是 1): 硬件照旧 `acdev-win serve started on it`; CPU 是警告 `Doctor.LEGACY_CPU_SAYS`
+    (它不报渲染器合不合这块设备, 白屏可能是机器的事), fix `Doctor.LEGACY_CPU_FIX` (用这个 acde 的 acdev-win).
+  #46 原报告说 llvmpipe 没有 float16、0.1.3 的着色器要它, 所以窗口全白. 在现在的运行时上不成立: c8-46 (aarch64 Debian 容器, lavapipe, Mesa 25.0.7) 上
+  有窗口 (Xvfb) 和 headless 都画对了色块页 (逐像素同预期), 强制按不带可选特性开设备 (没有 `SHADER_F16`) 也一样; 能复现的全白只有设备退到 downlevel 默认
+  限制那一档 (存储缓冲不够, vello 管线建不出来), 已在 libacde 修掉 (`Gpu::open` 的最后一档改成 vello 的下限, 不够的设备不用).
 - **工程** (`Doctor.project`): 目录 (参数, 默认当前目录) 里有 `acde.config.jsonc` / `.json` 或 package.json 有 `acde` 字段才算工程; 不是时默认 `skip`,
   给了目录参数就是错误. `project` (`acde check` 的第一个错误或警告加剩几条, fix `acde check lists them`)、`platform` (缺必需能力是错误, 可选的写进内容)、
   `dependencies` (工程的包管理器对应的运行时不在 PATH 上是警告; 依赖没装是警告, 像 Node 解析一样往上找 `node_modules/<名字>/package.json`, 所以 workspace
@@ -60,5 +69,5 @@
   MCP 收下来, 每个最多留最后 20 行. 时限: acde 子命令 60 s, 包管理器 15 min.
   MCP 的 `doctor_fix` (`{dir?}`, `dir` 要在工作目录里): 同一个 `Doctor.fix`, 只做不问的那几个; 问的那几个跳过并点名. 不给它 `allow` 参数: 同意要来自用户本人.
   不修的: 待答的批准、GPU 驱动和系统库、macOS 隔离、PATH 上别的 acde、工程的代码和配置.
-- 测试: `test/commands/doctor.test.ts` 用假 acdev-win (`test/fixtures/dev/fake-acdert.ts`, `FAKE_ACDERT_DOCTOR` 选就绪行) 和假 acdev-vm (`test/binaries/fake.ts`),
+- 测试: `test/commands/doctor.test.ts` 用假 acdev-win (`test/fixtures/dev/fake-acdert.ts`, `FAKE_ACDERT_DOCTOR` 选就绪行: `ok`、`cpu`、`reduced`、`legacy`、`legacy-cpu`、`gpu` / `cannot` (没就绪)、`garbage`) 和假 acdev-vm (`test/binaries/fake.ts`),
   `--online` 用本地起的假 registry. 真 GPU、真平台包没有在这次改动里跑过.

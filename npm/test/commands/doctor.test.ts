@@ -79,31 +79,46 @@ describe('acde doctor', () => {
       + `given by --acdev-win (${s.acdevWin})`)
     expect(line(ran.stdout, 'contract level')).toBe(`ok     contract level: acde builds level ${API_LEVEL} apps; acdev-win 0.0.0 runs `
       + `level ${API_LEVEL} (acde ${Versions.acde()}, SDK ${Versions.sdk()})`)
-    expect(line(ran.stdout, 'gpu')).toBe('ok     gpu: Fake GPU (Metal, integrated GPU): acdev-win serve started on it')
+    expect(line(ran.stdout, 'gpu')).toBe('ok     gpu: Fake GPU (Metal, integrated GPU): acdev-win draws pages on it')
     expect(line(ran.stdout, 'project')).toBe('ok     project: alpha, app (acde.config.jsonc): acde check finds nothing wrong')
     expect(line(ran.stdout, 'acde dev sessions')).toBe('ok     acde dev sessions: none running')
     expect(ran.code).toBe(0)
   }, 60_000)
 
-  test('the GPU comes from one headless serve: not ready is an error, a CPU adapter a warning', async () => {
+  test('the GPU comes from one headless serve: not ready is an error, a CPU adapter a warning that it draws slowly', async () => {
     const s = standIn()
     const gpu = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'gpu', ACDE_GPU_ALLOW_CPU: '1' }, s.acdevWin)
     expect(gpu.code).toBe(1)
     expect(line(gpu.stdout, 'gpu')).toBe('error  gpu: no usable Metal driver was found')
-    expect(fixAfter(gpu.stdout, 'gpu')).toBe('update the GPU driver (on Linux its Vulkan driver), or run on a machine with a GPU')
+    expect(fixAfter(gpu.stdout, 'gpu')).toBe(Doctor.NOT_READY_FIX)
     const started = readFileSync(s.env['FAKE_ACDERT_LOG']!, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as { bare?: string[]; ours?: string[] })
       .find((entry) => entry.bare)!
     expect(started.bare).toEqual(['--control-fd', '3', '--gpu-allow-cpu', '--headless'])
     expect(started.ours).toEqual([])
+    const cannot = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'cannot' }, s.acdevWin)
+    expect(cannot.code).toBe(1)
+    expect(line(cannot.stdout, 'gpu')).toBe('error  gpu: web layer unavailable: Fake GPU: vello\'s minimum limits: vello cannot draw on it: '
+      + '4 storage buffers per shader stage, vello needs 8')
     const cpu = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'cpu' }, s.acdevWin)
-    expect(line(cpu.stdout, 'gpu'))
-      .toBe(`warn   gpu: Fake GPU (Metal, CPU): ${Doctor.CPU_SAYS}`)
-    expect(Doctor.CPU_SAYS).toContain('may show the preview blank: acde dev cannot show what the app draws here')
+    expect(line(cpu.stdout, 'gpu')).toBe(`warn   gpu: Fake GPU (Metal, CPU): ${Doctor.CPU_SAYS}`)
+    expect(Doctor.CPU_SAYS).toBe('a software adapter: acdev-win draws pages correctly here, but on the CPU, so animation is slow')
     expect(fixAfter(cpu.stdout, 'gpu')).toBe(Doctor.CPU_FIX)
     expect(cpu.code).toBe(0)
     const garbage = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'garbage' }, s.acdevWin)
     expect(garbage.code).toBe(1)
     expect(line(garbage.stdout, 'gpu')).toBe('error  gpu: acdev-win serve --headless exited (3) before it was ready: acdert: it broke')
+  }, 60_000)
+
+  test('an acdev-win that does not report its device tier gets the older wording; a reduced tier is named', async () => {
+    const s = standIn()
+    const legacy = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'legacy' }, s.acdevWin)
+    expect(line(legacy.stdout, 'gpu')).toBe('ok     gpu: Fake GPU (Metal, integrated GPU): acdev-win serve started on it')
+    const legacyCpu = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'legacy-cpu' }, s.acdevWin)
+    expect(line(legacyCpu.stdout, 'gpu')).toBe(`warn   gpu: Fake GPU (Metal, CPU): ${Doctor.LEGACY_CPU_SAYS}`)
+    expect(fixAfter(legacyCpu.stdout, 'gpu')).toBe(Doctor.LEGACY_CPU_FIX)
+    const reduced = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'reduced' }, s.acdevWin)
+    expect(line(reduced.stdout, 'gpu')).toBe('ok     gpu: Fake GPU (Metal, integrated GPU): acdev-win draws pages on it (its device opened with '
+      + 'no optional features, so WebGPU pages get none of the adapter\'s optional features)')
   }, 60_000)
 
   test('a runtime from before acdev-win serve is an error that says what its --version said; nothing else starts it', async () => {
@@ -151,7 +166,7 @@ describe('acde doctor', () => {
     expect(report.checks.map((check) => check.id)).toEqual(expect.arrayContaining(ids))
     expect(report.checks.find((check) => check.id === 'runtime.gpu')).toEqual({
       id: 'runtime.gpu', title: 'gpu', status: 'error', summary: 'no usable Metal driver was found',
-      fix: 'update the GPU driver (on Linux its Vulkan driver), or run on a machine with a GPU',
+      fix: Doctor.NOT_READY_FIX,
     })
   }, 60_000)
 
