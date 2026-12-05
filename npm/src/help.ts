@@ -33,6 +33,12 @@ const ACDEV_WIN: HelpOption = {
 const options = (table: readonly Setting[]): HelpOption[] => table.map((setting) => ({ flag: Settings.usage(setting), about: setting.about }))
 const RUNTIME = options(Settings.RUNTIME)
 
+const browser = (opens: string): HelpOption => ({
+  flag: '--browser PATH|none',
+  about: `The browser ${opens} DevTools in; none opens nothing and only prints the address (default: Edge, then Chrome `
+    + 'on Windows; Chrome, then Edge on macOS; Chrome, Chromium or Edge on PATH on Linux)',
+})
+
 const ACDEV_VM: HelpOption = {
   flag: '--acdev-vm PATH',
   about: 'The acdev-vm binary, such as a build of your own (default: this platform\'s @dopame/acdev-vm package)',
@@ -161,6 +167,7 @@ export class Help {
               + 'protocol) and print where to attach; each backend gets a free port, or PORT in a session of one app',
           },
           { flag: '--lock', about: 'Open the lock page of the desktop project alone, with a stand-in acde:lock (see the lock page checks)' },
+          browser('F12 opens'),
           ACDEV_WIN,
           ...RUNTIME,
         ],
@@ -498,10 +505,10 @@ export class Help {
       inspecting('devtools', '[web]', 'Open DevTools on a page', [
         'Opens the DevTools of Chrome or Edge on a page of the session: web (a web name, an app id, desktop, '
           + 'a window title, or services or a service name for the services), else the focused page. Prints the '
-          + 'DevTools address; without Chrome or Edge it prints only the address to paste into one. ACDEV_BROWSER '
-          + 'names the browser to use; none opens nothing. F12 in a window of acde dev does the same for the page '
-          + 'in that window (fn+F12 on a Mac keyboard), and brings its DevTools to the front when they are open.',
-      ], [], ['acde devtools', 'acde devtools notes', 'acde devtools services']),
+          + 'DevTools address; without Chrome or Edge it prints only the address to paste into one. F12 in a window '
+          + 'of acde dev does the same for the page in that window (fn+F12 on a Mac keyboard), and brings its DevTools '
+          + 'to the front when they are open.',
+      ], [browser('to open')], ['acde devtools', 'acde devtools notes', 'acde devtools services', 'acde devtools --browser none']),
       {
         name: 'mcp',
         group: 'Agents',

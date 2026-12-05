@@ -45,6 +45,7 @@ export interface DevOptions {
   readonly test?: boolean
   readonly inspectBackend?: number
   readonly settings?: readonly string[]
+  readonly browser?: string
   readonly binary: Pick<Checked, 'path' | 'level' | 'minLevel'>
 }
 
@@ -130,6 +131,7 @@ export class DevSession {
   readonly #test: boolean
   readonly #inspectBackend: number | undefined
   readonly #settings: readonly string[]
+  readonly #browser: string | null
   readonly #endpoint = DevClient.endpoint()
   #link: DevClient | null = null
   readonly #dirty = new Set<Unit>()
@@ -166,6 +168,7 @@ export class DevSession {
     this.#test = options.test === true
     this.#inspectBackend = options.inspectBackend
     this.#settings = options.settings ?? []
+    this.#browser = options.browser ?? null
   }
 
   get multiple(): boolean {
@@ -523,7 +526,7 @@ export class DevSession {
       const endpoint = Devtools.endpoint(await link.request('devtools'))
       const wanted = [web, ...(Number.isInteger(message['window']) ? [String(message['window'])] : [])]
       const target = Devtools.pick(await Devtools.targets(endpoint), wanted, web)
-      await Devtools.present(target, endpoint, { address: 'fallback' })
+      await Devtools.present(target, endpoint, { address: 'fallback', lookup: Devtools.lookup(this.#browser) })
     } catch (error) {
       console.error(`acde: F12: ${error instanceof Error ? error.message : String(error)}`)
     }

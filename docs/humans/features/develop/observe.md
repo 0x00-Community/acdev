@@ -50,7 +50,7 @@ It asks every 100 to 500 ms, prints the value it ended on as JSON and how long i
 
 ## DevTools
 
-`acdev devtools [web]` opens the DevTools of Chrome or Edge on a page (by name, app id, `desktop`, a window title, or `services` for the background services); it prints the address, and only the address when there is no Chrome or Edge (`ACDEV_BROWSER` names the browser, `none` opens nothing). F12 in a window does the same and brings open DevTools to the front. In the guest each page process has its own port, forwarded to your machine.
+`acdev devtools [web]` opens the DevTools of Chrome or Edge on a page (by name, app id, `desktop`, a window title, or `services` for the background services); it prints the address, and only the address when there is no Chrome or Edge (`--browser PATH` names the browser, `--browser none` opens nothing). F12 in a window does the same and brings open DevTools to the front. In the guest each page process has its own port, forwarded to your machine.
 
 ## Guest-only diagnosis
 

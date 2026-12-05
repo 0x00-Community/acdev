@@ -41,7 +41,7 @@ class Cli {
     sdk: { args: [0, 2] },
     dev: {
       args: [0, Infinity],
-      flags: ['out', 'app', 'desktop', 'inspect-backend', ...Settings.flags(Settings.RUNTIME)],
+      flags: ['out', 'app', 'desktop', 'inspect-backend', 'browser', ...Settings.flags(Settings.RUNTIME)],
       switches: ['headless', 'verbose', 'force', 'lock', 'inspect-backend', 'test-session', ...Settings.switches(Settings.RUNTIME)],
       repeats: Settings.repeats(Settings.RUNTIME),
     },
@@ -76,7 +76,7 @@ class Cli {
     evidence: { args: [0, 1], flags: ['session', 'output', 'since', 'stuck'] },
     wait: { args: [1, 3], flags: ['session', 'timeout', 'window', 'web', 'quiet', 'app', 'ref', 'selector'], switches: ['focused', 'gone'] },
     stop: { args: [0, 0], flags: ['session'] },
-    devtools: { args: [0, 1], flags: ['session'] },
+    devtools: { args: [0, 1], flags: ['session', 'browser'] },
     mcp: {
       args: [0, 0],
       flags: ['session', ...Settings.flags(Settings.RUNTIME)],
@@ -217,6 +217,8 @@ class Cli {
     const { command, args, flags, lists } = Cli.parse(argv)
     const { RetiredEnv } = await import('./env/retired.ts')
     for (const warning of RetiredEnv.warnings(command)) console.error(`acde: warning: ${warning}`)
+    if (flags.get('browser') === '')
+      throw new Error(`${command}: --browser needs a browser to run, or none (acde ${command} --help)`)
     const { Tools } = await import('./tools.ts')
     if (Tools.COMMANDS.has(command)) return await Tools.run(command, args, flags)
     if (command === 'devtools') {
@@ -224,7 +226,9 @@ class Cli {
       const say = (line: string) => console.error(line)
       const window = args[0] !== undefined ? { window: args[0] } : {}
       const { Devtools } = await import('./devtools.ts')
-      return await Devtools.run({ ...window, ...(session !== undefined && { session }), say })
+      return await Devtools.run({
+        ...window, ...(session !== undefined && { session }), ...(flags.has('browser') && { browser: flags.get('browser')! }), say,
+      })
     }
     const followed = await Cli.follow(command, args[0] ?? '.', given)
     if (followed !== null) return followed
@@ -307,6 +311,7 @@ class Cli {
         ...(flags.has('lock') && { lock: true }),
         ...(flags.has('inspect-backend') && { inspectBackend: DevSession.inspectPort(flags.get('inspect-backend')!) }),
         ...(flags.has('test-session') && { test: true }),
+        ...(flags.has('browser') && { browser: flags.get('browser')! }),
         settings: Settings.argv(command, Settings.RUNTIME, { flags, lists }),
         binary: await Cli.binary('acdev-win', flags),
       })

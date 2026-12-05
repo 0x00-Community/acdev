@@ -64,7 +64,7 @@ To watch them from another terminal, or to read them from a script, use `acde co
 
 Press **F12** in the host window (fn+F12 on a Mac keyboard) to open the DevTools of Chrome or Edge on the page in that window: Elements, Console, Network, and Sources with breakpoints. The terminal says `acde: opened DevTools for <page> in <browser>`; F12 again brings that DevTools window to the front. `acde devtools [web]` does the same from another terminal (see [DevTools](tools.md#devtools)). The page never sees that F12; F12 with Ctrl, Shift, Alt or Cmd still reaches it.
 
-DevTools open in a browser profile of acdev's own, not your everyday one. `ACDEV_BROWSER` names another browser; without Chrome or Edge, or with `ACDEV_BROWSER=none`, the terminal prints the address to paste into one instead.
+DevTools open in a browser profile of acdev's own, not your everyday one. `acde dev --browser PATH` names another browser; without Chrome or Edge, or with `--browser none`, the terminal prints the address to paste into one instead.
 
 ## Runtime
 

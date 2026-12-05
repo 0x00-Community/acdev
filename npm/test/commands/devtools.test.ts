@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import { Devtools, type Lookup } from '../../src/devtools.ts'
 
-function lookup(platform: NodeJS.Platform, present: readonly string[], env: Record<string, string> = {}): Lookup {
-  return { platform, env, home: '/Users/me', exists: (path) => present.includes(path) }
+function lookup(platform: NodeJS.Platform, present: readonly string[], env: Record<string, string> = {}, chosen: string | null = null): Lookup {
+  return { platform, env, home: '/Users/me', exists: (path) => present.includes(path), chosen }
 }
 
 describe('acde devtools', () => {
@@ -34,10 +34,10 @@ describe('acde devtools', () => {
     expect(Devtools.browser(lookup('linux', [], env))).toBeNull()
   })
 
-  test('ACDEV_BROWSER names the browser; none opens nothing', () => {
+  test('--browser names the browser; none opens nothing', () => {
     const chromium = join('/usr/bin', 'chromium')
-    expect(Devtools.browser(lookup('linux', [chromium], { PATH: '/usr/bin', ACDEV_BROWSER: 'none' }))).toBeNull()
-    expect(Devtools.browser(lookup('linux', [], { ACDEV_BROWSER: '/opt/brave' })))
+    expect(Devtools.browser(lookup('linux', [chromium], { PATH: '/usr/bin' }, 'none'))).toBeNull()
+    expect(Devtools.browser(lookup('linux', [], {}, '/opt/brave')))
       .toEqual({ name: '/opt/brave', path: '/opt/brave' })
   })
 

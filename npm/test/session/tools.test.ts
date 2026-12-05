@@ -258,7 +258,7 @@ describe('acde dev with a stand-in acdert', () => {
     const dev = start([], alpha, { FAKE_ACDERT_DEVTOOLS_TOKENLESS: '1' })
     try {
       await until('the session file', () => existsSync(dev.file))
-      const opened = await dev.tool(['devtools', 'alpha'], alpha, undefined, { ACDEV_BROWSER: 'none' })
+      const opened = await dev.tool(['devtools', 'alpha', '--browser', 'none'], alpha)
       expect(opened.code, opened.stderr).toBe(0)
       expect(opened.stdout)
         .toMatch(/^devtools:\/\/devtools\/bundled\/devtools_app\.html\?ws=127\.0\.0\.1%3A\d+%2Fdevtools%2Fpage%2F7\n$/)
@@ -277,15 +277,12 @@ describe('acde dev with a stand-in acdert', () => {
     const log = join(base, 'browser.log')
     writeFileSync(log, '')
     const browser = fakeBrowser(base)
-    const vars = {
-      ACDEV_BROWSER: browser, FAKE_BROWSER_LOG: log, XDG_CACHE_HOME: cache, LOCALAPPDATA: cache, HOME: base,
-      USERPROFILE: base,
-    }
+    const vars = { FAKE_BROWSER_LOG: log, XDG_CACHE_HOME: cache, LOCALAPPDATA: cache, HOME: base, USERPROFILE: base }
     type Said = { started?: string[]; pid?: number; method?: string; params?: { url?: string; targetId?: string } }
     const said = () => readFileSync(log, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line) as Said)
     try {
       await until('the session file', () => existsSync(dev.file))
-      const first = await dev.tool(['devtools', 'alpha'], alpha, undefined, vars)
+      const first = await dev.tool(['devtools', 'alpha', '--browser', browser], alpha, undefined, vars)
       expect(first.code, first.stderr).toBe(0)
       expect(first.stderr).toContain(`acde: opened DevTools for Alpha in ${browser}`)
       const url = first.stdout.trim()
@@ -301,18 +298,17 @@ describe('acde dev with a stand-in acdert', () => {
       expect(started[0]!.started).not.toContain(url)
       expect(said().filter((entry) => entry.method === 'Target.createTarget').map((entry) => entry.params?.url))
         .toEqual([url])
-      const again = await dev.tool(['devtools', 'alpha'], alpha, undefined, vars)
+      const again = await dev.tool(['devtools', 'alpha', '--browser', browser], alpha, undefined, vars)
       expect(again.code, again.stderr).toBe(0)
       expect(again.stderr).toContain(`acde: brought DevTools for Alpha to the front in ${browser}`)
       expect(said().filter((entry) => entry.started)).toHaveLength(1)
       expect(said().filter((entry) => entry.method === 'Target.createTarget')).toHaveLength(1)
       expect(said().filter((entry) => entry.method === 'Target.activateTarget').map((entry) => entry.params))
         .toEqual([{ targetId: 'fake-target-1' }])
-      const desk = await dev.tool(['devtools', 'desktop'], alpha, undefined, vars)
+      const desk = await dev.tool(['devtools', 'desktop', '--browser', browser], alpha, undefined, vars)
       expect(desk.stderr).toContain(`acde: opened DevTools for Desk in ${browser}`)
       expect(said().filter((entry) => entry.method === 'Target.createTarget')).toHaveLength(2)
-      const nowhere = { ...vars, ACDEV_BROWSER: join(base, 'nope') }
-      const missing = await dev.tool(['devtools', 'alpha'], alpha, undefined, nowhere)
+      const missing = await dev.tool(['devtools', 'alpha', '--browser', join(base, 'nope')], alpha, undefined, vars)
       expect(missing.code, missing.stderr).toBe(0)
       expect(missing.stdout.trim()).toBe(url)
       expect(missing.stderr).toContain('could not open it in')
@@ -331,7 +327,7 @@ describe('acde dev with a stand-in acdert', () => {
     + 'opens it, once per press, and a page with no target only prints why', async () => {
     const base = tmp()
     const alpha = project(join(base, 'alpha'), { type: 'app', id: 'alpha' })
-    const dev = start([], alpha, { ACDEV_BROWSER: 'none' })
+    const dev = start(['--browser', 'none'], alpha)
     let link: DevClient | null = null
     try {
       await until('the session file', () => existsSync(dev.file))
@@ -352,7 +348,7 @@ describe('acde dev with a stand-in acdert', () => {
     const output = await dev.output
     const address = /devtools:\/\/devtools\/bundled\/devtools_app\.html\?ws=127\.0\.0\.1%3A\d+%2Fdevtools%2Fpage%2F7%3Ftoken%3Dfake-token\n/g
     expect(output.match(address)).toHaveLength(2)
-    expect(output.split('acde: DevTools for Alpha: ACDEV_BROWSER=none: no browser opened; paste').length - 1).toBe(2)
+    expect(output.split('acde: DevTools for Alpha: --browser none: no browser opened; paste').length - 1).toBe(2)
     expect(output).toContain('acde: F12: no DevTools target for gone#3; the targets are:')
   }, 60_000)
 
@@ -363,8 +359,8 @@ describe('acde dev with a stand-in acdert', () => {
     const log = join(base, 'browser.log')
     writeFileSync(log, '')
     const browser = fakeBrowser(base)
-    const dev = start([], alpha, {
-      ACDEV_BROWSER: browser, FAKE_BROWSER_LOG: log, XDG_CACHE_HOME: cache, LOCALAPPDATA: cache, HOME: base, USERPROFILE: base,
+    const dev = start(['--browser', browser], alpha, {
+      FAKE_BROWSER_LOG: log, XDG_CACHE_HOME: cache, LOCALAPPDATA: cache, HOME: base, USERPROFILE: base,
     })
     type Said = { pid?: number; method?: string; params?: { url?: string } }
     const said = () => readFileSync(log, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line) as Said)

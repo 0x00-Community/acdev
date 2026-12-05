@@ -33,6 +33,7 @@ export interface Lookup {
   readonly env: Readonly<Record<string, string | undefined>>
   readonly exists: (path: string) => boolean
   readonly home: string
+  readonly chosen: string | null
 }
 
 export interface DevtoolsOptions {
@@ -41,6 +42,7 @@ export interface DevtoolsOptions {
   readonly cwd?: string
   readonly env?: Readonly<Record<string, string>>
   readonly say: (line: string) => void
+  readonly browser?: string
   readonly lookup?: Lookup
   readonly launch?: (browser: Browser, url: string) => unknown
 }
@@ -131,12 +133,12 @@ export class Devtools {
     return `${Devtools.FRONTEND}?ws=${encodeURIComponent(ws)}`
   }
 
-  static lookup(): Lookup {
-    return { platform: process.platform, env: process.env, exists: existsSync, home: homedir() }
+  static lookup(chosen: string | null = null): Lookup {
+    return { platform: process.platform, env: process.env, exists: existsSync, home: homedir(), chosen }
   }
 
   static browser(lookup: Lookup = Devtools.lookup()): Browser | null {
-    const chosen = lookup.env['ACDEV_BROWSER']
+    const { chosen } = lookup
     if (chosen === Devtools.NONE) return null
     if (chosen) return { name: chosen, path: chosen }
     const found = Devtools.candidates(lookup).find((browser) => lookup.exists(browser.path))
@@ -183,7 +185,7 @@ export class Devtools {
     }
     const present: PresentOptions = {
       address: 'always',
-      ...(options.lookup !== undefined && { lookup: options.lookup }),
+      lookup: options.lookup ?? Devtools.lookup(options.browser ?? null),
       ...(options.launch !== undefined && { launch: options.launch }),
     }
     if (options.session === 'vm') return await Devtools.#guest(Devtools.portFor(Devtools.ports(answer), wanted), wanted, options, present)
@@ -225,8 +227,8 @@ export class Devtools {
       console.error(`acde: DevTools for ${title}: ${why}; ${paste}`)
     }
     if (!browser) {
-      const off = lookup.env['ACDEV_BROWSER'] === Devtools.NONE
-      return fallback(off ? 'ACDEV_BROWSER=none: no browser opened' : 'no Chrome or Edge found (ACDEV_BROWSER names one)')
+      const off = lookup.chosen === Devtools.NONE
+      return fallback(off ? '--browser none: no browser opened' : 'no Chrome or Edge found (--browser PATH names one)')
     }
     let how: unknown
     try {

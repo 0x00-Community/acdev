@@ -39,6 +39,7 @@ export class RetiredEnv {
     setting('ACDE_DEBUG_DIR', 'debug-dir', 'DIR'),
     setting('ACDEV_JS_DIR', 'js-dir', 'DIR'),
     { name: 'ACDEV_DEBUG', commands: null, instead: 'pass --debug' },
+    { name: 'ACDEV_BROWSER', commands: ['dev', 'devtools'], instead: 'pass --browser PATH, or --browser none' },
     {
       name: 'ACDE_GPU_ALLOW_CPU',
       commands: SESSIONS,

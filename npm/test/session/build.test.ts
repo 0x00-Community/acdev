@@ -37,16 +37,15 @@ describe('acde dev with a stand-in acdert', () => {
       expect(webs.code).toBe(0)
       const frontend = (id: number) => new RegExp('^devtools://devtools/bundled/devtools_app\\.html\\?ws='
         + `127\\.0\\.0\\.1%3A\\d+%2Fdevtools%2Fpage%2F${id}%3Ftoken%3Dfake-token\\n$`)
-      const noBrowser = { ACDEV_BROWSER: 'none' }
-      const focused = await dev.tool(['devtools'], alpha, undefined, noBrowser)
+      const focused = await dev.tool(['devtools', '--browser', 'none'], alpha)
       expect(focused.code, focused.stderr).toBe(0)
       expect(focused.stdout).toMatch(frontend(7))
-      expect(focused.stderr).toContain('acde: DevTools for Alpha: ACDEV_BROWSER=none: no browser opened; paste')
-      const desk = await dev.tool(['devtools', 'desktop'], alpha, undefined, noBrowser)
+      expect(focused.stderr).toContain('acde: DevTools for Alpha: --browser none: no browser opened; paste')
+      const desk = await dev.tool(['devtools', 'desktop', '--browser', 'none'], alpha)
       expect(desk.code, desk.stderr).toBe(0)
       expect(desk.stdout).toMatch(frontend(0))
-      expect((await dev.tool(['devtools', 'alpha'], alpha, undefined, noBrowser)).stdout).toMatch(frontend(7))
-      const nowhere = await dev.tool(['devtools', 'nope'], alpha, undefined, noBrowser)
+      expect((await dev.tool(['devtools', 'alpha', '--browser', 'none'], alpha)).stdout).toMatch(frontend(7))
+      const nowhere = await dev.tool(['devtools', 'nope', '--browser', 'none'], alpha)
       expect(nowhere.code).toBe(1)
       expect(nowhere.stderr).toContain('acde: no DevTools target for nope; the targets are:\n  0  page  Desk\n')
       const listed = (e: object) => (e as { devtools?: string }).devtools === '/json/list?token=fake-token'
@@ -58,7 +57,7 @@ describe('acde dev with a stand-in acdert', () => {
         cwd: alpha,
         env: { TMPDIR: dev.root, XDG_RUNTIME_DIR: dev.root },
         say: () => undefined,
-        lookup: { platform: 'linux', env: { PATH: '/opt/bin' }, home: '/home/me', exists: (path) => path === chromium },
+        lookup: { platform: 'linux', env: { PATH: '/opt/bin' }, home: '/home/me', exists: (path) => path === chromium, chosen: null },
         launch: (browser, url) => launched.push(`${browser.path} ${url}`),
       })
       expect(opened).toBe(0)
@@ -163,7 +162,7 @@ describe('acde dev with a stand-in acdert', () => {
     expect(readdirSync(dev.sessions)).toEqual([])
     expect(readdirSync(dev.root).filter((f) => f.endsWith('.sock'))).toEqual([])
     expect((await dev.tool(['webs'], base)).stderr).toContain('no acde dev is running')
-    const gone = await dev.tool(['devtools'], base, undefined, { ACDEV_BROWSER: 'none' })
+    const gone = await dev.tool(['devtools', '--browser', 'none'], base)
     expect(gone.code).toBe(1)
     expect(gone.stderr).toContain('no acde dev is running')
   }, 120_000)
