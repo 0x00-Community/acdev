@@ -9,7 +9,7 @@ export const HOST_ONLY = 'call: only in a session in the guest (--session vm): a
 
 export function target(given: string): CallTarget {
   if ((TARGETS as readonly string[]).includes(given)) return given as CallTarget
-  throw new Error(`call: ${given} is not a target (${TARGETS.join(' or ')}) (acdev call --help)`)
+  throw new Error(`call: ${given} is not a target (${TARGETS.join(' or ')}) (acde call --help)`)
 }
 
 export function params(text: string | undefined): unknown {

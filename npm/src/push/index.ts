@@ -103,7 +103,7 @@ export async function push(guest: Guest, built: Built, source: string, say: (lin
 
 export async function run(args: readonly string[], flags: ReadonlyMap<string, string>): Promise<number> {
   if (flags.get('session') !== 'vm') {
-    throw new Error('push: it pushes into the guest only: acdev push [dir] --session vm (acdev dev reloads a host session by itself)')
+    throw new Error('push: it pushes into the guest only: acde push [dir] --session vm (acde dev reloads a host session by itself)')
   }
   const { Machine } = await import('../vm/machine.ts')
   const machine = new Machine()
@@ -113,7 +113,7 @@ export async function run(args: readonly string[], flags: ReadonlyMap<string, st
     run: (argv, out) => devd.run(argv, out ? { stdout: (chunk) => out(chunk.toString()), stderr: (chunk) => out(chunk.toString()) } : {}),
     push: (files) => devd.push(files),
   }
-  const say = (line: string) => console.error(`acdev ${line.trimEnd()}`)
+  const say = (line: string) => console.error(`acde ${line.trimEnd()}`)
   if (flags.has('reset')) return reset(guest, null, say)
   const { AppPackage } = await import('../package.ts')
   const pkg = new AppPackage(args[0] ?? '.')

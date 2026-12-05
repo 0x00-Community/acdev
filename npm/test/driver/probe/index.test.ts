@@ -6,7 +6,7 @@ const gpu = { path: 'gpu', adapter: 'Intel Arc A770', driver: 'mesa 24.2', backe
 const render = (web: string, window: string, extra: Partial<Render> = {}): Render =>
   ({ web, window, raster: gpu, composedBy: 'host-window', layers: [], ...extra })
 
-describe('acdev render', () => {
+describe('acde render', () => {
   test('asks every page, or the one of --web, and keeps the page of --window', async () => {
     const asked: string[] = []
     const acde = {
@@ -54,7 +54,7 @@ describe('acdev render', () => {
   })
 })
 
-describe('acdev hit', () => {
+describe('acde hit', () => {
   test('takes two numbers', () => {
     expect(point(['640', '360'])).toEqual({ x: 640, y: 360 })
     expect(() => point(['a', '1'])).toThrow('x and y are numbers')

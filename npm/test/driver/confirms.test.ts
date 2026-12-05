@@ -18,7 +18,7 @@ describe('system confirms', () => {
     expect(said.calls).toEqual([['manager', 'approvals.pending', undefined]])
     expect(waiting).toEqual([{ id: 'r-1', op: 'tool.call', from: 'agent' }, { id: 'r-2', op: 'spend.charge', from: 'user' }])
     expect(Confirms.listed(waiting).split('\n')).toEqual([
-      'r-1  tool.call  (from an agent)', 'r-2  spend.charge  (from the person)', 'acdev approvals show <id> puts one on the screen',
+      'r-1  tool.call  (from an agent)', 'r-2  spend.charge  (from the person)', 'acde approvals show <id> puts one on the screen',
     ])
     expect(Confirms.listed([])).toBe('no system confirm waits')
     expect(() => Confirms.pendingOf({})).toThrow('the session manager answered approvals.pending with {}')

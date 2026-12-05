@@ -72,7 +72,7 @@ export class DevClient {
     Lines.read(socket, (message) => this.#response(message))
     socket.on('close', () => {
       this.#ended = true
-      this.#fail(this.#closed ?? new Error('acdev runtime closed the connection'))
+      this.#fail(this.#closed ?? new Error('acdev-win closed the connection'))
     })
     socket.on('error', (error) => {
       this.#closed = error
@@ -133,7 +133,7 @@ export class DevClient {
 
   request(op: string, args: Readonly<Record<string, unknown>> = {}, options: RequestOptions = {}): Promise<unknown> {
     if (this.#closed || this.#socket.destroyed)
-      return Promise.reject(this.#closed ?? new Error('acdev runtime closed the connection'))
+      return Promise.reject(this.#closed ?? new Error('acdev-win closed the connection'))
     const id = this.#next++
     const caller = new Error()
     const timeoutMs = options.timeoutMs === undefined ? this.#timeoutMs : options.timeoutMs
@@ -141,7 +141,7 @@ export class DevClient {
       const fail = (error: Error) => reject(DevClient.#calledFrom(error, caller))
       const late = () => {
         this.#waiting.delete(id)
-        fail(new Error(`timed out: acdev runtime did not answer "${op}" within ${Math.round(timeoutMs! / 1000)} s`))
+        fail(new Error(`timed out: acdev-win did not answer "${op}" within ${Math.round(timeoutMs! / 1000)} s`))
       }
       const timer = timeoutMs === null ? undefined : setTimeout(late, timeoutMs)
       this.#waiting.set(id, { resolve, reject: fail, update: options.update, timer })
@@ -150,7 +150,7 @@ export class DevClient {
   }
 
   close(): void {
-    this.#closed ??= new Error('the connection to acdev runtime was closed')
+    this.#closed ??= new Error('the connection to acdev-win was closed')
     this.#fail(this.#closed)
     const socket = this.#socket
     socket.end(() => socket.destroy())

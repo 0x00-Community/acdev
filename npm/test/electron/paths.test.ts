@@ -6,7 +6,7 @@ const host = (env: Record<string, string>, platform = 'darwin', files: Record<st
 })
 
 describe("app.getPath: the session's places and the app's own data, never the user's real folders", () => {
-  test('acdev dev: home is the places folder, documents and the others come from its XDG_<NAME>_DIR (lowercase folders)', () => {
+  test('acde dev: home is the places folder, documents and the others come from its XDG_<NAME>_DIR (lowercase folders)', () => {
     const places = '/Users/me/.local/share/acdev/places'
     const env = { ACDE_APP_DATA: '/data/acde/apps/obsidian', ACDE_PLACES: places }
     for (const [key, folder] of [['DESKTOP', 'desktop'], ['DOCUMENTS', 'documents'], ['DOWNLOAD', 'downloads'], ['MUSIC', 'music'], ['PICTURES', 'pictures'], ['VIDEOS', 'videos']])

@@ -85,7 +85,7 @@ describe('evidence of a failure', () => {
   })
 })
 
-describe('the runs acdev test keeps', () => {
+describe('the runs acde test keeps', () => {
   test('each run gets a new folder, the newest 20 stay, older runs and the old layout go, and an empty run leaves nothing', () => {
     const dir = root()
     try {

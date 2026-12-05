@@ -105,7 +105,7 @@ export class Acde {
       return await new Machine().devd().socket()
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error)
-      throw new Error(`--session vm: no session in the guest of acdev vm answers (${why}); acdev vm start first`)
+      throw new Error(`--session vm: no session in the guest of acde vm answers (${why}); acde vm start first`)
     }
   }
 
@@ -149,25 +149,25 @@ export class Acde {
     const seen = { pages: 0, windows: 0, lost: false }
     const late = () => {
       const state = seen.lost
-        ? 'acdev runtime closed the connection, and acdev dev has not exited'
-        : `acdev runtime runs and answers, but no window appeared (pages: ${seen.pages}, windows: ${seen.windows}) `
+        ? 'acdev-win closed the connection, and acde dev has not exited'
+        : `acdev-win runs and answers, but no window appeared (pages: ${seen.pages}, windows: ${seen.windows}) `
           + 'and no approval prompt waits'
-      return LaunchError.stalled('window', `acdev dev did not start ${within}:\n${state}; ${last}`, logs)
+      return LaunchError.stalled('window', `acde dev did not start ${within}:\n${state}; ${last}`, logs)
     }
     const unregistered = () => {
       const others = Sessions.list(dir).filter((s) => s.pid !== child.pid && s.started >= since)
       const instead = others.length
-        ? '; another process registered instead (acdev dev handed over to it):\n' +
+        ? '; another process registered instead (acde dev handed over to it):\n' +
           others.map((s) => `  ${Sessions.describe(s)}`).join('\n')
         : ` in ${dir}`
       const state = others.length ? last
-        : `no session yet: its build did not finish, or acdev runtime did not start listening; ${last}`
-      const head = `acdev dev (pid ${child.pid}) did not register a session ${within}${instead}\n${state}`
+        : `no session yet: its build did not finish, or acdev-win did not start listening; ${last}`
+      const head = `acde dev (pid ${child.pid}) did not register a session ${within}${instead}\n${state}`
       return LaunchError.stalled('session', head, logs)
     }
     const alive = () => {
       if (exited !== null)
-        throw LaunchError.stalled('exited', `acdev dev exited (${exited}) before it was ready:`, logs, exited)
+        throw LaunchError.stalled('exited', `acde dev exited (${exited}) before it was ready:`, logs, exited)
     }
     try {
       const session = await Poll.until(limit, () => {
@@ -227,11 +227,11 @@ export class Acde {
       const code = (error as NodeJS.ErrnoException).code
       if (code === 'ECONNREFUSED' || code === 'ENOENT') {
         Sessions.remove(session.pid)
-        throw new Error(`acdev dev ${session.pid} is gone (nothing answers on ${session.endpoint})`)
+        throw new Error(`acde dev ${session.pid} is gone (nothing answers on ${session.endpoint})`)
       }
       if (code === 'ECONNRESET' || code === 'EPIPE') {
         Sessions.removeIfCurrent(session, dir)
-        throw new Error(`acdev dev ${session.pid} is gone (it closed the connection on ${session.endpoint}: ${(error as Error).message})`)
+        throw new Error(`acde dev ${session.pid} is gone (it closed the connection on ${session.endpoint}: ${(error as Error).message})`)
       }
       throw error
     }
@@ -266,7 +266,7 @@ export class Acde {
 
   async webList(): Promise<WebList> {
     const answer = (await this.#request('webs')) as { webs?: Web[]; locked?: unknown } | null
-    if (!Array.isArray(answer?.webs)) throw new Error('acdev runtime answered webs without a list')
+    if (!Array.isArray(answer?.webs)) throw new Error('acdev-win answered webs without a list')
     return { webs: answer.webs, locked: typeof answer.locked === 'boolean' ? answer.locked : null }
   }
 
@@ -285,7 +285,7 @@ export class Acde {
   async screenshot(web: string, options: { readonly path?: string } = {}): Promise<Shot> {
     type Answer = { png?: unknown; width?: unknown; height?: unknown } | null
     const answer = (await this.#request('shot', { web })) as Answer
-    if (typeof answer?.png !== 'string') throw new Error('acdev runtime answered shot without a png')
+    if (typeof answer?.png !== 'string') throw new Error('acdev-win answered shot without a png')
     const png = Buffer.from(answer.png, 'base64')
     const path = options.path === undefined ? null : resolve(options.path)
     if (path !== null) writeFileSync(path, png)
@@ -294,13 +294,13 @@ export class Acde {
 
   async snapshot(options: SnapshotOptions = {}): Promise<Snapshot> {
     const answer = (await this.#request('snapshot', { ...options })) as Snapshot | null
-    if (typeof answer?.text !== 'string') throw new Error('acdev runtime answered snapshot without text')
+    if (typeof answer?.text !== 'string') throw new Error('acdev-win answered snapshot without text')
     return { text: answer.text, windows: answer.windows ?? [], trees: answer.trees ?? {} }
   }
 
   async query(options: QueryOptions): Promise<QueryResult> {
     const answer = (await this.#request('query', { ...options })) as QueryResult | null
-    if (!Array.isArray(answer?.nodes)) throw new Error('acdev runtime answered query without nodes')
+    if (!Array.isArray(answer?.nodes)) throw new Error('acdev-win answered query without nodes')
     return answer
   }
 
@@ -377,7 +377,7 @@ export class Acde {
     }
     return this.trace.step(`route(${String(url instanceof RegExp ? url : JSON.stringify(url))})`, async () => {
       const answer = (await this.#request('route', args)) as { id?: unknown } | null
-      if (typeof answer?.id !== 'number') throw new Error(`acdev runtime answered route with ${JSON.stringify(answer)}`)
+      if (typeof answer?.id !== 'number') throw new Error(`acdev-win answered route with ${JSON.stringify(answer)}`)
       return answer.id
     }, (id) => `route ${id}`)
   }
@@ -390,7 +390,7 @@ export class Acde {
   async permissions(): Promise<Permissions> {
     const answer = (await this.#request('permissions')) as Partial<Permissions> | null
     if (!Array.isArray(answer?.pending) || !Array.isArray(answer?.decisions)) {
-      throw new Error(`acdev runtime answered permissions with ${JSON.stringify(answer)}`)
+      throw new Error(`acdev-win answered permissions with ${JSON.stringify(answer)}`)
     }
     return answer as Permissions
   }
@@ -428,7 +428,7 @@ export class Acde {
     return this.trace.step(`revoke(${JSON.stringify(app)}, ${JSON.stringify(capability)})`, async () => {
       const answer = (await this.#request('revoke', { app, capability })) as { revoked?: unknown } | null
       if (typeof answer?.revoked !== 'boolean')
-        throw new Error(`acdev runtime answered revoke with ${JSON.stringify(answer)}`)
+        throw new Error(`acdev-win answered revoke with ${JSON.stringify(answer)}`)
       return answer.revoked
     }, (revoked) => (revoked ? 'revoked' : 'nothing to revoke'))
   }
@@ -481,7 +481,7 @@ export class Acde {
     return this.trace.step(`pointer(${x}, ${y})`, async () => {
       const answer = (await this.#request('pointer', { x, y })) as { x?: unknown; y?: unknown } | null
       if (typeof answer?.x !== 'number' || typeof answer.y !== 'number') {
-        throw new Error(`acdev runtime answered pointer with ${JSON.stringify(answer)}`)
+        throw new Error(`acdev-win answered pointer with ${JSON.stringify(answer)}`)
       }
       return { x: answer.x, y: answer.y }
     })
@@ -554,7 +554,7 @@ export class Acde {
   async addInitScript(code: string, options: { readonly web?: string; readonly once?: boolean } = {}): Promise<number> {
     const args = { code, ...(options.web !== undefined && { web: options.web }), once: options.once === true }
     const answer = (await this.#request('init', args)) as { id?: unknown } | null
-    if (typeof answer?.id !== 'number') throw new Error(`acdev runtime answered init with ${JSON.stringify(answer)}`)
+    if (typeof answer?.id !== 'number') throw new Error(`acdev-win answered init with ${JSON.stringify(answer)}`)
     return answer.id
   }
 
@@ -679,14 +679,14 @@ export class Acde {
 
   endedBy(ref: string): ActResult | null {
     if (!this.#client.ended || this.#closing || this.session.desktop !== null || !/^w\d+$/.test(ref)) return null
-    const text = `closed ${ref}; acdev runtime exited with it, so acdev dev ${this.session.pid} ended`
+    const text = `closed ${ref}; acdev-win exited with it, so acde dev ${this.session.pid} ended`
     return { ok: true, text, ended: true }
   }
 
   async clock(web: string, request: Readonly<Record<string, unknown>>): Promise<ClockState> {
     const state = (await this.#request('clock', { web, ...request })) as ClockState | null
     if (typeof state?.installed !== 'boolean')
-      throw new Error(`acdev runtime answered clock with ${JSON.stringify(state)}`)
+      throw new Error(`acdev-win answered clock with ${JSON.stringify(state)}`)
     return state
   }
 
@@ -782,18 +782,18 @@ export class Acde {
 
   static unsupported(op: string, error: unknown): unknown {
     if (!(error instanceof Error) || !error.message.startsWith(`no op ${op} (`)) return error
-    return new Error(`this acdev runtime does not support ${op}; acdev doctor checks the pairing`, { cause: error })
+    return new Error(`this acdev-win does not support ${op}; acde doctor checks the pairing`, { cause: error })
   }
 
   #connected(): void {
     if (!this.#client.ended) return
-    const what = Sessions.isGuest(this.session) ? 'the session in the guest' : `acdev dev ${this.session.pid}`
+    const what = Sessions.isGuest(this.session) ? 'the session in the guest' : `acde dev ${this.session.pid}`
     throw new Error(`${what} is no longer connected`)
   }
 
   static #result(answer: unknown): ActResult {
     const result = answer as { ok?: unknown; text?: unknown } | null
-    if (typeof result?.text !== 'string') throw new Error(`acdev runtime answered with ${JSON.stringify(answer)}`)
+    if (typeof result?.text !== 'string') throw new Error(`acdev-win answered with ${JSON.stringify(answer)}`)
     return { ok: result.ok !== false, text: result.text }
   }
 }

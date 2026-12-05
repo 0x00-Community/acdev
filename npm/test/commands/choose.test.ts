@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { Tools } from '../../src/tools.ts'
 
-describe('acdev choose', () => {
+describe('acde choose', () => {
   test('button answers the next message box by index, checked or not, or cancels it', () => {
     expect(Tools.choice(['button', '2'], false, true)).toEqual({ kind: 'button', button: 2, checked: true })
     expect(Tools.choice(['button', '0'], false)).toEqual({ kind: 'button', button: 0, checked: false })

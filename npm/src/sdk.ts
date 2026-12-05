@@ -71,7 +71,7 @@ export class Sdk {
   }
 
   // cpSync keeps modes, and the SDK may be read-only (a Nix store, a read-only install): its copy is made owner-writable,
-  // or the next copy, acdev sdk's backup or the user's rm -r could not remove it (EACCES in its read-only directories)
+  // or the next copy, acde sdk's backup or the user's rm -r could not remove it (EACCES in its read-only directories)
   static writable(path: string): void {
     const stat = lstatSync(path, { throwIfNoEntry: false })
     if (!stat || stat.isSymbolicLink()) return
@@ -79,7 +79,7 @@ export class Sdk {
     if (stat.isDirectory()) for (const name of readdirSync(path)) Sdk.writable(join(path, name))
   }
 
-  // removes a copy, also one an older acdev left read-only
+  // removes a copy, also one an older acde left read-only
   static remove(path: string): void {
     try {
       Sdk.writable(path)
@@ -154,15 +154,15 @@ export class Sdk {
     const local = Sdk.path(dir, Sdk.spec())
     const own = path !== null && path === (existsSync(mine) ? realpathSync(mine) : mine)
     if (path === null || (path !== local && !own)) {
-      return `package.json: ${Sdk.NAME} is ${state.spec}, but this acdev keeps the SDK in the project (${Sdk.spec()}): run acdev sdk update`
+      return `package.json: ${Sdk.NAME} is ${state.spec}, but this acde keeps the SDK in the project (${Sdk.spec()}): run acde sdk update`
     }
     if (own && isAbsolute(state.spec.slice('file:'.length))) {
       return `package.json: ${Sdk.NAME} is ${state.spec}, a path on this machine only, so the project does not install elsewhere: `
-        + `run acdev sdk update to keep the SDK in the project (${Sdk.spec()})`
+        + `run acde sdk update to keep the SDK in the project (${Sdk.spec()})`
     }
     if (state.version !== state.paired) {
       const has = state.version === null ? state.spec : `${state.version} (${state.spec})`
-      return `package.json: ${Sdk.NAME} is ${has}, but this acdev pairs with ${state.paired}: run acdev sdk update`
+      return `package.json: ${Sdk.NAME} is ${has}, but this acde pairs with ${state.paired}: run acde sdk update`
     }
     if (state.installed === null || state.installed === state.version) return null
     return `package.json names ${Sdk.NAME} ${state.version}, but ${state.installed} is installed: run ${pm()} install`
@@ -174,8 +174,8 @@ export class Sdk {
     const warning = Sdk.warning(state, () => PackageManager.of(dir).name, dir)
     return [
       `project: ${project}`,
-      `this acdev: ${state.paired} (${Sdk.dir()}, copied into the project as ${Sdk.spec()})`,
-      ...(warning ? [warning] : state.spec === null ? ['run acdev sdk update to add it'] : ['up to date']),
+      `this acde: ${state.paired} (${Sdk.dir()}, copied into the project as ${Sdk.spec()})`,
+      ...(warning ? [warning] : state.spec === null ? ['run acde sdk update to add it'] : ['up to date']),
     ]
   }
 
@@ -235,7 +235,7 @@ export class Sdk {
     }
     if (signal === null && failure === null) {
       if (backedUp) Sdk.remove(backup)
-      return `acdev: ${Sdk.NAME} is ${state.paired} (${spec}, a copy of ${Sdk.dir()}), installed with ${pm.name}`
+      return `acde: ${Sdk.NAME} is ${state.paired} (${spec}, a copy of ${Sdk.dir()}), installed with ${pm.name}`
     }
     const failed = Sdk.#restore(kept)
     try {

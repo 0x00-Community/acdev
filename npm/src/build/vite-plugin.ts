@@ -35,9 +35,9 @@ export default function acdeVite(): Plugin {
 export const STANDALONE_FILE = 'acde.vite.ts'
 
 export function standalone(): string {
-  return `// acde: modules exist only when the app runs in acde (acdev dev, acdev build). This plugin lets the project's own
+  return `// acde: modules exist only when the app runs in acde (acde dev, acde build). This plugin lets the project's own
 // Vite scripts work too: in \`vite\` every acde: import is a stand-in whose calls reject, in \`vite build\` it stays an
-// import for the runtime to fill. Written by acdev new; acdev build adds the same plugin by itself.
+// import for the runtime to fill. Written by acde new; acde build adds the same plugin by itself.
 import type { Plugin } from 'vite'
 
 const PREFIX = ${JSON.stringify(PREFIX)}

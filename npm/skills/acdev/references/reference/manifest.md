@@ -1,6 +1,6 @@
 # Manifest
 
-The runtime only understands **packages**: a directory whose `package.json` has an `acde` field holding the manifest. `acdev build` generates it from your config; you can also write it by hand.
+The runtime only understands **packages**: a directory whose `package.json` has an `acde` field holding the manifest. `acde build` generates it from your config; you can also write it by hand.
 
 ```json
 {
@@ -15,7 +15,7 @@ The runtime only understands **packages**: a directory whose `package.json` has 
 }
 ```
 
-There is a single manifest validator: the runtime and `acdev check` / `acdev build` run the same code (`@acde/api/manifest`). `acdev check <dir>` checks a handwritten package.
+There is a single manifest validator: the runtime and `acde check` / `acde build` run the same code (`@acde/api/manifest`). `acde check <dir>` checks a handwritten package.
 
 ## PackageManifest
 
@@ -29,14 +29,14 @@ There is a single manifest validator: the runtime and `acdev check` / `acdev bui
 
 ## Contract level
 
-`apiLevel` says which version of the contract between packages and the runtime a package follows. The current level is 1 (`API_LEVEL` in `@acde/api`; `acdev --version` prints its own and the runtime's, and the runtime binary (`libexec/acdev-win` of the install) prints its own with `--version`). The runtime loads only packages of its own level:
+`apiLevel` says which version of the contract between packages and the runtime a package follows. The current level is 1 (`API_LEVEL` in `@acde/api`; `acde --version` prints its own and the runtime's, and the runtime binary (`libexec/acdev-win` of the install) prints its own with `--version`). The runtime loads only packages of its own level:
 
-| Package | What the runtime and `acdev check` say |
+| Package | What the runtime and `acde check` say |
 | --- | --- |
-| No `apiLevel` (built before contract levels) | `no acde.apiLevel: a package built before contract levels; rebuild it with the current acdev (level 1)` |
+| No `apiLevel` (built before contract levels) | `no acde.apiLevel: a package built before contract levels; rebuild it with the current acde (level 1)` |
 | Another level | `acde.apiLevel 2: needs level 2, runtime is level 1` |
 
-A package the runtime refuses is not in the app list or the desktop list. Rebuild it with the current `acdev`.
+A package the runtime refuses is not in the app list or the desktop list. Rebuild it with the current `acde`.
 
 ## DesktopManifest
 
@@ -45,7 +45,7 @@ A package the runtime refuses is not in the app list or the desktop list. Rebuil
 | `id` / `name` / `description` | |
 | `entry` | The desktop page: the path of an HTML file in the package (`desktop/index.html`), not a URL |
 | `lock` | Optional. The lock screen page, written like `entry` (`desktop/lock.html`). The session shows it while the screen is locked; it gets only `acde:lock` (`user()`, `unlock(password)`) |
-| `icon` | Optional. The desktop's icon: an `.svg` or `.png` in the package, written like `entry` (`desktop/icon.svg`). `acdev dev` on macOS shows it in the Dock, and on Linux as the window icon; without it the Dock shows acdev's own icon. A square image with its own margins looks like other macOS app icons (the Dock does not mask it) |
+| `icon` | Optional. The desktop's icon: an `.svg` or `.png` in the package, written like `entry` (`desktop/icon.svg`). `acde dev` on macOS shows it in the Dock, and on Linux as the window icon; without it the Dock shows acdev's own icon. A square image with its own margins looks like other macOS app icons (the Dock does not mask it) |
 | `services` | The services it uses: a name, or `{name, modules}` where `modules` lists the shell modules the service may get from `ctx.import()` (see [Service API](service.md)) |
 | `heapMb` | Defaults to 1024, minimum 32 |
 
@@ -55,7 +55,7 @@ A package the runtime refuses is not in the app list or the desktop list. Rebuil
 | --- | --- |
 | `id` | `[\w-]+`, required. The runtime accepts this; a config only allows `[a-z0-9][a-z0-9-]*` (see [acde.config.jsonc](config.md#appconfig)), so the looser rule matters only for a handwritten package |
 | `label` | Required |
-| `icon` | A freedesktop icon name, or a URL under assets ending in `.svg` / `.png`; required. When the app runs alone in `acdev dev`, an image icon is the Dock icon on macOS (a name is not: the host has no icon theme) |
+| `icon` | A freedesktop icon name, or a URL under assets ending in `.svg` / `.png`; required. When the app runs alone in `acde dev`, an image icon is the Dock icon on macOS (a name is not: the host has no icon theme) |
 | `entry` | A URL starting with `/`, required. HTML or a module; a trailing `/` means the page is rendered by the backend (requires `backend`) |
 | `capabilities` | System capabilities; see below |
 | `optional` | Names from `capabilities` the app can run without |

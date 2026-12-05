@@ -46,7 +46,7 @@ describe('errors in the source say where they are', () => {
 })
 
 describe('development builds keep the source', () => {
-  test('acdev dev builds are not minified and carry source maps; acdev build stays minified without them', async () => {
+  test('acde dev builds are not minified and carry source maps; acde build stays minified without them', async () => {
     const { AppPackage } = await import('../../src/package.ts')
     const dir = project({
       'package.json': '{"name": "mapped"}',
@@ -71,7 +71,7 @@ describe('development builds keep the source', () => {
     expect(shipped.text.join('\n')).not.toContain('function explode(thing)')
     expect(readFileSync(join(release, 'backend', 'server.js'), 'utf8')).not.toContain('sourceMappingURL')
   }, 60_000)
-  test('a project with its own Vite config: the dev build keeps names and maps to the source, acdev build does not', async () => {
+  test('a project with its own Vite config: the dev build keeps names and maps to the source, acde build does not', async () => {
     const { AppPackage } = await import('../../src/package.ts')
     const dir = project({
       'package.json': '{"name": "mapped-vite", "devDependencies": {"vite": "8"}}',

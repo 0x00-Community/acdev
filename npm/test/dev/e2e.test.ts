@@ -63,7 +63,7 @@ function project() {
   writeFileSync(join(s.project, 'e2e/tasks.e2e.ts'), PASSING)
   writeFileSync(join(s.project, 'e2e/broken.e2e.ts'), FAILING)
   const unit = "import { test } from 'bun:test'\n" +
-    "test('not e2e', () => { throw new Error('acdev test ran a unit test') })\n"
+    "test('not e2e', () => { throw new Error('acde test ran a unit test') })\n"
   writeFileSync(join(s.project, 'unit.test.ts'), unit)
   return s
 }
@@ -89,17 +89,17 @@ async function acdeTest(s: ReturnType<typeof standIn>, args: string[], env: Reco
   return { code, out: stdout + stderr, started }
 }
 
-describe('acdev test', () => {
-  const every = 'runs every *.e2e.ts in its own bun test; a fresh isolated headless acdev dev per test; ' +
+describe('acde test', () => {
+  const every = 'runs every *.e2e.ts in its own bun test; a fresh isolated headless acde dev per test; ' +
     'a failure leaves what it saw'
   test(every, async () => {
     const s = project()
     const run = await acdeTest(s, [])
     expect(run.code).toBe(1)
-    expect(run.out).toContain(`acdev test: ${BROKEN}\n`)
-    expect(run.out).toContain(`acdev test: ${TASKS}\n`)
-    expect(run.out).toContain(`acdev test: 4 tests in 2 files: 3 passed, 1 failed; failed: ${BROKEN}`)
-    expect(run.out).not.toContain('acdev test ran a unit test')
+    expect(run.out).toContain(`acde test: ${BROKEN}\n`)
+    expect(run.out).toContain(`acde test: ${TASKS}\n`)
+    expect(run.out).toContain(`acde test: 4 tests in 2 files: 3 passed, 1 failed; failed: ${BROKEN}`)
+    expect(run.out).not.toContain('acde test ran a unit test')
     expect(run.out)
       .toContain('expected window(app "alpha").getByText("Nowhere") to be visible within 200 ms; saw no element')
     expect(run.started.length).toBe(4)
@@ -114,7 +114,7 @@ describe('acdev test', () => {
     expect(run.started[0]!.argv).toEqual(['app', 'alpha'])
     const left = join(lastRun(s.project), 'e2e-broken/looks-for-what-is-not-there')
     const saved = 'error.txt, output.log, webs.txt, snapshot.txt, timeline.txt, console.txt, network.txt, screen.png, trace.txt'
-    expect(run.out).toContain(`acdev test: saved ${saved} in ${left}`)
+    expect(run.out).toContain(`acde test: saved ${saved} in ${left}`)
     expect(readdirSync(left).sort())
       .toEqual(LEFT)
     const step = /^ {2}1 FAIL \+\d+\.\d\ds +\d+ ms {2}/
@@ -131,8 +131,8 @@ describe('acdev test', () => {
     expect(recorded).toEqual({ status: 'failed', failed: [{ file: 'e2e/broken.e2e.ts', test: 'looks for what is not there' }] })
     const again = await acdeTest(s, ['--last-failed'])
     expect(again.code).toBe(1)
-    expect(again.out).not.toContain(`acdev test: ${TASKS}\n`)
-    expect(again.out).toContain('acdev test: 1 test in 1 file: 0 passed, 1 failed, 1 not run (skipped, todo, or not matched by -t)')
+    expect(again.out).not.toContain(`acde test: ${TASKS}\n`)
+    expect(again.out).toContain('acde test: 1 test in 1 file: 0 passed, 1 failed, 1 not run (skipped, todo, or not matched by -t)')
     expect(again.started.length).toBe(run.started.length + 1)
     expect((await acdeTest(s, ['--last-failed', '-t', 'fine'])).out).toContain('--last-failed picks the tests itself; leave out -t')
   }, 120_000)
@@ -141,47 +141,47 @@ describe('acdev test', () => {
     const s = project()
     const one = await acdeTest(s, [TASKS, '--headed', '-t', 'adds'])
     expect(one.code).toBe(0)
-    expect(one.out).toContain(`acdev test: ${TASKS} (headed)`)
-    const selected = 'acdev test: 1 test in 1 file: 1 passed, 0 failed, 1 not run (skipped, todo, or not matched by -t)'
+    expect(one.out).toContain(`acde test: ${TASKS} (headed)`)
+    const selected = 'acde test: 1 test in 1 file: 1 passed, 0 failed, 1 not run (skipped, todo, or not matched by -t)'
     expect(one.out).toContain(`${selected}\n`)
     expect(one.started.map((e) => e.headless)).toEqual([null])
     const bail = await acdeTest(s, ['--bail'])
     expect(bail.out)
-      .toContain(`acdev test: 1 test in 1 file: 0 passed, 1 failed; failed: ${BROKEN}; 1 file not run (--bail)`)
+      .toContain(`acde test: 1 test in 1 file: 0 passed, 1 failed; failed: ${BROKEN}; 1 file not run (--bail)`)
     writeFileSync(join(s.project, 'e2e/unloadable.e2e.ts'), "import { test } from 'acde/test'\nthrow new Error('no')\n")
     const unloadable = await acdeTest(s, [TASKS, join('e2e', 'unloadable.e2e.ts')])
     const unloaded = join('e2e', 'unloadable.e2e.ts')
-    expect(unloadable.out).toContain(`acdev test: 2 tests in 1 file: 2 passed, 0 failed; failed: ${unloaded}; ` +
+    expect(unloadable.out).toContain(`acde test: 2 tests in 1 file: 2 passed, 0 failed; failed: ${unloaded}; ` +
       'not counted: ' +
       `${unloaded} (bun test left no report: the file did not load, or its run was killed)\n`)
     rmSync(join(s.project, 'e2e/unloadable.e2e.ts'))
     expect((await acdeTest(s, ['unit.test.ts'])).out).toContain('unit.test.ts: an e2e test file is named *.e2e.ts')
-    expect((await acdeTest(s, ['nope'])).out).toContain('acdev: nope: no such file or directory')
+    expect((await acdeTest(s, ['nope'])).out).toContain('acde: nope: no such file or directory')
     mkdirSync(join(s.root, 'empty'))
     writeFileSync(join(s.root, 'empty/acde.config.jsonc'), '{"type":"app","id":"empty"}')
     const empty = await acdeTest(s, [join(s.root, 'empty')])
     expect(empty.code).toBe(0)
-    expect(empty.out).toContain('acdev test: no e2e tests (**/*.e2e.{ts,tsx,js,mjs,mts})')
-    expect(empty.out).toContain('acdev test: write one as e2e/app.e2e.ts')
-    expect((await acdeTest(s, ['--timeout', 'soon'])).out).toContain('acdev: test: --timeout soon: ')
+    expect(empty.out).toContain('acde test: no e2e tests (**/*.e2e.{ts,tsx,js,mjs,mts})')
+    expect(empty.out).toContain('acde test: write one as e2e/app.e2e.ts')
+    expect((await acdeTest(s, ['--timeout', 'soon'])).out).toContain('acde: test: --timeout soon: ')
   }, 120_000)
 
   test('-t skips the files where it matches no test; a filter that matches nothing anywhere fails', async () => {
     const s = project()
     const some = await acdeTest(s, ['-t', 'adds'])
-    expect(some.out).toContain(`acdev test: ${BROKEN}: no test matches -t "adds", skipped`)
-    expect(some.out).toContain('acdev test: 1 test in 1 file: 1 passed, 0 failed, 1 not run (skipped, todo, or not ' +
+    expect(some.out).toContain(`acde test: ${BROKEN}: no test matches -t "adds", skipped`)
+    expect(some.out).toContain('acde test: 1 test in 1 file: 1 passed, 0 failed, 1 not run (skipped, todo, or not ' +
       'matched by -t); 1 file skipped (no test matches -t)')
     expect(some.code).toBe(0)
     expect(some.started.length).toBe(1)
     const none = await acdeTest(s, ['-t', 'nothing at all'])
-    expect(none.out).toContain('acdev test: no test matches -t "nothing at all" in 2 files')
+    expect(none.out).toContain('acde test: no test matches -t "nothing at all" in 2 files')
     expect(none.out).not.toContain('ran:')
     expect(none.code).toBe(1)
   }, 120_000)
 
   const late = 'a test that runs out of time, even the last of its file, leaves what it saw; ' +
-    'one whose acdev dev never starts leaves the reason'
+    'one whose acde dev never starts leaves the reason'
   test(late, async () => {
     const s = standIn()
     mkdirSync(join(s.project, 'e2e'))
@@ -203,48 +203,48 @@ test('never ends', async ({ app }) => {
       '(its timeout: --timeout, or the one given to test())'
     expect(slow.out).toContain(why)
     const saved = 'error.txt, output.log, webs.txt, snapshot.txt, timeline.txt, console.txt, network.txt, screen.png, trace.txt'
-    expect(slow.out).toContain(`acdev test: saved ${saved} in ${left}`)
-    expect(slow.out).toContain(`acdev test: 2 tests in 1 file: 1 passed, 1 failed; failed: ${file}\n`)
+    expect(slow.out).toContain(`acde test: saved ${saved} in ${left}`)
+    expect(slow.out).toContain(`acde test: 2 tests in 1 file: 1 passed, 1 failed; failed: ${file}\n`)
     expect(slow.out).not.toContain('dangling process')
     expect(readdirSync(left).sort())
       .toEqual(LEFT)
     expect(readFileSync(join(left, 'error.txt'), 'utf8')).toStartWith(why)
-    expect(readFileSync(join(left, 'output.log'), 'utf8')).toContain('acdev: dev app alpha (headless)')
+    expect(readFileSync(join(left, 'output.log'), 'utf8')).toContain('acde: dev app alpha (headless)')
     expect(readdirSync(join(s.root, 'acde-dev'))).toEqual([])
 
     const stuck = await acdeTest(s, ['--timeout', '3000', '-t', 'quick'], { FAKE_ACDERT_LISTEN_MS: '600000' })
     expect(stuck.code).toBe(1)
     const unstarted = () => join(lastRun(s.project), 'e2e-slow/quick')
-    expect(stuck.out).toMatch(/acdev dev \(pid \d+\) did not register a session within 2 s in /)
+    expect(stuck.out).toMatch(/acde dev \(pid \d+\) did not register a session within 2 s in /)
     expect(stuck.out)
-      .toContain('\nno session yet: its build did not finish, or acdev runtime did not start listening; last output:\n')
-    expect(stuck.out).toContain(`acdev test: saved error.txt, output.log in ${unstarted()}`)
+      .toContain('\nno session yet: its build did not finish, or acdev-win did not start listening; last output:\n')
+    expect(stuck.out).toContain(`acde test: saved error.txt, output.log in ${unstarted()}`)
     expect(readdirSync(unstarted()).sort()).toEqual(['error.txt', 'manifest.json', 'output.log', 'redacted.json'])
-    expect(readFileSync(join(unstarted(), 'error.txt'), 'utf8')).toContain('acdev: dev app alpha (headless)')
+    expect(readFileSync(join(unstarted(), 'error.txt'), 'utf8')).toContain('acde: dev app alpha (headless)')
     const output = readFileSync(join(unstarted(), 'output.log'), 'utf8').split('\n')
-    expect(output[0]).toStartWith('acdev: dev app alpha (headless): ')
+    expect(output[0]).toStartWith('acde: dev app alpha (headless): ')
     expect(output).toContain('12.345 I acde js: fake acdert is up')
     expect(readdirSync(join(s.root, 'acde-dev')).filter((name) => name.endsWith('.json'))).toEqual([])
 
     const windowless = await acdeTest(s, ['--timeout', '3000', '-t', 'quick'], { FAKE_ACDERT_WINDOWLESS: '1' })
     expect(windowless.code).toBe(1)
-    expect(windowless.out).toContain('acdev dev did not start within 2 s:\nacdev runtime runs and answers, but no ' +
+    expect(windowless.out).toContain('acde dev did not start within 2 s:\nacdev-win runs and answers, but no ' +
       'window appeared (pages: 0, windows: 0) and no approval prompt waits; last output:\n')
     expect(readdirSync(unstarted()).sort()).toEqual(['error.txt', 'manifest.json', 'output.log', 'redacted.json'])
 
     writeFileSync(join(s.project, 'acde.config.jsonc'), '{ "type": "app" ')
     const broken = await acdeTest(s, ['--timeout', '3000', '-t', 'quick'])
     expect(broken.code).toBe(1)
-    expect(broken.out).toContain('acdev dev exited (1) before it was ready:\n')
-    expect(broken.out).toContain(`acdev test: saved error.txt, output.log in ${unstarted()}`)
-    expect(readFileSync(join(unstarted(), 'output.log'), 'utf8')).toStartWith('acdev: ')
+    expect(broken.out).toContain('acde dev exited (1) before it was ready:\n')
+    expect(broken.out).toContain(`acde test: saved error.txt, output.log in ${unstarted()}`)
+    expect(readFileSync(join(unstarted(), 'output.log'), 'utf8')).toStartWith('acde: ')
   }, 120_000)
 
   const ci = 'in CI (CI set) the tests run, and a missing screenshot baseline is an error instead of being written'
   test(ci, async () => {
     const s = project()
     const run = await acdeTest(s, [TASKS], { CI: '1' })
-    expect(run.out).toContain('acdev test: 2 tests in 1 file: 2 passed, 0 failed')
+    expect(run.out).toContain('acde test: 2 tests in 1 file: 2 passed, 0 failed')
     expect(run.code).toBe(0)
     writeFileSync(join(s.project, 'e2e/look.e2e.ts'), `import { test, expect } from 'acde/test'
 test('looks', async ({ app }) => {
@@ -282,7 +282,7 @@ test('the empty list', async ({ app }) => {
     expect(readdirSync(baselines).sort())
       .toEqual([`field-${process.platform}.png`, `the-empty-list-1-${process.platform}.png`])
     const baseline = join(baselines, `the-empty-list-1-${process.platform}.png`)
-    expect(first.out).toContain(`acdev: wrote screenshot ${baseline}`)
+    expect(first.out).toContain(`acde: wrote screenshot ${baseline}`)
     expect(Png.decode(readFileSync(join(baselines, `field-${process.platform}.png`))).width).toBe(4)
     expect((await acdeTest(s, [])).code).toBe(0)
 
@@ -298,8 +298,8 @@ test('the empty list', async ({ app }) => {
     const updated = await acdeTest(s, ['-u', '--trace'])
     expect(updated.code).toBe(0)
     const traced = join(lastRun(s.project), 'e2e-look/the-empty-list')
-    expect(updated.out).toContain(`acdev: updated screenshot ${baseline}`)
-    expect(updated.out).toContain(`acdev test: trace of "the empty list": ${join(traced, 'trace.txt')}`)
+    expect(updated.out).toContain(`acde: updated screenshot ${baseline}`)
+    expect(updated.out).toContain(`acde test: trace of "the empty list": ${join(traced, 'trace.txt')}`)
     expect(readdirSync(traced).sort()).toEqual(['trace', 'trace.html', 'trace.txt'])
     expect(readFileSync(join(traced, 'trace.html'), 'utf8'))
       .toContain('expect window(app &quot;alpha&quot;) to match screenshot the-empty-list-1')
@@ -311,8 +311,8 @@ test('the empty list', async ({ app }) => {
   }, 120_000)
 })
 
-describe('acdev test in a project managed by npm', () => {
-  const runtime = 'the driver starts acdev dev on the runtime of the project itself, ' +
+describe('acde test in a project managed by npm', () => {
+  const runtime = 'the driver starts acde dev on the runtime of the project itself, ' +
     'so the dev session is the process it waits for'
   test(runtime, () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'acde-runtime-')))
@@ -335,7 +335,7 @@ describe('acdev test in a project managed by npm', () => {
     const s = project()
     writeFileSync(join(s.project, 'package-lock.json'), JSON.stringify({ name: 'alpha', lockfileVersion: 3 }))
     const run = await acdeTest(s, [TASKS])
-    expect(run.out).toContain('acdev test: 2 tests in 1 file: 2 passed, 0 failed')
+    expect(run.out).toContain('acde test: 2 tests in 1 file: 2 passed, 0 failed')
     expect(run.code).toBe(0)
   }, 120_000)
 })
@@ -362,16 +362,16 @@ describe('the count of tests comes from the JUnit report bun test writes', () =>
     expect(TestRunner.tally(join(dir, 'none.xml'))).toBeNull()
     const one = { ran: 1, passed: 1, failed: 0, skipped: 0 }
     const run = { tallies: [one], uncounted: [], failed: [], files: 1, filtered: 0, unrun: 0 }
-    expect(TestRunner.summary(run)).toBe('acdev test: 1 test in 1 file: 1 passed, 0 failed')
+    expect(TestRunner.summary(run)).toBe('acde test: 1 test in 1 file: 1 passed, 0 failed')
     const two = { ...run, tallies: [one, { ran: 3, passed: 1, failed: 2, skipped: 2 }], failed: ['b.e2e.ts'], files: 2 }
-    expect(TestRunner.summary(two)).toBe('acdev test: 4 tests in 2 files: 2 passed, 2 failed, 2 not run (skipped, todo, '
+    expect(TestRunner.summary(two)).toBe('acde test: 4 tests in 2 files: 2 passed, 2 failed, 2 not run (skipped, todo, '
       + 'or not matched by -t); failed: b.e2e.ts')
     const both = ['a.e2e.ts', 'b.e2e.ts']
     const lost = { ...run, tallies: [], uncounted: both, failed: both, files: 2 }
-    expect(TestRunner.summary(lost)).toBe('acdev test: 2 files ran; failed: a.e2e.ts, b.e2e.ts; not counted: a.e2e.ts, '
+    expect(TestRunner.summary(lost)).toBe('acde test: 2 files ran; failed: a.e2e.ts, b.e2e.ts; not counted: a.e2e.ts, '
       + 'b.e2e.ts (bun test left no report: the file did not load, or its run was killed)')
     expect(TestRunner.summary({ ...two, unrun: 1, filtered: 2 }, Color.palette(true)))
-      .toStartWith('\x1b[1;31macdev test:\x1b[22;39m 4 tests')
+      .toStartWith('\x1b[1;31macde test:\x1b[22;39m 4 tests')
   })
 })
 
@@ -429,7 +429,7 @@ describe('failures name the test file, not acde', () => {
   })
 })
 
-describe('acdev test --vm needs no acde project on the host', () => {
+describe('acde test --vm needs no acde project on the host', () => {
   test('a test file outside any project runs with --vm and is refused without it', () => {
     const dir = mkdtempSync(join(tmpdir(), 'acde-vm-suites-'))
     try {

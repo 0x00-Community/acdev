@@ -44,7 +44,7 @@ export async function guestStuck(wanted: readonly string[], seconds: number): Pr
     stderr: (chunk) => err.push(chunk),
   })
   const said = Buffer.concat(err).toString().trim()
-  const hint = ' (a guest without acdev-guest-tools has no acdev-agent: acdev vm provision)'
+  const hint = ' (a guest without acdev-guest-tools has no acdev-agent: acde vm provision)'
   if (code !== 0) throw new Error(`${AGENT} stuck exited with ${code}${said ? `: ${said}` : hint}`)
   return stuckReport(Buffer.concat(out).toString())
 }

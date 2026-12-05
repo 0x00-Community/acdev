@@ -263,7 +263,7 @@ describe('the acdevd protocol, host side', () => {
   })
 })
 
-describe('acdev vm logs', () => {
+describe('acde vm logs', () => {
   test('a process group id or a path is a file, a name a unit, nothing the whole journal', () => {
     expect(logCommand('42', { follow: true, lines: 10 })).toBe(`exec tail -n 10 -F '${DEVD_LOGS}/42.log'`)
     expect(logCommand("/var/log/it's.log", { follow: false, lines: 5 })).toBe("exec tail -n 5 '/var/log/it'\\''s.log'")
@@ -284,7 +284,7 @@ describe('acdev vm logs', () => {
   })
 })
 
-describe('acdev vm dev', () => {
+describe('acde vm dev', () => {
   const artifact = (name: string, kind: string, executable: string | null) =>
     JSON.stringify({ reason: 'compiler-artifact', target: { name, kind: [kind] }, executable })
 

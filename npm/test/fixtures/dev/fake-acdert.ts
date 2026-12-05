@@ -357,7 +357,7 @@ if (process.argv[2] === '--version') {
   const level = process.env['FAKE_ACDERT_LEVEL'] ?? String(API_LEVEL)
   const protocol = process.env['FAKE_ACDERT_PROTOCOL'] ?? '1'
   console.log(level === 'none' ? 'acdert 0.0.5'
-    : OLD ? `acdev ${OLD} (contract level ${level})`
+    : OLD ? `acde ${OLD} (contract level ${level})`
     : `acdev-win 0.0.0 (contract level ${level}, min level 1, protocol ${protocol}, target fake)`)
   process.exit(0)
 }
@@ -370,7 +370,7 @@ if (process.argv[2] === '--help') {
 }
 if (OLD) {
   record({ old: process.argv.slice(2) })
-  console.error(`acdev: ${process.argv[2] ?? 'nothing'} is not supported; the launcher: app <id|dir> | desktop [id] | lock <desktop id|dir>`)
+  console.error(`acde: ${process.argv[2] ?? 'nothing'} is not supported; the launcher: app <id|dir> | desktop [id] | lock <desktop id|dir>`)
   process.exit(2)
 }
 if (process.argv[2] !== 'serve') {
@@ -464,7 +464,7 @@ if (process.env['FAKE_ACDERT_LOGS']) {
     '14.392 W acde js: fake page warning',
     '14.393 I acde acde_host: [alpha#7] alert: fake alert',
     '14.394 I acde acde_host: Alpha (alpha) waits for the user to allow "camera" (prompt 1; fake)',
-    '14.394 I acde-dev-conn acde_hostwin::dev: acdev dev: reload alpha',
+    '14.394 I acde-dev-conn acde_hostwin::dev: acde dev: reload alpha',
     '14.394 I acde acde_host: broker started (2ms)',
     '14.395 D acde acde_render::gpu: fake debug',
     'thread \'main\' panicked at fake.rs:1:1:',

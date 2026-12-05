@@ -33,7 +33,7 @@ describe('acdev-win reads no variable of ours', () => {
     expect(named).toEqual([])
   })
 
-  test('acdev dev hands the runtime no variable of ours: they become serve arguments or stay out', () => {
+  test('acde dev hands the runtime no variable of ours: they become serve arguments or stay out', () => {
     const env = { HOME: '/home/me', PATH: '/bin', ACDE_PATH: ['/a', '/b'].join(process.platform === 'win32' ? ';' : ':'),
       ACDE_SIZE: '1280x800', ACDE_SCALE: '9', ACDE_STORAGE: '', ACDE_HUD: '1', ACDEV_RUNTIME: '/x', ACDE_DEV: '/elsewhere' }
     expect(Serve.env(env)).toEqual({ HOME: '/home/me', PATH: '/bin' })

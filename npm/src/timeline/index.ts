@@ -86,7 +86,7 @@ export function fromHost(actions: readonly HostLog.HostAction[]): TimelineEvent[
   return actions.map((a) => ({
     at: a.at,
     source: 'host',
-    from: 'acdev',
+    from: 'acde',
     kind: /^\w+/.exec(a.title)?.[0] ?? 'step',
     text: `${a.title} ${a.ok ? 'ok' : 'FAIL'} ${a.ms} ms${a.text ? `: ${a.text.split('\n')[0]}` : ''}`,
   }))

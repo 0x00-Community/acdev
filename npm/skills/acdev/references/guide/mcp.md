@@ -1,6 +1,6 @@
 # MCP
 
-`acdev mcp` is an [MCP](https://modelcontextprotocol.io) server over stdio. It gives AI agents the [debugging tools](tools.md) and more: an agent can start an `acdev dev` session itself, look at the screen, click buttons, read the console, and take screenshots, so it can build and verify your app.
+`acde mcp` is an [MCP](https://modelcontextprotocol.io) server over stdio. It gives AI agents the [debugging tools](tools.md) and more: an agent can start an `acde dev` session itself, look at the screen, click buttons, read the console, and take screenshots, so it can build and verify your app.
 
 Agents can do all of this with the plain [debugging commands](tools.md) too, which need no setup; the [acdev skill](agents.md) teaches them how. Use MCP when your agent works better with tools than with a shell.
 
@@ -9,19 +9,19 @@ Agents can do all of this with the plain [debugging commands](tools.md) too, whi
 Claude Code:
 
 ```sh
-claude mcp add acdev -- acdev mcp
+claude mcp add acde -- acde mcp
 ```
 
-Other clients: the command is `acdev mcp`, with no arguments (add `--session <pid>` to pin a particular session).
+Other clients: the command is `acde mcp`, with no arguments (add `--session <pid>` to pin a particular session).
 
 ## Tools
 
 | Tool | What it does |
 | --- | --- |
-| `doctor` | Checks this machine for `acdev dev`, as [`acdev doctor`](doctor.md) does; call it first when `start` fails |
-| `doctor_fix` | Checks, fixes what acdev may fix without asking, and checks again, as `acdev doctor --fix` does. The fixes that download, install or stop something it only names: the user runs `acdev doctor --fix` in a terminal (it asks), or agrees to `acdev doctor --fix --yes`. Its `dir` must be inside the working directory |
-| `sessions` | Lists running `acdev dev` sessions; can pin one |
-| `start` / `stop` / `logs` | Starts its own `acdev dev` session (for the project in the working directory by default), stops it, reads its output. When an `acdev dev` already runs exactly that (the same projects, `desktop`, `app` and `headless`), `start` uses that session and says so (`attached to acdev dev <pid>, which already runs …`); `stop` and `logs` do not reach a session started elsewhere. When one runs those projects some other way, `start` fails and names it (`… which is not what start asked for`): pin it with `sessions {use: <pid>}`, or stop it first. `start {force: true}` starts another one anyway |
+| `doctor` | Checks this machine for `acde dev`, as [`acde doctor`](doctor.md) does; call it first when `start` fails |
+| `doctor_fix` | Checks, fixes what acde may fix without asking, and checks again, as `acde doctor --fix` does. The fixes that download, install or stop something it only names: the user runs `acde doctor --fix` in a terminal (it asks), or agrees to `acde doctor --fix --yes`. Its `dir` must be inside the working directory |
+| `sessions` | Lists running `acde dev` sessions; can pin one |
+| `start` / `stop` / `logs` | Starts its own `acde dev` session (for the project in the working directory by default), stops it, reads its output. When an `acde dev` already runs exactly that (the same projects, `desktop`, `app` and `headless`), `start` uses that session and says so (`attached to acde dev <pid>, which already runs …`); `stop` and `logs` do not reach a session started elsewhere. When one runs those projects some other way, `start` fails and names it (`… which is not what start asked for`): pin it with `sessions {use: <pid>}`, or stop it first. `start {force: true}` starts another one anyway |
 | `webs` | Lists pages, and the camera or microphone prompts that wait |
 | `permissions` / `answer` / `revoke` | Lists the camera and microphone prompts that wait and the decisions made, allows or denies a waiting prompt, takes back a decision; see [Camera and microphone](tools.md#camera-and-microphone) |
 | `snapshot` | The screen as text: windows and the elements of the focused window, each with a ref |
@@ -46,18 +46,18 @@ Other clients: the command is `acdev mcp`, with no arguments (add `--session <pi
 | `clock` | Takes over a page's time: installs a fake clock, pauses it, moves it forward |
 | `dialog` | Answers the page's next `alert` / `confirm` / `prompt` in advance, and lists the dialogs it showed |
 | `resize` | Resizes a window so that its page has the given size |
-| `wait` | Waits until a condition holds, with the conditions of [acdev wait](tools.md#waiting): `condition` plus `web`, `app`, `window`, `match`, `text`, `code`, `name`, `ref`, `selector`, `quiet`, `focused`, `gone`, `timeout_ms`; answers with the value it ended on as JSON, and past the timeout fails with the last value |
-| `hit` | What lies under a screen point (`x`, `y`), as [acdev hit](tools.md#hit-and-render); `json` for the whole answer |
-| `render` | The path each page draws on (`web` or `window` for one page), as [acdev render](tools.md#hit-and-render); `json` for the whole answer |
-| `evidence` | Keeps the screen, webs, element tree, console, network and, in a guest session, the journal in a new folder, as [acdev evidence](tools.md#evidence) (`label`, `since`, `output`, `stuck`); in a guest also the stacks, fds and sockets of pages that do not answer (`stuck/`) |
-| `explain` | In a guest session started by acdev, why the system agent decided the audit record `id` as it did, as [acdev explain](tools.md#explain) |
-| `timeline` | One time-ordered list of the guest journal, the pages' console and network and acdev's own steps, as [acdev timeline](tools.md#timeline) (`since`, `until`, `source`, `kind`, `window`, `json`) |
+| `wait` | Waits until a condition holds, with the conditions of [acde wait](tools.md#waiting): `condition` plus `web`, `app`, `window`, `match`, `text`, `code`, `name`, `ref`, `selector`, `quiet`, `focused`, `gone`, `timeout_ms`; answers with the value it ended on as JSON, and past the timeout fails with the last value |
+| `hit` | What lies under a screen point (`x`, `y`), as [acde hit](tools.md#hit-and-render); `json` for the whole answer |
+| `render` | The path each page draws on (`web` or `window` for one page), as [acde render](tools.md#hit-and-render); `json` for the whole answer |
+| `evidence` | Keeps the screen, webs, element tree, console, network and, in a guest session, the journal in a new folder, as [acde evidence](tools.md#evidence) (`label`, `since`, `output`, `stuck`); in a guest also the stacks, fds and sockets of pages that do not answer (`stuck/`) |
+| `explain` | In a guest session started by acde, why the system agent decided the audit record `id` as it did, as [acde explain](tools.md#explain) |
+| `timeline` | One time-ordered list of the guest journal, the pages' console and network and acdev's own steps, as [acde timeline](tools.md#timeline) (`since`, `until`, `source`, `kind`, `window`, `json`) |
 
 Which session is used: the pinned one; otherwise the one `start` launched; otherwise one picked by the working directory.
 
 Declared capabilities need no answer; only the camera, the microphone and idle detection (`idleDetection`) ask the user. The user is asked the first time a page asks for one, and the page waits for the answer. `webs` lists such a prompt as a line, `recorder waits for approval of microphone: the answer tool allows or denies it`. `answer` takes `allow` (true or false). To allow, it must name the `app` and the `capability` that `permissions` lists, so the call states what is granted; to deny, the `prompt` id or the `app` and `capability` will do, and neither is needed when only one prompt waits. It stands in for the user's own answer, so the tool is marked as an action that needs confirmation: allow only what the user asked for or agreed to.
 
-Closing the only window of a session that runs a single app (`act` with `close` on `w1`) ends that session, by design. The call succeeds and its answer says so, `closed w1; acdev runtime exited with it, so acdev dev 4242 ended`. The next call fails and says that the session stopped (`the acdev dev started here (pid 4242) stopped; last output: …` for a session `start` ran, `acdev dev 4242 stopped; no acdev dev is running (…)` for one started elsewhere). Run `start` again to go on. Any other action during which the runtime goes away fails with `acdev runtime closed the connection`; so does a `run` whose steps close that window, since the answer to its steps is lost, so close it with `act`.
+Closing the only window of a session that runs a single app (`act` with `close` on `w1`) ends that session, by design. The call succeeds and its answer says so, `closed w1; acdev-win exited with it, so acde dev 4242 ended`. The next call fails and says that the session stopped (`the acde dev started here (pid 4242) stopped; last output: …` for a session `start` ran, `acde dev 4242 stopped; no acde dev is running (…)` for one started elsewhere). Run `start` again to go on. Any other action during which the runtime goes away fails with `acdev-win closed the connection`; so does a `run` whose steps close that window, since the answer to its steps is lost, so close it with `act`.
 
 `input`, `clock`, `dialog` and `resize` do for an agent what `app.mouse` / `app.keyboard`, `app.clock`, `app.answerDialog` and `app.resize` do in a test; see [Time, dialogs and page setup](testing.md#time-dialogs-and-page-setup). `clock` takes `action` (`install`, `pause_at`, `fast_forward`, `run_for`, `resume`, `set_fixed_time`, `set_system_time`, `state`) with a `time` (an ISO string or milliseconds since 1970) or a `duration` (milliseconds, `"mm:ss"` or `"hh:mm:ss"`). `dialog` without `accept` or `text` only lists.
 
@@ -72,4 +72,4 @@ On a machine without a display, call `start` with `headless: true`; `screenshot`
 
 In a session with windows, `clipboard` touches **your system clipboard**, so the agent must pass `system: true` explicitly, and the tool is marked as an action that needs confirmation. Headless sessions have their own clipboard.
 
-When the server's stdin closes or it receives a signal, it stops the `acdev dev` session that `start` launched.
+When the server's stdin closes or it receives a signal, it stops the `acde dev` session that `start` launched.

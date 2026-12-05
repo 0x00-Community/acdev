@@ -132,7 +132,7 @@ describe('release guard', () => {
     expect(made.out).toContain('install.sh: missing from the release')
   }, 180_000)
 
-  test('fails when a build holds anything but the acdev runtime, or a target or the guest daemons are missing', () => {
+  test('fails when a build holds anything but the acdev-win, or a target or the guest daemons are missing', () => {
     const wrong = guard(release([], false, 'acdert'))
     expect(wrong.code).toBe(1)
     expect(wrong.out).toContain('acdevrt-x86_64-unknown-linux-gnu.tar.zst: not exactly the files acdev')

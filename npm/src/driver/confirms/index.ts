@@ -14,7 +14,7 @@ export interface ConfirmsHost {
 export const HOST_ONLY = 'approvals: only in a session in the guest (--session vm): system confirms come from the '
   + 'system agent, which a session on this machine does not have'
 
-const ANSWER = 'allow, deny or type the password with act on the confirm window (acdev inspect --all lists it)'
+const ANSWER = 'allow, deny or type the password with act on the confirm window (acde inspect --all lists it)'
 
 function guest(host: ConfirmsHost): void {
   if (!host.guest) throw new Error(HOST_ONLY)
@@ -44,5 +44,5 @@ export async function show(host: ConfirmsHost, id: string): Promise<string> {
 export function listed(waiting: readonly Pending[]): string {
   if (waiting.length === 0) return 'no system confirm waits'
   const lines = waiting.map((p) => `${p.id}  ${p.op}  (from ${p.from === 'agent' ? 'an agent' : 'the person'})`)
-  return [...lines, 'acdev approvals show <id> puts one on the screen'].join('\n')
+  return [...lines, 'acde approvals show <id> puts one on the screen'].join('\n')
 }

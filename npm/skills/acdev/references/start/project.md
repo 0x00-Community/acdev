@@ -1,6 +1,6 @@
 # Project layout
 
-A project created with `acdev new my-app --backend`:
+A project created with `acde new my-app --backend`:
 
 ```text
 my-app/
@@ -30,7 +30,7 @@ To add a language, add `src/locales/<tag>.js` with the same keys as `en.js` and 
 - **`acde.config.jsonc`** is the config you write. It's only read at build time. `"type"` is `"app"` (a windowed app) or `"desktop"` (a desktop).
 - The **manifest** is the `acde` field of `package.json` in the build output, `.acde/`. That directory is a **package**: what the runtime runs. The manifest is the only thing the runtime reads.
 
-`acdev build` turns the former into the latter. Most of the time you only need to care about the config; for the manifest format, see [Manifest](../reference/manifest.md).
+`acde build` turns the former into the latter. Most of the time you only need to care about the config; for the manifest format, see [Manifest](../reference/manifest.md).
 
 A directory without `acde.config.jsonc` can still be built:
 
@@ -55,13 +55,13 @@ A desktop project produces `desktop/` (served at `/desktop/<id>/`), `services/<n
 
 ## JavaScript runtime and package manager
 
-Whether a project runs on Bun or Node.js is decided by its package manager: `bun` → Bun; `npm` / `pnpm` / `yarn` → Node.js. For an existing project, acdev looks at the lockfile, then at the `packageManager` field in `package.json`; with neither, the project runs on the runtime acdev itself runs on. `acdev new` writes `packageManager` for you.
+Whether a project runs on Bun or Node.js is decided by its package manager: `bun` → Bun; `npm` / `pnpm` / `yarn` → Node.js. For an existing project, acde looks at the lockfile, then at the `packageManager` field in `package.json`; with neither, the project runs on the runtime acde itself runs on. `acde new` writes `packageManager` for you.
 
-On Node.js, acdev bundles with the project's own Vite (which is why the built-in templates add `vite` as a dev dependency under npm / pnpm / yarn); on Bun it uses `Bun.build`. The bundling rules are the same on both.
+On Node.js, acde bundles with the project's own Vite (which is why the built-in templates add `vite` as a dev dependency under npm / pnpm / yarn); on Bun it uses `Bun.build`. The bundling rules are the same on both.
 
 ## SDK
 
-The project's dev dependencies include `@acde/api`, the SDK that comes with this acdev. `acdev new` copies it into the project as `.acde-sdk/` (type declarations and its AGPL-3.0 `LICENSE`, about 200 KB) and depends on it by that relative path (`file:./.acde-sdk`), so commit `.acde-sdk/`: the project then installs on any machine and in CI, with or without acdev. acdev's own scans skip that folder. After upgrading acdev, `acdev check` and `acdev dev` say when the project's SDK is older; `acdev sdk update` brings it to the version this acdev pairs with. It provides:
+The project's dev dependencies include `@acde/api`, the SDK that comes with this acde. `acde new` copies it into the project as `.acde-sdk/` (type declarations and its AGPL-3.0 `LICENSE`, about 200 KB) and depends on it by that relative path (`file:./.acde-sdk`), so commit `.acde-sdk/`: the project then installs on any machine and in CI, with or without acde. acdev's own scans skip that folder. After upgrading acde, `acde check` and `acde dev` say when the project's SDK is older; `acde sdk update` brings it to the version this acde pairs with. It provides:
 
 - TypeScript types for all `acde:` modules and the manifest (declarations only: the SDK has no JavaScript)
 

@@ -40,7 +40,7 @@ export function watchParent(env: Env = process.env, platform: string = process.p
   const timer = life.every(() => {
     if (life.parent() === parent) return
     life.stop(timer)
-    life.warn(`acdev: the runtime (pid ${parent}) is gone; ending this backend and the processes it started\n`)
+    life.warn(`acde: the runtime (pid ${parent}) is gone; ending this backend and the processes it started\n`)
     signalGroup(life, 'SIGTERM')
     life.after(() => signalGroup(life, 'SIGKILL'), PARENT_GRACE_MS).unref()
   }, PARENT_POLL_MS)

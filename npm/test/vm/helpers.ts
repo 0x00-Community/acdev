@@ -81,7 +81,7 @@ export async function devLoop(vmDir: string): Promise<string[]> {
   })
   const seen = async (word: string) => {
     for (let waited = 0; !out.includes(word); waited += 500) {
-      if (waited > 240_000) throw new Error(`no ${word} from acdev vm dev: ${out}`)
+      if (waited > 240_000) throw new Error(`no ${word} from acde vm dev: ${out}`)
       await new Promise((tick) => setTimeout(tick, 500))
     }
     return word

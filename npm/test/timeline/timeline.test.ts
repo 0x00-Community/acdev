@@ -70,7 +70,7 @@ describe('the timeline', () => {
     check(timeline.missing).toEqual(['console: no page desktop'])
     const lines = Timeline.text(timeline).split('\n')
     check(lines[1]).toBe('clock: one machine, one clock')
-    check(lines.at(-1)).toContain('host:acdev act act("w1.3", "key", "Enter") FAIL 2 ms: w1.3 is gone')
+    check(lines.at(-1)).toContain('host:acde act act("w1.3", "key", "Enter") FAIL 2 ms: w1.3 is gone')
     check(JSON.parse(Timeline.json(timeline)).events[0].source).toBe('host')
     const feed: Timeline.Feed = { source: 'journal', events: async () => [{ at: 9_600, source: 'journal', from: 'manager', kind: 'timeline', text: 'x' }] }
     const fed = await Timeline.gather({ scene: null, guest: null, hostLog: null, window: { since: new Date(0), until: null }, feeds: [feed] })

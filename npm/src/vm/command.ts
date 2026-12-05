@@ -25,7 +25,7 @@ type Handler = (machine: Machine, rest: readonly string[], flags: Flags) => Prom
 const WAIT = 300
 
 function say(line: string): void {
-  console.error(`acdev vm: ${line}`)
+  console.error(`acde vm: ${line}`)
 }
 
 function seconds(text: string | undefined): number {
@@ -63,7 +63,7 @@ export function displayOf(flags: Flags): NonNullable<StartOptions['display']> {
 }
 
 function count(sub: string, rest: readonly string[], min: number, max: number, usage: string): void {
-  if (rest.length < min || rest.length > max) throw new Error(`vm ${sub}: ${usage} (acdev vm --help)`)
+  if (rest.length < min || rest.length > max) throw new Error(`vm ${sub}: ${usage} (acde vm --help)`)
 }
 
 async function start(machine: Machine, rest: readonly string[], flags: Flags): Promise<number> {
@@ -101,7 +101,7 @@ async function start(machine: Machine, rest: readonly string[], flags: Flags): P
 }
 
 export function interruptedLine(pid: number): string {
-  return `stopped waiting; qemu (pid ${pid}) keeps running: acdev vm wait to wait on, acdev vm status, acdev vm stop`
+  return `stopped waiting; qemu (pid ${pid}) keeps running: acde vm wait to wait on, acde vm status, acde vm stop`
 }
 
 async function afterStart(machine: Machine, options: StartOptions, wait: number): Promise<number> {
@@ -145,7 +145,7 @@ async function status(machine: Machine, rest: readonly string[]): Promise<number
   console.log(`dir: ${machine.dir}`)
   const base = machine.overlayBase()
   const fetched = machine.image()
-  const image = base ? `${base} (under the overlay disk)` : fetched ? `${fetched} (the newest fetched)` : 'none (acdev vm fetch, or start --image)'
+  const image = base ? `${base} (under the overlay disk)` : fetched ? `${fetched} (the newest fetched)` : 'none (acde vm fetch, or start --image)'
   console.log(`image: ${image}`)
   console.log(`accelerator: ${machine.accelerator()}`)
   if (pid === null) {
@@ -289,7 +289,7 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
     if (flags.has('detach')) {
       const { pid, log } = await machine.devd().detach(argv)
       console.log(pid)
-      say(`running in the background as process group ${pid}; its output goes to guest:${log} (acdev vm logs ${pid} --follow, acdev vm kill ${pid})`)
+      say(`running in the background as process group ${pid}; its output goes to guest:${log} (acde vm logs ${pid} --follow, acde vm kill ${pid})`)
       return 0
     }
     return machine.devd().run(argv, {
@@ -367,7 +367,7 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
       for (const stick of machine.usb().list()) console.log(`${stick.id}\t${stick.image}`)
       return 0
     }
-    throw new Error(`vm usb: ${action}: add, remove or list (acdev vm --help)`)
+    throw new Error(`vm usb: ${action}: add, remove or list (acde vm --help)`)
   },
   async wake(machine, rest) {
     count('wake', rest, 0, 0, 'no arguments')
@@ -396,7 +396,7 @@ export function runVm(args: readonly string[], flags: Flags, machine?: Machine):
   const handler = Object.hasOwn(HANDLERS, sub) ? HANDLERS[sub]! : Object.hasOwn(INTERNAL, sub) ? INTERNAL[sub]! : null
   if (!handler) {
     throw new Error(`vm: ${sub ? `unknown subcommand ${JSON.stringify(sub)}` : 'a subcommand'}: `
-      + `${Object.keys(HANDLERS).join(', ')} (acdev vm --help)`)
+      + `${Object.keys(HANDLERS).join(', ')} (acde vm --help)`)
   }
   return handler(machine ?? new Machine(), rest, flags)
 }

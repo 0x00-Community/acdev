@@ -12,9 +12,9 @@ const START_MS = 120_000
 
 setDefaultTimeout(60_000)
 
-const skip = skipping(!WANTED || !RUNTIME, 'host e2e: set ACDEV_HOST_E2E=1 and ACDEV_RUNTIME to a real acdev runtime (bun run test:host)')
+const skip = skipping(!WANTED || !RUNTIME, 'host e2e: set ACDEV_HOST_E2E=1 and ACDEV_RUNTIME to a real acdev-win (bun run test:host)')
 
-describe.skipIf(skip)('acdev dev --lock opens the lock page alone, with the stand-in acde:lock', () => {
+describe.skipIf(skip)('acde dev --lock opens the lock page alone, with the stand-in acde:lock', () => {
   let project = ''
   let env: Record<string, string> = {}
   let dev: ReturnType<typeof Bun.spawn> | null = null
@@ -39,7 +39,7 @@ describe.skipIf(skip)('acdev dev --lock opens the lock page alone, with the stan
     })
     const deadline = Date.now() + START_MS
     while (Date.now() < deadline) {
-      if (dev.exitCode !== null) throw new Error(`acdev dev --lock exited (${dev.exitCode})`)
+      if (dev.exitCode !== null) throw new Error(`acde dev --lock exited (${dev.exitCode})`)
       driver = await Acde.attach({ cwd: project, env }).catch(() => null)
       const title = driver ? await driver.evaluate('desktop', 'document.title').catch(() => null) : null
       if (title === 'Locked') return

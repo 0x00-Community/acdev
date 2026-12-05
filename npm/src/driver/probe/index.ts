@@ -73,7 +73,7 @@ export const CHAIN_SHOWN = 4
 
 export function point(args: readonly string[]): { x: number; y: number } {
   const [x, y] = args.map(Number) as [number, number]
-  if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error(`hit: ${args.join(' ')}: x and y are numbers (acdev hit --help)`)
+  if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error(`hit: ${args.join(' ')}: x and y are numbers (acde hit --help)`)
   return { x, y }
 }
 
@@ -92,7 +92,7 @@ export async function renders(acde: Prober, wanted: Wanted): Promise<Render[]> {
   const answers: Render[] = []
   for (const name of names) answers.push(await acde.render(name))
   const shown = wanted.window === undefined ? answers : answers.filter((a) => a.window === wanted.window)
-  if (!shown.length && wanted.window !== undefined) throw new Error(`render: no page shows window ${wanted.window} (acdev webs lists them)`)
+  if (!shown.length && wanted.window !== undefined) throw new Error(`render: no page shows window ${wanted.window} (acde webs lists them)`)
   return shown
 }
 

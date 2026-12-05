@@ -3,9 +3,9 @@
 The Dopame OS desktop is itself an acde project: a web page that fills the screen behind every window. A desktop can import every `acde:` module this platform has except `acde:window` (which is for app windows), including the shell modules that apps do not get, and is responsible for the "system UI": the Dock, the menu bar, window switching, notifications, camera and microphone prompts, and so on. The desktop that ships with Dopame is called `dopame`; you can build your own.
 
 ```sh
-acdev new my-desktop --template desktop
+acde new my-desktop --template desktop
 cd my-desktop
-acdev dev
+acde dev
 ```
 
 ## Configuration
@@ -140,7 +140,7 @@ for (const prompt of await permissions.pending()) ask(prompt) // prompts raised 
 
 The apps in a desktop's `apps` ship in the same package as the desktop, which makes them **system apps**. They differ from other apps in three ways:
 
-- They may declare shell modules as capabilities and import them: `"capabilities": { "windows": true, "permissions": true }`. An app outside a desktop package that declares one fails `acdev check` (`acde:windows is a shell module: only apps of a desktop package (system apps) may declare it`).
+- They may declare shell modules as capabilities and import them: `"capabilities": { "windows": true, "permissions": true }`. An app outside a desktop package that declares one fails `acde check` (`acde:windows is a shell module: only apps of a desktop package (system apps) may declare it`).
 - The user is not asked about their camera and microphone.
 - With shared places in `fs.roots`, their `acde:fs` roots carry the folder's `path`, and `fs.locate()` / `fs.openPath()` work.
 
@@ -158,8 +158,8 @@ A system app imports only what it declares: `import 'acde:session'` without `"se
 While developing an app, you can also run it inside a desktop:
 
 ```sh
-acdev dev ./my-app --desktop ./my-desktop
-acdev dev ./my-app --desktop dopame
+acde dev ./my-app --desktop ./my-desktop
+acde dev ./my-app --desktop dopame
 ```
 
-See [acdev dev](dev.md).
+See [acde dev](dev.md).

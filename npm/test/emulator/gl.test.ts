@@ -12,12 +12,12 @@ const LINUX: GlFacts = {
 
 const WINDOWS: GlFacts = { ...LINUX, platform: 'win32', display: 'window', renderNode: () => false }
 
-describe('acdev vm start: 3D (virgl) by default', () => {
+describe('acde vm start: 3D (virgl) by default', () => {
   test('is on in a window when nothing stands against it; off without a note for --3d off, --vga std and --headless in auto', () => {
     expect(glChoice(LINUX)).toEqual({ gl: true, note: null })
     expect(glChoice({ ...LINUX, display: 'none' })).toEqual({ gl: false, note: null })
     expect(glChoice({ ...LINUX, asked: true, display: 'none' })).toEqual({ gl: true, note: HEADLESS_GL })
-    expect(HEADLESS_GL).toContain('acdev screen --session vm')
+    expect(HEADLESS_GL).toContain('acde screen --session vm')
     expect(glChoice({ ...LINUX, asked: false })).toEqual({ gl: false, note: null })
     expect(glChoice({ ...LINUX, vga: 'std' })).toEqual({ gl: false, note: null })
     expect(glChoice({ ...LINUX, vga: 'std', asked: true })).toEqual({ gl: false, note: '--vga std (the standard VGA) has no 3D' })

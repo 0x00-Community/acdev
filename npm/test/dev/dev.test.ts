@@ -43,7 +43,7 @@ class FakeAcdert {
   }
 }
 
-describe('dev IPC: tools and acdev dev talk to acdert directly', () => {
+describe('dev IPC: tools and acde dev talk to acdert directly', () => {
   const fakes: FakeAcdert[] = []
 
   async function acdert(answer?: FakeAcdert['answer']): Promise<FakeAcdert> {
@@ -59,7 +59,7 @@ describe('dev IPC: tools and acdev dev talk to acdert directly', () => {
 
   const unixOnly = (why: string) => test.skipIf(skipping(WINDOWS, why))
 
-  unixOnly('session dir modes and socket files: Unix only')('acdev dev prepares a private session dir and clears ' +
+  unixOnly('session dir modes and socket files: Unix only')('acde dev prepares a private session dir and clears ' +
     'a stale socket before acdert listens', () => {
     const dir = join(tmp(), 'sessions')
     mkdirSync(dir, { mode: 0o755 })
@@ -130,7 +130,7 @@ describe('dev IPC: tools and acdev dev talk to acdert directly', () => {
     const fake = await acdert()
     const tool = await DevClient.connect(fake.endpoint, 100)
     const timeout = await tool.request('eval', { web: 'x', code: '1' }).then(() => new Error('answered'), (error: Error) => error)
-    expect(timeout.message).toBe('timed out: acdev runtime did not answer "eval" within 0 s')
+    expect(timeout.message).toBe('timed out: acdev-win did not answer "eval" within 0 s')
     expect(timeout.stack).toContain('dev.test.ts')
     const asked = tool.request('snapshot').then(() => new Error('answered'), (error: Error) => error)
     await until('the request', () => fake.got.length === 2)
@@ -180,21 +180,21 @@ describe('dev sessions: $TMPDIR/acde-dev/<pid>.json', () => {
     expect(Sessions.pick([a, ab, c], join(root, 'a')).pid).toBe(11)
     const said: string[] = []
     expect(Sessions.pick([c], join(root, 'elsewhere'), undefined, (line) => said.push(line)).pid).toBe(13)
-    expect(said).toEqual([expect.stringMatching(/^acdev: using acdev dev 13 \(.+\), the only one running$/)])
+    expect(said).toEqual([expect.stringMatching(/^acde: using acde dev 13 \(.+\), the only one running$/)])
     expect(Sessions.pick([a, ab, c], join(root, 'a'), undefined, (line) => said.push(line)).pid).toBe(11)
     expect(said).toHaveLength(1)
     expect(Sessions.pick([a, ab, c], join(root, 'elsewhere'), 13).pid).toBe(13)
     expect(() => Sessions.pick([a, c], join(root, 'elsewhere')))
-      .toThrow(/^none of the 2 acdev dev sessions runs .*elsewhere; pick one with --session <pid>:\n {2}11 {2}app alpha/)
-    expect(() => Sessions.pick([a, { ...a, pid: 14 }], join(root, 'a'))).toThrow('several acdev dev sessions run')
-    expect(() => Sessions.pick([], root)).toThrow('no acdev dev is running')
+      .toThrow(/^none of the 2 acde dev sessions runs .*elsewhere; pick one with --session <pid>:\n {2}11 {2}app alpha/)
+    expect(() => Sessions.pick([a, { ...a, pid: 14 }], join(root, 'a'))).toThrow('several acde dev sessions run')
+    expect(() => Sessions.pick([], root)).toThrow('no acde dev is running')
     mkdirSync(join(root, 'other'))
     writeFileSync(join(root, 'other', 'acde.config.jsonc'), '{}')
-    const other = `no acdev dev runs the project in ${join(root, 'other')}; `
+    const other = `no acde dev runs the project in ${join(root, 'other')}; `
       + 'to use another one, pass --session <pid>:\n  13'
     expect(() => Sessions.pick([c], join(root, 'other'))).toThrow(other)
     expect(Sessions.pick([c], join(root, 'other'), 13).pid).toBe(13)
-    expect(() => Sessions.pick([a], root, 99)).toThrow('no acdev dev with pid 99:\n  11')
+    expect(() => Sessions.pick([a], root, 99)).toThrow('no acde dev with pid 99:\n  11')
   })
 
   test('claims: one holder per project, even one whose event loop is blocked; a dead or reused holder is taken '
@@ -281,7 +281,7 @@ Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20_000)
     expect(Sessions.list(dir)[0]!.options).toEqual({ desktop: desk, app: null })
   })
 
-  test('sessions of acdev test: pick and running pass them by; --session still reaches them', () => {
+  test('sessions of acde test: pick and running pass them by; --session still reaches them', () => {
     const root = realpathSync(tmp())
     const a = session({ pid: 11, dirs: [join(root, 'a')], apps: ['alpha'] })
     const tested = session({ pid: 12, dirs: [join(root, 'a')], apps: ['alpha'], headless: true, test: true })
@@ -292,10 +292,10 @@ Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20_000)
     expect(Sessions.pick([tested, a], join(root, 'a'), 12).pid).toBe(12)
     const said: string[] = []
     expect(Sessions.pick([elsewhere, a], join(root, 'elsewhere'), undefined, (line) => said.push(line)).pid).toBe(11)
-    expect(said).toEqual([expect.stringMatching(/^acdev: using acdev dev 11 \(app alpha\), the only one running$/)])
+    expect(said).toEqual([expect.stringMatching(/^acde: using acde dev 11 \(app alpha\), the only one running$/)])
     expect(() => Sessions.pick([tested], join(root, 'a')))
-      .toThrow(new RegExp('^no acdev dev is running, only sessions of acdev test, which are reached only with --session <pid>:\\n'
-        + ' {2}12 {2}app alpha \\(headless, acdev test\\)'))
+      .toThrow(new RegExp('^no acde dev is running, only sessions of acde test, which are reached only with --session <pid>:\\n'
+        + ' {2}12 {2}app alpha \\(headless, acde test\\)'))
     expect(Sessions.running([tested, elsewhere], [join(root, 'a'), join(root, 'b')])).toEqual([])
     expect(Sessions.running([tested, a], [join(root, 'a')]).map((s) => s.pid)).toEqual([11])
     const dir = join(tmp(), 'acde-dev')
@@ -319,9 +319,9 @@ Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20_000)
     const line = (text: string, target = 'acde::host::child') => `9.000 I acde-child-err ${target}: ${text}`
     expect(heard.heard(line('[notes#backend]   ws://127.0.0.1:50000/abc'))).toBeNull()
     expect(heard.heard(line('[notes#backend]   https://debug.bun.sh/#127.0.0.1:50000/abc')))
-      .toBe('acdev: notes backend: debugger at https://debug.bun.sh/#127.0.0.1:50000/abc (Bun, WebKit inspector protocol at ws://127.0.0.1:50000/abc)')
+      .toBe('acde: notes backend: debugger at https://debug.bun.sh/#127.0.0.1:50000/abc (Bun, WebKit inspector protocol at ws://127.0.0.1:50000/abc)')
     expect(heard.heard(line('[desk#backend] Debugger listening on ws://127.0.0.1:9229/u-u', 'acde::host::backends')))
-      .toBe('acdev: desk backend: debugger at ws://127.0.0.1:9229/u-u (Node, Chrome DevTools protocol; in chrome://inspect, Configure 127.0.0.1:9229)')
+      .toBe('acde: desk backend: debugger at ws://127.0.0.1:9229/u-u (Node, Chrome DevTools protocol; in chrome://inspect, Configure 127.0.0.1:9229)')
     expect(heard.heard(line('[notes#1] page error: see https://debug.bun.sh/#x'))).toBeNull()
     expect(heard.heard('9.000 I acde js: https://debug.bun.sh/#127.0.0.1:1/x')).toBeNull()
     expect(heard.heard(line('[notes#backend] Started server: http://localhost:3000'))).toBeNull()
@@ -401,7 +401,7 @@ Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20_000)
   })
 })
 
-describe('the shared places of acdev dev', () => {
+describe('the shared places of acde dev', () => {
   test('are one folder per user that stays between sessions, with every place in it', () => {
     const data = tmp()
     const first = DevSession.places({ XDG_DATA_HOME: data })
@@ -416,7 +416,7 @@ describe('the shared places of acdev dev', () => {
     expect(DevSession.places({ HOME: home }).dir).toBe(join(home, '.local', 'share', 'acdev', 'places'))
   })
 
-  test('with ACDE_STORAGE empty (acdev test, an agent session) each session gets empty ones of its own', () => {
+  test('with ACDE_STORAGE empty (acde test, an agent session) each session gets empty ones of its own', () => {
     const data = tmp()
     const one = DevSession.places({ XDG_DATA_HOME: data, ACDE_STORAGE: '' })
     const two = DevSession.places({ XDG_DATA_HOME: data, ACDE_STORAGE: '' })

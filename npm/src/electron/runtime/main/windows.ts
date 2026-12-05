@@ -314,7 +314,7 @@ export class WebContents extends (EventEmitter as unknown as new () => NodeEmitt
   }
 
   openDevTools(): void {
-    note('openDevTools: use acdev devtools for this window')
+    note('openDevTools: use acde devtools for this window')
   }
 
   closeDevTools(): void {}

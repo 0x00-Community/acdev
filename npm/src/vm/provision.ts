@@ -36,7 +36,7 @@ export const PROVISION_DIR = '/opt/acdev/provision'
 export const ACDES_SERVICES = ['acdes-system-agent', 'acdes-proxy'] as const
 
 export const DOPAME_REMOVED = 'vm provision: --dopame was removed (it laid out only part of the dopame package: no '
-  + 'wallpapers, cursors, sounds, icon theme or pi): install the dopame package instead, acdev vm provision --pkgs DIR '
+  + 'wallpapers, cursors, sounds, icon theme or pi): install the dopame package instead, acde vm provision --pkgs DIR '
   + 'with its .pkg.tar.zst in DIR'
 
 export const PRUNED = {
@@ -68,7 +68,7 @@ export const PROVISION_SCRIPT = [
   'pacman -Q greetd >/dev/null 2>&1 || { echo "acdev provision: greetd is not installed" >&2; exit 3; }',
   '',
   'if [ -x /usr/bin/acdev-agent ]; then',
-  '  step "taking away what acdev push put over the packages"',
+  '  step "taking away what acde push put over the packages"',
   '  /usr/bin/acdev-agent overlay reset >/dev/null || warn "acdev-agent overlay reset failed: pushed files may cover the new packages"',
   'fi',
   ...KERNEL_SCRIPT,

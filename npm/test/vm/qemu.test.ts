@@ -52,7 +52,7 @@ describe('the QEMU command line', () => {
     writeFileSync(join(machine.dir, 'run', 'qemu.pid'), `${process.pid}\n`)
     writeFileSync(join(machine.dir, 'run', 'gl'), 'on\n')
     expect(machine.gl()).toBe(true)
-    await expect(machine.screenshot(join(tmp(), 'shot.png'))).rejects.toThrow('acdev screen --session vm -o FILE.png')
+    await expect(machine.screenshot(join(tmp(), 'shot.png'))).rejects.toThrow('acde screen --session vm -o FILE.png')
   })
 
   test('QEMU starts with its window shown (windowsHide off) unless it has none: --headless, --vnc, --viewer', () => {
@@ -73,9 +73,9 @@ describe('the QEMU command line', () => {
     expect(Machine.waitingLine(45, 300, 'connection refused', '/vm/logs/serial.log'))
       .toBe('still waiting for the guest agent: 45 s of 300 s (last try: connection refused); serial log /vm/logs/serial.log')
     const late = machine.notReadyLine(300)
-    const parts = ['did not answer in 300 s', machine.serial, join(machine.logs, 'qemu.log'), 'acdev vm status', 'acdev vm wait']
+    const parts = ['did not answer in 300 s', machine.serial, join(machine.logs, 'qemu.log'), 'acde vm status', 'acde vm wait']
     for (const part of parts) expect(late).toContain(part)
-    expect(interruptedLine(42)).toBe('stopped waiting; qemu (pid 42) keeps running: acdev vm wait to wait on, acdev vm status, acdev vm stop')
+    expect(interruptedLine(42)).toBe('stopped waiting; qemu (pid 42) keeps running: acde vm wait to wait on, acde vm status, acde vm stop')
   })
 
   test('old sockets that cannot be removed (EACCES on Windows) are reported, a missing one is not', () => {
@@ -196,7 +196,7 @@ describe('the QEMU command line', () => {
     }
     const want = crateVersion(Machine.ROOT, 'acdevd')!
     expect(() => Devd.checkVersion(fake(want), Machine.ROOT)).not.toThrow()
-    expect(() => Devd.checkVersion(fake('0.1.0'), Machine.ROOT)).toThrow(`is acdevd 0.1.0, this acdev needs ${want}. Rebuild it: cd `)
+    expect(() => Devd.checkVersion(fake('0.1.0'), Machine.ROOT)).toThrow(`is acdevd 0.1.0, this acde needs ${want}. Rebuild it: cd `)
     expect(() => Devd.checkVersion(fake('0.1.0'), Machine.ROOT)).toThrow(`or set ACDEV_DEVD to an acdevd ${want} binary`)
   })
 
@@ -224,7 +224,7 @@ describe('the QEMU command line', () => {
     try {
       await expect(runVm(['start'], new Map([['viewer', ''], ['wait', '0'], ['image', image]]), machine)).rejects.toThrow('ACDEVTOOL=')
       const pid = Number(readFileSync(started, 'utf8').trim())
-      expect(messages).toHaveBeenCalledWith(`acdev vm: stopped qemu (pid ${pid}): the start did not finish`)
+      expect(messages).toHaveBeenCalledWith(`acde vm: stopped qemu (pid ${pid}): the start did not finish`)
       await new Promise((done) => setTimeout(done, 200))
       expect(() => process.kill(pid, 0)).toThrow()
       expect(existsSync(join(vm, 'run', 'qemu.pid'))).toBe(false)
@@ -250,7 +250,7 @@ describe('the QEMU command line', () => {
       OVMF_CODE: image, OVMF_VARS: image, QEMU_RAN: join(dir, 'qemu-ran'),
     }), LINUX_X64)
     await expect(runVm(['start'], new Map([['headless', ''], ['image', image]]), machine))
-      .rejects.toThrow('is acdevd 0.0.1, this acdev needs')
+      .rejects.toThrow('is acdevd 0.0.1, this acde needs')
     expect(existsSync(join(dir, 'qemu-ran'))).toBe(false)
   })
 
@@ -265,13 +265,13 @@ describe('the QEMU command line', () => {
     expect(() => new Machine({ ACDEV_VM_TRANSPORT: 'usb' }).linkKind()).toThrow('vsock, unix, tcp')
   })
 
-  test('acdev vm: an unknown subcommand, and stop or status with no guest', async () => {
+  test('acde vm: an unknown subcommand, and stop or status with no guest', async () => {
     const dir = tmp()
     const run = (args: string[]) => collect([process.execPath, CLI, 'vm', ...args], { cwd: dir, env: env({ ACDEV_VM_DIR: dir }) })
     const unknown = await run(['bogus'])
     expect(unknown.code).toBe(1)
     expect(unknown.stderr).toContain('unknown subcommand "bogus": fetch, start, stop')
-    expect((await run(['stop'])).stderr).toBe('acdev vm: not running\n')
+    expect((await run(['stop'])).stderr).toBe('acde vm: not running\n')
     expect((await run(['status'])).stdout).toContain('guest: not running')
     expect((await run(['run', 'true'])).stderr).toContain(`no guest is running from ${dir}`)
     expect((await run(['view'])).stderr).toContain(`no guest is running from ${dir}`)
@@ -330,7 +330,7 @@ describe('hosts other than Linux (only the parts that run here)', () => {
     expect(args).toContain(`-chardev socket,path=${machine.qga},server=on,wait=off,id=qga0`)
     expect(args).toContain('hostfwd=tcp:127.0.0.1:4003-:5252')
     expect(machine.linkKind()).toBe('tcp')
-    await expect(machine.start({ share: 'C:\\src' }, () => undefined)).rejects.toThrow('use acdev vm push')
+    await expect(machine.start({ share: 'C:\\src' }, () => undefined)).rejects.toThrow('use acde vm push')
     await expect(machine.start({ display: 'viewer' }, () => undefined)).rejects.toThrow('Linux only for now')
     expect(() => machine.devdBinary()).toThrow('no acdevd for the guest (Linux x86_64)')
   })

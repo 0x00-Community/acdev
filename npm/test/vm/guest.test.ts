@@ -68,7 +68,7 @@ describe('a real guest (ACDEV_VM_TEST_IMAGE, QEMU and KVM)', () => {
   }, 600_000)
 })
 
-describe('acdev test --vm and DevTools in the guest, host side', () => {
+describe('acde test --vm and DevTools in the guest, host side', () => {
   test('the session user gets the test password and a fresh faillock; its name and HOME come back', async () => {
     const ran: string[][] = []
     const devd = {
@@ -123,7 +123,7 @@ describe('acdev test --vm and DevTools in the guest, host side', () => {
   })
 })
 
-describe('acdev vm stop', () => {
+describe('acde vm stop', () => {
   const ways = (answers: { devd?: boolean | Error; agent?: boolean | Error; acpi?: boolean | Error }, exitsAfter: string | null) => {
     const tried: string[] = []
     let last = ''
@@ -252,7 +252,7 @@ describe('drop in the guest session', () => {
   })
 })
 
-describe('acdev vm login', () => {
+describe('acde vm login', () => {
   const fake = (code: number, stderr = '') => {
     const pushed: { path: string; mode: number; data: string }[] = []
     const ran: string[][] = []
@@ -283,7 +283,7 @@ describe('acdev vm login', () => {
   })
 
   test('each exit code of acdes greeter login says what went wrong', async () => {
-    for (const [code, said] of [[1, 'turned the password down'], [2, 'not a guest acdev started'], [3, 'no login page is waiting']] as const) {
+    for (const [code, said] of [[1, 'turned the password down'], [2, 'not a guest acde started'], [3, 'no login page is waiting']] as const) {
       const error = await loginGuest(fake(code, 'detail').devd as never, 'tester', 'pw').catch((e: unknown) => e)
       expect(error).toBeInstanceOf(LoginRefused)
       expect((error as LoginRefused).code).toBe(code)

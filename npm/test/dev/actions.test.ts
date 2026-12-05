@@ -9,7 +9,7 @@ afterAll(cleanup)
 
 const NOTES = { id: 'notes', actions: [{ name: 'export' }, { name: 'search' }] }
 
-describe('acdev dev: declared actions nothing handles', () => {
+describe('acde dev: declared actions nothing handles', () => {
   test('an action whose name is no string literal in the code is named; one in any quotes is not', () => {
     expect(unhandled([NOTES], 'actions.handle("export", run)')).toEqual([expect.stringContaining('declares the action search')])
     expect(unhandled([NOTES], "handle('export'); handle(`search`)")).toEqual([])
@@ -27,7 +27,7 @@ describe('acdev dev: declared actions nothing handles', () => {
   })
 })
 
-describe('acdev action', () => {
+describe('acde action', () => {
   test('the arguments are a JSON object or nothing', () => {
     expect(Action.args(undefined)).toBeUndefined()
     expect(Action.args(' ')).toBeUndefined()

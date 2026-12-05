@@ -116,7 +116,7 @@ export class DevSession {
   static inspectRefusal(port: number | undefined, target: Target): string | null {
     if (port === undefined || port === 0 || target.kind === 'app') return null
     return `--inspect-backend=${port}: one port is for a session of one app; this one runs ${target.kind} ${target.id}, `
-      + 'where every app with a backend needs its own: leave out the port (acdev dev --inspect-backend) and each backend gets a free one'
+      + 'where every app with a backend needs its own: leave out the port (acde dev --inspect-backend) and each backend gets a free one'
   }
 
   readonly #units: Unit[]
@@ -195,7 +195,7 @@ export class DevSession {
   static #notApp(app: string, apps: readonly string[]): string {
     const listed = apps.length ? `its apps: ${apps.join(', ')}` : 'it has no apps'
     const pathy = /[\\/]/.test(app) || app === '.' || app === '..' || DevSession.#isDirectory(resolve(app))
-    const hint = pathy ? `; give a directory as the first argument: acdev dev ${app}` : ''
+    const hint = pathy ? `; give a directory as the first argument: acde dev ${app}` : ''
     return `--app ${app}: not an app id of this project (${listed}); --app takes an app id${hint}`
   }
 
@@ -253,7 +253,7 @@ export class DevSession {
   }
 
   static readonly WINDOW_HINT =
-    'if acdev runtime could not open a window here (no display, e.g. over ssh), run acdev dev --headless'
+    'if acdev-win could not open a window here (no display, e.g. over ssh), run acde dev --headless'
 
   static runtimeLevel(acdert: string): Promise<RuntimeProbe> {
     return Runtime.level(acdert)
@@ -272,14 +272,14 @@ export class DevSession {
     const refused = this.#units.map((u) => DevSession.refusal(u, level)).filter((r) => r !== null)
     if (refused.length === 0) return
     const told = said ? `says ${JSON.stringify(said)}` : 'printed nothing'
-    const why = failed ? `\n${this.#acdert} --version: ${failed} (acdev doctor checks the whole setup)`
+    const why = failed ? `\n${this.#acdert} --version: ${failed} (acde doctor checks the whole setup)`
       : level === 0 ? `\n${this.#acdert} --version ${told}, no contract level: ` +
-        'it is older than contract levels; use an acdev runtime that has them' : ''
+        'it is older than contract levels; use an acdev-win that has them' : ''
     throw new Error(`${refused.join('\n')}${why}`)
   }
 
   static #refusal(pid: number, dir: string): Error {
-    return new Error(`acdev dev ${pid} already runs ${dir}; stop it first (acdev stop --session ${pid}), `
+    return new Error(`acde dev ${pid} already runs ${dir}; stop it first (acde stop --session ${pid}), `
       + 'or pass --force to start another')
   }
 
@@ -301,7 +301,7 @@ export class DevSession {
 
   async run(): Promise<number> {
     const display = this.#headless ? null : Runtime.noDisplay()
-    if (display) throw new Error(`${display}: run acdev dev --headless`)
+    if (display) throw new Error(`${display}: run acde dev --headless`)
     this.#probe = await DevSession.runtimeLevel(this.#acdert)
     const old = Runtime.preServeMessage(this.#acdert, this.#probe, this.#runtimeFromEnv)
     if (old) throw new Error(old)
@@ -320,7 +320,7 @@ export class DevSession {
   async #run(): Promise<number> {
     for (const unit of this.#units) {
       const sdk = unit.pkg.sdkWarning()
-      if (sdk) console.error(`acdev: warning: ${sdk}`)
+      if (sdk) console.error(`acde: warning: ${sdk}`)
     }
     await this.#firstBuild()
     const target = this.#plan()
@@ -338,14 +338,14 @@ export class DevSession {
       const packageDirs = [...new Set(this.#units.map((u) => u.built!.dir))]
       const what = this.#units.map((u) => `${u.pkg.name} (${u.built!.dir})`).join(', ')
       const headless = this.#headless ? ' (headless)' : ''
-      console.log(`acdev: dev ${target.kind} ${target.id}${headless}: ${what}; rebuilding and reloading on change`)
-      if (!places.temporary) console.log(`acdev: Documents, Downloads and the other shared places are folders in ${places.dir}; they stay between sessions`)
+      console.log(`acde: dev ${target.kind} ${target.id}${headless}: ${what}; rebuilding and reloading on change`)
+      if (!places.temporary) console.log(`acde: Documents, Downloads and the other shared places are folders in ${places.dir}; they stay between sessions`)
       const env: NodeJS.ProcessEnv = { ...Serve.env(process.env), ...DevSession.placesEnv(places.dir) }
       const { argv, warnings } = Serve.args({
         target, packageDirs, dev: this.#endpoint, headless: this.#headless, places: places.dir, backendRuntime: Runtime.bun ? 'bun' : 'node',
         ...(this.#inspectBackend !== undefined && { inspectBackend: this.#inspectBackend }),
       }, process.env)
-      for (const warning of warnings) console.error(`acdev: warning: ${warning}`)
+      for (const warning of warnings) console.error(`acde: warning: ${warning}`)
       let interrupted = 0
       let counted = -Infinity
       signals.push(['SIGINT', () => {
@@ -374,8 +374,8 @@ export class DevSession {
         if (!this.#link && first) {
           const code = await started.exited
           if (code !== 0)
-            console.error(`acdev: acdev-win exited (${code}) before it was ready; ` +
-              'acdev doctor checks the runtime, the GPU and this setup')
+            console.error(`acde: acdev-win exited (${code}) before it was ready; ` +
+              'acde doctor checks the runtime, the GPU and this setup')
           this.#hint(code)
           return code
         }
@@ -401,7 +401,7 @@ export class DevSession {
           this.#hint(code)
           return code
         }
-        console.error(`acdev: acdev runtime exited (${code}); starting it again (acdev dev keeps a window session running)`)
+        console.error(`acde: acdev-win exited (${code}); starting it again (acde dev keeps a window session running)`)
         await new Promise((done) => setTimeout(done, DevSession.REVIVE_MS))
         if (runtime.stopping) return code
         DevClient.prepare(this.#endpoint)
@@ -455,18 +455,18 @@ export class DevSession {
   async #reach(started: Child): Promise<DevClient | null> {
     const control = started.process.stdio[Serve.CONTROL_FD] as Readable | null | undefined
     if (!control) return null
-    const late = setTimeout(() => console.error(`acdev: acdev-win has not said it is ready after ${DevSession.READY_WARN_MS / 1000} s`),
+    const late = setTimeout(() => console.error(`acde: acdev-win has not said it is ready after ${DevSession.READY_WARN_MS / 1000} s`),
       DevSession.READY_WARN_MS)
     const said = await Serve.ready(control).finally(() => clearTimeout(late))
     if (!said) return null
     if (!said.ready) {
-      console.error(`acdev: acdev-win: ${said.error}`)
+      console.error(`acde: acdev-win: ${said.error}`)
       return null
     }
     try {
       return await DevClient.connect(said.dev ?? this.#endpoint)
     } catch (error) {
-      console.error(`acdev: acdev-win is ready, but its dev channel ${said.dev ?? this.#endpoint} does not answer: ${(error as Error).message}`)
+      console.error(`acde: acdev-win is ready, but its dev channel ${said.dev ?? this.#endpoint} does not answer: ${(error as Error).message}`)
       return null
     }
   }
@@ -478,7 +478,7 @@ export class DevSession {
     while (crashes.length && now - crashes[0]! > DevSession.CRASH_WINDOW_MS) crashes.shift()
     if (crashes.length <= DevSession.CRASHES) return true
     const within = DevSession.CRASH_WINDOW_MS / 1000
-    console.error(`acdev: acdev runtime exited ${crashes.length} times within ${within} s; giving up`)
+    console.error(`acde: acdev-win exited ${crashes.length} times within ${within} s; giving up`)
     return false
   }
 
@@ -494,14 +494,14 @@ export class DevSession {
       } catch (error) {
         if (!this.#resilient) throw error
         const message = error instanceof Error ? error.message : String(error)
-        console.error(`acdev: build failed: ${message}\nacdev: waiting for a change to build again`)
+        console.error(`acde: build failed: ${message}\nacde: waiting for a change to build again`)
         await this.#nextChange()
       }
     }
   }
 
   static #warnUnhandled(built: Built): void {
-    for (const line of unhandledActions(built.dir)) console.error(`acdev: warning: ${line}`)
+    for (const line of unhandledActions(built.dir)) console.error(`acde: warning: ${line}`)
   }
 
   async #nextChange(): Promise<void> {
@@ -543,12 +543,12 @@ export class DevSession {
       const target = Devtools.pick(await Devtools.targets(endpoint), wanted, web)
       await Devtools.present(target, endpoint, { address: 'fallback' })
     } catch (error) {
-      console.error(`acdev: F12: ${error instanceof Error ? error.message : String(error)}`)
+      console.error(`acde: F12: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
 
   #hint(code: number): void {
-    if (!this.#headless && code !== 0 && code < 128) console.error(`acdev: ${DevSession.WINDOW_HINT}`)
+    if (!this.#headless && code !== 0 && code < 128) console.error(`acde: ${DevSession.WINDOW_HINT}`)
   }
 
   #publish(): void {
@@ -570,7 +570,7 @@ export class DevSession {
       })
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)
-      console.error(`acdev: acdev webs / eval / shot / inspect / act will not find this session: ${reason}`)
+      console.error(`acde: acde webs / eval / shot / inspect / act will not find this session: ${reason}`)
     }
   }
 
@@ -709,10 +709,10 @@ export class DevSession {
       unit.served = served
       const took = `${who}rebuilt (${Math.round(performance.now() - started)} ms)`
       if (reload === 'none') {
-        console.log(`acdev: ${took}; nothing the runtime loads changed, so no reload`)
+        console.log(`acde: ${took}; nothing the runtime loads changed, so no reload`)
         return
       }
-      console.log(`acdev: ${took}, ${reload === 'hot' ? 'swapping its styles and scripts in place' : 'reloading'}`)
+      console.log(`acde: ${took}, ${reload === 'hot' ? 'swapping its styles and scripts in place' : 'reloading'}`)
       this.#reloaded = (await this.#marks()) ?? this.#reloaded
       const hot = reload === 'hot' ? { hot: true } : {}
       const kept = backend ? {} : { backend: false }
@@ -720,7 +720,7 @@ export class DevSession {
       if (this.#shown !== null && built.desktops.includes(this.#shown)) this.#link?.send({ type: 'reload', ...hot })
       if (this.#link) this.#publish()
     } catch (error) {
-      console.error(`acdev: ${who}build failed: ${error instanceof Error ? error.message : String(error)}`)
+      console.error(`acde: ${who}build failed: ${error instanceof Error ? error.message : String(error)}`)
       this.#broke(unit, DevSession.buildError(error))
     }
   }
@@ -742,12 +742,12 @@ export class Debuggers {
     const node = Debuggers.NODE.exec(text)?.[1]
     if (node) {
       const at = new URL(node).host
-      return `acdev: ${app} backend: debugger at ${node} (Node, Chrome DevTools protocol; in chrome://inspect, Configure ${at})`
+      return `acde: ${app} backend: debugger at ${node} (Node, Chrome DevTools protocol; in chrome://inspect, Configure ${at})`
     }
     if (Debuggers.SOCKET.test(text)) this.#sockets.set(app, text)
     if (!Debuggers.BUN.test(text)) return null
     const socket = this.#sockets.get(app)
     const at = socket ? ` (Bun, WebKit inspector protocol at ${socket})` : ' (Bun, WebKit inspector protocol)'
-    return `acdev: ${app} backend: debugger at ${text}${at}`
+    return `acde: ${app} backend: debugger at ${text}${at}`
   }
 }

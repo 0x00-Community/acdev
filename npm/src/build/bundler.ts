@@ -219,7 +219,7 @@ export abstract class Bundler {
     const wanted = env['ACDEV_BUNDLER'] || (Runtime.bun ? 'bun' : 'vite')
     if (wanted === 'vite') return new ViteBundler(dir)
     if (wanted === 'bun' && Runtime.bun) return new BunBundler()
-    throw new Error(`ACDEV_BUNDLER=${wanted}: vite, or bun when acdev runs on bun`)
+    throw new Error(`ACDEV_BUNDLER=${wanted}: vite, or bun when acde runs on bun`)
   }
 
   static isHtml(entry: string): boolean {

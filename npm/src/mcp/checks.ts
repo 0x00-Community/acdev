@@ -166,7 +166,7 @@ export function registerChecks(server: McpServer, host: PageToolsHost): void {
     {
       description: 'Why the system agent decided an operation as it did, for the audit record with that id: the facts it '
         + 'worked from, every rule of the policy in order (its text, whether it hit and why), the action and the rule that '
-        + 'chose it, and the model\'s review when a model decided. Only in a session in the guest started by acdev '
+        + 'chose it, and the model\'s review when a model decided. Only in a session in the guest started by acde '
         + '(--session vm); a production system has no such explanation and refuses.',
       inputSchema: z.object({ id: z.string().min(1).describe('the audit record\'s id'), json: JSON_ANSWER }),
       annotations: LOOK,
@@ -183,7 +183,7 @@ export function registerChecks(server: McpServer, host: PageToolsHost): void {
     {
       description: 'One time-ordered list of what happened, each line with its time, source and kind: in a session in '
         + 'the guest the guest journal (the session manager, the compositor, the desktop backend, page processes, with '
-        + 'event= lines such as the launcher\'s call tracing), the pages\' console and network requests, and acdev\'s own '
+        + 'event= lines such as the launcher\'s call tracing), the pages\' console and network requests, and acde\'s own '
         + 'steps (act, input, wait …). The guest clock is put on the host\'s by one round trip through acdevd; the '
         + 'offset and the round trip are in the header. Default: the last two minutes.',
       inputSchema: z.object({

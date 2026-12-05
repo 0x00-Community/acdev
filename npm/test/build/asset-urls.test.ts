@@ -28,7 +28,7 @@ describe('new URL(path, import.meta.url) in Bun builds', () => {
     expect(AssetUrls.loader('a.mjs')).toBe('js')
   })
 
-  test('acdev build copies the file and points the URL at it', async () => {
+  test('acde build copies the file and points the URL at it', async () => {
     const dir = tmp()
     mkdirSync(join(dir, 'src'))
     writeFileSync(join(dir, 'src/pic.png'), 'png')
@@ -71,7 +71,7 @@ describe('new Worker(new URL(path, import.meta.url)) builds the worker script', 
   })
 
   for (const bundler of ['bun', 'vite']) {
-    test(`${bundler}: acdev build bundles each worker with its imports and points the URL at it`, async () => {
+    test(`${bundler}: acde build bundles each worker with its imports and points the URL at it`, async () => {
       const dir = tmp()
       mkdirSync(join(dir, 'src'))
       writeFileSync(join(dir, 'src/main.js'), [

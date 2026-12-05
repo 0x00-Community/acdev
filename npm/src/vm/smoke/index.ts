@@ -57,7 +57,7 @@ export async function smoke(deps: SmokeDeps): Promise<SmokeResult> {
   try {
     await step('guest', async () => (await deps.ready(LIMITS.guestS))
       ? { ok: true, text: 'acdevd answers' }
-      : { ok: false, text: `acdevd did not answer within ${LIMITS.guestS} s (acdev vm start first)` })
+      : { ok: false, text: `acdevd did not answer within ${LIMITS.guestS} s (acde vm start first)` })
     const before = await until(deps, LIMITS.greeterMs, async (scene) => {
       const { webs } = await scene.webList()
       const greeter = webs.find((w) => w.name === GREETER)

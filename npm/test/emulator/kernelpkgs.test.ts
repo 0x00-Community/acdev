@@ -9,7 +9,7 @@ const NONE = { acdes: null, acdesBin: null, libacde: null, harness: null }
 const WIFI = 'linux-ackernel-wifi-other-7.3.4-1-x86_64.pkg.tar.zst'
 const GPU = 'linux-ackernel-gpu-other-7.3.4-1-x86_64.pkg.tar.zst'
 
-describe('acdev vm provision --kernel-pkgs', () => {
+describe('acde vm provision --kernel-pkgs', () => {
   test('a group package file gives its name and pkgver-pkgrel; the kernel, its headers and the meta package are not groups', () => {
     expect(kernelPackage(WIFI)).toEqual({ file: WIFI, name: 'linux-ackernel-wifi-other', version: '7.3.4-1' })
     expect(kernelPackage('linux-ackernel-gpu-amd-7.3.4-2-aarch64.pkg.tar.zst')?.name).toBe('linux-ackernel-gpu-amd')
@@ -55,7 +55,7 @@ describe('acdev vm provision --kernel-pkgs', () => {
   })
 })
 
-describe('acdev vm provision --pkgs', () => {
+describe('acde vm provision --pkgs', () => {
   test('fills in the repository dependencies first, leaves the laid-out acdes and the batch itself out, and overwrites', () => {
     const script = PKGS_SCRIPT.join('\n')
     expect(script).toContain('bsdtar -xOf "$pkg" .PKGINFO | sed -n "s/^depend = //p"')

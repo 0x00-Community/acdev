@@ -79,7 +79,7 @@ export class Creator {
   }
 
   static async ask(given: CreateOptions): Promise<CreateOptions | null> {
-    p.intro('acdev: a new project')
+    p.intro('acde: a new project')
     const answer = async <T>(value: Promise<T>): Promise<Exclude<T, symbol>> => {
       const got = await value
       if (p.isCancel(got)) throw new Cancelled()
@@ -207,7 +207,7 @@ export class Creator {
         const why = `the project is in ${dir} and ready, but it is not a git repository yet: ${Creator.#why(error)}`
         throw new Error(why, { cause: error })
       })
-      const commit = spawnSync('git', ['commit', '--quiet', '--message', 'Initial commit (acdev new)'], {
+      const commit = spawnSync('git', ['commit', '--quiet', '--message', 'Initial commit (acde new)'], {
         cwd: dir,
         stdio: 'ignore',
       })
@@ -228,9 +228,9 @@ export class Creator {
   }
 
   static readonly LATER: readonly string[] = [
-    'acdev inspect, eval, console, shot: look into a running acdev dev',
-    'acdev test: run *.e2e.ts end to end, each test in its own session',
-    'acdev install: build it and add it to this machine\'s desktop',
+    'acde inspect, eval, console, shot: look into a running acde dev',
+    'acde test: run *.e2e.ts end to end, each test in its own session',
+    'acde install: build it and add it to this machine\'s desktop',
   ]
 
   static lay(dir: string, kind: Kind, pm: PmName, id: string, label: string, layers: readonly string[] = []): void {
@@ -297,7 +297,7 @@ export class Creator {
     return 'wired'
   }
 
-  static readonly README_MARK = 'An acde app made with `acdev new`'
+  static readonly README_MARK = 'An acde app made with `acde new`'
 
   static readme(label: string, framework: string, vite: ReturnType<typeof Creator.vite>, pm: string): string {
     const run = (script: string) => `\`${pm} run ${script}\``
@@ -306,7 +306,7 @@ export class Creator {
       : vite === 'manual'
       ? `Add the plugin in \`${STANDALONE_FILE}\` to your Vite config (\`plugins: [acde(), …]\`) so they load pages that import \`acde:\`.`
       : vite ? `\`${STANDALONE_FILE}\` (in the Vite config) lets them load pages that import \`acde:\`; the calls fail there.`
-      : 'Pages that import `acde:` work only under acdev.'
+      : 'Pages that import `acde:` work only under acde.'
     return [
       `# ${label}`,
       '',
@@ -315,16 +315,16 @@ export class Creator {
       '',
       '| Run | What you get |',
       '| --- | --- |',
-      `| ${run('acde:dev')} | The app in acdev runtime, rebuilt and reloaded on every save |`,
+      `| ${run('acde:dev')} | The app in acdev-win, rebuilt and reloaded on every save |`,
       `| ${run('acde:build')} | The acde package, in \`.acde/\` |`,
       `| ${run('acde:check')} | Checks \`acde.config.jsonc\`: the app's id, name, icon and capabilities |`,
-      '| `acdev test` | The `*.e2e.ts` tests, end to end, each in its own session |',
-      '| `acdev install` | Builds it and adds it to the acde desktop of this machine |',
+      '| `acde test` | The `*.e2e.ts` tests, end to end, each in its own session |',
+      '| `acde install` | Builds it and adds it to the acde desktop of this machine |',
       '',
       `${run('dev')} and ${run('build')} are ${framework}'s own: a page in your browser and plain web files. ${plugin}`,
       '',
-      'While it runs, `acdev shot`, `acdev console`, `acdev eval` and `acdev inspect` look into it; `acdev help` lists every command.',
-      'The full guide is the acdev skill: `acdev skills path` prints where it is.',
+      'While it runs, `acde shot`, `acde console`, `acde eval` and `acde inspect` look into it; `acde help` lists every command.',
+      'The full guide is the acdev skill: `acde skills path` prints where it is.',
       '',
     ].join('\n')
   }
@@ -451,7 +451,7 @@ export class Creator {
     }
     json.scripts = {
       ...json.scripts,
-      ...Object.fromEntries(Object.entries(scripts).map(([name, command]) => [name, `acdev ${command}`])),
+      ...Object.fromEntries(Object.entries(scripts).map(([name, command]) => [name, `acde ${command}`])),
     }
     json.devDependencies = { ...json.devDependencies, [Sdk.NAME]: Sdk.spec(), ...extra }
     writeFileSync(file, `${JSON.stringify(json, null, 2)}\n`)

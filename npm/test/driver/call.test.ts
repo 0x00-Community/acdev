@@ -6,7 +6,7 @@ describe('call', () => {
   test('a target is manager or desktop', () => {
     expect(Call.target('manager')).toBe('manager')
     expect(Call.target('desktop')).toBe('desktop')
-    expect(() => Call.target('shell')).toThrow('call: shell is not a target (manager or desktop) (acdev call --help)')
+    expect(() => Call.target('shell')).toThrow('call: shell is not a target (manager or desktop) (acde call --help)')
   })
 
   test('parameters are JSON, and none when left out or empty', () => {

@@ -8,7 +8,7 @@ import { window } from 'acde:window'
 import fs2 from 'acde:fs' // the default export is the same object
 ```
 
-There is no `acdev` global, and the runtime never attaches anything non-standard to `window`.
+There is no `acde` global, and the runtime never attaches anything non-standard to `window`.
 
 Talking to other hosts needs no capability: `fetch`, `WebSocket`, and the other standard APIs work as usual, through the system's proxy when one is set. See [Web compatibility](../reference/web.md#network).
 
@@ -37,7 +37,7 @@ The `capabilities` in your config decide which modules an app can import:
 | `devices` | `acde:devices`: drives (mount, eject, automount) and printers (Linux only) |
 | `power` | `acde:power`: batteries, power profiles and settings, suspend, brightness (Linux only) |
 | `input` | `acde:input`: keyboard layouts, mouse and touchpad, input methods (Linux only) |
-| `display` | `acde:display`: display modes, scale, rotation, brightness, night light (brightness only on Linux; `acdev dev` of a desktop shows the host window as one display) |
+| `display` | `acde:display`: display modes, scale, rotation, brightness, night light (brightness only on Linux; `acde dev` of a desktop shows the host window as one display) |
 | `office` | `acde:office`: office document service (Linux only) |
 | `open` | Opening other apps with `acde:open`. `true` for any app, or a list of app ids |
 | `openFiles` | `acde:openPath` / `acde:handlers`, and `open(request)` without a target app: a file or a link goes to its default app |
@@ -48,12 +48,12 @@ The `capabilities` in your config decide which modules an app can import:
 
 Every app can import these without requesting anything: `acde:window` (its own window), `acde:capabilities` (what it has, see [below](#acdecapabilities)), `acde:apps` (`list()` and `open()`), and `acde:open` (opening another app still needs `open`).
 
-A name that is not in the table is an error in `acdev check`:
+A name that is not in the table is an error in `acde check`:
 
 - **Desktop services** are listed under `services`, not under `capabilities`: `"services": ["clock"]`, then `import { clock } from 'acde:clock'`. The app then starts only in a desktop that runs the service. See [Services](services.md).
 - **Shell modules** (`acde:windows`, `acde:packages`, `acde:session`, `acde:desktops`, `acde:inspect`, `acde:desktop`, `acde:setDefault`, `acde:permissions`) belong to the desktop. Only the desktop page, its services, and the apps bundled with a desktop (system apps) get them; see [Desktops](desktop.md#system-apps).
 
-Importing a module the app has no right to fails with an `AcdeError` (an `Error` with `name === 'AcdeError'`, `code: 'forbidden'`, `status: 403`, and `module`, the name without `acde:`) whose message names the missing declaration; a module whose service stopped fails the same way with `code: 'service_not_running'` and `status: 503` (see [Errors](../reference/modules.md#errors)). `acdev check` and `acdev build` report the same thing for every `import` in your source before anything runs:
+Importing a module the app has no right to fails with an `AcdeError` (an `Error` with `name === 'AcdeError'`, `code: 'forbidden'`, `status: 403`, and `module`, the name without `acde:`) whose message names the missing declaration; a module whose service stopped fails the same way with `code: 'service_not_running'` and `status: 503` (see [Errors](../reference/modules.md#errors)). `acde check` and `acde build` report the same thing for every `import` in your source before anything runs:
 
 ```text
 error: app "notes": capability "clock" is not a system capability; list desktop services under services
@@ -72,7 +72,7 @@ Declaring a capability is what gives the app access to it: nothing is asked, als
 - **Denied**: `getUserMedia()` rejects with `NotAllowedError`, as in a browser. The app keeps running and stays in the app list, also when it requires the one denied.
 - **Who asks**: in a desktop, the desktop shows the prompt (see [Desktops](desktop.md#camera-and-microphone-prompts)). In the host window of a single app, Windows asks in a dialog, a macOS host window in a sheet (`Allow` / `Don't Allow`) and a Linux host window in a desktop notification with Allow and Deny (without a notification service, nothing shows).
 - **In a Dopame OS session**: the camera and the microphone are not available yet, also when declared: `getUserMedia()` rejects at once with `NotAllowedError` and nothing asks.
-- **In a dev session**: answer with `acdev allow` or `acdev deny` (also when nothing shows, and headless), take a decision back with `acdev revoke`; see [Debugging](tools.md#camera-and-microphone). Tests answer with `acde.allow()` (see [Testing](testing.md#approvals)).
+- **In a dev session**: answer with `acde allow` or `acde deny` (also when nothing shows, and headless), take a decision back with `acde revoke`; see [Debugging](tools.md#camera-and-microphone). Tests answer with `acde.allow()` (see [Testing](testing.md#approvals)).
 
 ## Optional capabilities
 
@@ -86,7 +86,7 @@ Everything in `capabilities` is required by default: if the platform lacks one, 
 ```
 
 - The app also starts on a platform that lacks the capability.
-- An optional module must not be imported statically (`acdev check`: `acde:terminal is optional ("terminal" is in optional): import it dynamically, await import('acde:terminal'), which rejects where this platform lacks it`). Import it dynamically; the promise rejects while the module is unavailable.
+- An optional module must not be imported statically (`acde check`: `acde:terminal is optional ("terminal" is in optional): import it dynamically, await import('acde:terminal'), which rejects where this platform lacks it`). Import it dynamically; the promise rejects while the module is unavailable.
 - `camera` and `microphone` have no module to load: the page calls `navigator.mediaDevices.getUserMedia()`, which asks the user the first time. See [Web compatibility](../reference/web.md#media).
 
 ```js

@@ -64,7 +64,7 @@ const LOGIN = [
 
 const LOGIN_ANSWERS: Readonly<Record<number, string>> = {
   1: 'the login page turned the password down, or no session came up within 30 s',
-  2: 'acdes refused: not a guest acdev started, or an acdes without "greeter login" (update acdes)',
+  2: 'acdes refused: not a guest acde started, or an acdes without "greeter login" (update acdes)',
   3: 'no login page is waiting (the guest is still starting, or another user is logged in)',
   127: 'this acdes has no "greeter login" (update acdes)',
 }
@@ -100,8 +100,8 @@ export function guestPassword(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 export async function prepareGuest(devd: Runs, password: string): Promise<GuestUser> {
-  const [user, home] = await script(devd, 'acdev test --vm: setting up the session user', SETUP, [password])
-  if (!user || !home) throw new Error('acdev test --vm: setting up the session user in the guest failed: it named no user')
+  const [user, home] = await script(devd, 'acde test --vm: setting up the session user', SETUP, [password])
+  if (!user || !home) throw new Error('acde test --vm: setting up the session user in the guest failed: it named no user')
   return { user, home }
 }
 

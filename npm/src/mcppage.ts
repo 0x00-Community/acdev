@@ -109,7 +109,7 @@ export class PageTools {
     server.registerTool(
       'dialog',
       {
-        description: "Answer a page's next alert / confirm / prompt before it comes (acdev runtime has no dialog to "
+        description: "Answer a page's next alert / confirm / prompt before it comes (acdev-win has no dialog to "
           + 'click: without an answer confirm is false and prompt null), or list the dialogs it showed and how they '
           + 'were answered.',
         inputSchema: z.object({
@@ -348,7 +348,7 @@ export class PageTools {
       'console',
       {
         description: "The pages' console.* lines and uncaught errors / unhandled rejections, oldest first, with the "
-          + "page each came from, and acdev dev's builds of that page's project (kind build: error when a rebuild failed and "
+          + "page each came from, and acde dev's builds of that page's project (kind build: error when a rebuild failed and "
           + "the window still runs the last good build, info when it builds again). next is what to pass as since to read only newer ones.",
         inputSchema: z.object({
           web: z.string().optional().describe('only this page: a web name, an app id, or desktop'),

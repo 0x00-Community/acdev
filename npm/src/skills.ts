@@ -38,7 +38,7 @@ export class Skills {
     if (flags.has('copy') && action !== 'install') throw new Error(`skills ${action}: --copy is for skills install`)
     if (flags.has('agent') && flags.has('dir')) throw new Error('skills: --agent or --dir, not both')
     if (!existsSync(join(Skills.SOURCE, 'SKILL.md'))) {
-      throw new Error(`the acdev skill is not in this install (${Skills.SOURCE}): install acdev again`)
+      throw new Error(`the acdev skill is not in this install (${Skills.SOURCE}): install acde again`)
     }
     const source = Skills.stable()
     if (action === 'path') {
@@ -109,10 +109,10 @@ export class Skills {
       else symlinkSync(source, staged, process.platform === 'win32' ? 'junction' : 'dir')
       rmSync(dest, { recursive: true, force: true })
       renameSync(staged, dest)
-      console.log(`acdev: skill ${copy ? 'copied' : 'linked'} to ${dest}${Skills.who(place)}`)
+      console.log(`acde: skill ${copy ? 'copied' : 'linked'} to ${dest}${Skills.who(place)}`)
     }
     if (places.length === 0)
-      console.error('acdev: no agent found; name one with --agent, or a skills directory with --dir')
+      console.error('acde: no agent found; name one with --agent, or a skills directory with --dir')
     return places.length === 0 ? 1 : 0
   }
 
@@ -123,16 +123,16 @@ export class Skills {
       const { state } = Skills.look('', place)
       if (state === 'missing' || state === 'foreign') continue
       rmSync(Skills.at(place), { recursive: true, force: true })
-      console.log(`acdev: skill removed from ${Skills.at(place)}`)
+      console.log(`acde: skill removed from ${Skills.at(place)}`)
       removed++
       for (let dir = place.dir; created.has(dir) && Skills.empty(dir); dir = dirname(dir)) {
         rmdirSync(dir)
         created.delete(dir)
-        console.log(`acdev: removed ${dir}, which skills install had created`)
+        console.log(`acde: removed ${dir}, which skills install had created`)
       }
     }
     Skills.remember(created)
-    if (removed === 0) console.log('acdev: the skill is not installed anywhere acdev knows; name a directory with --dir')
+    if (removed === 0) console.log('acde: the skill is not installed anywhere acde knows; name a directory with --dir')
     return 0
   }
 
@@ -147,7 +147,7 @@ export class Skills {
       rows.push([what, [Skills.at(place), ...Help.words(Skills.who(place))]])
     }
     console.log(Skills.table(rows).join('\n'))
-    if (installed === 0) console.log('acdev: the skill is not installed for any agent: acdev skills install')
+    if (installed === 0) console.log('acde: the skill is not installed for any agent: acde skills install')
     return 0
   }
 

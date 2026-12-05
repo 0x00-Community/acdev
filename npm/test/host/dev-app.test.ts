@@ -16,21 +16,21 @@ const KEEP = process.env['ACDEV_HOST_KEEP'] === '1'
 
 setDefaultTimeout(60_000)
 
-const skip = skipping(!WANTED || !RUNTIME, 'host e2e: set ACDEV_HOST_E2E=1 and ACDEV_RUNTIME to a real acdev runtime (bun run test:host)')
+const skip = skipping(!WANTED || !RUNTIME, 'host e2e: set ACDEV_HOST_E2E=1 and ACDEV_RUNTIME to a real acdev-win (bun run test:host)')
 
 interface Ran {
   readonly code: number
   readonly out: string
 }
 
-describe.skipIf(skip)('acdev dev --app on the host, driven through the CLI against the real runtime', () => {
+describe.skipIf(skip)('acde dev --app on the host, driven through the CLI against the real runtime', () => {
   let project = ''
   let env: Record<string, string> = {}
   let home = ''
   let dev: ReturnType<typeof Bun.spawn> | null = null
   let driver: Acde | null = null
 
-  const acdev = async (args: string[]): Promise<Ran> => {
+  const acde = async (args: string[]): Promise<Ran> => {
     const child = Bun.spawn([process.execPath, CLI, ...args], { cwd: project, env, stdout: 'pipe', stderr: 'pipe' })
     const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
     return { code, out: stdout + stderr }
@@ -40,12 +40,12 @@ describe.skipIf(skip)('acdev dev --app on the host, driven through the CLI again
     const deadline = Date.now() + START_MS
     let last: Ran | null = null
     while (Date.now() < deadline) {
-      if (dev && dev.exitCode !== null) throw new Error(`acdev dev exited (${dev.exitCode}) before ${what}`)
-      last = await acdev(args)
+      if (dev && dev.exitCode !== null) throw new Error(`acde dev exited (${dev.exitCode}) before ${what}`)
+      last = await acde(args)
       if (done(last)) return last
       await Bun.sleep(1000)
     }
-    throw new Error(`${what} did not happen within ${START_MS / 1000} s; acdev ${args.join(' ')} last said (${last?.code}): ${last?.out}`)
+    throw new Error(`${what} did not happen within ${START_MS / 1000} s; acde ${args.join(' ')} last said (${last?.code}): ${last?.out}`)
   }
 
   beforeAll(async () => {
@@ -68,7 +68,7 @@ describe.skipIf(skip)('acdev dev --app on the host, driven through the CLI again
     dev = Bun.spawn([process.execPath, CLI, 'dev', project, '--app', 'hello-backend', '--headless', '--force'], {
       cwd: project, env, stdout: Bun.file(join(home, 'dev.out.log')), stderr: Bun.file(join(home, 'dev.err.log')),
     })
-    await until('the page to show in acdev webs', ['webs'], (ran) => ran.code === 0 && ran.out.includes('hello-backend'))
+    await until('the page to show in acde webs', ['webs'], (ran) => ran.code === 0 && ran.out.includes('hello-backend'))
     driver = await Acde.attach({ cwd: project, env })
   }, START_MS + 10_000)
 
@@ -83,20 +83,20 @@ describe.skipIf(skip)('acdev dev --app on the host, driven through the CLI again
     else cleanup()
   })
 
-  test('acdev webs lists the one page of the app', async () => {
-    const ran = await acdev(['webs'])
+  test('acde webs lists the one page of the app', async () => {
+    const ran = await acde(['webs'])
     expect(ran.code).toBe(0)
     expect(ran.out).toContain('hello-backend')
   })
 
-  test('acdev eval answers from the page', async () => {
-    const ran = await acdev(['eval', 'hello-backend', 'document.title'])
+  test('acde eval answers from the page', async () => {
+    const ran = await acde(['eval', 'hello-backend', 'document.title'])
     expect(ran.code).toBe(0)
     expect(JSON.parse(ran.out.trim())).toBe('Hello Backend')
   })
 
-  test('acdev console shows what the page logged', async () => {
-    const ran = await until('the page output in acdev console', ['console'], (read) => read.code === 0 && read.out.includes('hello ready'))
+  test('acde console shows what the page logged', async () => {
+    const ran = await until('the page output in acde console', ['console'], (read) => read.code === 0 && read.out.includes('hello ready'))
     expect(ran.out).toContain('hello ready')
   })
 
@@ -128,7 +128,7 @@ describe.skipIf(skip)('acdev dev --app on the host, driven through the CLI again
     expect(await backendPid()).not.toBe(before)
   }, START_MS + 10_000)
 
-  test('a backend crash shows in the acdev dev log and the backend comes back', async () => {
+  test('a backend crash shows in the acde dev log and the backend comes back', async () => {
     const before = await backendPid()
     await page("fetch('/api/crash').then(() => 'answered', () => 'failed')")
     await devLog('[hello-backend#backend] stopped (exit 3); starting it again')
@@ -193,8 +193,8 @@ describe.skipIf(skip)('acdev dev --app on the host, driven through the CLI again
     expect((await driver!.permissions()).pending).toEqual([])
   })
 
-  test('acdev devtools serves the page over CDP: /json/list names it and Runtime.evaluate answers from it', async () => {
-    const ran = await acdev(['devtools', 'hello-backend'])
+  test('acde devtools serves the page over CDP: /json/list names it and Runtime.evaluate answers from it', async () => {
+    const ran = await acde(['devtools', 'hello-backend'])
     expect(ran.code).toBe(0)
     const address = ran.out.split('\n').find((line) => line.startsWith('devtools://')) ?? ''
     const ws = new URL(address).searchParams.get('ws') ?? ''
@@ -222,7 +222,7 @@ describe.skipIf(skip)('acdev dev --app on the host, driven through the CLI again
     }
   })
 
-  test('acdev mcp drives the same session', async () => {
+  test('acde mcp drives the same session', async () => {
     const transport = new StdioClientTransport({ command: process.execPath, args: [CLI, 'mcp'], cwd: project, env, stderr: 'pipe' })
     const client = new Client({ name: 'acdev-host-test', version: '0.0.0' })
     await client.connect(transport)
@@ -244,7 +244,7 @@ describe.skipIf(skip)('acdev dev --app on the host, driven through the CLI again
     }
   })
 
-  test('acde:fs gives the declared documents place as a folder of acdev that stays between sessions, not the real Documents', async () => {
+  test('acde:fs gives the declared documents place as a folder of acde that stays between sessions, not the real Documents', async () => {
     const file = `acdev-host-${process.pid}-${Date.now()}.txt`
     const code = `(async () => {
       const { fs } = await import('acde:fs')
@@ -345,7 +345,7 @@ describe.skipIf(skip)('acdev dev --app on the host, driven through the CLI again
     expect(await devLog('/etc/hosts is not given out')).toContain('/etc/hosts is not given out')
   })
 
-  test('SIGTERM to acdev dev ends the runtime cleanly: the backend is stopped, and acdev dev exits 0', async () => {
+  test('SIGTERM to acde dev ends the runtime cleanly: the backend is stopped, and acde dev exits 0', async () => {
     const backend = await backendPid()
     await driver?.close()
     driver = null

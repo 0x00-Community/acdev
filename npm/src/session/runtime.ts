@@ -120,7 +120,7 @@ export class Runtime {
     if (probe.failed !== null || probe.serves) return null
     const named = fromEnv ? '; ACDEV_RUNTIME names it: point ACDEV_RUNTIME at the rebuilt target/release/acdev-win' : ''
     return {
-      problem: `${path} is an acdev runtime from before acdev-win serve (1.3)`,
+      problem: `${path} is an acdev-win from before acdev-win serve (1.3)`,
       fix: `rebuild it (cargo build --release in acdev) or reinstall${named}`,
     }
   }

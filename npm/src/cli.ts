@@ -99,9 +99,9 @@ class Cli {
   static parse(argv: readonly string[]): Args {
     const [command = '', ...rest] = argv
     const spec = Object.hasOwn(Cli.SPECS, command) ? Cli.SPECS[command]! : null
-    if (!command) throw new Error('a command (acdev --help lists them)')
-    if (!spec) throw new Error(`unknown command ${JSON.stringify(command)} (acdev --help lists the commands)`)
-    const hint = `(acdev ${command} --help)`
+    if (!command) throw new Error('a command (acde --help lists them)')
+    if (!spec) throw new Error(`unknown command ${JSON.stringify(command)} (acde --help lists the commands)`)
+    const hint = `(acde ${command} --help)`
     const flags = new Map<string, string>()
     const args: string[] = []
     let positional = false
@@ -138,7 +138,7 @@ class Cli {
   static usage(command: string): string {
     if (!command) return Help.overview(Cli.HELP, Versions.acde())
     const found = Cli.HELP.find((item) => item.name === command)
-    if (!found) throw new Error(`help: unknown command ${JSON.stringify(command)} (acdev --help lists the commands)`)
+    if (!found) throw new Error(`help: unknown command ${JSON.stringify(command)} (acde --help lists the commands)`)
     return Help.command(found)
   }
 
@@ -146,25 +146,25 @@ class Cli {
     const { API_LEVEL } = await import('./manifest/index.ts')
     const lines = [Versions.acde(), `sdk ${Versions.sdk()} (contract level ${API_LEVEL})`]
     const acdert = findRuntime().path
-    if (!acdert) return [...lines, 'acdev runtime: not found (ACDEV_RUNTIME, next to acdev, PATH)']
+    if (!acdert) return [...lines, 'acdev-win: not found (ACDEV_RUNTIME, next to acde, PATH)']
     const probe = await Runtime.level(acdert)
     const { said, failed } = probe
-    if (failed) return [...lines, `acdev runtime does not run (${failed}): ${acdert}`]
+    if (failed) return [...lines, `acdev-win does not run (${failed}): ${acdert}`]
     const old = Runtime.preServeMessage(acdert, probe, findRuntime().from === 'ACDEV_RUNTIME')
     if (old) return [...lines, `${said.split(/\r?\n/)[0]}: ${old}`]
     const named = said.split(/\r?\n/).map((line) => line.trim())
-      .find((line) => /^(?:acdev-win|acdev|acdert) \S+ \(contract level \d+[,)]/.test(line))
+      .find((line) => /^(?:acdev-win|acde|acdert) \S+ \(contract level \d+[,)]/.test(line))
     return [...lines, named ? `${named}: ${acdert}`
-      : `acdev runtime without a contract level (older, level 0): ${acdert}`]
+      : `acdev-win without a contract level (older, level 0): ${acdert}`]
   }
 
   static async main(argv: readonly string[]): Promise<number> {
     const [first = ''] = argv
     if (argv.length === 0) {
       const c = Color.palette()
-      console.log(`acdev ${Versions.acde()}: build, run and test apps for Dopame`)
-      console.log(`  ${c.name('acdev new my-app')}   then   ${c.name('cd my-app')}   then   ${c.name('acdev dev')}`)
-      console.log(`Run ${c.name('acdev --help')} for every command.`)
+      console.log(`acde ${Versions.acde()}: build, run and test apps for Dopame`)
+      console.log(`  ${c.name('acde new my-app')}   then   ${c.name('cd my-app')}   then   ${c.name('acde dev')}`)
+      console.log(`Run ${c.name('acde --help')} for every command.`)
       return 0
     }
     if (['--version', '-v', 'version'].includes(first)) {
@@ -229,7 +229,7 @@ class Cli {
       const interactive = !flags.has('yes') && process.stdin.isTTY === true && process.stdout.isTTY === true
       const confirm = interactive ? Uninstall.ask : null
       if (flags.has('data') && flags.has('keep-data'))
-        throw new Error('uninstall: --data or --keep-data, not both (acdev uninstall --help)')
+        throw new Error('uninstall: --data or --keep-data, not both (acde uninstall --help)')
       const data = flags.has('data') ? true : flags.has('keep-data') ? false : undefined
       const say = (line: string) => console.log(line)
       return await Uninstall.run(args[0], { yes: flags.has('yes'), confirm, say, ...(data !== undefined && { data }) })
@@ -264,7 +264,7 @@ class Cli {
       const dir = resolve((update ? args[1] : args[0]) ?? '.')
       if (!update && args[0] !== undefined && !existsSync(dir)) {
         throw new Error(`sdk: ${args[0]} is not a subcommand or a directory: the only subcommand is update `
-          + '(acdev sdk update [dir]); acdev sdk [dir] shows the SDK of a project')
+          + '(acde sdk update [dir]); acde sdk [dir] shows the SDK of a project')
       }
       if (update) {
         try {
@@ -278,7 +278,7 @@ class Cli {
         const file = join(dir, 'package.json')
         if (!existsSync(file)) {
           throw new Error(`sdk: no package.json in ${dir}: run it in a project directory, or pass one `
-            + '(acdev new <name> creates a project)')
+            + '(acde new <name> creates a project)')
         }
         for (const line of Sdk.show(dir, JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>))
           console.log(line)
@@ -294,23 +294,23 @@ class Cli {
     const built = await pkg.build(resolve(pkg.dir, flags.get('out') ?? '.acde'), { command })
     const what = [...built.desktops.map((id) => `desktop ${id}`), ...built.apps.map((id) => `app ${id}`)].join(', ')
     const into = pkg.project ? `built ${what} into ${Cli.shown(built.dir)}` : `ok: ${pkg.name} (${what})`
-    const done = Color.palette().ok('acdev:')
+    const done = Color.palette().ok('acde:')
     if (command === 'build') {
       console.log(`${done} ${into} (${Cli.took(started)})`)
       return 0
     }
     console.log(`${done} ${into}`)
     console.log(`${done} installed ${built.id} in ${pkg.install(built)} (${Cli.took(started)})`)
-    console.log(`acdev: ${Cli.opening(built)}`)
+    console.log(`acde: ${Cli.opening(built)}`)
     return 0
   }
 
   static opening(built: Pick<Built, 'desktops' | 'apps'>, env = process.env): string {
     const [desktop] = built.desktops
-    if (desktop && built.apps.length === 0) return `to try it: acdev dev --desktop ${desktop}`
+    if (desktop && built.apps.length === 0) return `to try it: acde dev --desktop ${desktop}`
     if (process.platform === 'linux' && (env['XDG_CURRENT_DESKTOP'] ?? '').split(':').includes('acde'))
       return 'open it from the app launcher of this Dopame session'
-    return 'to open it in the Dopame desktop: acdev dev --desktop dopame (with the Dopame desktop package installed)'
+    return 'to open it in the Dopame desktop: acde dev --desktop dopame (with the Dopame desktop package installed)'
   }
 
   static async follow(command: string, dir: string, argv: readonly string[]): Promise<number | null> {
@@ -322,7 +322,7 @@ class Cli {
       const { PackageManager } = await import('./pm.ts')
       wanted = PackageManager.of(resolve(dir)).runtime
     } catch (error) {
-      console.error(`acdev: ${Output.message(error)}: going on with ${current === 'bun' ? 'Bun' : 'Node.js'}`)
+      console.error(`acde: ${Output.message(error)}: going on with ${current === 'bun' ? 'Bun' : 'Node.js'}`)
       return null
     }
     if (wanted === current) return null
@@ -333,12 +333,12 @@ class Cli {
     }
     const needed = wanted === 'bun' ? 'Bun 1.4+' : 'Node.js 22.3+'
     const using = current === 'bun' ? 'Bun' : 'Node.js'
-    console.error(`acdev: this project runs on ${needed}, which is not on PATH: going on with ${using}`)
+    console.error(`acde: this project runs on ${needed}, which is not on PATH: going on with ${using}`)
     return null
   }
 
   static async doctor(dir: string | undefined, flags: ReadonlyMap<string, string>): Promise<number> {
-    if (flags.has('yes') && !flags.has('fix')) throw new Error('doctor: --yes is for --fix (acdev doctor --help)')
+    if (flags.has('yes') && !flags.has('fix')) throw new Error('doctor: --yes is for --fix (acde doctor --help)')
     const options = { ...(dir !== undefined && { dir }), online: flags.has('online') }
     const json = flags.has('json')
     const [{ Doctor }, { confirm: ask }] = await Promise.all([import('./doctor.ts'), import('@clack/prompts')])
@@ -360,7 +360,7 @@ class Cli {
     })
     const after = fixed.some((done) => done.result === 'fixed') ? await Doctor.run(options) : checks
     if (json) console.log(Doctor.json(after, fixed))
-    else if (after !== checks) console.log(`acdev doctor: after fixing:\n${Doctor.format(after)}`)
+    else if (after !== checks) console.log(`acde doctor: after fixing:\n${Doctor.format(after)}`)
     return Doctor.failed(after) ? 1 : 0
   }
 
@@ -394,13 +394,13 @@ class Cli {
     }
     if (given.template !== undefined) Creator.checkBackend(Creator.starter(given.template), given.backend)
     if (!interactive) {
-      if (!given.dir) throw new Error('new: a directory (or run it in a terminal to be asked) (acdev new --help)')
+      if (!given.dir) throw new Error('new: a directory (or run it in a terminal to be asked) (acde new --help)')
       const created = await Creator.create(given, false)
       Cli.report(created.pkg, AppPackage.here())
       const made = `${created.starter.label} in ${Cli.shown(created.pkg.dir)} (${Cli.took(started)})`
-      console.log(`acdev: ${made}. next: ${Creator.next(created).join(' && ')}`)
+      console.log(`acde: ${made}. next: ${Creator.next(created).join(' && ')}`)
       const width = Help.terminal()
-      console.log(['acdev: then:', ...Creator.LATER.flatMap((step) => Help.block(step, width, '    ', '  '))].join('\n'))
+      console.log(['acde: then:', ...Creator.LATER.flatMap((step) => Help.block(step, width, '    ', '  '))].join('\n'))
       return 0
     }
     const options = await Creator.ask(given)

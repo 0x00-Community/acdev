@@ -8,7 +8,7 @@ import {
 
 afterAll(cleanup)
 
-describe('acdev vm provision', () => {
+describe('acde vm provision', () => {
   test('stages acdes for its own PKGBUILD, the harness and the script', () => {
     const repo = tmp()
     mkdirSync(join(repo, 'acdes', 'packaging', 'arch'), { recursive: true })
@@ -137,7 +137,7 @@ describe('acdev vm provision', () => {
 
   test('--dopame is gone: it stops with the way to install the dopame package instead', () => {
     expect(() => provisionSources(new Map([['dopame', '/src/dopame']]))).toThrow(DOPAME_REMOVED)
-    expect(DOPAME_REMOVED).toContain('acdev vm provision --pkgs DIR')
+    expect(DOPAME_REMOVED).toContain('acde vm provision --pkgs DIR')
     expect(provisionSources(new Map([['harness', '/h'], ['pkgs', '/p']]))).toMatchObject({ harness: '/h', pkgs: '/p' })
   })
 })

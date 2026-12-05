@@ -128,10 +128,10 @@ export class E2eRun {
       }
       if (settings.trace) {
         const trace = acde.trace.write(results, name).map((f) => join(results, f))[0]
-        console.log(`acdev test: trace of ${JSON.stringify(name)}: ${trace}`)
+        console.log(`acde test: trace of ${JSON.stringify(name)}: ${trace}`)
       }
       if (video && settings.video === 'on') {
-        console.log(`acdev test: video of ${JSON.stringify(name)}: ${await E2eRun.#video(video, results)}`)
+        console.log(`acde test: video of ${JSON.stringify(name)}: ${await E2eRun.#video(video, results)}`)
       }
     } catch (error) {
       E2eRun.ownFrames(error)
@@ -164,7 +164,7 @@ export class E2eRun {
   }
 
   static async #video(video: Video, dir: string): Promise<string> {
-    const late = () => new Error(`acdev runtime did not answer within the ${E2eRun.VIDEO_MS / 1000} s left for the video`)
+    const late = () => new Error(`acdev-win did not answer within the ${E2eRun.VIDEO_MS / 1000} s left for the video`)
     try {
       await E2eRun.within(E2eRun.VIDEO_MS, () => video.stop(), late)
     } catch (failure) {
@@ -212,7 +212,7 @@ export class E2eRun {
     const kept = await Evidence.write(acde, capture, dir)
     const wrote = kept.items.map((item) => (item.ok ? item.file : `${item.file}.error.txt`))
     if (acde) wrote.push(...acde.trace.write(dir, name))
-    return `acdev test: saved ${wrote.join(', ')} in ${dir}`
+    return `acde test: saved ${wrote.join(', ')} in ${dir}`
   }
 }
 
@@ -250,12 +250,12 @@ function defineTest(add: () => Register, name: string, body: Body, options: Test
     for (let attempt = 1; ; attempt++) {
       try {
         await E2eRun.run(name, body, settings, timeout, setup, attempt === 1 ? results : `${results}.attempt-${attempt}`)
-        if (attempt > 1) console.log(`acdev test: ${quoted} passed on attempt ${attempt} of ${attempts} (flaky)`)
+        if (attempt > 1) console.log(`acde test: ${quoted} passed on attempt ${attempt} of ${attempts} (flaky)`)
         return
       } catch (error) {
         if (attempt >= attempts) throw error
         const why = (error instanceof Error ? error.message : String(error)).split('\n')[0]
-        console.log(`acdev test: ${quoted} failed on attempt ${attempt} of ${attempts}, trying again: ${why}`)
+        console.log(`acde test: ${quoted} failed on attempt ${attempt} of ${attempts}, trying again: ${why}`)
       }
     }
   }, (timeout + E2eRun.GRACE_MS) * attempts)
@@ -346,7 +346,7 @@ function soft(target: AppWindow): WindowAssertions
 function soft<T>(value: T): Matchers<T>
 function soft(target: unknown): unknown {
   const failures = E2eRun.softFailures
-  if (!failures) throw new Error('expect.soft works inside an acdev test: the failures are reported when the test ends')
+  if (!failures) throw new Error('expect.soft works inside an acde test: the failures are reported when the test ends')
   return softly(matchersOf(target), failures)
 }
 

@@ -48,7 +48,7 @@ function fake(guest: Guest) {
 const GREETER = [{ name: 'greeter' }]
 const SESSION = [{ name: 'desktop' }, { name: 'files' }]
 
-describe('acdev vm smoke', () => {
+describe('acde vm smoke', () => {
   test('passes through the login page, the login, the desktop and every page', async () => {
     const { deps } = fake({ before: GREETER, after: SESSION })
     const result = await smoke(deps)

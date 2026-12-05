@@ -7,7 +7,7 @@ const DRIVE = { readOnlyHint: false, destructiveHint: false, openWorldHint: fals
 
 export function clipboardRefusal(session: Session, system: boolean): string | null {
   if (system || session.headless || Sessions.isGuest(session)) return null
-  return `clipboard: acdev dev ${session.pid} has a window on screen, so its clipboard is the user's system clipboard; `
+  return `clipboard: acde dev ${session.pid} has a window on screen, so its clipboard is the user's system clipboard; `
     + 'ask the user, then call again with system: true (or use a session started with headless: true; the session in '
     + 'the guest, --session vm, uses the guest\'s own clipboard)'
 }

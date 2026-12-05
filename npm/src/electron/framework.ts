@@ -113,7 +113,7 @@ export class ElectronApp {
       renameSync(join(web, name), archive)
       const unpacked = join(web, `${name}.unpacked`)
       const { files } = Asar.extract(archive, join(web, name), unpacked)
-      console.log(`acdev: Electron: ${name} extracted (${files} files)`)
+      console.log(`acde: Electron: ${name} extracted (${files} files)`)
     }
     const resources = join(b.scratch, 'electron-resources')
     ElectronApp.#copyResources(b.dir, resources)

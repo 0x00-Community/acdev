@@ -112,27 +112,27 @@ export class TestRunner {
       ...(run.filtered ? [`${plural(run.filtered, 'file')} skipped (no test matches -t)`] : []),
       ...(run.unrun ? [`${plural(run.unrun, 'file')} not run (--bail)`] : []),
     ]
-    return `${(failed.length ? c.error : c.ok)('acdev test:')} ${parts.join('; ')}`
+    return `${(failed.length ? c.error : c.ok)('acde test:')} ${parts.join('; ')}`
   }
 
   static async run(options: RunnerOptions): Promise<number> {
     if (!Runtime.bun) {
-      throw new Error('acdev test needs bun (the tests run on bun test): install it from https://bun.sh, ' +
-        'then run acdev test again')
+      throw new Error('acde test needs bun (the tests run on bun test): install it from https://bun.sh, ' +
+        'then run acde test again')
     }
     const display = options.headed ? Runtime.noDisplay() : null
-    if (display) throw new Error(`${display}: run acdev test without --headed`)
+    if (display) throw new Error(`${display}: run acde test without --headed`)
     const cwd = options.cwd ?? process.cwd()
     const suites = TestRunner.suites(options.targets, cwd, options.vm === true)
     const where = (options.targets.length ? options.targets : ['.']).join(', ')
     if (!suites.length) {
-      console.log(`acdev test: no e2e tests (${TestRunner.PATTERN}) in ${where} yet; nothing to run`)
-      console.log(`acdev test: write one as e2e/app.e2e.ts (the acdev skill's testing guide: A first test)`)
+      console.log(`acde test: no e2e tests (${TestRunner.PATTERN}) in ${where} yet; nothing to run`)
+      console.log(`acde test: write one as e2e/app.e2e.ts (the acdev skill's testing guide: A first test)`)
       return 0
     }
     const picked = options.lastFailed ? TestRunner.lastFailed(suites, options) : suites
     if (!picked.length) {
-      console.log(`acdev test: --last-failed: the last run in ${where} left no failed test; nothing to run`)
+      console.log(`acde test: --last-failed: the last run in ${where} left no failed test; nothing to run`)
       return 0
     }
     const bun = process.execPath
@@ -150,7 +150,7 @@ export class TestRunner {
   }
 
   static lastFailed(suites: readonly Suite[], options: RunnerOptions): Suite[] {
-    if (options.pattern !== undefined) throw new Error('acdev test: --last-failed picks the tests itself; leave out -t')
+    if (options.pattern !== undefined) throw new Error('acde test: --last-failed picks the tests itself; leave out -t')
     return suites.flatMap((suite) => {
       const name = relative(suite.project, suite.file).split(sep).join('/')
       const tests = (LastRun.read(TestRunner.resultsOf(suite.project))?.failed ?? []).filter((f) => f.file === name).map((f) => f.test)
@@ -159,17 +159,17 @@ export class TestRunner {
   }
 
   static async #guest(options: RunnerOptions): Promise<string> {
-    if (options.desktop !== undefined || options.headed) throw new Error('acdev test --vm: the guest shows its own desktop; leave out --desktop and --headed')
+    if (options.desktop !== undefined || options.headed) throw new Error('acde test --vm: the guest shows its own desktop; leave out --desktop and --headed')
     const [{ Machine }, { guestPassword, loginGuest, LoginRefused, LOGIN_USER, prepareGuest }] = await Promise.all([
       import('../vm/machine.ts'), import('../vm/guest.ts'),
     ])
     const devd = new Machine().devd()
     await loginGuest(devd, LOGIN_USER, guestPassword()).then(console.log, (error: unknown) => {
       if (!(error instanceof LoginRefused) || error.code === 1) throw error
-      console.log(`acdev test: not logging in for you: ${error.message}`)
+      console.log(`acde test: not logging in for you: ${error.message}`)
     })
     const guest = await prepareGuest(devd, guestPassword())
-    console.log(`acdev test: in the guest as ${guest.user} (home ${guest.home}); its password is set for the lock page checks`)
+    console.log(`acde test: in the guest as ${guest.user} (home ${guest.home}); its password is set for the lock page checks`)
     return guest.home
   }
 
@@ -196,7 +196,7 @@ export class TestRunner {
     const wanted = guestHome !== null ? 1 : (options.workers ?? (options.headed || options.bail ? 1 : TestRunner.defaultWorkers()))
     const workers = Math.max(1, Math.min(suites.length, wanted))
     const parallel = workers > 1
-    if (parallel) console.log(`acdev test: ${suites.length} files, ${workers} at a time`)
+    if (parallel) console.log(`acde test: ${suites.length} files, ${workers} at a time`)
     const kept = new Set<string>()
     const failed: string[] = []
     const filtered: string[] = []
@@ -231,7 +231,7 @@ export class TestRunner {
       ]
       const shown = relative(cwd, suite.file) || suite.file
       const where = guestHome !== null ? ' (in the guest)' : settings.headless ? '' : ' (headed)'
-      const header = `acdev test: ${shown}${where}`
+      const header = `acde test: ${shown}${where}`
       if (!parallel) console.log(header)
       const marks = join(scratch, `marks-${index}.txt`)
       const env = cliEnv(bun, {
@@ -250,7 +250,7 @@ export class TestRunner {
       }
       if (pattern !== undefined && E2e.unselected(marks)) {
         filtered.push(shown)
-        console.log(`acdev test: ${shown}: no test matches -t ${JSON.stringify(pattern)}, skipped`)
+        console.log(`acde test: ${shown}: no test matches -t ${JSON.stringify(pattern)}, skipped`)
         return
       }
       ran++
@@ -275,7 +275,7 @@ export class TestRunner {
     for (const [project, tests] of lost) LastRun.write(TestRunner.resultsOf(project), tests)
     if (!ran && filtered.length) {
       const files = `${filtered.length} file${filtered.length === 1 ? '' : 's'}`
-      console.log(`acdev test: no test matches -t ${JSON.stringify(options.pattern)} in ${files}`)
+      console.log(`acde test: no test matches -t ${JSON.stringify(options.pattern)} in ${files}`)
       return 1
     }
     const unrun = suites.length - ran - filtered.length

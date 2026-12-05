@@ -28,7 +28,7 @@ function choose(asked: GraphicsAsked, facts: Partial<Omit<GlFacts, 'asked'>> = {
   return { ...chosen, said }
 }
 
-describe('acdev vm start --3d auto|venus|virgl|off', () => {
+describe('acde vm start --3d auto|venus|virgl|off', () => {
   test('auto is venus where the host has it, else virgl with the reason', () => {
     const auto = choose('auto')
     expect([auto.gl, auto.venus]).toEqual([true, { hostmem: HOSTMEM, honorGuestPat: false }])
@@ -50,7 +50,7 @@ describe('acdev vm start --3d auto|venus|virgl|off', () => {
     expect(choose('off')).toMatchObject({ gl: false, venus: null, status: '3D: off' })
     expect(() => choose('venus', {}, OLD)).toThrow('vm start: --3d venus: QEMU 8.2.2 is older than 9.2, the first with venus')
     expect(() => choose('virgl', { display: 'vnc' })).toThrow('vm start: --3d virgl: --vnc has no GL display')
-    expect(() => choose('venus', { platform: 'darwin' })).toThrow('vm start: --3d venus: acdev turns 3D on only on Linux and Windows hosts')
+    expect(() => choose('venus', { platform: 'darwin' })).toThrow('vm start: --3d venus: acde turns 3D on only on Linux and Windows hosts')
     const windows = { platform: 'win32', display: 'window' }
     expect(choose('auto', windows)).toMatchObject({
       gl: true, venus: null, status: '3D: virgl (OpenGL), no venus (Vulkan) in the guest: QEMU forwards Vulkan (venus) only on Linux hosts',
@@ -66,7 +66,7 @@ describe('acdev vm start --3d auto|venus|virgl|off', () => {
   })
 })
 
-describe('acdev vm start: venus (Vulkan) beside virgl on Linux hosts', () => {
+describe('acde vm start: venus (Vulkan) beside virgl on Linux hosts', () => {
   test('is on when QEMU, the host kernel and virglrenderer all have it, and says so', () => {
     const choice = venusChoice(READY)
     expect(choice.venus).toEqual({ hostmem: HOSTMEM, honorGuestPat: false })

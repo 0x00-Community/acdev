@@ -149,7 +149,7 @@ describe.skipIf(!NODE)('a built Unix-socket backend under node --import acde-lis
 })
 
 test.each([['bun', false], ['bun', true], ['vite', false], ['vite', true]] as const)(
-  'the %s backend build is the same file every time (dev %p), so acdev dev keeps the backend running', async (name, dev) => {
+  'the %s backend build is the same file every time (dev %p), so acde dev keeps the backend running', async (name, dev) => {
     const made = async (): Promise<string> => {
       const out = join(tmp(), 'backend')
       const bundler: Bundler = name === 'bun' ? new BunBundler() : new ViteBundler(FIXTURE)
@@ -199,7 +199,7 @@ describe.skipIf(!NODE)('the Unix-socket preload on Node.js', () => {
   })
 })
 
-describe('acdev build with Vite (as on Node.js; here ACDEV_BUNDLER=vite on bun, with acde\'s own vite)', () => {
+describe('acde build with Vite (as on Node.js; here ACDEV_BUNDLER=vite on bun, with acde\'s own vite)', () => {
   const CLI = join(import.meta.dir, '../../src/cli.ts')
   const MODULES = join(import.meta.dir, '../../node_modules')
   const PNG = Buffer.from(

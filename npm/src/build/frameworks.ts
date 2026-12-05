@@ -108,7 +108,7 @@ export class Frameworks {
   static async install(dir: string): Promise<void> {
     if (up(dir, (at) => existsSync(join(at, 'node_modules')))) return
     const pm = PackageManager.of(dir)
-    console.log(`acdev: no node_modules: ${pm.name} install`)
+    console.log(`acde: no node_modules: ${pm.name} install`)
     const env = { ...process.env, ELECTRON_SKIP_BINARY_DOWNLOAD: '1' }
     const code = await Runtime.spawn(pm.install, { cwd: dir, env, stdio: ['ignore', 'inherit', 'inherit'] }).exited
     if (code !== 0) throw new Error(`${pm.name} install failed (exit ${code})`)
@@ -116,7 +116,7 @@ export class Frameworks {
 
   static #ownBuild(pkg: Readonly<Record<string, unknown>>): boolean {
     const build = Frameworks.#scripts(pkg)['build']
-    return typeof build === 'string' && !/(^|[\s;&|(/])(acdev|acdev\.mjs|bunx acdev|npx acdev)\s/.test(`${build} `)
+    return typeof build === 'string' && !/(^|[\s;&|(/])(acde|acdev|acde-cli\.js|bunx acde|npx acde)\s/.test(`${build} `)
   }
 
   static #deps(pkg: Readonly<Record<string, unknown>>): Set<string> {

@@ -27,7 +27,7 @@ A project's config lives in `acde.config.jsonc` at its root (`acde.config.json` 
 | `capabilities` | System capabilities the app requests, such as `{ "fs": true }`; see [Capabilities](capabilities.md). Declaring one grants it; the camera, the microphone and idle detection also ask the user (see [Camera and microphone](capabilities.md#camera-and-microphone)) |
 | `optional` | Names from `capabilities` that the app can run without; the app starts where this platform lacks them, and reaches them with a dynamic `import('acde:<name>')`. See [Optional capabilities](capabilities.md#optional-capabilities) |
 | `services` | Names of the [desktop services](services.md) the app uses, e.g. `["clock"]`. The app starts only where they run |
-| `size` | Default size of the window's content area, `[width, height]` in logical pixels; defaults to `[800, 600]`. The title bar is not included. A desktop opens the window at this size; a single app run by `acdev dev` fills the host window, which opens at this size (see [Windows](window.md#size-and-title-bar)) |
+| `size` | Default size of the window's content area, `[width, height]` in logical pixels; defaults to `[800, 600]`. The title bar is not included. A desktop opens the window at this size; a single app run by `acde dev` fills the host window, which opens at this size (see [Windows](window.md#size-and-title-bar)) |
 | `frame` | Whether the window has a system title bar (`true`, the default), none (`false`), or only the window buttons over the page (`"overlay"`) |
 | `multiple` | Whether multiple windows can be open at once |
 | `mimeTypes` | File types the app can open, e.g. `["text/markdown", "image/*"]`; see [Opening apps](open.md#files-and-links) |
@@ -37,7 +37,7 @@ A project's config lives in `acde.config.jsonc` at its root (`acde.config.json` 
 | `backend` | The backend: `false` for none, or `{ "entry": "server.ts", "port": 3000 }`. Detected automatically by default; see [Backend](backend.md) |
 | `public` | Directory of static files copied as is; defaults to `public` |
 | `name` / `version` | Package name and version; taken from `package.json` by default |
-| `apiLevel` | The contract level the package is built for. Leave it out: `acdev build` writes the level of the installed SDK |
+| `apiLevel` | The contract level the package is built for. Leave it out: `acde build` writes the level of the installed SDK |
 
 ## Desktops (`"type": "desktop"`)
 
@@ -54,7 +54,7 @@ See [Desktops](desktop.md).
 ## Check
 
 ```sh
-acdev check
+acde check
 ```
 
 This checks that the id is valid, the entry file exists, the icon is a known name or an existing image, service modules exist, and the framework is recognized. It also checks the declarations against the rules of the runtime: capability names, the shared places in `fs.roots`, `optional`, `services`, and every `acde:` import in the source against what the app declares. Errors make the command exit with 1; warnings and notes are only printed.
@@ -68,6 +68,6 @@ error: src/main.js:2: app "notes": acde:windows is a shell module: only the desk
 
 A path in `fs.roots` is answered with the name to write instead: `fs.roots "~/Documents" is not a shared place: write "documents", the runtime finds that folder through the system (also when it was moved)`. An `optional` name that is not in `capabilities` is reported first, on its own: `error: app notes: optional "launch" is not in capabilities (optional lists declared capabilities that the app can run without)`. That line really names the app without quotes, unlike the ones above; match either form when you read these lines by program.
 
-`acdev check --platform windows` (or `macos`, `linux`) adds what that platform lacks: a required capability it does not have is an error, an optional one a note.
+`acde check --platform windows` (or `macos`, `linux`) adds what that platform lacks: a required capability it does not have is an error, an optional one a note.
 
 For the full field definitions, see [Reference: acde.config.jsonc](../reference/config.md).

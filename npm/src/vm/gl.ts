@@ -34,8 +34,8 @@ export interface GlChoice {
   readonly note: string | null
 }
 
-export const HEADLESS_GL = '--headless with 3D: 3D rendered off screen (egl-headless); acdev vm screenshot cannot read it (QEMU has no '
-  + 'surface for a GL scanout): use acdev screen --session vm -o FILE.png'
+export const HEADLESS_GL = '--headless with 3D: 3D rendered off screen (egl-headless); acde vm screenshot cannot read it (QEMU has no '
+  + 'surface for a GL scanout): use acde screen --session vm -o FILE.png'
 
 const OFF = (note: string): GlChoice => ({ gl: false, note })
 
@@ -44,7 +44,7 @@ export function glChoice(facts: GlFacts): GlChoice {
   if (facts.vga === 'std') return facts.asked ? OFF('--vga std (the standard VGA) has no 3D') : { gl: false, note: null }
   if (facts.display === 'none' && facts.asked !== true) return { gl: false, note: null }
   if (facts.platform !== 'linux' && facts.platform !== 'win32') {
-    return OFF(`acdev turns 3D on only on Linux and Windows hosts so far (QEMU's GL displays on ${facts.platform} are not wired up or tried)`)
+    return OFF(`acde turns 3D on only on Linux and Windows hosts so far (QEMU's GL displays on ${facts.platform} are not wired up or tried)`)
   }
   if (facts.display === 'vnc') return OFF('--vnc has no GL display')
   if (facts.display === 'viewer') return OFF('--viewer (acdevtool view) shows no GL scanouts')
@@ -180,7 +180,7 @@ export function firstLine(log: string, pattern: RegExp): string {
 
 export function lesserGraphics(asked: GraphicsAsked, options: Graphical, log: string): { graphics: Required<Graphical>; status: string } | null {
   if (asked !== 'auto' || !options.gl || !GL_FAILED.test(log)) return null
-  const status = `3D: off: QEMU did not start 3D (${firstLine(log, GL_FAILED)}), so acdev started it again without 3D (--3d off)`
+  const status = `3D: off: QEMU did not start 3D (${firstLine(log, GL_FAILED)}), so acde started it again without 3D (--3d off)`
   return { graphics: { gl: false, venus: null }, status }
 }
 
@@ -225,5 +225,5 @@ export function noteGraphics(run: string, options: Graphical, status: string): v
 export function notedGraphics(run: string): { readonly graphics: string; readonly status: string } {
   const file = join(run, 'gl')
   const [graphics = 'off', status = ''] = existsSync(file) ? readFileSync(file, 'utf8').split('\n') : []
-  return { graphics, status: status || '3D: unknown (the guest was started by an older acdev)' }
+  return { graphics, status: status || '3D: unknown (the guest was started by an older acde)' }
 }

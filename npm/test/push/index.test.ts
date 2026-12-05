@@ -42,7 +42,7 @@ class FakeGuest implements Guest {
   }
 }
 
-describe('acdev push', () => {
+describe('acde push', () => {
   test('stamps each file by size and time, and sends only what changed', () => {
     const dir = tmp()
     files(dir)

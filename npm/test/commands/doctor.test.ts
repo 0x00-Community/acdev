@@ -38,19 +38,19 @@ function fixAfter(out: string, title: string): string {
   return at >= 0 && lines[at + 1]?.startsWith('       fix: ') ? lines[at + 1]!.slice('       fix: '.length) : ''
 }
 
-describe('acdev doctor', () => {
+describe('acde doctor', () => {
   test('no acdert: an error that says where it looked and how to get one; the checks that need it are skipped', async () => {
     const s = standIn()
     const ran = await doctor([], s.project, { ...s.env, ACDEV_RUNTIME: '', PATH: NO_ACDERT })
     expect(ran.code).toBe(1)
     expect(line(ran.stdout, 'runtime')).toBe(
-      'error  runtime: acdev dev needs the Dopame runtime (libexec/acdev-win of an install) and found none: ' +
+      'error  runtime: acde dev needs the Dopame runtime (libexec/acdev-win of an install) and found none: ' +
       'set ACDEV_RUNTIME to the runtime binary (target/release/acdev-win of an acdev checkout)',
     )
     expect(fixAfter(ran.stdout, 'runtime')).toContain('set ACDEV_RUNTIME to its target/release/acdev-win')
     expect(line(ran.stdout, 'contract level')).toBe('skip   contract level: needs an acdev-win that runs')
     expect(line(ran.stdout, 'runtime check')).toBe('skip   runtime check: needs an acdev-win that runs')
-    expect(ran.stdout.trim().split('\n').at(-1)).toMatch(/^acdev doctor: 1 error, \d+ warnings?$/)
+    expect(ran.stdout.trim().split('\n').at(-1)).toMatch(/^acde doctor: 1 error, \d+ warnings?$/)
   }, 60_000)
 
   test('ACDEV_RUNTIME that is not there, or that does not run, is an error with the reason', async () => {
@@ -70,7 +70,7 @@ describe('acdev doctor', () => {
       'acdert: error while loading shared libraries: libgbm.so.1',
     )
     expect(fixAfter(ran.stdout, 'runtime'))
-      .toBe('install the system library named above, which acdev runtime links against')
+      .toBe('install the system library named above, which acdev-win links against')
   }, 60_000)
 
   test('a working acdert: found, its contract level, and the checks it runs on itself', async () => {
@@ -79,10 +79,10 @@ describe('acdev doctor', () => {
     expect(line(ran.stdout, 'runtime'))
       .toBe(`ok     runtime: acdev-win 0.0.0 (contract level ${API_LEVEL}, min level 1, protocol 1, target fake) at ${s.env['ACDEV_RUNTIME']} (from ACDEV_RUNTIME)`)
     expect(line(ran.stdout, 'contract level')).toBe(`ok     contract level: level ${API_LEVEL} and protocol 1 on both sides `
-      + `(acdev-win 0.0.0, given by ACDEV_RUNTIME, acdev ${Versions.acde()}, SDK ${Versions.sdk()})`)
+      + `(acdev-win 0.0.0, given by ACDEV_RUNTIME, acde ${Versions.acde()}, SDK ${Versions.sdk()})`)
     expect(line(ran.stdout, 'gpu')).toBe('ok     gpu: Fake GPU (Metal, integrated GPU): acdev-win serve started on it')
-    expect(line(ran.stdout, 'project')).toBe('ok     project: alpha, app (acde.config.jsonc): acdev check finds nothing wrong')
-    expect(line(ran.stdout, 'acdev dev sessions')).toBe('ok     acdev dev sessions: none running')
+    expect(line(ran.stdout, 'project')).toBe('ok     project: alpha, app (acde.config.jsonc): acde check finds nothing wrong')
+    expect(line(ran.stdout, 'acde dev sessions')).toBe('ok     acde dev sessions: none running')
     expect(ran.code).toBe(0)
   }, 60_000)
 
@@ -108,8 +108,8 @@ describe('acdev doctor', () => {
     const s = standIn()
     const ran = await doctor([], s.project, { ...s.env, FAKE_ACDERT_OLD: '1.3.0' })
     expect(ran.code).toBe(1)
-    expect(line(ran.stdout, 'runtime')).toBe(`error  runtime: acdev 1.3.0 (contract level ${API_LEVEL}) at ${s.env['ACDEV_RUNTIME']} `
-      + `(from ACDEV_RUNTIME): ${s.env['ACDEV_RUNTIME']} is an acdev runtime from before acdev-win serve (1.3)`)
+    expect(line(ran.stdout, 'runtime')).toBe(`error  runtime: acde 1.3.0 (contract level ${API_LEVEL}) at ${s.env['ACDEV_RUNTIME']} `
+      + `(from ACDEV_RUNTIME): ${s.env['ACDEV_RUNTIME']} is an acdev-win from before acdev-win serve (1.3)`)
     expect(fixAfter(ran.stdout, 'runtime')).toBe('rebuild it (cargo build --release in acdev) or reinstall; ACDEV_RUNTIME names it: '
       + 'point ACDEV_RUNTIME at the rebuilt target/release/acdev-win')
     expect(line(ran.stdout, 'contract level')).toBe('skip   contract level: needs an acdev-win that runs')
@@ -122,18 +122,18 @@ describe('acdev doctor', () => {
     const s = standIn()
     const ran = await doctor([], s.project, { ...s.env, FAKE_ACDERT_PROTOCOL: '2' })
     expect(ran.code).toBe(1)
-    expect(line(ran.stdout, 'contract level')).toBe(`error  contract level: acdev ${Versions.acde()} speaks protocol 1 with acdev-win, `
+    expect(line(ran.stdout, 'contract level')).toBe(`error  contract level: acde ${Versions.acde()} speaks protocol 1 with acdev-win, `
       + 'but acdev-win 0.0.0 speaks 2')
   }, 60_000)
 
-  test('a runtime of another contract level is an error: acdev dev would refuse it', async () => {
+  test('a runtime of another contract level is an error: acde dev would refuse it', async () => {
     const s = standIn()
     const other = API_LEVEL + 1
     const ran = await doctor([], s.project, { ...s.env, FAKE_ACDERT_LEVEL: String(other) })
     expect(ran.code).toBe(1)
     expect(line(ran.stdout, 'contract level')).toBe(
-      `error  contract level: acdev builds level ${API_LEVEL} apps, but acdev-win 0.0.0 runs level ${other}: ` +
-      'acdev dev refuses to start it',
+      `error  contract level: acde builds level ${API_LEVEL} apps, but acdev-win 0.0.0 runs level ${other}: ` +
+      'acde dev refuses to start it',
     )
   }, 60_000)
 
@@ -143,7 +143,7 @@ describe('acdev doctor', () => {
     expect(ran.code).toBe(1)
     const report = JSON.parse(ran.stdout) as { ok: boolean; checks: Check[] }
     expect(report.ok).toBe(false)
-    const ids = ['acdev', 'runtime.binary', 'contract', 'runtime.gpu', 'project']
+    const ids = ['acde', 'runtime.binary', 'contract', 'runtime.gpu', 'project']
     expect(report.checks.map((check) => check.id)).toEqual(expect.arrayContaining(ids))
     expect(report.checks.find((check) => check.id === 'runtime.gpu')).toEqual({
       id: 'runtime.gpu', title: 'gpu', status: 'error', summary: 'no usable Metal driver was found',
@@ -151,7 +151,7 @@ describe('acdev doctor', () => {
     })
   }, 60_000)
 
-  test('the project: acdev check findings, a directory that is not a project, dependencies that are not installed', async () => {
+  test('the project: acde check findings, a directory that is not a project, dependencies that are not installed', async () => {
     const s = standIn()
     const named = await doctor([tmp()], s.project, s.env)
     expect(named.code).toBe(1)
@@ -163,7 +163,7 @@ describe('acdev doctor', () => {
       + 'acde project, or leave it out to check this machine only')
     const here = await doctor([], tmp(), s.env)
     expect(line(here.stdout, 'project')).toMatch(
-      /^skip {3}project: no acde project in .*: run acdev doctor in a project, or pass its directory, to check it too$/)
+      /^skip {3}project: no acde project in .*: run acde doctor in a project, or pass its directory, to check it too$/)
     const bad = join(tmp(), 'bad')
     mkdirSync(bad)
     writeFileSync(join(bad, 'acde.config.jsonc'), JSON.stringify({ type: 'app', id: 'Not An Id' }))
@@ -171,7 +171,7 @@ describe('acdev doctor', () => {
     const wrong = await doctor([bad], s.project, s.env)
     expect(wrong.code).toBe(1)
     expect(line(wrong.stdout, 'project')).toMatch(/^error  project: /)
-    expect(fixAfter(wrong.stdout, 'project')).toBe('acdev check lists them')
+    expect(fixAfter(wrong.stdout, 'project')).toBe('acde check lists them')
     writeFileSync(join(s.project, 'package.json'), JSON.stringify({ name: 'alpha', packageManager: 'bun@1.4.4', dependencies: { 'left-pad': '1.3.0' } }))
     const deps = await doctor([], s.project, s.env)
     expect(line(deps.stdout, 'dependencies')).toBe('warn   dependencies: not installed: left-pad')
@@ -182,18 +182,18 @@ describe('acdev doctor', () => {
     expect(line(hoisted.stdout, 'dependencies')).toMatch(/^ok     dependencies: installed with bun \(runs on Bun /)
   }, 60_000)
 
-  test('an older SDK: one line, under dependencies, with acdev sdk update as the fix', async () => {
+  test('an older SDK: one line, under dependencies, with acde sdk update as the fix', async () => {
     const s = standIn()
     const old = 'https://pkgs.example.test/acdert/0.0.1/acde-api-0.0.1.tar.gz'
     const sdkLines = (out: string) => out.split('\n').filter((text) => text.includes('@acde/api'))
-    const said = `warn   dependencies: @acde/api: the project has 0.0.1; this acdev pairs with ${Versions.sdk()} `
+    const said = `warn   dependencies: @acde/api: the project has 0.0.1; this acde pairs with ${Versions.sdk()} `
     writeFileSync(join(s.project, 'package.json'), JSON.stringify({
       name: 'alpha', packageManager: 'bun@1.4.4', devDependencies: { '@acde/api': old },
     }))
     const missing = await doctor([], s.project, s.env)
     expect(sdkLines(missing.stdout)).toHaveLength(1)
     expect(sdkLines(missing.stdout)[0]).toStartWith(said)
-    expect(fixAfter(missing.stdout, 'dependencies')).toBe('run acdev sdk update')
+    expect(fixAfter(missing.stdout, 'dependencies')).toBe('run acde sdk update')
     expect(line(missing.stdout, 'project')).toMatch(/^ok     project: /)
     const installed = join(dirname(s.project), 'node_modules', '@acde', 'api')
     mkdirSync(installed, { recursive: true })
@@ -201,17 +201,17 @@ describe('acdev doctor', () => {
     const stale = await doctor([], s.project, s.env)
     expect(sdkLines(stale.stdout)).toHaveLength(1)
     expect(line(stale.stdout, 'dependencies')).toStartWith(said)
-    expect(fixAfter(stale.stdout, 'dependencies')).toBe('run acdev sdk update')
-    expect(stale.stdout).not.toContain('acdev check lists them')
+    expect(fixAfter(stale.stdout, 'dependencies')).toBe('run acde sdk update')
+    expect(stale.stdout).not.toContain('acde check lists them')
     const elsewhere = await doctor([s.project], tmp(), s.env)
     expect(sdkLines(elsewhere.stdout)).toHaveLength(1)
-    expect(fixAfter(elsewhere.stdout, 'dependencies')).toBe(`run acdev sdk update ${realpathSync(s.project)}`)
+    expect(fixAfter(elsewhere.stdout, 'dependencies')).toBe(`run acde sdk update ${realpathSync(s.project)}`)
     const below = await doctor(['alpha'], dirname(s.project), s.env)
     expect(sdkLines(below.stdout)).toHaveLength(1)
-    expect(fixAfter(below.stdout, 'dependencies')).toBe('run acdev sdk update alpha')
-    expect(fixAfter((await doctor(['.'], s.project, s.env)).stdout, 'dependencies')).toBe('run acdev sdk update')
+    expect(fixAfter(below.stdout, 'dependencies')).toBe('run acde sdk update alpha')
+    expect(fixAfter((await doctor(['.'], s.project, s.env)).stdout, 'dependencies')).toBe('run acde sdk update')
     mkdirSync(join(s.root, 'my app'))
-    expect(Doctor.sdkFix(join(s.root, 'my app'), true, s.root)).toBe('run acdev sdk update "my app"')
+    expect(Doctor.sdkFix(join(s.root, 'my app'), true, s.root)).toBe('run acde sdk update "my app"')
   }, 60_000)
 
   test('a package.json above the project that is not JSON: findings that name it, not a crash', async () => {
@@ -220,19 +220,19 @@ describe('acdev doctor', () => {
     writeFileSync(join(s.project, 'package.json'), JSON.stringify({ name: 'alpha' }))
     const ran = await doctor([], s.project, s.env)
     expect(ran.code).toBe(1)
-    expect(ran.stderr).not.toMatch(/^acdev: /m)
+    expect(ran.stderr).not.toMatch(/^acde: /m)
     expect(line(ran.stdout, 'project')).toMatch(/^ok     project: alpha/)
     expect(line(ran.stdout, 'dependencies')).toMatch(new RegExp('^error {2}dependencies: \\S+package\\.json is not valid JSON \\(.+\\): '
-      + 'acdev reads it to tell which package manager the project uses$'))
+      + 'acde reads it to tell which package manager the project uses$'))
     expect(fixAfter(ran.stdout, 'dependencies')).toBe('make that package.json valid JSON')
-    expect(ran.stdout).toContain('acdev doctor: ')
+    expect(ran.stdout).toContain('acde doctor: ')
     const checked = await collect([process.execPath, CLI, 'check'], { cwd: s.project, env: env(s.env) })
     expect(checked.code).toBe(0)
     const sdk = await collect([process.execPath, CLI, 'sdk'], { cwd: s.project, env: env(s.env) })
-    expect([sdk.code, sdk.stdout.trim().split('\n').at(-1)]).toEqual([0, 'run acdev sdk update to add it'])
+    expect([sdk.code, sdk.stdout.trim().split('\n').at(-1)]).toEqual([0, 'run acde sdk update to add it'])
   }, 60_000)
 
-  test('an app that waits for approval in a running acdev dev: a warning that names it', async () => {
+  test('an app that waits for approval in a running acde dev: a warning that names it', async () => {
     const s = standIn()
     const dev = Bun.spawn([process.execPath, CLI, 'dev'], {
       cwd: s.project, env: env({ ...s.env, FAKE_ACDERT_WAITS: '1' }), stdout: 'ignore', stderr: 'ignore',
@@ -241,28 +241,28 @@ describe('acdev doctor', () => {
       const dir = Sessions.dir(env(s.env))
       for (let i = 0; i < 200 && Sessions.list(dir).length === 0; i++) await sleep(50)
       const ran = await doctor([], s.project, s.env)
-      expect(line(ran.stdout, 'acdev dev sessions')).toMatch(/^ok {5}acdev dev sessions: 1 running: /)
+      expect(line(ran.stdout, 'acde dev sessions')).toMatch(/^ok {5}acde dev sessions: 1 running: /)
       expect(line(ran.stdout, 'approval')).toBe(
-        `warn   approval: alpha waits for approval of camera in acdev dev ${dev.pid}, so its getUserMedia waits until the prompt is answered`,
+        `warn   approval: alpha waits for approval of camera in acde dev ${dev.pid}, so its getUserMedia waits until the prompt is answered`,
       )
-      expect(fixAfter(ran.stdout, 'approval')).toBe('acdev allow (or acdev deny): approving is the user\'s decision')
+      expect(fixAfter(ran.stdout, 'approval')).toBe('acde allow (or acde deny): approving is the user\'s decision')
     } finally {
       dev.kill()
       await dev.exited
     }
   }, 60_000)
 
-  test('acdev dev: an acdert that exits before it is ready points at acdev doctor', async () => {
+  test('acde dev: an acdert that exits before it is ready points at acde doctor', async () => {
     const s = standIn()
     const ran = await collect([process.execPath, CLI, 'dev'], { cwd: s.project, env: env({ ...s.env, FAKE_ACDERT_FAILS: '1' }) })
     expect(ran.code).toBe(1)
     expect(ran.stderr).toContain('web layer unavailable: fake acdert has no GPU')
-    expect(ran.stderr).toContain('acdev: acdev-win exited (1) before it was ready; ' +
-      'acdev doctor checks the runtime, the GPU and this setup')
-    expect(ran.stderr).toContain(`acdev: ${DevSession.WINDOW_HINT}`)
+    expect(ran.stderr).toContain('acde: acdev-win exited (1) before it was ready; ' +
+      'acde doctor checks the runtime, the GPU and this setup')
+    expect(ran.stderr).toContain(`acde: ${DevSession.WINDOW_HINT}`)
   }, 60_000)
 
-  test('acdev dev and acdev test --headed without a display (Linux) stop at once and point at headless', async () => {
+  test('acde dev and acde test --headed without a display (Linux) stop at once and point at headless', async () => {
     const s = standIn()
     const bare = env(s.env)
     delete bare['WAYLAND_DISPLAY']
@@ -274,10 +274,10 @@ describe('acdev doctor', () => {
     if (process.platform !== 'linux') return
     const dev = await collect([process.execPath, CLI, 'dev'], { cwd: s.project, env: bare })
     expect([dev.code, dev.stderr.trim()])
-      .toEqual([1, 'acdev: no display here (no WAYLAND_DISPLAY or DISPLAY): run acdev dev --headless'])
+      .toEqual([1, 'acde: no display here (no WAYLAND_DISPLAY or DISPLAY): run acde dev --headless'])
     const headed = await collect([process.execPath, CLI, 'test', '--headed'], { cwd: s.project, env: bare })
     expect([headed.code, headed.stderr.trim()])
-      .toEqual([1, 'acdev: no display here (no WAYLAND_DISPLAY or DISPLAY): run acdev test without --headed'])
+      .toEqual([1, 'acde: no display here (no WAYLAND_DISPLAY or DISPLAY): run acde test without --headed'])
   }, 60_000)
 
   test('an npm install: the @dopame/acdev wrapper on PATH runs this platform package', () => {
@@ -296,28 +296,28 @@ describe('acdev doctor', () => {
 
   test('format: one line per check, a fix under it, a last line that counts', () => {
     const checks: Check[] = [
-      Doctor.ok('acdev', 'acdev', '0.0.9'),
-      Doctor.warn('skill', 'agent skill', 'not installed', 'acdev skills install'),
+      Doctor.ok('acde', 'acde', '0.0.9'),
+      Doctor.warn('skill', 'agent skill', 'not installed', 'acde skills install'),
       Doctor.error('acdert', 'acdert', 'not found', 'run the installer again'),
       Doctor.skip('contract', 'contract level', 'needs an acdert that runs'),
     ]
     expect(Doctor.format(checks, Color.palette(false))).toBe([
-      'ok     acdev: 0.0.9',
+      'ok     acde: 0.0.9',
       'warn   agent skill: not installed',
-      '       fix: acdev skills install',
+      '       fix: acde skills install',
       'error  acdert: not found',
       '       fix: run the installer again',
       'skip   contract level: needs an acdert that runs',
-      'acdev doctor: 1 error, 1 warning',
+      'acde doctor: 1 error, 1 warning',
     ].join('\n'))
     const coloured = Doctor.format(checks, Color.palette(true)).split('\n')
-    expect(coloured[0]).toBe('\x1b[32mok    \x1b[39m acdev: 0.0.9')
+    expect(coloured[0]).toBe('\x1b[32mok    \x1b[39m acde: 0.0.9')
     expect(coloured[1]).toBe('\x1b[33mwarn  \x1b[39m agent skill: not installed')
     expect(coloured[3]).toStartWith('\x1b[1;31merror \x1b[22;39m acdert')
     expect(coloured[5]).toStartWith('\x1b[2mskip  \x1b[22m contract')
     expect(Doctor.format([checks[0]!], Color.palette(false)))
-      .toBe('ok     acdev: 0.0.9\nacdev doctor: everything acdev needs is here')
-    expect(Doctor.format(checks.slice(0, 2)).split('\n').at(-1)).toBe('acdev doctor: no errors, 1 warning')
+      .toBe('ok     acde: 0.0.9\nacde doctor: everything acde needs is here')
+    expect(Doctor.format(checks.slice(0, 2)).split('\n').at(-1)).toBe('acde doctor: no errors, 1 warning')
     expect(Doctor.failed(checks)).toBe(true)
     expect(Doctor.failed(checks.slice(0, 2))).toBe(false)
   })
@@ -327,7 +327,7 @@ describe('acdev doctor', () => {
     const display = 'neither WAYLAND_DISPLAY nor DISPLAY is set, so acdert app and acdert desktop cannot open a host '
       + 'window here: they would try to start a session on the screen (DRM) instead'
     const checks = [
-      Doctor.warn('display', 'display', display, 'run acdev dev --headless, or run it inside a graphical session'),
+      Doctor.warn('display', 'display', display, 'run acde dev --headless, or run it inside a graphical session'),
       Doctor.ok('acdert', 'acdert', `acdert 0.0.9 (contract level 1) at ${home}/bin/acdert (installed next to acde)`),
     ]
     const lines = Doctor.format(checks, Color.palette(false), 60).split('\n')
@@ -336,7 +336,7 @@ describe('acdev doctor', () => {
       '       so acdert app and acdert desktop cannot open a host',
       '       window here: they would try to start a session on the',
       '       screen (DRM) instead',
-      '       fix: run acdev dev --headless, or run it inside a graphical session',
+      '       fix: run acde dev --headless, or run it inside a graphical session',
     ])
     expect(lines).toContain(`       ${home}/bin/acdert (installed`)
     const prose = lines.filter((l) => !l.includes(home) && !l.includes('fix:'))
@@ -347,16 +347,16 @@ describe('acdev doctor', () => {
     'so a path or command in a summary or fix copies whole', () => {
     const home = '/Users/Jane Doe/Library/Application Support/acde'
     const checks = [
-      Doctor.warn('path', 'PATH', `acdev on PATH is another one (/usr/local/bin/acdev), not this one (${home})`,
+      Doctor.warn('path', 'PATH', `acde on PATH is another one (/usr/local/bin/acdev), not this one (${home})`,
         `add ${home}/bin to PATH (the installer does that unless it is told not to)`),
-      Doctor.warn('latest', 'latest release', 'acdev 0.0.10 is out; this is 0.0.9', Doctor.installer({})),
+      Doctor.warn('latest', 'latest release', 'acde 0.0.10 is out; this is 0.0.9', Doctor.installer({})),
     ]
     expect(Doctor.format(checks, Color.palette(false), null).split('\n')).toEqual([
-      `warn   PATH: acdev on PATH is another one (/usr/local/bin/acdev), not this one (${home})`,
+      `warn   PATH: acde on PATH is another one (/usr/local/bin/acdev), not this one (${home})`,
       `       fix: add ${home}/bin to PATH (the installer does that unless it is told not to)`,
-      'warn   latest release: acdev 0.0.10 is out; this is 0.0.9',
+      'warn   latest release: acde 0.0.10 is out; this is 0.0.9',
       `       fix: ${Doctor.installer({})}`,
-      'acdev doctor: no errors, 2 warnings',
+      'acde doctor: no errors, 2 warnings',
     ])
   })
 
@@ -373,8 +373,8 @@ describe('acdev doctor', () => {
   })
 })
 
-describe('acdev doctor --fix', () => {
-  const SKILL = 'install the acdev skill for the coding agents found here (acdev skills install)'
+describe('acde doctor --fix', () => {
+  const SKILL = 'install the acdev skill for the coding agents found here (acde skills install)'
 
   test('fixes the skill and .acde/ in .gitignore without asking, then checks again', async () => {
     const s = standIn()
@@ -386,7 +386,7 @@ describe('acdev doctor --fix', () => {
     expect(ran.stdout).toContain(`fixing: ${SKILL}\n`)
     expect(ran.stdout).toContain(`fixed: ${SKILL}\n`)
     expect(existsSync(join(vars['HOME']!, '.agents', 'skills', 'acdev', 'SKILL.md'))).toBe(true)
-    const after = ran.stdout.slice(ran.stdout.indexOf('acdev doctor: after fixing:\n'))
+    const after = ran.stdout.slice(ran.stdout.indexOf('acde doctor: after fixing:\n'))
     expect(after).toMatch(/\nok     agent skill: current in /)
     if (git.status === 0) {
       expect(ran.stdout).toContain(`added .acde/ to ${join(s.project, '.gitignore')}\n`)
@@ -395,7 +395,7 @@ describe('acdev doctor --fix', () => {
     }
     expect(ran.code).toBe(0)
     const again = await doctor(['--fix'], s.project, vars)
-    expect(again.stdout).toContain('acdev doctor: nothing here it can fix; the fix lines say what to do')
+    expect(again.stdout).toContain('acde doctor: nothing here it can fix; the fix lines say what to do')
     expect(again.stdout).not.toContain('after fixing')
   }, 120_000)
 
@@ -416,7 +416,7 @@ describe('acdev doctor --fix', () => {
     expect(line(yes.stdout.slice(yes.stdout.indexOf('after fixing')), 'dependencies')).toMatch(/^ok     dependencies: installed with bun/)
     const refused = await doctor(['--yes'], s.project, vars)
     expect(refused.code).toBe(1)
-    expect(refused.stderr).toBe('acdev: doctor: --yes is for --fix (acdev doctor --help)\n')
+    expect(refused.stderr).toBe('acde: doctor: --yes is for --fix (acde doctor --help)\n')
   }, 120_000)
 
   test('a sessions directory that is not a directory is made again', async () => {
@@ -426,11 +426,11 @@ describe('acdev doctor --fix', () => {
     writeFileSync(dir, 'not a directory')
     const broken = await doctor([], s.project, vars)
     expect(broken.code).toBe(1)
-    expect(line(broken.stdout, 'acdev dev sessions')).toBe(`error  acdev dev sessions: ${dir} is not a plain directory; remove it and run again`)
+    expect(line(broken.stdout, 'acde dev sessions')).toBe(`error  acde dev sessions: ${dir} is not a plain directory; remove it and run again`)
     const ran = await doctor(['--fix'], s.project, vars)
     expect(ran.stdout).toContain(`made ${dir} again\n`)
     expect(statSync(dir).isDirectory()).toBe(true)
-    expect(line(ran.stdout.slice(ran.stdout.indexOf('after fixing')), 'acdev dev sessions')).toBe('ok     acdev dev sessions: none running')
+    expect(line(ran.stdout.slice(ran.stdout.indexOf('after fixing')), 'acde dev sessions')).toBe('ok     acde dev sessions: none running')
     expect(ran.code).toBe(0)
   }, 120_000)
 
@@ -472,6 +472,6 @@ describe('acdev doctor --fix', () => {
     const none: string[] = []
     expect(await Doctor.fix([checks[4]!], { yes: true, output: 'capture', say: (text) => none.push(text), confirm: null, allowing: '' }))
       .toEqual([])
-    expect(none).toEqual(['acdev doctor: nothing here it can fix; the fix lines say what to do'])
+    expect(none).toEqual(['acde doctor: nothing here it can fix; the fix lines say what to do'])
   })
 })

@@ -1,6 +1,6 @@
 # Testing
 
-`acdev test` tests your app in the real runtime: each test gets a fresh, isolated `acdev dev` session, and a Playwright-like API finds elements, clicks, types, asserts, and compares screenshots. Requires Bun, even when the project itself runs on Node.js.
+`acde test` tests your app in the real runtime: each test gets a fresh, isolated `acde dev` session, and a Playwright-like API finds elements, clicks, types, asserts, and compares screenshots. Requires Bun, even when the project itself runs on Node.js.
 
 ## A first test
 
@@ -22,10 +22,10 @@ test('starts empty again', async ({ app }) => {
 ```
 
 ```sh
-acdev test
+acde test
 ```
 
-Plain `bun test` does not match `*.e2e.*`, so unit tests and end-to-end tests stay out of each other's way. `acdev test` resolves `acde/test` and `acde/driver` to the acdev that is running it, so the project does not need to install anything.
+Plain `bun test` does not match `*.e2e.*`, so unit tests and end-to-end tests stay out of each other's way. `acde test` resolves `acde/test` and `acde/driver` to the acde that is running it, so the project does not need to install anything.
 
 ## Fixtures
 
@@ -48,7 +48,7 @@ Each test gets:
 
 Builds go into `.acde/test`, results into `.acde/test-results`.
 
-A test's session does not count as the project's `acdev dev`: an `acdev dev` you run on the same project while tests run starts and keeps running, and commands such as `acdev eval` and the MCP tools use yours, never a test's (only `--session <pid>` reaches a test's session).
+A test's session does not count as the project's `acde dev`: an `acde dev` you run on the same project while tests run starts and keeps running, and commands such as `acde eval` and the MCP tools use yours, never a test's (only `--session <pid>` reaches a test's session).
 
 ## Locators
 
@@ -176,7 +176,7 @@ await expect(app.getByRole('textbox')).toHaveScreenshot('field', { maxDiffPixels
 - Baselines live next to the test file in `__screenshots__/<file name>/<name>-<platform>.png`. If there is no baseline, one is written; if the `CI` environment variable is set, that is an error instead.
 - Screenshots are taken until two in a row are identical, and only then compared; on a mismatch, it keeps retaking until the timeout.
 - On failure, three images, `-actual`, `-expected`, and `-diff`, are written to the results directory.
-- `acdev test -u` rewrites the baselines.
+- `acde test -u` rewrites the baselines.
 - Options: `maxDiffPixels`, `maxDiffPixelRatio`, `threshold` (default 0.2), `mask`, `timeout`.
 
 ## Network, file pickers, clipboard
@@ -205,7 +205,7 @@ await acde.emulate({ colorScheme: 'dark' })
 await acde.setClipboard('hello')
 ```
 
-Tests run headless unless `acdev test --headed`, and a headless session shows no picker dialog: a picker the page opens without an answer fails and the page sees it as cancelled. So call `chooseFolder`, `chooseFiles` or `chooseSaveFile` before the action that opens the picker; each answer serves the next picker of its kind. `chooseButton(index, checked?)` (or `null` to cancel) answers the next message box the runtime shows for the app's backend (an Electron app's `dialog.showMessageBox`).
+Tests run headless unless `acde test --headed`, and a headless session shows no picker dialog: a picker the page opens without an answer fails and the page sees it as cancelled. So call `chooseFolder`, `chooseFiles` or `chooseSaveFile` before the action that opens the picker; each answer serves the next picker of its kind. `chooseButton(index, checked?)` (or `null` to cancel) answers the next message box the runtime shows for the app's backend (an Electron app's `dialog.showMessageBox`).
 
 To check a style or a box, evaluate in the page: `await app.locator('h1').evaluate((element) => getComputedStyle(element).color)`, or `getBoundingClientRect()` as in [Actions](#actions).
 
@@ -225,7 +225,7 @@ await app.clock.setSystemTime('2030-06-01')                  // moves Date only
 
 Times are milliseconds since 1970, a `Date` or a date string; durations are milliseconds, `"mm:ss"` or `"hh:mm:ss"`. An installed clock stays until the page reloads. CSS animations and transitions keep running on real time.
 
-acdev runtime has no dialog for the user to click: an `alert` is drawn in the window, `confirm` answers false and `prompt` null. A test answers the next one in advance:
+acdev-win has no dialog for the user to click: an `alert` is drawn in the window, `confirm` answers false and `prompt` null. A test answers the next one in advance:
 
 ```ts
 await app.answerDialog({ accept: true })              // the next confirm answers true
@@ -271,7 +271,7 @@ test('records once the user allows the microphone', async ({ app, acde }) => {
 
 `acde.allow()` and `acde.deny()` wait for a matching prompt (`{ app, capability }`, both optional) and answer it; `acde.permissions()` lists what waits and what was decided; `acde.revoke(app, capability)` takes a decision back. To test how the app behaves when the user says no, `deny` the prompt: `getUserMedia()` then rejects with `NotAllowedError`.
 
-`acde.action(app, action, args?, { update?, signal? })` calls an action the app declares, as `acdev action` does, and returns the answer: `{ ok: true, output }` or `{ error: { code, message } }`, with `approved: false` in a session on this machine and `untrusted: true` in the guest. `update` gets `{ kind: 'pending' }` and `{ kind: 'progress', done, text? }`; aborting `signal` cancels the action.
+`acde.action(app, action, args?, { update?, signal? })` calls an action the app declares, as `acde action` does, and returns the answer: `{ ok: true, output }` or `{ error: { code, message } }`, with `approved: false` in a session on this machine and `untrusted: true` in the guest. `update` gets `{ kind: 'pending' }` and `{ kind: 'progress', done, text? }`; aborting `signal` cancels the action.
 
 ```ts
 const answer = await acde.action('notes', 'export', { format: 'md' })
@@ -280,19 +280,19 @@ expect(answer).toMatchObject({ ok: true, output: { path: expect.stringMatching(/
 
 ## Failures
 
-Each run of `acdev test` gets its own folder `.acde/test-results/<UTC time>-run/`; the newest 20 runs are kept, older ones are deleted, and a run in which every test passed leaves no folder. A failed test leaves these in `<run>/<file>/<test>/` (with `--retries`, attempt n in `<test>.attempt-n/`):
+Each run of `acde test` gets its own folder `.acde/test-results/<UTC time>-run/`; the newest 20 runs are kept, older ones are deleted, and a run in which every test passed leaves no folder. A failed test leaves these in `<run>/<file>/<test>/` (with `--retries`, attempt n in `<test>.attempt-n/`):
 
-`error.txt` `output.log` `screen.png` `webs.txt` `snapshot.txt` `windows.json` `console.txt` `network.txt` `timeline.txt` `redacted.json` `manifest.json` `trace.txt`, and with `--vm` also `journal.txt` (the guest journal from the start of the test). These are the files `acdev evidence` takes, private parts covered the same way (see [Evidence](tools.md#evidence)); what could not be taken is named in `<file>.error.txt` and `manifest.json`.
+`error.txt` `output.log` `screen.png` `webs.txt` `snapshot.txt` `windows.json` `console.txt` `network.txt` `timeline.txt` `redacted.json` `manifest.json` `trace.txt`, and with `--vm` also `journal.txt` (the guest journal from the start of the test). These are the files `acde evidence` takes, private parts covered the same way (see [Evidence](tools.md#evidence)); what could not be taken is named in `<file>.error.txt` and `manifest.json`.
 
 A test that runs out of time fails with `TimeoutError: the test did not finish within <ms> ms (its timeout: --timeout, or the one given to test())` and leaves the same files, taken at that moment.
 
-A test whose session does not start has no screen to save: it leaves `error.txt` and `output.log`, the whole output of that test's `acdev dev`. The error says how far the start got, then quotes the last 40 lines of that output (an app that cannot start says why there, for example `Notes needs "clock" (service not running)`):
+A test whose session does not start has no screen to save: it leaves `error.txt` and `output.log`, the whole output of that test's `acde dev`. The error says how far the start got, then quotes the last 40 lines of that output (an app that cannot start says why there, for example `Notes needs "clock" (service not running)`):
 
 | The error starts with | What happened |
 | --- | --- |
-| `acdev dev exited (<code>) before it was ready:` | `acdev dev` ended with that exit code: the build failed, or acdev runtime refused the app |
-| `acdev dev (pid <pid>) did not register a session within <n> s in <dir>`, then `no session yet: its build did not finish, or acdev runtime did not start listening; last output:` | The build or the start of acdev runtime took longer than the test's timeout allows |
-| `acdev dev did not start within <n> s:`, then `acdev runtime runs and answers, but no window appeared (pages: 0, windows: 0) and no approval prompt waits; last output:` | acdev runtime runs, but the app opened no window |
+| `acde dev exited (<code>) before it was ready:` | `acde dev` ended with that exit code: the build failed, or acdev-win refused the app |
+| `acde dev (pid <pid>) did not register a session within <n> s in <dir>`, then `no session yet: its build did not finish, or acdev-win did not start listening; last output:` | The build or the start of acdev-win took longer than the test's timeout allows |
+| `acde dev did not start within <n> s:`, then `acdev-win runs and answers, but no window appeared (pages: 0, windows: 0) and no approval prompt waits; last output:` | acdev-win runs, but the app opened no window |
 
 With `--trace`, every test leaves a `trace.html`: each action and assertion, with its duration and result, and a full-screen screenshot after each step.
 
@@ -301,35 +301,35 @@ With `--video`, a failing test also leaves `video.png`, an animated PNG of the s
 ## Commands
 
 ```sh
-acdev test                        # all *.e2e.* in the project
-acdev test e2e/tasks.e2e.ts       # specific files
-acdev test -t "adds"              # only tests whose names match this regular expression
-acdev test --headed               # watch in a window
-acdev test --desktop dopame       # run the app in the dopame desktop
-acdev test --bail --timeout 30000
-acdev test --trace
-acdev test -u                     # update screenshot baselines
-acdev test --workers 2            # two files at a time
-acdev test --retries 1 --video    # run a failing test once more; keep a video of failing tests
+acde test                        # all *.e2e.* in the project
+acde test e2e/tasks.e2e.ts       # specific files
+acde test -t "adds"              # only tests whose names match this regular expression
+acde test --headed               # watch in a window
+acde test --desktop dopame       # run the app in the dopame desktop
+acde test --bail --timeout 30000
+acde test --trace
+acde test -u                     # update screenshot baselines
+acde test --workers 2            # two files at a time
+acde test --retries 1 --video    # run a failing test once more; keep a video of failing tests
 ```
 
 Several files run at once: half the machine's cores, at most 4, and one at a time with `--headed` or `--bail` (`--workers` sets it). Each worker builds into its own directory (`.acde/test`, `.acde/test-2`, …). A test that fails is run again `--retries` times, each time on a fresh session with its own timeout; when a later attempt passes, the test passes and a line says `passed on attempt 2 of 2 (flaky)`.
 
-With `-t`, a file in which no test matches is skipped and does not count as failed (`acdev test: e2e/approval.e2e.ts: no test matches -t "saves", skipped`); if no test matches in any file, `acdev test` prints `acdev test: no test matches -t "<pattern>" in <n> files` and exits with code 1.
+With `-t`, a file in which no test matches is skipped and does not count as failed (`acde test: e2e/approval.e2e.ts: no test matches -t "saves", skipped`); if no test matches in any file, `acde test` prints `acde test: no test matches -t "<pattern>" in <n> files` and exits with code 1.
 
-Each run writes `.acde/test-results/last-run.json` (`{status, failed: [{file, test}]}`, as Playwright does). `acdev test --last-failed` runs only the tests listed there, each file with a pattern of its failed tests; when the last run left none, it says so and exits 0. It cannot be combined with `-t`.
+Each run writes `.acde/test-results/last-run.json` (`{status, failed: [{file, test}]}`, as Playwright does). `acde test --last-failed` runs only the tests listed there, each file with a pattern of its failed tests; when the last run left none, it says so and exits 0. It cannot be combined with `-t`.
 
 Each file prints the output of its own `bun test` run as it goes; when several run at once, a file's output is printed in one piece when the file ends. The run ends with one summary line:
 
 ```text
-acdev test: 5 tests in 2 files: 4 passed, 1 failed, 1 not run (skipped, todo, or not matched by -t); failed: e2e/notes.e2e.ts
+acde test: 5 tests in 2 files: 4 passed, 1 failed, 1 not run (skipped, todo, or not matched by -t); failed: e2e/notes.e2e.ts
   what the failing tests left: /path/to/notes/.acde/test-results/20261123T140506.789Z-run
 ```
 
 - It counts the tests of the files that ran: how many ran, in how many files, how many passed and failed, and, when there are any, how many did not run (`test.skip`, `test.todo`, and tests that `-t` left out). The numbers come from the report `bun test` writes for each file.
 - `failed:` names the files with a failing test (a file passes when all its tests did). A file that left no report (it failed to load, or its run was killed) is named instead of counted: `; not counted: e2e/broken.e2e.ts (bun test left no report: the file did not load, or its run was killed)`. `; <n> files skipped (no test matches -t)` and `; <n> files not run (--bail)` are added when that applies. The indented line under it appears when a failing test left files.
 
-The exit code is 0 when nothing failed and 1 otherwise. A project with no e2e test yet (a new one) is not a failure: `acdev test` says so, points here, and exits with code 0.
+The exit code is 0 when nothing failed and 1 otherwise. A project with no e2e test yet (a new one) is not a failure: `acde test` says so, points here, and exits with code 0.
 
 ## Editor types
 
@@ -348,7 +348,7 @@ test('adds', async ({ app }) => {
 })
 ```
 
-`acdev test` resolves `acde/test` on its own at run time, but your editor does not know where it is. For now, add `paths` to the project's `tsconfig.json` pointing at the type declarations in the install directory, with the absolute path of your home directory (`tsconfig.json` does not expand `~` or `%USERPROFILE%`):
+`acde test` resolves `acde/test` on its own at run time, but your editor does not know where it is. For now, add `paths` to the project's `tsconfig.json` pointing at the type declarations in the install directory, with the absolute path of your home directory (`tsconfig.json` does not expand `~` or `%USERPROFILE%`):
 
 ```jsonc
 {
@@ -363,26 +363,26 @@ test('adds', async ({ app }) => {
 }
 ```
 
-`acdev test` reads the same `paths` and replaces these two entries with its own, so they do not change how tests run. A separate types package will follow.
+`acde test` reads the same `paths` and replaces these two entries with its own, so they do not change how tests run. A separate types package will follow.
 
 ## The driver alone
 
-`acde/driver` also works in any Node.js or Bun script. Outside `acdev test` nothing resolves `acde/driver` by itself: link the installed acdev into the script's project once (it is a package named `acde`; types come with it):
+`acde/driver` also works in any Node.js or Bun script. Outside `acde test` nothing resolves `acde/driver` by itself: link the installed acde into the script's project once (it is a package named `acde`; types come with it):
 
 ```sh
 cd ~/.acdev/current/lib/acdev && bun link    # npm link with Node.js
 cd ~/my-scripts && bun link acde            # npm link acde
 ```
 
-The link points at the version that is installed now; link it again after `acdev` is upgraded.
+The link points at the version that is installed now; link it again after `acde` is upgraded.
 
 ```ts
 import { Acde } from 'acde/driver'
 
-const acdev = await Acde.launch({ dirs: ['./my-app'], headless: true })
+const acde = await Acde.launch({ dirs: ['./my-app'], headless: true })
 await acde.open('notes')
 await acde.window('notes').getByRole('button', { name: 'New' }).click()
 await acde.close()
 ```
 
-`Acde.attach()` connects to an `acdev dev` session that is already running. For the full API, see [Reference: Testing API](../reference/testing.md).
+`Acde.attach()` connects to an `acde dev` session that is already running. For the full API, see [Reference: Testing API](../reference/testing.md).

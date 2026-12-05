@@ -39,7 +39,7 @@ describe('the skill', () => {
     expect(skillProblems(SKILL)).toEqual([])
   })
 
-  test('names every command acdev has', async () => {
+  test('names every command acde has', async () => {
     const usage = (await cli(['--help'], tmp())).stdout
     const commands = [...usage.matchAll(/^  ([a-z]+) /gm)].map((match) => match[1]!)
     const helps = await Promise.all(commands.map(async (command) => (await cli([command, '--help'], tmp())).stdout))
@@ -49,26 +49,26 @@ describe('the skill', () => {
     expect(commands).toContain('skills')
     expect(flags).toContain('--headless')
     const reference = readFileSync(join(SKILL, 'references/reference/cli.md'), 'utf8')
-    expect(commands.filter((command) => !reference.includes(`acdev ${command}`))).toEqual([])
+    expect(commands.filter((command) => !reference.includes(`acde ${command}`))).toEqual([])
     expect(flags.filter((flag) => !reference.includes(flag))).toEqual([])
   })
 
-  test('install.md, the steps an agent follows, uses commands acdev has and is where the skill says', async () => {
+  test('install.md, the steps an agent follows, uses commands acde has and is where the skill says', async () => {
     const usage = (await cli(['--help'], tmp())).stdout
     const commands = new Set([...usage.matchAll(/^  ([a-z]+) /gm)].map((match) => match[1]!))
     const steps = readFileSync(join(ROOT, '..', 'scripts', 'release', 'install.md'), 'utf8')
     const code = [...steps.matchAll(/^```\w*\n([\s\S]*?)^```$|`([^`\n]+)`/gm)]
       .flatMap((match) => (match[1] ?? match[2]!).split('\n'))
-    const used = code.flatMap((line) => /^acdev ([a-z]+)\b/.exec(line)?.[1] ?? [])
+    const used = code.flatMap((line) => /^acde ([a-z]+)\b/.exec(line)?.[1] ?? [])
     expect(used.length).toBeGreaterThan(8)
     expect(used.filter((command) => !commands.has(command))).toEqual([])
-    const prompt = `Read ${Pkgs.ACDEV}/install.md and follow it to set up acdev on this machine.`
+    const prompt = `Read ${Pkgs.ACDEV}/install.md and follow it to set up acde on this machine.`
     for (const page of ['start/install.md', 'guide/agents.md']) {
       expect(readFileSync(join(SKILL, 'references', page), 'utf8')).toContain(prompt)
     }
   })
 
-  test('names every tool acdev mcp has', () => {
+  test('names every tool acde mcp has', () => {
     const source = ['src/mcp.ts', 'src/mcppage.ts'].map((file) => readFileSync(join(ROOT, file), 'utf8')).join('\n')
     const tools = [...source.matchAll(/registerTool\(\s*'([a-z_]+)'/g)].map((match) => match[1]!)
     expect(tools.length).toBeGreaterThan(10)
@@ -82,7 +82,7 @@ describe('the skill', () => {
     expect(skill((text) => text.replace('name: acdev', 'name: Acdev'))[0]).toContain('name "Acdev"')
     expect(skill((text) => text.replace(/^description: .*$/m, 'description:'))[0])
       .toContain('description is 0 characters')
-    expect(skill((text) => text.replace('name: acde', 'name: acde\nversion: 1'))[0])
+    expect(skill((text) => text.replace('name: acdev', 'name: acdev\nversion: 1'))[0])
       .toContain('frontmatter key version')
     expect(skill((text) => text + '\nline'.repeat(500))[0]).toContain('keep it to 500')
     expect(skill((text) => `${text}\n## More\n`)[0]).toContain('is not the last section')
@@ -93,7 +93,7 @@ describe('the skill', () => {
   test('the check reports references the docs cannot be built from', () => {
     const page = 'references/guide/dev.md'
     const said = (change: (text: string) => string) => broken((dir) => edit(join(dir, page), change)).join('\n')
-    expect(said((text) => text.replace('# acdev dev', '---\ntitle: acdev dev\n---')))
+    expect(said((text) => text.replace('# acde dev', '---\ntitle: acde dev\n---')))
       .toContain(`${page}:1: start with "# Title"`)
     expect(said((text) => `${text}\n# Again\n`)).toContain('a second "# " heading')
     expect(said((text) => `${text}\n[x](/guide/tools/)\n`)).toContain('a path from the site root')
@@ -112,7 +112,7 @@ describe('the skill', () => {
   })
 })
 
-describe('acdev skills', () => {
+describe('acde skills', () => {
   test('lists each skills directory once, the shared one first', () => {
     const home = tmp()
     const agents = Agents.all({}, home)
@@ -159,11 +159,11 @@ describe('acdev skills', () => {
     expect(before.stdout).toContain(`${'skill'.padEnd(16)}${realpathSync(SKILL)}`)
     expect(before.stdout).toContain(`${'not installed'.padEnd(16)}${claude} (Claude Code)`)
     expect(before.stdout).not.toContain('.gemini')
-    expect(before.stdout).toContain('acdev skills install')
+    expect(before.stdout).toContain('acde skills install')
 
     const installed = await cli(['skills', 'install'], home)
     expect(installed.code).toBe(0)
-    expect(installed.stdout).toContain(`acdev: skill linked to ${claude} (Claude Code)`)
+    expect(installed.stdout).toContain(`acde: skill linked to ${claude} (Claude Code)`)
     for (const dest of [shared, claude, cursor]) {
       expect(lstatSync(dest).isSymbolicLink()).toBe(true)
       expect(realpathSync(dest)).toBe(realpathSync(SKILL))
@@ -179,10 +179,10 @@ describe('acdev skills', () => {
     expect(status.stdout).toContain(`link, current   ${cursor} (Cursor)`)
 
     const removed = await cli(['skills', 'remove'], home)
-    expect(removed.stdout).toContain(`acdev: skill removed from ${claude}`)
+    expect(removed.stdout).toContain(`acde: skill removed from ${claude}`)
     for (const dest of [shared, claude, cursor]) expect(lstatSync(dest, { throwIfNoEntry: false })).toBeUndefined()
     const made = join(home, '.claude', 'skills')
-    expect(removed.stdout).toContain(`acdev: removed ${made}, which skills install had created`)
+    expect(removed.stdout).toContain(`acde: removed ${made}, which skills install had created`)
     expect(existsSync(join(home, '.agents'))).toBe(false)
     expect(existsSync(join(home, '.claude'))).toBe(true)
     expect(existsSync(join(home, '.cursor', 'skills'))).toBe(true)
@@ -194,7 +194,7 @@ describe('acdev skills', () => {
     const home = tmp()
     const gemini = join(home, '.gemini', 'skills', 'acdev')
     const chosen = await cli(['skills', 'install', '--agent', 'gemini-cli', '--copy'], home)
-    expect(chosen.stdout.trim()).toBe(`acdev: skill copied to ${gemini} (Gemini CLI)`)
+    expect(chosen.stdout.trim()).toBe(`acde: skill copied to ${gemini} (Gemini CLI)`)
     expect(lstatSync(gemini).isDirectory()).toBe(true)
     expect(readFileSync(join(gemini, 'SKILL.md'), 'utf8')).toBe(readFileSync(join(SKILL, 'SKILL.md'), 'utf8'))
     expect((await cli(['skills'], home)).stdout).toContain(`copy, current   ${gemini} (Gemini CLI)`)
@@ -207,7 +207,7 @@ describe('acdev skills', () => {
     mkdirSync(project)
     const local = await cli(['skills', 'install', '--dir', '.agents/skills'], home, project)
     const dest = join(realpathSync(project), '.agents', 'skills', 'acdev')
-    expect(local.stdout.trim()).toBe(`acdev: skill linked to ${dest}`)
+    expect(local.stdout.trim()).toBe(`acde: skill linked to ${dest}`)
     const inProject = (...args: string[]) => cli(['skills', ...args, '--dir', '.agents/skills'], home, project)
     expect((await inProject()).stdout).toContain(`link, current   ${dest}`)
     expect((await inProject('remove')).stdout).toContain(`removed from ${dest}`)
@@ -247,8 +247,8 @@ describe('acdev skills', () => {
     const said = async (...args: string[]) => (await cli(['skills', ...args], home)).stderr
     expect(await said('update')).toContain('skills update: one of status, install, remove, path')
     const nobody = await said('install', '--agent', 'nobody')
-    expect(nobody).toMatch(new RegExp('^acdev: skills: --agent nobody: not an agent acdev knows \\(claude-code, codex, cursor, .* and \\d+ more\\); '
-      + 'for any other, pass its skills directory with --dir \\(acdev skills --help\\)\\n$'))
+    expect(nobody).toMatch(new RegExp('^acde: skills: --agent nobody: not an agent acde knows \\(claude-code, codex, cursor, .* and \\d+ more\\); '
+      + 'for any other, pass its skills directory with --dir \\(acde skills --help\\)\\n$'))
     expect(await said('install', '--agent', 'codex', '--dir', 'x')).toContain('--agent or --dir, not both')
     expect((await cli(['skills', 'remove', '--copy'], home)).stderr).toContain('--copy is for skills install')
   })

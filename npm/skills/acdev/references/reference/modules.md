@@ -408,7 +408,7 @@ interface WifiNetwork {
 ```
 
 - Failures carry a `reason`: `password_required` (ask for the password, then `connect(ssid, password)`), `not_in_range`, `no_wifi`, `no_device`, `network_failed`, `network_unavailable` (Linux: NetworkManager is not running), `wifi_off` (macOS), `location_required` (macOS, `code: 'forbidden'`).
-- On macOS status, `on('changed')` and `setWifiEnabled` need no permission. Wi-Fi names are location data there: until the user gives the app Location access, `state()` has no `ssid`, and `networks()`, `connect()` and `activate()` on Wi-Fi reject with `reason: 'location_required'`. Call `requestLocation()` from a click (it shows the system's question once and resolves `'granted'`, `'denied'` or `'undetermined'`); after `'denied'` only the user can change it, so offer `openSettings('location')`. The app's Info.plist needs `NSLocationWhenInUseUsageDescription` (the `acdev` binary and Dopame.app have it; without it `requestLocation()` rejects with `unsupported`).
+- On macOS status, `on('changed')` and `setWifiEnabled` need no permission. Wi-Fi names are location data there: until the user gives the app Location access, `state()` has no `ssid`, and `networks()`, `connect()` and `activate()` on Wi-Fi reject with `reason: 'location_required'`. Call `requestLocation()` from a click (it shows the system's question once and resolves `'granted'`, `'denied'` or `'undetermined'`); after `'denied'` only the user can change it, so offer `openSettings('location')`. The app's Info.plist needs `NSLocationWhenInUseUsageDescription` (the `acde` binary and Dopame.app have it; without it `requestLocation()` rejects with `unsupported`).
 - On macOS wired devices carry `switchable: false`: `activate` and `disconnect` on them reject with `code: 'unsupported'`; offer `openSettings('network')`. `activate` on Wi-Fi joins the first saved network in range; enterprise (802.1X) Wi-Fi is joined in macOS settings. `connectivity` is `full` when there is a default route and the system's captive-portal check is not waiting (macOS has no public internet probe), `portal` when it is.
 - On Linux `requestLocation()` resolves `'granted'` at once and `openSettings` rejects with `unsupported`.
 
@@ -544,7 +544,7 @@ Keyboard (model, layouts, options, Num Lock), mouse and touchpad settings, and t
 
 ## acde:display
 
-Needs `display`. Its errors are [`AcdeError`s](#errors). When `acdev dev` runs a desktop, the host window is the one display: its `id` is `host`, its size, scale and work area follow the window, and `configure`, brightness and the night light are refused. A single app under `acdev dev` has no `acde:display`.
+Needs `display`. Its errors are [`AcdeError`s](#errors). When `acde dev` runs a desktop, the host window is the one display: its `id` is `host`, its size, scale and work area follow the window, and `configure`, brightness and the night light are refused. A single app under `acde dev` has no `acde:display`.
 
 ```ts
 interface AcdeDisplay {
@@ -572,7 +572,7 @@ interface AcdeSession {
 }
 ```
 
-`own()`: whether this is a real Dopame OS session (`false` in the host window of `acdev dev`). After `setLanguage`, pages receive `languagechange`.
+`own()`: whether this is a real Dopame OS session (`false` in the host window of `acde dev`). After `setLanguage`, pages receive `languagechange`.
 
 ## acde:desktops
 
@@ -763,7 +763,7 @@ A prompt's `capability` is `camera`, `microphone` or `idleDetection`, the only c
 
 ## acde:inspect
 
-Shell module, also given to desktop services as `ctx.inspect`. Turns the screen into a text semantic tree and acts on it by ref; meant for AI agents. `acdev inspect` / `acdev act` and MCP are built on it.
+Shell module, also given to desktop services as `ctx.inspect`. Turns the screen into a text semantic tree and acts on it by ref; meant for AI agents. `acde inspect` / `acde act` and MCP are built on it.
 
 ```ts
 interface AcdeInspect {

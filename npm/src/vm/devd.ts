@@ -472,12 +472,12 @@ export class Devd {
     const ran = spawnSync(binary, ['--version'], { encoding: 'utf8' })
     const got = /^acdevd (\S+)/.exec(ran.stdout ?? '')?.[1] ?? `unknown (${(ran.stderr || ran.error?.message || 'no answer').trim()})`
     if (got === want) return
-    throw new Error(`vm: ${binary} is acdevd ${got}, this acdev needs ${want}. ${Devd.rebuild(root, want)}`)
+    throw new Error(`vm: ${binary} is acdevd ${got}, this acde needs ${want}. ${Devd.rebuild(root, want)}`)
   }
 
   static rebuild(root: string, want: string): string {
     const crate = crateDir(root, 'acdevd')
-    return `Rebuild it: cd ${crate} && cargo build --release (the build lands in CARGO_TARGET_DIR if set, which acdev looks in `
+    return `Rebuild it: cd ${crate} && cargo build --release (the build lands in CARGO_TARGET_DIR if set, which acde looks in `
       + `first, so point it at the shared logs/cargo-target/acdev-devd or unset it), or set ACDEV_DEVD to an acdevd ${want} binary`
   }
 }

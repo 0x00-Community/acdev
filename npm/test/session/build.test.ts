@@ -12,7 +12,7 @@ import { project, start } from './standin.ts'
 
 afterAll(cleanup)
 
-describe('acdev dev with a stand-in acdert', () => {
+describe('acde dev with a stand-in acdert', () => {
   test('several projects: built, one desktop (dopame), ACDE_PATH, a session file; tools reach the stand-in; ' +
     'a change reloads only its project', async () => {
     const base = tmp()
@@ -41,14 +41,14 @@ describe('acdev dev with a stand-in acdert', () => {
       const focused = await dev.tool(['devtools'], alpha, undefined, noBrowser)
       expect(focused.code, focused.stderr).toBe(0)
       expect(focused.stdout).toMatch(frontend(7))
-      expect(focused.stderr).toContain('acdev: DevTools for Alpha: ACDEV_BROWSER=none: no browser opened; paste')
+      expect(focused.stderr).toContain('acde: DevTools for Alpha: ACDEV_BROWSER=none: no browser opened; paste')
       const desk = await dev.tool(['devtools', 'desktop'], alpha, undefined, noBrowser)
       expect(desk.code, desk.stderr).toBe(0)
       expect(desk.stdout).toMatch(frontend(0))
       expect((await dev.tool(['devtools', 'alpha'], alpha, undefined, noBrowser)).stdout).toMatch(frontend(7))
       const nowhere = await dev.tool(['devtools', 'nope'], alpha, undefined, noBrowser)
       expect(nowhere.code).toBe(1)
-      expect(nowhere.stderr).toContain('acdev: no DevTools target for nope; the targets are:\n  0  page  Desk\n')
+      expect(nowhere.stderr).toContain('acde: no DevTools target for nope; the targets are:\n  0  page  Desk\n')
       const listed = (e: object) => (e as { devtools?: string }).devtools === '/json/list?token=fake-token'
       expect(dev.entries().some(listed)).toBe(true)
       const launched: string[] = []
@@ -70,7 +70,7 @@ describe('acdev dev with a stand-in acdert', () => {
       expect(JSON.parse(piped.stdout)).toEqual({ web: 'desktop', code: '1 +\n1' })
       const failed = await dev.tool(['eval', 'nope', '1'], alpha)
       expect(failed.code).toBe(1)
-      expect(failed.stderr).toContain('acdev: no web "nope"')
+      expect(failed.stderr).toContain('acde: no web "nope"')
       const shot = await dev.tool(['shot', 'alpha#7'], base)
       expect(shot.stdout.trim()).toBe(join(realpathSync(base), 'alpha#7.png'))
       expect(readFileSync(join(base, 'alpha#7.png')).subarray(1, 4).toString()).toBe('PNG')
@@ -80,24 +80,24 @@ describe('acdev dev with a stand-in acdert', () => {
       expect(inspected.stdout).toBe('w1 alpha "Alpha":\n- button "Add" [disabled] [w1.3]\n')
       const missing = await dev.tool(['inspect', '--find', 'Save'], alpha)
       expect(missing.code).toBe(2)
-      expect(missing.stderr).toContain('acdev: no element\'s name or value contains "Save"; ')
+      expect(missing.stderr).toContain('acde: no element\'s name or value contains "Save"; ')
       expect((await dev.tool(['inspect'], alpha)).stdout).toBe('snapshot {"window":null,"find":null,"all":false}\n')
       expect((await dev.tool(['act', 'w1.5', 'type', 'hello world'], alpha)).stdout).toBe('type w1.5 "hello world"\n')
       expect((await dev.tool(['act', 'w1.5', 'fail'], alpha)).code).toBe(1)
       const unknown = await dev.tool(['act', 'w1.404', 'click'], alpha)
       expect([unknown.code, unknown.stdout]).toEqual([1, ''])
-      expect(unknown.stderr).toBe('acdev: act w1.404: there is no such element (any more); '
-        + 'acdev inspect --find TEXT gives the current refs\n')
-      const windows = 'the windows: w0 desktop, w1 "Alpha" (acdev inspect lists them)'
+      expect(unknown.stderr).toBe('acde: act w1.404: there is no such element (any more); '
+        + 'acde inspect --find TEXT gives the current refs\n')
+      const windows = 'the windows: w0 desktop, w1 "Alpha" (acde inspect lists them)'
       const noWindow = await dev.tool(['inspect', '--window', 'w9'], alpha)
-      expect([noWindow.code, noWindow.stderr]).toEqual([1, `acdev: no window w9; ${windows}\n`])
+      expect([noWindow.code, noWindow.stderr]).toEqual([1, `acde: no window w9; ${windows}\n`])
       const noQuery = await dev.tool(['query', 'h1', '--window', 'w9'], alpha)
-      expect([noQuery.code, noQuery.stderr]).toEqual([1, `acdev: no window w9; ${windows}\n`])
+      expect([noQuery.code, noQuery.stderr]).toEqual([1, `acde: no window w9; ${windows}\n`])
       const away = await dev.tool(['act', 'w9.1', 'click'], alpha)
-      expect([away.code, away.stderr]).toEqual([1, `acdev: act w9.1: no window w9; ${windows}\n`])
+      expect([away.code, away.stderr]).toEqual([1, `acde: act w9.1: no window w9; ${windows}\n`])
       const untyped = await dev.tool(['act', 'w1.5', 'type'], alpha)
       expect([untyped.code, untyped.stderr])
-        .toEqual([1, 'acdev: act: type needs the text to type: acdev act w1.5 type "hello"\n'])
+        .toEqual([1, 'acde: act: type needs the text to type: acde act w1.5 type "hello"\n'])
       expect((await dev.tool(['webs', '--session', String(dev.child.pid)], dev.root)).code).toBe(0)
       expect((await dev.tool(['inspect', '--offscreen'], alpha)).code).toBe(0)
       const logged = await dev.tool(['console'], alpha)
@@ -105,7 +105,7 @@ describe('acdev dev with a stand-in acdert', () => {
       expect((await dev.tool(['console', '--level', 'loud'], alpha)).stderr).toContain('--level loud: one of')
       const noRequests = await dev.tool(['network', '--failed'], alpha)
       expect(noRequests.stdout).toBe('')
-      expect(noRequests.stderr).toBe('acdev: no requests\n')
+      expect(noRequests.stderr).toBe('acde: no requests\n')
       expect(noRequests.code).toBe(0)
       const queried = await dev.tool(['query', '[data-testid="add"]', '--window', 'w1'], alpha)
       expect(queried.stdout).toBe('1 in w1:\n- button "Add" [disabled] [w1.3] <button>\n')
@@ -113,17 +113,17 @@ describe('acdev dev with a stand-in acdert', () => {
       expect((await dev.tool(['query', '.ghost', '--window=w1'], alpha)).stdout)
         .toBe('1 in w1:\n- generic [w1.99] <div> [hidden]\n')
       const nothing = await dev.tool(['query', 'nav'], alpha)
-      expect([nothing.code, nothing.stdout, nothing.stderr]).toEqual([2, '', 'acdev: nothing in w1 matches "nav"\n'])
+      expect([nothing.code, nothing.stdout, nothing.stderr]).toEqual([2, '', 'acde: nothing in w1 matches "nav"\n'])
       expect((await dev.tool(['query', '*', '--ref', 'w1.4', '--limit', '5'], alpha)).stderr)
-        .toBe('acdev: nothing in w1 matches "*"\n')
+        .toBe('acde: nothing in w1 matches "*"\n')
       expect(dev.entries().findLast((e) => e.got?.['op'] === 'query')?.got)
         .toMatchObject({ selector: '*', ref: 'w1.4', limit: 5 })
       for (const limit of ['0', '3001', 'few']) {
         const refused = await dev.tool(['query', 'li', '--limit', limit], alpha)
         expect([refused.code, refused.stderr]).toEqual([1,
-          `acdev: query: --limit ${limit}: how many elements to list at most, 1 to 3000 (acdev query --help)\n`])
+          `acde: query: --limit ${limit}: how many elements to list at most, 1 to 3000 (acde query --help)\n`])
       }
-      expect((await dev.tool(['query'], alpha)).stderr).toContain('query: 1 arguments, not 0 (acdev query --help)')
+      expect((await dev.tool(['query'], alpha)).stderr).toContain('query: 1 arguments, not 0 (acde query --help)')
       const screen = await dev.tool(['screen', '-o', join(base, 'all.png')], alpha)
       expect(screen.stdout.trim()).toBe(join(base, 'all.png'))
       expect(readFileSync(join(base, 'all.png')).subarray(1, 4).toString()).toBe('PNG')
@@ -148,7 +148,7 @@ describe('acdev dev with a stand-in acdert', () => {
       expect(marked).toEqual({ console: 2, network: 1 })
       const quiet = await dev.tool(['console', '--since', 'reload'], alpha)
       expect(quiet.stdout).toBe('')
-      expect(quiet.stderr).toBe('acdev: no console entries in that range\n')
+      expect(quiet.stderr).toBe('acde: no console entries in that range\n')
       expect((await dev.tool(['console', '--since', '1'], alpha)).stdout).toBe('   1 log    alpha#7  alpha ready\n')
       const wrong = await dev.tool(['network', '--since', 'later'], alpha)
       expect(wrong.code).toBe(1)
@@ -162,10 +162,10 @@ describe('acdev dev with a stand-in acdert', () => {
     expect(await dev.child.exited).toBe(0)
     expect(readdirSync(dev.sessions)).toEqual([])
     expect(readdirSync(dev.root).filter((f) => f.endsWith('.sock'))).toEqual([])
-    expect((await dev.tool(['webs'], base)).stderr).toContain('no acdev dev is running')
+    expect((await dev.tool(['webs'], base)).stderr).toContain('no acde dev is running')
     const gone = await dev.tool(['devtools'], base, undefined, { ACDEV_BROWSER: 'none' })
     expect(gone.code).toBe(1)
-    expect(gone.stderr).toContain('no acdev dev is running')
+    expect(gone.stderr).toContain('no acde dev is running')
   }, 120_000)
 
   test('a file saved atomically (renamed over) is still watched: the next in-place write rebuilds too', async () => {
@@ -271,7 +271,7 @@ describe('acdev dev with a stand-in acdert', () => {
     } finally {
       await dev.stop()
     }
-    expect(await dev.output).toContain('acdev: waiting for a change to build again')
+    expect(await dev.output).toContain('acde: waiting for a change to build again')
   }, 60_000)
 
   test('a failed rebuild tells the runtime, again after it restarts; the next build clears it before reloading', async () => {
@@ -344,7 +344,7 @@ describe('acdev dev with a stand-in acdert', () => {
     } finally {
       await dev.stop()
     }
-    expect(await dev.output).toContain('acdev: alpha backend: debugger at https://debug.bun.sh/#127.0.0.1:6499/fake '
+    expect(await dev.output).toContain('acde: alpha backend: debugger at https://debug.bun.sh/#127.0.0.1:6499/fake '
       + '(Bun, WebKit inspector protocol at ws://127.0.0.1:6499/fake)\n')
     const plain = start([], alpha, { ACDE_INSPECT_BACKEND: '9229' })
     try {
@@ -362,26 +362,26 @@ describe('acdev dev with a stand-in acdert', () => {
     const alpha = project(join(base, 'alpha'), { type: 'app', id: 'alpha' })
     const dev = start(['--inspect-backend=9229', '--desktop', 'dopame'], alpha)
     expect(await dev.child.exited).toBe(1)
-    expect(await dev.output).toContain('acdev: --inspect-backend=9229: one port is for a session of one app; '
+    expect(await dev.output).toContain('acde: --inspect-backend=9229: one port is for a session of one app; '
       + 'this one runs desktop dopame')
     expect(dev.entries().filter((e) => e.argv)).toEqual([])
   }, 60_000)
 
-  test('a window session outlives a runtime crash: acdev dev starts acdev runtime again; headless ones end', async () => {
+  test('a window session outlives a runtime crash: acde dev starts acdev-win again; headless ones end', async () => {
     const base = tmp()
     const alpha = project(join(base, 'alpha'), { type: 'app', id: 'alpha' })
     const dev = start([], alpha, { FAKE_ACDERT_DIES_ON: 'focus' })
     try {
       await until('the session file', () => existsSync(dev.file))
       const lost = await dev.tool(['act', 'w1', 'focus'], alpha)
-      expect(lost.stderr).toBe('acdev: acdev runtime closed the connection\n')
+      expect(lost.stderr).toBe('acde: acdev-win closed the connection\n')
       await until('the second runtime', () => dev.entries().filter((e) => e.argv).length >= 2)
       await until('its hello', () => dev.entries().filter((e) => e.got?.['type'] === 'hello').length >= 2)
       expect((await dev.tool(['webs'], alpha)).code).toBe(0)
     } finally {
       await dev.stop()
     }
-    expect(await dev.output).toContain('acdev: acdev runtime exited (1); starting it again')
+    expect(await dev.output).toContain('acde: acdev-win exited (1); starting it again')
   }, 60_000)
 
   test.skipIf(WINDOWS)('an interrupt while the crashed runtime waits to start again ends the session', async () => {
@@ -435,10 +435,10 @@ describe('acdev dev with a stand-in acdert', () => {
       '123.456 I acde-child-out acde::host::child: [app#backend] hi',
       '123.457 I acde-child-out acde::host::backends: [app#backend] hi',
       '38.157 I acde acde_host: [withapi#backend] started (pid 5135, port 3000)',
-      '15489.032 I acde acde_host: [withapi#1048576] acdev dev: state restored (0 kept)',
+      '15489.032 I acde acde_host: [withapi#1048576] acde dev: state restored (0 kept)',
       '16153.128 I acde acde_host: [ledger#1048576] alert: hi',
-      '21.000 I acde acde_host: Ledger (ledger) waits for the user to allow "camera" (prompt 1; answer it with acdev allow '
-        + 'or acdev deny, the acdev driver, or acde:permissions)',
+      '21.000 I acde acde_host: Ledger (ledger) waits for the user to allow "camera" (prompt 1; answer it with acde allow '
+        + 'or acde deny, the acde driver, or acde:permissions)',
       '22.000 I acde acde_host: color scheme: dark (emulated)',
       '14.383 W main acde_hostwin: a warning',
       '14.384 E acde acde_host: an error',
@@ -452,7 +452,7 @@ describe('acdev dev with a stand-in acdert', () => {
       '32.130 I acde acde_host: broker started (2ms)',
       '22700.843 I acde acde_host: ended (signal), exit 0',
       '22700.844 I acde acde_host: session logout, exit 0',
-      '15442.335 I acde-dev-conn acde_hostwin::dev: acdev dev: reload withapi',
+      '15442.335 I acde-dev-conn acde_hostwin::dev: acde dev: reload withapi',
       '95.000 I acde acde::host::backends: removed /tmp/b/app, left by a runtime that is gone',
       '19.236 D acde-warm acde_render::gpu: [vello] warm-up',
       '20.000 T acde acde_host: [app#1] traced',

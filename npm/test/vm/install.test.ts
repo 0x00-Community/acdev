@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { Machine } from '../../src/vm/machine.ts'
 import { emptyDisk, FIX_BOOT, InstallerChanged, installPlan, installStatus, isoIsNewer, stamp } from '../../src/vm/image/install.ts'
 
-describe('acdev vm fetch from the ISO', () => {
+describe('acde vm fetch from the ISO', () => {
   test('the ISO wins only when its time stamp is newer than the published image', () => {
     expect(stamp('dopameos-20261122T062717Z-x86_64.iso')).toBe('20261122T062717Z')
     expect(isoIsNewer('dopameos-20261122T062717Z-x86_64.iso', 'dopameos-20261114T054429Z-x86_64.qcow2')).toBe(true)

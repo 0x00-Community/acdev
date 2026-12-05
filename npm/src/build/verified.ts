@@ -12,7 +12,7 @@ const NATIVE_EXTENSIONS = new Set(['.node', '.dylib', '.so'])
  * Native code the system has checked keeps its file across rebuilds. macOS checks a Mach-O file the first time a
  * process loads or runs it (its code signature; XProtect for a file with provenance) and remembers the answer for
  * that file, not for its bytes: a rebuild that writes the same binary anew makes the next start pay the check again.
- * For VSCodium under `acdev dev` that was 230–450 ms for each `.node` addon its main process loads, four of them on
+ * For VSCodium under `acde dev` that was 230–450 ms for each `.node` addon its main process loads, four of them on
  * its way to the first window. So where the new output holds a native binary with the same bytes and mode as the
  * previous output at the same path, the previous file moves in (a rename keeps the file the check remembered).
  */

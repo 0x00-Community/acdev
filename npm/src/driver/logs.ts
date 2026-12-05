@@ -126,7 +126,7 @@ function shown(given: PageCursor): string {
 
 function one<T>(op: string, answer: unknown): DevPage<T> {
   const page = answer as DevPage<T> | null
-  if (!Array.isArray(page?.entries)) throw new Error(`acdev runtime answered ${op} without entries`)
+  if (!Array.isArray(page?.entries)) throw new Error(`acdev-win answered ${op} without entries`)
   const origin = (answer as { origin?: unknown }).origin
   if (typeof origin !== 'number') return page
   return { ...page, entries: page.entries.map((entry) => stamped(entry as T & { time: number }, origin)) }

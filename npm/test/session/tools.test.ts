@@ -14,8 +14,8 @@ const LAUNCHER = join(import.meta.dir, '../../bin/acde-cli.js')
 
 afterAll(cleanup)
 
-describe('acdev dev with a stand-in acdert', () => {
-  test('acdev dev killed from outside: acdert follows; the next tool drops the session file it left', async () => {
+describe('acde dev with a stand-in acdert', () => {
+  test('acde dev killed from outside: acdert follows; the next tool drops the session file it left', async () => {
     const base = tmp()
     const alpha = project(join(base, 'alpha'), { type: 'app', id: 'alpha' })
     const dev = start([alpha], base)
@@ -35,18 +35,18 @@ describe('acdev dev with a stand-in acdert', () => {
     expect(await gone()).toBe(true)
     const webs = await dev.tool(['webs'], alpha)
     expect(webs.code).toBe(1)
-    expect(webs.stderr).toContain('no acdev dev is running')
+    expect(webs.stderr).toContain('no acde dev is running')
     expect(readdirSync(dev.sessions).filter((f) => f.endsWith('.json'))).toEqual([])
     expect(readdirSync(dev.sessions).filter((f) => f.startsWith(`${dev.child.pid}.`))).toEqual([])
 
     Sessions.write({ ...session, pid: process.pid }, dev.sessions)
     const reused = await dev.tool(['webs'], alpha)
     expect(reused.code).toBe(1)
-    expect(reused.stderr).toContain(`acdev dev ${process.pid} is gone`)
+    expect(reused.stderr).toContain(`acde dev ${process.pid} is gone`)
     expect(readdirSync(dev.sessions).filter((f) => f.endsWith('.json'))).toEqual([])
   }, 30_000)
 
-  test('a second acdev dev on the same project is refused; SIGINT to acdev dev alone ends it and its files; '
+  test('a second acde dev on the same project is refused; SIGINT to acde dev alone ends it and its files; '
     + 'a session file whose pid now belongs to another process refuses nothing and is dropped', async () => {
     const base = tmp()
     const alpha = project(join(base, 'alpha'), { type: 'app', id: 'alpha' })
@@ -64,8 +64,8 @@ describe('acdev dev with a stand-in acdert', () => {
       const pid = dev.child.pid
       const second = await dev.tool(['dev', alpha, '--headless'], base, undefined, { ACDEV_RUNTIME: acdert })
       expect(second.code).toBe(1)
-      expect(second.stderr).toBe(`acdev: acdev dev ${pid} already runs ${realpathSync(alpha)}; `
-        + `stop it first (acdev stop --session ${pid}), or pass --force to start another\n`)
+      expect(second.stderr).toBe(`acde: acde dev ${pid} already runs ${realpathSync(alpha)}; `
+        + `stop it first (acde stop --session ${pid}), or pass --force to start another\n`)
       if (!WINDOWS) {
         dev.child.kill('SIGINT')
         const ended = await Promise.race([dev.child.exited.then(() => 'ended'), Bun.sleep(3_000).then(() => 'late')])
@@ -78,8 +78,8 @@ describe('acdev dev with a stand-in acdert', () => {
     }
   }, 30_000)
 
-  test('a session of acdev test says so in its file, keeps the marker from acdert, and is passed by: ' +
-    'a plain acdev dev starts beside it and the tools in the project pick the plain one', async () => {
+  test('a session of acde test says so in its file, keeps the marker from acdert, and is passed by: ' +
+    'a plain acde dev starts beside it and the tools in the project pick the plain one', async () => {
     const base = tmp()
     const alpha = project(join(base, 'alpha'), { type: 'app', id: 'alpha' })
     const tested = start([alpha, '--headless', '--force'], base, { ACDEV_TEST_SESSION: '1' })
@@ -91,13 +91,13 @@ describe('acdev dev with a stand-in acdert', () => {
       expect(started.ours).toEqual([])
       const only = await tested.tool(['webs'], alpha)
       expect(only.code).toBe(1)
-      expect(only.stderr).toContain('no acdev dev is running, only sessions of acdev test')
+      expect(only.stderr).toContain('no acde dev is running, only sessions of acde test')
       const reached = await tested.tool(['webs', '--session', String(tested.child.pid)], alpha)
       expect(reached.code).toBe(0)
       expect(reached.stdout).toContain('alpha#7')
       const plain = start([alpha, '--headless'], base, {}, tested.root)
       try {
-        await until('the session file of the plain acdev dev', () => existsSync(plain.file))
+        await until('the session file of the plain acde dev', () => existsSync(plain.file))
         expect((JSON.parse(readFileSync(plain.file, 'utf8')) as Session).test).toBeUndefined()
         const listed = await tested.tool(['webs'], alpha)
         expect(listed.code).toBe(0)
@@ -109,8 +109,8 @@ describe('acdev dev with a stand-in acdert', () => {
     }
   }, 30_000)
 
-  test('two acdev dev started at the same moment on one project: one runs, the other is refused; the claim of a '
-    + 'killed acdev dev holds nothing; a running acdev dev --force still refuses a plain one', async () => {
+  test('two acde dev started at the same moment on one project: one runs, the other is refused; the claim of a '
+    + 'killed acde dev holds nothing; a running acde dev --force still refuses a plain one', async () => {
     const base = tmp()
     const alpha = project(join(base, 'alpha'), { type: 'app', id: 'alpha' })
     const root = tmp()
@@ -119,11 +119,11 @@ describe('acdev dev with a stand-in acdert', () => {
       const first = both.map((dev) => dev.child.exited.then((c) => [dev, c] as const))
       const late = Bun.sleep(15_000).then(() => [null, null] as const)
       const [loser, code] = await Promise.race([...first, late])
-      if (loser === null) throw new Error('both acdev dev still run after 15 s: neither was refused')
+      if (loser === null) throw new Error('both acde dev still run after 15 s: neither was refused')
       const winner = both.find((dev) => dev !== loser)!
       expect(code).toBe(1)
-      expect(await loser.output).toBe(`acdev: acdev dev ${winner.child.pid} already runs ${alpha}; `
-        + `stop it first (acdev stop --session ${winner.child.pid}), or pass --force to start another\n`)
+      expect(await loser.output).toBe(`acde: acde dev ${winner.child.pid} already runs ${alpha}; `
+        + `stop it first (acde stop --session ${winner.child.pid}), or pass --force to start another\n`)
       await until('the session file of the one that runs', () => existsSync(winner.file))
       winner.child.kill('SIGKILL')
       await winner.child.exited
@@ -141,7 +141,7 @@ describe('acdev dev with a stand-in acdert', () => {
       expect(await next.stop()).toBe(0)
       const plain = await next.tool(['dev', alpha, '--headless'], base, undefined, { ACDEV_RUNTIME: fakeAcdert(root) })
       expect(plain.code).toBe(1)
-      expect(plain.stderr).toContain(`acdev: acdev dev ${forced.child.pid} already runs ${alpha}`)
+      expect(plain.stderr).toContain(`acde: acde dev ${forced.child.pid} already runs ${alpha}`)
     } finally {
       await forced?.stop()
       if (next.child.exitCode === null) await next.stop()
@@ -151,7 +151,7 @@ describe('acdev dev with a stand-in acdert', () => {
   }, 60_000)
 
   test.skipIf(skipping(WINDOWS, 'SIGINT to one process: Unix only'))('through the launcher (bin/acde-cli.js): SIGINT to '
-    + 'the launcher alone ends acdev dev; one Ctrl+C to the whole group is one interrupt; a second one later forces',
+    + 'the launcher alone ends acde dev; one Ctrl+C to the whole group is one interrupt; a second one later forces',
   async () => {
     const base = tmp()
     const alpha = project(join(base, 'alpha'), { type: 'app', id: 'alpha' })
@@ -214,27 +214,27 @@ describe('acdev dev with a stand-in acdert', () => {
   }, 60_000)
 
   test('act w1 close that ends a single-app session exits 0, any other lost connection 1; ' +
-    'acdev stop ends a session in the background', async () => {
+    'acde stop ends a session in the background', async () => {
     const base = tmp()
     const alpha = project(join(base, 'alpha'), { type: 'app', id: 'alpha' })
     const closing = start([], alpha)
     await until('the session file', () => existsSync(closing.file))
     const closed = await closing.tool(['act', 'w1', 'close'], alpha)
     expect(closed.stderr).toBe('')
-    expect(closed.stdout).toBe(`closed w1; acdev runtime exited with it, so acdev dev ${closing.child.pid} ended\n`)
+    expect(closed.stdout).toBe(`closed w1; acdev-win exited with it, so acde dev ${closing.child.pid} ended\n`)
     expect(closed.code).toBe(0)
     expect(await closing.child.exited).toBe(0)
 
     const crashing = start(['--headless'], alpha, { FAKE_ACDERT_DIES_ON: 'focus' })
     await until('the session file', () => existsSync(crashing.file))
     const lost = await crashing.tool(['act', 'w1', 'focus'], alpha)
-    expect([lost.code, lost.stdout, lost.stderr]).toEqual([1, '', 'acdev: acdev runtime closed the connection\n'])
+    expect([lost.code, lost.stdout, lost.stderr]).toEqual([1, '', 'acde: acdev-win closed the connection\n'])
     await crashing.child.exited
 
     const desktop = start(['--desktop', 'dopame', '--headless'], alpha, { FAKE_ACDERT_DIES_ON: 'close' })
     await until('the session file', () => existsSync(desktop.file))
     const crashed = await desktop.tool(['act', 'w1', 'close'], alpha)
-    expect([crashed.code, crashed.stdout, crashed.stderr]).toEqual([1, '', 'acdev: acdev runtime closed the connection\n'])
+    expect([crashed.code, crashed.stdout, crashed.stderr]).toEqual([1, '', 'acde: acdev-win closed the connection\n'])
     await desktop.child.exited
 
     const stopping = start([], alpha)
@@ -242,17 +242,17 @@ describe('acdev dev with a stand-in acdert', () => {
     const began = performance.now()
     const stopped = await stopping.tool(['stop'], alpha)
     expect(performance.now() - began).toBeLessThan(2_000)
-    expect(stopped.stdout).toBe(`acdev: stopped acdev dev ${stopping.child.pid}\n`)
+    expect(stopped.stdout).toBe(`acde: stopped acde dev ${stopping.child.pid}\n`)
     expect(stopped.code).toBe(0)
     expect(await stopping.child.exited).toBe(0)
     expect(existsSync(stopping.file)).toBe(false)
     expect(stopping.entries().some((e) => e.got?.['type'] === 'quit')).toBe(true)
     const none = await stopping.tool(['stop'], alpha)
     expect(none.code).toBe(1)
-    expect(none.stderr).toContain('no acdev dev is running')
+    expect(none.stderr).toContain('no acde dev is running')
   }, 30_000)
 
-  test('acdev devtools against a runtime that answers only a port: no token in the list or the address', async () => {
+  test('acde devtools against a runtime that answers only a port: no token in the list or the address', async () => {
     const base = tmp()
     const alpha = project(join(base, 'alpha'), { type: 'app', id: 'alpha' })
     const dev = start([], alpha, { FAKE_ACDERT_DEVTOOLS_TOKENLESS: '1' })
@@ -268,7 +268,7 @@ describe('acdev dev with a stand-in acdert', () => {
     }
   }, 60_000)
 
-  test('acdev devtools starts the browser on its own profile, opens the front end with Target.createTarget, '
+  test('acde devtools starts the browser on its own profile, opens the front end with Target.createTarget, '
     + 'then reuses that browser and brings an open front end to the front', async () => {
     const base = tmp()
     const alpha = project(join(base, 'alpha'), { type: 'app', id: 'alpha' })
@@ -287,7 +287,7 @@ describe('acdev dev with a stand-in acdert', () => {
       await until('the session file', () => existsSync(dev.file))
       const first = await dev.tool(['devtools', 'alpha'], alpha, undefined, vars)
       expect(first.code, first.stderr).toBe(0)
-      expect(first.stderr).toContain(`acdev: opened DevTools for Alpha in ${browser}`)
+      expect(first.stderr).toContain(`acde: opened DevTools for Alpha in ${browser}`)
       const url = first.stdout.trim()
       expect(url).toStartWith('devtools://devtools/bundled/devtools_app.html?ws=127.0.0.1%3A')
       const started = said().filter((entry) => entry.started)
@@ -303,13 +303,13 @@ describe('acdev dev with a stand-in acdert', () => {
         .toEqual([url])
       const again = await dev.tool(['devtools', 'alpha'], alpha, undefined, vars)
       expect(again.code, again.stderr).toBe(0)
-      expect(again.stderr).toContain(`acdev: brought DevTools for Alpha to the front in ${browser}`)
+      expect(again.stderr).toContain(`acde: brought DevTools for Alpha to the front in ${browser}`)
       expect(said().filter((entry) => entry.started)).toHaveLength(1)
       expect(said().filter((entry) => entry.method === 'Target.createTarget')).toHaveLength(1)
       expect(said().filter((entry) => entry.method === 'Target.activateTarget').map((entry) => entry.params))
         .toEqual([{ targetId: 'fake-target-1' }])
       const desk = await dev.tool(['devtools', 'desktop'], alpha, undefined, vars)
-      expect(desk.stderr).toContain(`acdev: opened DevTools for Desk in ${browser}`)
+      expect(desk.stderr).toContain(`acde: opened DevTools for Desk in ${browser}`)
       expect(said().filter((entry) => entry.method === 'Target.createTarget')).toHaveLength(2)
       const nowhere = { ...vars, ACDEV_BROWSER: join(base, 'nope') }
       const missing = await dev.tool(['devtools', 'alpha'], alpha, undefined, nowhere)
@@ -327,7 +327,7 @@ describe('acdev dev with a stand-in acdert', () => {
     }
   }, 60_000)
 
-  test('F12 in a host window: acdev dev opens DevTools on the page acdert names, prints the address when no browser '
+  test('F12 in a host window: acde dev opens DevTools on the page acdert names, prints the address when no browser '
     + 'opens it, once per press, and a page with no target only prints why', async () => {
     const base = tmp()
     const alpha = project(join(base, 'alpha'), { type: 'app', id: 'alpha' })
@@ -352,8 +352,8 @@ describe('acdev dev with a stand-in acdert', () => {
     const output = await dev.output
     const address = /devtools:\/\/devtools\/bundled\/devtools_app\.html\?ws=127\.0\.0\.1%3A\d+%2Fdevtools%2Fpage%2F7%3Ftoken%3Dfake-token\n/g
     expect(output.match(address)).toHaveLength(2)
-    expect(output.split('acdev: DevTools for Alpha: ACDEV_BROWSER=none: no browser opened; paste').length - 1).toBe(2)
-    expect(output).toContain('acdev: F12: no DevTools target for gone#3; the targets are:')
+    expect(output.split('acde: DevTools for Alpha: ACDEV_BROWSER=none: no browser opened; paste').length - 1).toBe(2)
+    expect(output).toContain('acde: F12: no DevTools target for gone#3; the targets are:')
   }, 60_000)
 
   test('F12 with a browser: the first press opens DevTools, the next brings it to the front', async () => {
@@ -390,8 +390,8 @@ describe('acdev dev with a stand-in acdert', () => {
       await dev.stop()
     }
     const output = await dev.output
-    expect(output).toContain(`acdev: opened DevTools for Alpha in ${browser}`)
-    expect(output).toContain(`acdev: brought DevTools for Alpha to the front in ${browser}`)
+    expect(output).toContain(`acde: opened DevTools for Alpha in ${browser}`)
+    expect(output).toContain(`acde: brought DevTools for Alpha to the front in ${browser}`)
     expect(output).not.toContain('devtools://')
   }, 60_000)
 
@@ -406,42 +406,42 @@ describe('acdev dev with a stand-in acdert', () => {
         const ran = await dev.tool(argv, alpha)
         return [ran.code, ran.stdout, ran.stderr]
       }
-      const hints = 'alpha waits for approval of camera: acdev allow (or acdev deny)\n' +
-        'beta waits for approval of microphone: acdev allow (or acdev deny)\n'
+      const hints = 'alpha waits for approval of camera: acde allow (or acde deny)\n' +
+        'beta waits for approval of microphone: acde allow (or acde deny)\n'
       const webs = await said('webs')
       expect(webs[1]).toContain('alpha#7  app      alpha  7       Alpha\n')
       expect(webs[1]).toEndWith(hints)
       const waiting = '  1  alpha  camera  (request)\n  2  beta  microphone  (request)\n'
       expect(await said('permissions')).toEqual([0, `pending:\n${waiting}decisions: none\n`, ''])
       const several =
-        `acdev: 2 approval prompts wait; name one (its id, or <app> <capability>) or pass --all:\n${waiting}`
+        `acde: 2 approval prompts wait; name one (its id, or <app> <capability>) or pass --all:\n${waiting}`
       expect(await said('allow')).toEqual([1, '', several])
       expect(await said('deny')).toEqual([1, '', several])
-      expect(await said('allow', '7')).toEqual([1, '', 'acdev: no approval prompt 7 is waiting (waiting: 1, 2)\n'])
+      expect(await said('allow', '7')).toEqual([1, '', 'acde: no approval prompt 7 is waiting (waiting: 1, 2)\n'])
       expect(await said('deny', 'alpha', 'network'))
-        .toEqual([1, '', 'acdev: no approval prompt of alpha for network is waiting (waiting: 1, 2)\n'])
-      expect(await said('allow', 'alpha')).toEqual([1, '', 'acdev: allow: alpha is not a prompt id ' +
-        '(acdev permissions lists them); or give <app> <capability> (acdev allow --help)\n'])
+        .toEqual([1, '', 'acde: no approval prompt of alpha for network is waiting (waiting: 1, 2)\n'])
+      expect(await said('allow', 'alpha')).toEqual([1, '', 'acde: allow: alpha is not a prompt id ' +
+        '(acde permissions lists them); or give <app> <capability> (acde allow --help)\n'])
       expect(await said('deny', '1', '--all')).toEqual([1, '',
-        'acdev: deny: --all answers every waiting prompt; leave the prompt out (acdev deny --help)\n'])
+        'acde: deny: --all answers every waiting prompt; leave the prompt out (acde deny --help)\n'])
       expect((await dev.tool(['allow', 'a', 'b', 'c'], alpha)).stderr)
-        .toContain('allow: 0 to 2 arguments, not 3 (acdev allow --help)')
+        .toContain('allow: 0 to 2 arguments, not 3 (acde allow --help)')
       expect(dev.entries().some((e) => e.got?.['op'] === 'answer')).toBe(false)
 
       expect(await said('allow', 'alpha', 'camera')).toEqual([0, 'allowed alpha camera (prompt 1)\n', ''])
-      expect((await dev.tool(['webs'], alpha)).stdout).toEndWith('beta waits for approval of microphone: acdev allow (or acdev deny)\n')
+      expect((await dev.tool(['webs'], alpha)).stdout).toEndWith('beta waits for approval of microphone: acde allow (or acde deny)\n')
       expect(await said('deny')).toEqual([0, 'denied beta microphone (prompt 2)\n', ''])
       const decided = '  alpha  camera  granted\n  beta  microphone  denied\n'
       expect(await said('permissions')).toEqual([0, `pending: none\ndecisions:\n${decided}`, ''])
-      expect(await said('allow')).toEqual([1, '', 'acdev: no approval prompt is waiting\n'])
-      expect(await said('deny', '--all')).toEqual([1, '', 'acdev: no approval prompt is waiting\n'])
-      expect(await said('allow', 'beta', 'microphone')).toEqual([1, '', 'acdev: no approval prompt of beta for ' +
+      expect(await said('allow')).toEqual([1, '', 'acde: no approval prompt is waiting\n'])
+      expect(await said('deny', '--all')).toEqual([1, '', 'acde: no approval prompt is waiting\n'])
+      expect(await said('allow', 'beta', 'microphone')).toEqual([1, '', 'acde: no approval prompt of beta for ' +
         'microphone is waiting: it is already denied (revoke takes that back)\n'])
       expect(await said('revoke', 'beta', 'microphone')).toEqual([0, 'revoked beta microphone\n', ''])
       expect(await said('revoke', 'beta', 'microphone')).toEqual([1, '',
-        'acdev: no decision about beta microphone to revoke (permissions lists the decisions)\n'])
+        'acde: no decision about beta microphone to revoke (permissions lists the decisions)\n'])
       expect((await dev.tool(['revoke', 'beta'], alpha)).stderr)
-        .toContain('revoke: 2 arguments, not 1 (acdev revoke --help)')
+        .toContain('revoke: 2 arguments, not 1 (acde revoke --help)')
       const sent = dev.entries()
         .flatMap((e) => (e.got?.['op'] === 'answer' ? [[e.got['prompt'], e.got['allow']]] : []))
       expect(sent).toEqual([[1, true], [2, false]])
@@ -487,7 +487,7 @@ describe('acdev dev with a stand-in acdert', () => {
     await alone.child.exited
   }, 30_000)
 
-  test('a runtime of another contract level: acdev dev stops before starting it', async () => {
+  test('a runtime of another contract level: acde dev stops before starting it', async () => {
     const base = tmp()
     const alpha = project(join(base, 'alpha'), { type: 'app', id: 'alpha' })
     for (const [level, runtime] of [[String(API_LEVEL + 1), API_LEVEL + 1]] as const) {
@@ -498,14 +498,14 @@ describe('acdev dev with a stand-in acdert', () => {
     }
   }, 30_000)
 
-  test('a runtime from before acdev-win serve: acdev dev refuses before it builds or starts anything, and says to rebuild it', async () => {
+  test('a runtime from before acdev-win serve: acde dev refuses before it builds or starts anything, and says to rebuild it', async () => {
     const base = tmp()
     const alpha = project(join(base, 'alpha'), { type: 'app', id: 'alpha' })
     for (const extra of [{ FAKE_ACDERT_OLD: '1.3.0' }, { FAKE_ACDERT_LEVEL: 'none' }] as Record<string, string>[]) {
       const dev = start([], alpha, extra)
       expect(await dev.child.exited).toBe(1)
       const said = await dev.output
-      expect(said).toContain(' is an acdev runtime from before acdev-win serve (1.3); rebuild it (cargo build --release in acdev) '
+      expect(said).toContain(' is an acdev-win from before acdev-win serve (1.3); rebuild it (cargo build --release in acdev) '
         + 'or reinstall; ACDEV_RUNTIME names it: point ACDEV_RUNTIME at the rebuilt target/release/acdev-win\n')
       expect(said).not.toContain('is not supported')
       expect(dev.entries().filter((e) => e.argv || 'old' in e)).toEqual([])
@@ -513,7 +513,7 @@ describe('acdev dev with a stand-in acdert', () => {
     }
   }, 30_000)
 
-  test('acdev eval while acdev dev rebuilds and reloads again and again finds the one session every time', async () => {
+  test('acde eval while acde dev rebuilds and reloads again and again finds the one session every time', async () => {
     const base = tmp()
     const alpha = project(join(base, 'alpha'), { type: 'app', id: 'alpha' })
     const dev = start([alpha], base)
@@ -525,8 +525,8 @@ describe('acdev dev with a stand-in acdert', () => {
         for (let i = 0; i < 12; i++) {
           for (const from of [alpha, base]) {
             const ran = await dev.tool(['eval', 'alpha', '1'], from)
-            expect(ran.stderr).not.toContain('acdev dev sessions runs')
-            expect(ran.stderr).not.toContain('no acdev dev is running')
+            expect(ran.stderr).not.toContain('acde dev sessions runs')
+            expect(ran.stderr).not.toContain('no acde dev is running')
             expect([ran.code, ran.stderr]).toEqual([0, from === base ? expect.stringContaining('the only one') : ''])
           }
         }
@@ -550,7 +550,7 @@ describe('acdev dev with a stand-in acdert', () => {
       [[a, d1, '--app', 'same'], '--app picks the window of one project'],
       [[a, '--app', 'nope'], '--app nope: not an app id of this project (its apps: same); --app takes an app id\n'],
       [[a, '--app', a], `--app ${a}: not an app id of this project (its apps: same); --app takes an app id; `
-        + `give a directory as the first argument: acdev dev ${a}`],
+        + `give a directory as the first argument: acde dev ${a}`],
       [[a, b], `app same is in both ${a} and ${b}`],
       [[d1, d2], 'several desktops (d1, d2): pick one with --desktop <id>'],
       [[a, '--desktop', join(base, 'nowhere')], 'no project or package there'],

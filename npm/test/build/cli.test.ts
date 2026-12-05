@@ -51,7 +51,7 @@ async function answer(out: string, path: string, at = 'backend'): Promise<string
   }
 }
 
-describe('acdev build', () => {
+describe('acde build', () => {
   const out = join(tmp(), 'out')
   let built: Awaited<ReturnType<typeof cli>>
   beforeAll(async () => {
@@ -140,7 +140,7 @@ describe('acdev build', () => {
     expect(JSON.parse(readFileSync(join(out, 'backend/package.json'), 'utf8'))).toEqual({ type: 'module' })
   })
 
-  test('the built backend under its preload, as acdev runs it, answers on <port>.sock', async () => {
+  test('the built backend under its preload, as acde runs it, answers on <port>.sock', async () => {
     expect(await answer(out, '/api/hello')).toBe('hello from the backend')
   })
 })
@@ -245,7 +245,7 @@ describe('backends', () => {
     expect((await cli(['check'], dir)).code).toBe(0)
   })
 
-  test('entry "/" without a backend, or another path ending in /, is an error of acdev check and acdev build', async () => {
+  test('entry "/" without a backend, or another path ending in /, is an error of acde check and acde build', async () => {
     const dir = tmp()
     writeFileSync(join(dir, 'package.json'), '{"name": "rendered"}')
     writeFileSync(join(dir, 'acde.config.jsonc'), '{ "type": "app", "id": "rendered", "label": "Rendered", "icon": "application-x-executable", "entry": "/" }')
@@ -262,7 +262,7 @@ describe('backends', () => {
   })
 })
 
-describe('acdev install / dev', () => {
+describe('acde install / dev', () => {
   test('install copies the package to $XDG_DATA_HOME/acde/packages/<id>, replacing an older copy', async () => {
     const data = tmp()
     const out = join(tmp(), 'out')
@@ -311,11 +311,11 @@ describe('acde.config.jsonc', () => {
     expect((await cli(['check'], dir)).stdout).toContain('app (acde.config.jsonc)')
     const installed = await cli(['install'], dir, { XDG_DATA_HOME: data, XDG_CURRENT_DESKTOP: 'GNOME' })
     expect(installed.code).toBe(0)
-    expect(installed.stdout).toMatch(new RegExp('^acdev: built app hello into \\.acde\nacdev: installed hello in .+ \\(\\d+(?: ms|\\.\\d s)\\)\n'
-      + 'acdev: to open it in the Dopame desktop: acdev dev --desktop dopame \\(with the Dopame desktop package installed\\)\n$'))
+    expect(installed.stdout).toMatch(new RegExp('^acde: built app hello into \\.acde\nacde: installed hello in .+ \\(\\d+(?: ms|\\.\\d s)\\)\n'
+      + 'acde: to open it in the Dopame desktop: acde dev --desktop dopame \\(with the Dopame desktop package installed\\)\n$'))
     if (process.platform === 'linux') {
       const inSession = await cli(['install'], dir, { XDG_DATA_HOME: data, XDG_CURRENT_DESKTOP: 'acde' })
-      expect(inSession.stdout).toEndWith('acdev: open it from the app launcher of this Dopame session\n')
+      expect(inSession.stdout).toEndWith('acde: open it from the app launcher of this Dopame session\n')
     }
     const built = JSON.parse(readFileSync(join(data, 'acde/packages/hello/package.json'), 'utf8'))
     expect(built.acde).toEqual({
@@ -486,22 +486,22 @@ describe('acde.config.jsonc', () => {
     const checked = await cli(['check'], dir)
     expect(checked.code).toBe(1)
     expect(checked.stderr).toContain(`no acde.config.jsonc or package.json in ${realpathSync(dir)}: not an acde `
-      + 'project; run this in a project directory (or pass it), or create one with acdev new <name>')
+      + 'project; run this in a project directory (or pass it), or create one with acde new <name>')
     const frob = await cli(['sdk', 'frob'], dir)
     expect(frob.code).toBe(1)
     expect(frob.stderr).toContain('sdk: frob is not a subcommand or a directory: the only subcommand is update '
-      + '(acdev sdk update [dir]); acdev sdk [dir] shows the SDK of a project')
-    expect((await cli(['sdk'], dir)).stderr).toContain(': run it in a project directory, or pass one (acdev new <name> ')
+      + '(acde sdk update [dir]); acde sdk [dir] shows the SDK of a project')
+    expect((await cli(['sdk'], dir)).stderr).toContain(': run it in a project directory, or pass one (acde new <name> ')
   })
 
   test('new --template html --backend: the page answers from server.ts', async () => {
     const dir = join(tmp(), 'with-api')
     const made = await cli(['new', dir, '--template', 'html', '--backend', '--label', 'API', '--no-install'], tmp())
     expect(made.code).toBe(0)
-    expect(made.stdout).toMatch(/^acdev: HTML in (?:.+[\\/])?with-api \(\d+(?: ms|\.\d s)\)\. next: cd /m)
-    expect(made.stdout).toContain(`acdev: then:\n  ${Creator.LATER.join('\n  ')}\n`)
+    expect(made.stdout).toMatch(/^acde: HTML in (?:.+[\\/])?with-api \(\d+(?: ms|\.\d s)\)\. next: cd /m)
+    expect(made.stdout).toContain(`acde: then:\n  ${Creator.LATER.join('\n  ')}\n`)
     for (const step of Creator.LATER) expect(step.length).toBeLessThanOrEqual(70)
-    expect(made.stdout).toContain('\n  acdev install: build it and add it to this machine\'s desktop\n')
+    expect(made.stdout).toContain('\n  acde install: build it and add it to this machine\'s desktop\n')
     const out = join(tmp(), 'out')
     expect((await cli(['build', '--out', out], dir)).code).toBe(0)
     expect(JSON.parse(readFileSync(join(out, 'package.json'), 'utf8')).acde.apps[0].backend).toEqual({
@@ -535,7 +535,7 @@ describe('acde.config.jsonc', () => {
     Creator.adopt(dir, 'made-by-vite', 'Vite App', 'React')
     const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
     expect(pkg.devDependencies).toEqual({ vite: '^7.0.0', '@acde/api': Sdk.spec() })
-    expect(pkg.scripts).toEqual({ 'acde:dev': 'acdev dev', 'acde:build': 'acdev build', 'acde:check': 'acdev check' })
+    expect(pkg.scripts).toEqual({ 'acde:dev': 'acde dev', 'acde:build': 'acde build', 'acde:check': 'acde check' })
     expect(readFileSync(join(dir, '.gitignore'), 'utf8')).toBe('node_modules\n.acde/\n')
     expect(readFileSync(join(dir, 'acde.config.jsonc'), 'utf8')).toContain('"label": "Vite App"')
     Creator.adopt(dir, 'made-by-vite', 'Vite App', 'React')
@@ -567,7 +567,7 @@ describe('a project made by acde from its checkout', () => {
     const bin = tmp()
     const entry = join(ROOT, 'bin/acde-cli.js')
     if (WINDOWS) {
-      writeFileSync(join(bin, 'acdev.cmd'), `@echo off\r\n"${process.execPath}" "${entry}" %*\r\n`)
+      writeFileSync(join(bin, 'acde.cmd'), `@echo off\r\n"${process.execPath}" "${entry}" %*\r\n`)
       return bin
     }
     for (const name of names) {
@@ -576,7 +576,7 @@ describe('a project made by acde from its checkout', () => {
       writeFileSync(join(bin, name), `#!/bin/sh\nexec ${JSON.stringify(realpathSync(found))} "$@"\n`, { mode: 0o755 })
     }
     writeFileSync(
-      join(bin, 'acdev'),
+      join(bin, 'acde'),
       `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(entry)} "$@"\n`,
       { mode: 0o755 },
     )
@@ -636,12 +636,12 @@ describe('a project made by acde from its checkout', () => {
         const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
         expect(pkg.devDependencies['vite']).toBe(vite)
         expect(pkg.devDependencies['acde']).toBeUndefined()
-        expect(pkg.scripts).toEqual({ dev: 'acdev dev', build: 'acdev build', check: 'acdev check' })
+        expect(pkg.scripts).toEqual({ dev: 'acde dev', build: 'acde build', check: 'acde check' })
       }
     }
   })
 
-  test('which package manager: the user agent, else the runtime acdev runs on', () => {
+  test('which package manager: the user agent, else the runtime acde runs on', () => {
     const saved = {
       agent: process.env['npm_config_user_agent'],
       runtime: process.env['ACDEV_HOST_RUNTIME'],
@@ -701,7 +701,7 @@ describe('a project made by acde from its checkout', () => {
 
   for (const pm of ['bun', 'npm', 'pnpm', 'yarn'] as const) {
     const skip = pm !== 'bun' && (!which(pm) || !which('node'))
-    test.skipIf(skip)(`${pm}: acdev new copies this acdev's SDK into the project and installs it; run build`, async () => {
+    test.skipIf(skip)(`${pm}: acde new copies this acdev's SDK into the project and installs it; run build`, async () => {
       {
         const dir = join(tmp(), `by-${pm}`)
         const path = tools(pm === 'bun' ? ['bun'] : [pm, 'node', 'bun'])

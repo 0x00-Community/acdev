@@ -58,7 +58,7 @@ export class Devtools {
 
   static endpoint(answer: unknown): Endpoint {
     const { port, token } = (answer ?? {}) as { port?: unknown; token?: unknown }
-    if (!Number.isInteger(port)) throw new Error('acdev runtime answered devtools without a port')
+    if (!Number.isInteger(port)) throw new Error('acdev-win answered devtools without a port')
     return typeof token === 'string' && token ? { port: port as number, token } : { port: port as number }
   }
 
@@ -204,7 +204,7 @@ export class Devtools {
       forward.close()
       throw error
     }
-    options.say(`acdev: DevTools reaches port ${chosen.port} in the guest through 127.0.0.1:${forward.port}; Ctrl+C stops it`)
+    options.say(`acde: DevTools reaches port ${chosen.port} in the guest through 127.0.0.1:${forward.port}; Ctrl+C stops it`)
     await forward.closed
     return 0
   }
@@ -222,7 +222,7 @@ export class Devtools {
     if (options.address === 'always') console.log(url)
     const fallback = (why: string) => {
       if (options.address === 'fallback') console.log(url)
-      console.error(`acdev: DevTools for ${title}: ${why}; ${paste}`)
+      console.error(`acde: DevTools for ${title}: ${why}; ${paste}`)
     }
     if (!browser) {
       const off = lookup.env['ACDEV_BROWSER'] === Devtools.NONE
@@ -237,8 +237,8 @@ export class Devtools {
       return fallback(`could not open it in ${browser.name} (${why})`)
     }
     console.error(how === 'focused'
-      ? `acdev: brought DevTools for ${title} to the front in ${browser.name}`
-      : `acdev: opened DevTools for ${title} in ${browser.name}`)
+      ? `acde: brought DevTools for ${title} to the front in ${browser.name}`
+      : `acde: opened DevTools for ${title} in ${browser.name}`)
   }
 
   static async #wanted(acde: Acde, named: string | null): Promise<string[]> {

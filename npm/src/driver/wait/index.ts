@@ -253,7 +253,7 @@ function count(flag: string, value: string | undefined, fallback: number): numbe
 export function fromArgs(args: readonly string[], flags: ReadonlyMap<string, string>): WaitArgs {
   const [kind, first, second] = args
   const need = (what: string, value: string | undefined): string => {
-    if (value === undefined) throw new Error(`wait ${kind}: needs ${what} (acdev wait --help)`)
+    if (value === undefined) throw new Error(`wait ${kind}: needs ${what} (acde wait --help)`)
     return value
   }
   const window = flags.get('window')
@@ -283,6 +283,6 @@ export function fromArgs(args: readonly string[], flags: ReadonlyMap<string, str
     service: () => ({ kind: 'service', name: need('a service name', first), ...(web && { web }) }),
   }
   const make = kind === undefined ? undefined : conditions[kind]
-  if (!make) throw new Error(`wait: ${kind ?? 'nothing'} is not a condition (${KINDS.join(', ')}) (acdev wait --help)`)
+  if (!make) throw new Error(`wait: ${kind ?? 'nothing'} is not a condition (${KINDS.join(', ')}) (acde wait --help)`)
   return { condition: make(), timeout }
 }

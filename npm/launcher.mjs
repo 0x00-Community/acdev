@@ -62,11 +62,11 @@ export function findRuntime(root = ROOT, env = process.env) {
   }
   const beside = runtimeBeside(root)
   if (beside && existsSync(beside)) return { path: beside, from: 'install' }
-  const missing = beside ? `no ${beside}, which the acdev installer puts there: run the installer again, or ` : ''
+  const missing = beside ? `no ${beside}, which the acde installer puts there: run the installer again, or ` : ''
   return {
     path: null,
     from: null,
-    problem: `acdev dev needs the Dopame runtime (libexec/acdev-win of an install) and found none: ${missing}` +
+    problem: `acde dev needs the Dopame runtime (libexec/acdev-win of an install) and found none: ${missing}` +
       'set ACDEV_RUNTIME to the runtime binary (target/release/acdev-win of an acdev checkout)',
   }
 }
@@ -74,7 +74,7 @@ export function findRuntime(root = ROOT, env = process.env) {
 export function requireRuntime(root = ROOT, env = process.env) {
   const found = findRuntime(root, env)
   if (found.path) return found.path
-  throw new Error(`${found.problem} (acdev doctor checks the whole setup)`)
+  throw new Error(`${found.problem} (acde doctor checks the whole setup)`)
 }
 
 export function atLeast(version, minimum) {

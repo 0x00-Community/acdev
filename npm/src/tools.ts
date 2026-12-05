@@ -38,7 +38,7 @@ export class Tools {
     'webs', 'eval', 'shot', 'inspect', 'query', 'act', 'input', 'console', 'network', 'screen', 'pointer', 'choose', 'drop', 'permissions',
     'allow', 'deny', 'revoke', 'stop', 'open', 'appearance', 'action', 'call', 'approvals', 'evidence', 'wait', 'render', 'hit', 'explain', 'timeline',
   ])
-  static readonly ANSWER = 'acdev allow (or acdev deny)'
+  static readonly ANSWER = 'acde allow (or acde deny)'
   static readonly NAMING = 'name one (its id, or <app> <capability>) or pass --all'
   static readonly QUERY_LIMIT = 3000
   static readonly FOLLOW_MS = 500
@@ -72,7 +72,7 @@ export class Tools {
     const name = (w: (typeof windows)[number]) =>
       w.kind === 'desktop' ? 'desktop' : JSON.stringify(w.title ?? w.app ?? '')
     const named = windows.map((w) => `${w.ref} ${name(w)}`)
-    return `; the windows: ${named.join(', ')} (acdev inspect lists them)`
+    return `; the windows: ${named.join(', ')} (acde inspect lists them)`
   }
 
   static #events(text: string): InputEvent[] {
@@ -80,10 +80,10 @@ export class Tools {
     try {
       parsed = JSON.parse(text)
     } catch (error) {
-      throw new Error(`input: the events are a JSON array (${(error as Error).message}) (acdev input --help)`)
+      throw new Error(`input: the events are a JSON array (${(error as Error).message}) (acde input --help)`)
     }
     if (!Array.isArray(parsed) || !parsed.length || !parsed.every((e) => e && typeof e === 'object' && typeof e.type === 'string'))
-      throw new Error('input: the events are a non-empty JSON array of objects with a type (acdev input --help)')
+      throw new Error('input: the events are a non-empty JSON array of objects with a type (acde input --help)')
     return parsed as InputEvent[]
   }
 
@@ -91,23 +91,23 @@ export class Tools {
     const [kind, ...paths] = args
     if (kind === 'button') {
       if (cancel) {
-        if (paths.length || checked) throw new Error('choose button: --cancel takes no index and no --checked (acdev choose --help)')
+        if (paths.length || checked) throw new Error('choose button: --cancel takes no index and no --checked (acde choose --help)')
         return { kind, button: null, checked: false }
       }
-      if (paths.length !== 1 || !/^\d+$/.test(paths[0]!)) throw new Error("choose button: give the button's index (0 is the first), or --cancel (acdev choose --help)")
+      if (paths.length !== 1 || !/^\d+$/.test(paths[0]!)) throw new Error("choose button: give the button's index (0 is the first), or --cancel (acde choose --help)")
       return { kind, button: Number(paths[0]), checked }
     }
-    if (checked) throw new Error('choose: --checked goes with button (acdev choose --help)')
+    if (checked) throw new Error('choose: --checked goes with button (acde choose --help)')
     if (kind !== 'folder' && kind !== 'open' && kind !== 'save') {
-      throw new Error(`choose: ${kind} is not a picker; give folder, open, save or button (acdev choose --help)`)
+      throw new Error(`choose: ${kind} is not a picker; give folder, open, save or button (acde choose --help)`)
     }
     if (cancel) {
-      if (paths.length) throw new Error('choose: --cancel takes no paths (acdev choose --help)')
+      if (paths.length) throw new Error('choose: --cancel takes no paths (acde choose --help)')
       return { kind, paths: null }
     }
     if (!paths.length) throw new Error(`choose ${kind}: give the ${kind === 'open' ? 'files' : kind === 'folder' ? 'folder' : 'file'} to answer, ` +
-      'or --cancel (acdev choose --help)')
-    if (kind !== 'open' && paths.length > 1) throw new Error(`choose ${kind}: one path, not ${paths.length} (acdev choose --help)`)
+      'or --cancel (acde choose --help)')
+    if (kind !== 'open' && paths.length > 1) throw new Error(`choose ${kind}: one path, not ${paths.length} (acde choose --help)`)
     return { kind, paths }
   }
 
@@ -121,9 +121,9 @@ export class Tools {
   static region(command: string, flags: ReadonlyMap<string, string>): Region | null {
     const ref = flags.get('ref')
     const rect = flags.get('rect')
-    if (ref !== undefined && rect !== undefined) throw new Error(`${command}: give --ref or --rect, not both (acdev ${command} --help)`)
+    if (ref !== undefined && rect !== undefined) throw new Error(`${command}: give --ref or --rect, not both (acde ${command} --help)`)
     if (ref !== undefined) {
-      if (!Tools.REF.test(ref)) throw Output.option(command, 'ref', ref, 'an element or window ref, like w3.12 or w3 (acdev inspect lists them)')
+      if (!Tools.REF.test(ref)) throw Output.option(command, 'ref', ref, 'an element or window ref, like w3.12 or w3 (acde inspect lists them)')
       return { ref }
     }
     if (rect === undefined) return null
@@ -153,7 +153,7 @@ export class Tools {
 
   static #windowOf(windows: readonly InspectWindow[], id: number | undefined, web: string): InspectWindow {
     const window = windows.find((w) => w.id === id)
-    if (!window) throw new Error(`${web}: no window with a page by this name (acdev webs lists them)`)
+    if (!window) throw new Error(`${web}: no window with a page by this name (acde webs lists them)`)
     return window
   }
 
@@ -162,12 +162,12 @@ export class Tools {
     const window = windows.find((w) => w.ref === windowRef)
     if (!window) throw new Error(`no window ${windowRef}${await Tools.#windows(acde)}`)
     if (within && window.id !== within.id)
-      throw new Error(`${ref} is in ${window.ref}, not in this web's window ${within.ref}; acdev screen --ref ${ref} takes it`)
+      throw new Error(`${ref} is in ${window.ref}, not in this web's window ${within.ref}; acde screen --ref ${ref} takes it`)
     if (ref === windowRef) return window.rect
     const snapshot = await acde.snapshot({ ref, limit: 20 })
     const node = Tools.#find(snapshot.trees[windowRef] ?? [], ref)
     if (!node) {
-      const why = 'scrolled out of view, in a hidden part, or gone (acdev inspect --find TEXT gives the current refs)'
+      const why = 'scrolled out of view, in a hidden part, or gone (acde inspect --find TEXT gives the current refs)'
       throw new Error(`${ref} is not on the screen: ${why}`)
     }
     if (!node.rect) throw new Error(`${ref} has no position on the screen`)
@@ -191,21 +191,21 @@ export class Tools {
       if (link(first!)) return { url: first! }
       return pathy(first!) ? { path: first! } : { name: first! }
     }
-    if (pathy(first!) || link(first!)) throw new Error(`open: ${first} is not an app; give the app first, then the path or link (acdev open --help)`)
+    if (pathy(first!) || link(first!)) throw new Error(`open: ${first} is not an app; give the app first, then the path or link (acde open --help)`)
     return link(second) ? { name: first!, url: second } : { name: first!, path: second }
   }
 
   static located(given: OpenTarget, guest: boolean, base = process.cwd()): OpenTarget {
-    if (given.url !== undefined && !/^https?:\/\//i.test(given.url)) throw new Error(`open: ${given.url}: only http and https links (acdev open --help)`)
+    if (given.url !== undefined && !/^https?:\/\//i.test(given.url)) throw new Error(`open: ${given.url}: only http and https links (acde open --help)`)
     if (given.path === undefined || isAbsolute(given.path)) return given
-    if (guest) throw new Error(`open: ${given.path}: a path in the guest is absolute, like /home/tester/Documents (acdev open --help)`)
+    if (guest) throw new Error(`open: ${given.path}: a path in the guest is absolute, like /home/tester/Documents (acde open --help)`)
     return { ...given, path: resolve(base, given.path) }
   }
 
   static readonly GLASS: readonly GlassLevel[] = ['clear', 'medium', 'tinted']
 
   static appearing(flags: ReadonlyMap<string, string>): AppearanceChange {
-    if (flags.has('dark') && flags.has('light')) throw new Error('appearance: give --dark or --light, not both (acdev appearance --help)')
+    if (flags.has('dark') && flags.has('light')) throw new Error('appearance: give --dark or --light, not both (acde appearance --help)')
     const scheme = flags.has('dark') ? 'dark' : flags.has('light') ? 'light' : undefined
     const transparency = flags.get('reduced-transparency')
     if (transparency !== undefined && transparency !== 'on' && transparency !== 'off')
@@ -249,22 +249,22 @@ export class Tools {
   static showing(args: readonly string[]): string | null {
     if (args.length === 0) return null
     if (args[0] === 'show' && args[1]) return args[1]
-    throw new Error(`approvals: ${args.join(' ')}: give nothing to list, or show <id> (acdev approvals --help)`)
+    throw new Error(`approvals: ${args.join(' ')}: give nothing to list, or show <id> (acde approvals --help)`)
   }
 
   static missing(text: string): string | null {
     const gone = /^(element|window) \S+ is gone$/.exec(text)
-    return gone ? `there is no such ${gone[1]} (any more); acdev inspect --find TEXT gives the current refs` : null
+    return gone ? `there is no such ${gone[1]} (any more); acde inspect --find TEXT gives the current refs` : null
   }
 
   static async run(command: string, args: readonly string[], flags: ReadonlyMap<string, string>): Promise<number> {
     const session = Tools.pid(flags.get('session'), command)
     if (command === 'evidence') return await Tools.#evidence(session, args[0], flags)
     if (command === 'act' && !ACTIONS.includes(args[1] as InspectAction))
-      throw new Error(`act: ${args[1]} is not an action (${ACTIONS.join(', ')}) (acdev act --help)`)
+      throw new Error(`act: ${args[1]} is not an action (${ACTIONS.join(', ')}) (acde act --help)`)
     const needs = command === 'act' && args[2] === undefined ? Tools.NEEDS[args[1]!] : undefined
     if (needs) {
-      throw new Error(`act: ${args[1]} needs ${needs}: acdev act ${args[0]} ${args[1]} ${Tools.EXAMPLE[args[1]!]}`)
+      throw new Error(`act: ${args[1]} needs ${needs}: acde act ${args[0]} ${args[1]} ${Tools.EXAMPLE[args[1]!]}`)
     }
     const events = command === 'input' ? Tools.#events(args[1] === '-' ? await Runtime.readStdin() : args[1]!) : []
     const level = flags.get('level')
@@ -341,7 +341,7 @@ export class Tools {
             return 0
           }
           const hint = flags.has('offscreen') ? '' : '; elements scrolled out of view need --offscreen'
-          console.error(`acdev: no element's name or value contains ${JSON.stringify(find.trim())}${hint}`)
+          console.error(`acde: no element's name or value contains ${JSON.stringify(find.trim())}${hint}`)
           return Tools.NOTHING
         }
         case 'query': {
@@ -352,7 +352,7 @@ export class Tools {
             ...(limit !== undefined && { limit }),
           }))
           if (!found.count) {
-            console.error(`acdev: ${Format.matches(found, args[0]!)}`)
+            console.error(`acde: ${Format.matches(found, args[0]!)}`)
             return Tools.NOTHING
           }
           console.log(Format.matches(found, args[0]!))
@@ -361,7 +361,7 @@ export class Tools {
         case 'input': {
           const result = await acde.input(args[0]!, events)
           if (result.ok) console.log(result.text)
-          else console.error(`acdev: input ${args[0]}: ${result.text}`)
+          else console.error(`acde: input ${args[0]}: ${result.text}`)
           return result.ok ? 0 : 1
         }
         case 'act': {
@@ -370,7 +370,7 @@ export class Tools {
           else {
             const told = Tools.missing(result.text) ?? result.text
             const listed = Tools.NO_WINDOW.test(told) ? await Tools.#windows(acde) : ''
-            console.error(`acdev: act ${args[0]}: ${told}${listed}`)
+            console.error(`acde: act ${args[0]}: ${told}${listed}`)
           }
           return result.ok ? 0 : 1
         }
@@ -457,7 +457,7 @@ export class Tools {
         case 'pointer': {
           const [x, y] = args.map(Number) as [number, number]
           if (!Number.isFinite(x) || !Number.isFinite(y))
-            throw new Error(`pointer: ${args.join(' ')}: x and y are numbers (acdev pointer --help)`)
+            throw new Error(`pointer: ${args.join(' ')}: x and y are numbers (acde pointer --help)`)
           const at = await acde.pointer(x, y)
           console.log(`the pointer is at ${at.x}, ${at.y}`)
           return 0
@@ -477,7 +477,7 @@ export class Tools {
     try {
       const { ms, seen, value } = await acde.waitFor(condition, timeout)
       noted(true, seen)
-      console.error(`acdev: waited ${ms} ms for ${Wait.describe(condition)}: ${seen}`)
+      console.error(`acde: waited ${ms} ms for ${Wait.describe(condition)}: ${seen}`)
       console.log(JSON.stringify(value ?? null))
       return 0
     } catch (error) {
@@ -487,9 +487,9 @@ export class Tools {
         root: resolve(Evidence.DEFAULT_ROOT), label: `wait-${condition.kind}`, since, error,
         journal: guest ? guestJournal : null, stuck: guest ? guestStuck : null, timeline: Timeline.since(acde),
       }
-      console.error(`acdev: ${error.message}`)
+      console.error(`acde: ${error.message}`)
       console.log(JSON.stringify(error.value ?? null))
-      console.error(`acdev: ${Evidence.summary(await Evidence.keep(acde, capture))}`)
+      console.error(`acde: ${Evidence.summary(await Evidence.keep(acde, capture))}`)
       return 1
     }
   }
@@ -525,12 +525,12 @@ export class Tools {
   }
 
   static async #stop(pid: Pin | undefined): Promise<number> {
-    if (pid === Sessions.VM) throw new Error('stop: the session in the guest ends when its user logs out; acdev vm stop stops the guest')
+    if (pid === Sessions.VM) throw new Error('stop: the session in the guest ends when its user logs out; acde vm stop stops the guest')
     const session = await Sessions.find(process.cwd(), pid, (line) => console.error(line))
     const link = await DevClient.connect(session.endpoint).catch(() => null)
     if (!link) {
       Sessions.remove(session.pid)
-      throw new Error(`acdev dev ${session.pid} is gone (nothing answers on ${session.endpoint})`)
+      throw new Error(`acde dev ${session.pid} is gone (nothing answers on ${session.endpoint})`)
     }
     link.send({ type: 'quit' })
     const timer = new AbortController()
@@ -546,10 +546,10 @@ export class Tools {
       try {
         process.kill(session.pid, 'SIGTERM')
       } catch {}
-      console.error(`acdev: acdev dev ${session.pid} did not end within ${Tools.STOP_MS / 1000} s of quit; ended it`)
+      console.error(`acde: acde dev ${session.pid} did not end within ${Tools.STOP_MS / 1000} s of quit; ended it`)
     }
     Sessions.remove(session.pid)
-    console.log(`acdev: stopped acdev dev ${session.pid}`)
+    console.log(`acde: stopped acde dev ${session.pid}`)
     return 0
   }
 
@@ -563,12 +563,12 @@ export class Tools {
     let since = from
     for (let first = true; ; first = false) {
       const page = await read(since)
-      for (const failed of page.failed ?? []) console.error(`acdev: ${failed}`)
+      for (const failed of page.failed ?? []) console.error(`acde: ${failed}`)
       if (page.dropped) console.log(`… ${page.dropped} older entries were dropped`)
       if (page.skipped) console.log(`… ${page.skipped} older entries are not shown (--since 1 lists them from the start)`)
       for (const entry of page.entries) console.log(line(entry))
       if (first && !page.dropped && !page.skipped && !page.entries.length) {
-        console.error(`acdev: no ${what}${from ? ' in that range' : ''}${follow ? ' yet; waiting for new ones' : ''}`)
+        console.error(`acde: no ${what}${from ? ' in that range' : ''}${follow ? ' yet; waiting for new ones' : ''}`)
       }
       since = page.cursor ?? page.next
       if (page.more) continue
@@ -576,7 +576,7 @@ export class Tools {
         await sleep(Tools.FOLLOW_MS)
         continue
       }
-      if (page.cursor) console.error(`acdev: next: ${PageLogs.shown(page.cursor)} (--since takes it)`)
+      if (page.cursor) console.error(`acde: next: ${PageLogs.shown(page.cursor)} (--since takes it)`)
       return 0
     }
   }
@@ -589,7 +589,7 @@ export class Tools {
 
   static wanted(command: string, args: readonly string[], flags: ReadonlyMap<string, string>): Wanted {
     const [first, second] = args
-    const hint = `(acdev ${command} --help)`
+    const hint = `(acde ${command} --help)`
     if (flags.has('all')) {
       if (first === undefined) return { all: true }
       throw new Error(`${command}: --all answers every waiting prompt; leave the prompt out ${hint}`)
@@ -597,7 +597,7 @@ export class Tools {
     if (first === undefined) return {}
     if (second !== undefined) return { app: first, capability: second }
     if (/^\d+$/.test(first)) return { prompt: Number(first) }
-    const listed = 'acdev permissions lists them'
+    const listed = 'acde permissions lists them'
     throw new Error(`${command}: ${first} is not a prompt id (${listed}); or give <app> <capability> ${hint}`)
   }
 
@@ -616,6 +616,6 @@ export class Tools {
     if (value === Sessions.VM) return Sessions.VM
     const pid = Number(value)
     if (Number.isInteger(pid) && pid > 0) return pid
-    throw Output.option(command, 'session', value, 'the process id of an acdev dev, or vm for the session in the guest of acdev vm')
+    throw Output.option(command, 'session', value, 'the process id of an acde dev, or vm for the session in the guest of acde vm')
   }
 }

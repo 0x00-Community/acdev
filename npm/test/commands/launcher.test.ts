@@ -72,10 +72,10 @@ describe('launcher: where acdert comes from', () => {
     const dir = tmp()
     binary(join(dir, `acdev-win${EXE}`))
     process.env['PATH'] = dir
-    expect(() => requireRuntime()).toThrow('acdev dev needs the Dopame runtime')
+    expect(() => requireRuntime()).toThrow('acde dev needs the Dopame runtime')
   })
 
-  test('an installed acdev takes the runtime the installer put in libexec; ACDEV_RUNTIME still wins', () => {
+  test('an installed acde takes the runtime the installer put in libexec; ACDEV_RUNTIME still wins', () => {
     const { root } = install()
     binary(join(root, '..', 'acde-api', 'package.json'))
     const beside = binary(join(root, '..', '..', 'libexec', `acdev-win${EXE}`))
@@ -87,8 +87,8 @@ describe('launcher: where acdert comes from', () => {
 
   test('nothing found: an English error names where the installer puts it and ACDEV_RUNTIME', () => {
     expect(failure()).toBe(
-      'acdev dev needs the Dopame runtime (libexec/acdev-win of an install) and found none: '
-        + 'set ACDEV_RUNTIME to the runtime binary (target/release/acdev-win of an acdev checkout) (acdev doctor checks the whole setup)',
+      'acde dev needs the Dopame runtime (libexec/acdev-win of an install) and found none: '
+        + 'set ACDEV_RUNTIME to the runtime binary (target/release/acdev-win of an acdev checkout) (acde doctor checks the whole setup)',
     )
     const { root } = install()
     binary(join(root, '..', 'acde-api', 'package.json'))
@@ -100,9 +100,9 @@ describe('launcher: where acdert comes from', () => {
     }
     const beside = join(root, '..', '..', 'libexec', `acdev-win${EXE}`)
     expect(message).toBe(
-      `acdev dev needs the Dopame runtime (libexec/acdev-win of an install) and found none: no ${beside}, `
-        + 'which the acdev installer puts there: run the installer again, or set ACDEV_RUNTIME to the runtime binary '
-        + '(target/release/acdev-win of an acdev checkout) (acdev doctor checks the whole setup)',
+      `acde dev needs the Dopame runtime (libexec/acdev-win of an install) and found none: no ${beside}, `
+        + 'which the acde installer puts there: run the installer again, or set ACDEV_RUNTIME to the runtime binary '
+        + '(target/release/acdev-win of an acdev checkout) (acde doctor checks the whole setup)',
     )
   })
 
@@ -120,7 +120,7 @@ describe('launcher: where acdert comes from', () => {
     expect(findRuntime(checkout(), { PATH: '' })).toEqual({
       path: null,
       from: null,
-      problem: 'acdev dev needs the Dopame runtime (libexec/acdev-win of an install) and found none: '
+      problem: 'acde dev needs the Dopame runtime (libexec/acdev-win of an install) and found none: '
         + 'set ACDEV_RUNTIME to the runtime binary (target/release/acdev-win of an acdev checkout)',
     })
   })

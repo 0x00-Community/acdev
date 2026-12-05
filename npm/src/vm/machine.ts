@@ -187,7 +187,7 @@ export class Machine {
 
   running(): number {
     const pid = this.pid()
-    if (pid === null) throw new Error(`vm: no guest is running from ${this.dir} (acdev vm start)`)
+    if (pid === null) throw new Error(`vm: no guest is running from ${this.dir} (acde vm start)`)
     return pid
   }
 
@@ -336,7 +336,7 @@ export class Machine {
     if (this.host.platform === 'darwin' && this.host.arch === 'arm64' && this.guest !== 'aarch64') {
       throw new Error('vm: Apple silicon runs only an aarch64 guest (unset ACDEV_VM_ARCH)')
     }
-    if (this.host.platform === 'win32' && options.share) throw new Error('vm: --share needs 9p, which QEMU on Windows does not have; use acdev vm push')
+    if (this.host.platform === 'win32' && options.share) throw new Error('vm: --share needs 9p, which QEMU on Windows does not have; use acde vm push')
     const viewer = options.display === 'viewer' || (options.display === 'none' && (options.outputs ?? 1) > 1)
     if (this.host.platform !== 'linux' && viewer) throw new Error('vm: acdevtool view (--viewer, or --headless with --outputs) is Linux only for now')
   }
@@ -552,7 +552,7 @@ export class Machine {
     }
     const viewer = this.#viewer()
     const log = openSync(join(this.logs, 'viewer.log'), 'a')
-    const title = `acdev: ${basename(this.dir)}`
+    const title = `acde: ${basename(this.dir)}`
     return spawnDetached([viewer, 'view', '--qmp', this.qmp, '--title', title], log, this.env, true).pid
   }
 
@@ -571,8 +571,8 @@ export class Machine {
 
   notReadyLine(seconds: number): string {
     return `the guest agent did not answer in ${seconds} s; the guest still runs. Look at ${this.serial} `
-      + `(firmware and boot loader; acdev vm console adds the kernel's) and ${join(this.logs, 'qemu.log')}, `
-      + 'then acdev vm status, acdev vm wait (keep waiting) or acdev vm stop'
+      + `(firmware and boot loader; acde vm console adds the kernel's) and ${join(this.logs, 'qemu.log')}, `
+      + 'then acde vm status, acde vm wait (keep waiting) or acde vm stop'
   }
 
   outputs(): number {
@@ -589,7 +589,7 @@ export class Machine {
   }
 
   static readonly GL_SCREENSHOT = 'vm screenshot: the guest runs with 3D (virgl), where QMP screendump has no display surface to read '
-    + '(the picture lives in a GL texture), so it gives no picture; take it inside the guest instead: acdev screen --session vm -o FILE.png '
+    + '(the picture lives in a GL texture), so it gives no picture; take it inside the guest instead: acde screen --session vm -o FILE.png '
     + '(the session on the screen, through acompositor), or start with --3d off (or --headless, which is without 3D unless --3d virgl or venus)'
 
   async wake(): Promise<void> {
@@ -732,8 +732,8 @@ export class Machine {
   static #sameVersion(running: string): string {
     const want = crateVersion(Machine.ROOT, 'acdevd')
     if (want !== null && running !== want) {
-      throw new Error(`vm: the guest runs acdevd ${running}, this acdev needs ${want}. ${Devd.rebuild(Machine.ROOT, want)}; `
-        + 'acdev vm start then installs it in the guest')
+      throw new Error(`vm: the guest runs acdevd ${running}, this acde needs ${want}. ${Devd.rebuild(Machine.ROOT, want)}; `
+        + 'acde vm start then installs it in the guest')
     }
     return running
   }

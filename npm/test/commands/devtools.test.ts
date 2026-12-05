@@ -6,7 +6,7 @@ function lookup(platform: NodeJS.Platform, present: readonly string[], env: Reco
   return { platform, env, home: '/Users/me', exists: (path) => present.includes(path) }
 }
 
-describe('acdev devtools', () => {
+describe('acde devtools', () => {
   test('Windows: Edge, else Chrome, under Program Files or the user profile', () => {
     const env = {
       'ProgramFiles(x86)': 'C:\\PF86', ProgramFiles: 'C:\\PF', LOCALAPPDATA: 'C:\\Users\\me\\AppData\\Local',
@@ -81,7 +81,7 @@ describe('acdev devtools', () => {
     expect(Devtools.endpoint({ port: 9300, token: 'abc' })).toEqual({ port: 9300, token: 'abc' })
     expect(Devtools.endpoint({ port: 9300 })).toEqual({ port: 9300 })
     expect(Devtools.endpoint({ port: 9300, token: '' })).toEqual({ port: 9300 })
-    expect(() => Devtools.endpoint({ token: 'abc' })).toThrow('acdev runtime answered devtools without a port')
+    expect(() => Devtools.endpoint({ token: 'abc' })).toThrow('acdev-win answered devtools without a port')
   })
 
   test('without a token the list and the socket are used as given', async () => {
@@ -103,7 +103,7 @@ describe('acdev devtools', () => {
   })
 })
 
-describe('acdev devtools on the session in the guest', () => {
+describe('acde devtools on the session in the guest', () => {
   test('the host answers {port}; the guest lists a port per page, picked by web or app', () => {
     expect(Devtools.ports({ port: 9229 })).toEqual([{ port: 9229, web: null, app: null }])
     const ports = Devtools.ports({ ports: [{ web: 'desktop', app: null, port: 4001 }, { web: 'notes#1', app: 'notes', port: 4002 }] })
