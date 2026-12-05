@@ -45,6 +45,9 @@ export class Settings {
     { flag: 'js-dir', value: 'DIR', path: true, about: 'A debug acdev-win reads its built-in JavaScript from DIR' },
   ]
 
+  static readonly FIXED_BY_TEST: readonly string[] = ['size', 'color-scheme', 'storage', 'memory-storage']
+  static readonly TEST: readonly Setting[] = Settings.RUNTIME.filter((s) => !Settings.FIXED_BY_TEST.includes(s.flag))
+
   static flags(table: readonly Setting[]): string[] {
     return table.filter((s) => s.value !== undefined).map((s) => s.flag)
   }

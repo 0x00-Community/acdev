@@ -77,7 +77,12 @@ class Cli {
     wait: { args: [1, 3], flags: ['session', 'timeout', 'window', 'web', 'quiet', 'app', 'ref', 'selector'], switches: ['focused', 'gone'] },
     stop: { args: [0, 0], flags: ['session'] },
     devtools: { args: [0, 1], flags: ['session'] },
-    mcp: { args: [0, 0], flags: ['session'] },
+    mcp: {
+      args: [0, 0],
+      flags: ['session', ...Settings.flags(Settings.RUNTIME)],
+      switches: Settings.switches(Settings.RUNTIME),
+      repeats: Settings.repeats(Settings.RUNTIME),
+    },
     skills: { args: [0, 1], flags: ['agent', 'dir'], switches: ['copy'] },
     vm: {
       args: [1, Infinity],
@@ -93,8 +98,9 @@ class Cli {
     },
     test: {
       args: [0, Infinity],
-      flags: ['desktop', 'test-name-pattern', 'timeout', 'workers', 'retries', 'video'],
-      switches: ['headed', 'bail', 'trace', 'update-screenshots', 'video', 'vm', 'last-failed'],
+      flags: ['desktop', 'test-name-pattern', 'timeout', 'workers', 'retries', 'video', ...Settings.flags(Settings.TEST)],
+      switches: ['headed', 'bail', 'trace', 'update-screenshots', 'video', 'vm', 'last-failed', ...Settings.switches(Settings.TEST)],
+      repeats: Settings.repeats(Settings.TEST),
     },
   }
   static readonly SHORT: Readonly<Record<string, string>> = {
@@ -230,6 +236,9 @@ class Cli {
         throw Output.option('test', 'video', video, 'failed (the default: only for failing tests), on or off')
       if (flags.has('vm') && flags.has('acdev-win'))
         throw new Error('test: --acdev-win is for window emulation, and --vm runs the tests in the VM; leave one out (acde test --help)')
+      const settings = Settings.argv(command, Settings.TEST, { flags, lists })
+      if (flags.has('vm') && settings.length > 0)
+        throw new Error(`test: ${settings[0]} is a setting of the acde dev each test starts, and --vm starts none; leave it out (acde test --help)`)
       const { TestRunner } = await import('./e2e/runner.ts')
       const binary = flags.has('vm') ? null : await Cli.binary('acdev-win', flags)
       const acdevWin = binary?.source === 'argument' ? binary.path : undefined
@@ -248,6 +257,7 @@ class Cli {
         ...(workers !== undefined && { workers }),
         ...(retries !== undefined && { retries }),
         ...(video !== undefined && { video }),
+        settings,
       })
     }
     if (command === 'skills') return (await import('./skills.ts')).Skills.run(args, flags)
@@ -272,6 +282,7 @@ class Cli {
       return await Mcp.serve({
         ...(flags.has('session') && { session: Tools.pid(flags.get('session')!, command) }),
         ...(flags.has('acdev-win') && { acdevWin: resolve(flags.get('acdev-win')!) }),
+        settings: Settings.argv(command, Settings.RUNTIME, { flags, lists }),
       })
     }
     if (command === 'new') return await Cli.create(args[0] ?? '', flags)

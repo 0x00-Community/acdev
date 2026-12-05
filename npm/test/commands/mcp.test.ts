@@ -214,6 +214,21 @@ describe('acde mcp', () => {
     expect(existsSync(join(sessions, `${pid}.json`))).toBe(false)
   }, 60_000)
 
+  test('start passes the runtime settings acde mcp was given to its acde dev', async () => {
+    const s = standIn()
+    const { client, call } = await connect(s.project, s.env, s.acdevWin, ['--size', '800x600', '--null-audio', '--package-dir', s.root])
+    try {
+      expect((await call('start', { headless: true })).error).toBe(false)
+      const runtimes = readFileSync(s.env['FAKE_ACDERT_LOG']!, 'utf8').split('\n').filter(Boolean)
+        .map((line) => JSON.parse(line) as { argv?: string[]; settings?: Record<string, unknown>; path?: string | null })
+        .filter((entry) => entry.argv)
+      expect(runtimes.at(-1)!.settings).toMatchObject({ size: '800x600', 'null-audio': true })
+      expect(runtimes.at(-1)!.path).toEndWith(s.root)
+    } finally {
+      await client.close()
+    }
+  }, 60_000)
+
   test('start pins the session it attaches to only once the attach worked', async () => {
     const s = standIn()
     const endpoint = WINDOWS ? `\\\\.\\pipe\\acde-test-${randomUUID()}` : join(s.root, 'once.sock')

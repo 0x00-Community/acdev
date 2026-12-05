@@ -3,7 +3,7 @@ import {
   existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { Color } from '../../src/color.ts'
 import { Acde } from '../../src/driver/acde.ts'
 import { TestRunner } from '../../src/e2e/runner.ts'
@@ -72,6 +72,7 @@ interface Started {
   readonly argv?: string[]
   readonly headless?: string | null
   readonly settings?: Record<string, string | boolean>
+  readonly path?: string | null
   readonly ours?: string[]
   readonly env?: Record<string, string | null>
 }
@@ -145,6 +146,14 @@ describe('acde test', () => {
     const selected = 'acde test: 1 test in 1 file: 1 passed, 0 failed, 1 not run (skipped, todo, or not matched by -t)'
     expect(one.out).toContain(`${selected}\n`)
     expect(one.started.map((e) => e.headless)).toEqual([null])
+    const set = await acdeTest(s, [TASKS, '-t', 'adds', '--null-audio', '--package-dir', 'desks', '--web-fps', '30'], { ACDE_HUD: '1' })
+    expect(set.code).toBe(0)
+    expect(set.out).toContain('acde: warning: ACDE_HUD is set, but acde no longer reads it: pass --hud (acde test --help)')
+    const runtime = set.started.at(-1)!
+    expect(runtime.settings).toMatchObject({ 'null-audio': true, 'web-fps': '30', size: E2e.SIZE, 'memory-storage': true })
+    expect(runtime.settings).not.toHaveProperty('hud')
+    expect(runtime.path!.split(delimiter).at(-1)).toBe(join(realpathSync(s.project), 'desks'))
+    expect((await acdeTest(s, ['--size', '800x600'])).out).toContain('test: unknown argument --size')
     const bail = await acdeTest(s, ['--bail'])
     expect(bail.out)
       .toContain(`acde test: 1 test in 1 file: 0 passed, 1 failed; failed: ${BROKEN}; 1 file not run (--bail)`)
@@ -379,6 +388,7 @@ describe('the runner hands each test file its settings through a preload, not th
   const settings = {
     dirs: ['/p'], desktop: 'dopame', headless: false, results: '/p/results', file: 'e2e/a.e2e.ts', timeout: 5000,
     trace: true, update: true, retries: 2, video: 'on' as const, out: '/p/out', guestHome: null, acdevWin: '/bin/acdev-win',
+    dev: ['--package-dir', '/p/desk', '--null-audio'],
   }
 
   test('the preload module sets what E2e.given() reads back, and the settings and marks come from it', async () => {
@@ -410,7 +420,7 @@ describe('the runner hands each test file its settings through a preload, not th
       expect(E2e.read(null, join(project, 'e2e'))).toEqual({
         dirs: [project], desktop: null, headless: true, results: join(project, '.acde', 'test-results'), file: null,
         timeout: E2e.TIMEOUT_MS, trace: false, update: false, retries: 0, video: 'off', out: E2e.build(project), guestHome: null,
-        acdevWin: null,
+        acdevWin: null, dev: [],
       })
       expect(() => E2e.mark('ran', 'anything', null)).not.toThrow()
     } finally {
@@ -494,5 +504,10 @@ describe('acde test --vm needs no acde project on the host', () => {
       rmSync(dir, { recursive: true, force: true })
     }
   })
+  test('a runtime setting with --vm is refused: the tests attach to the guest session and start no acde dev', () => {
+    const run = Bun.spawnSync([process.execPath, CLI, 'test', '--vm', '--null-audio'], { stdout: 'pipe', stderr: 'pipe' })
+    expect(run.exitCode).toBe(1)
+    expect(run.stderr.toString()).toContain(
+      'test: --null-audio is a setting of the acde dev each test starts, and --vm starts none; leave it out (acde test --help)')
+  })
 })
-

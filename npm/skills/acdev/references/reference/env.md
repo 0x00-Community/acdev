@@ -25,12 +25,12 @@
 
 ## Retired
 
-acde reads none of these any more; each is an argument now. When one is still set, the command that used to read it prints a warning naming the argument and goes on without it.
+acde reads none of these any more; each is an argument now. When one is still set, `acde dev`, `acde test` and `acde mcp` print a warning naming the argument and go on without it (`acde test` stays silent about `ACDE_HEADLESS`, `ACDE_SIZE`, `ACDE_COLOR_SCHEME` and `ACDE_STORAGE`, which every test sets itself). `acde test` and `acde mcp` take the same arguments as `acde dev` and pass them to the sessions they start.
 
 | Variable | Now |
 | --- | --- |
 | `ACDE_PATH` | `acde dev --package-dir DIR`, once for each directory |
-| `ACDE_HEADLESS=1` | `acde dev --headless` |
+| `ACDE_HEADLESS=1` | `acde dev --headless`; in `acde mcp`, the `start` tool's `headless: true` |
 | `ACDE_SIZE` | `acde dev --size WxH` |
 | `ACDE_SCALE` | `acde dev --scale N` |
 | `ACDE_COLOR_SCHEME` | `acde dev --color-scheme light\|dark` |

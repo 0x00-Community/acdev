@@ -17,6 +17,7 @@ export interface E2eSettings {
   readonly out: string
   readonly guestHome: string | null
   readonly acdevWin: string | null
+  readonly dev: readonly string[]
 }
 
 export type VideoMode = 'off' | 'on' | 'failed'
@@ -61,6 +62,7 @@ export class E2e {
       out: E2e.build(dir),
       guestHome: null,
       acdevWin: null,
+      dev: [],
     }
   }
 

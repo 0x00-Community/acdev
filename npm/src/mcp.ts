@@ -74,6 +74,7 @@ export interface McpOptions {
   readonly session?: Pin
   readonly cwd?: string
   readonly acdevWin?: string
+  readonly settings?: readonly string[]
 }
 
 export class Mcp {
@@ -82,6 +83,7 @@ export class Mcp {
   readonly server: McpServer
   readonly #cwd: string
   readonly #acdevWin: string | undefined
+  readonly #settings: readonly string[]
   #pinned: Pin | undefined
   #attached: Acde | null = null
   #launched: Acde | null = null
@@ -89,6 +91,7 @@ export class Mcp {
   constructor(options: McpOptions = {}) {
     this.#cwd = options.cwd ?? process.cwd()
     this.#acdevWin = options.acdevWin
+    this.#settings = options.settings ?? []
     this.#pinned = options.session
     this.server = new McpServer({ name: 'acde', version: Versions.acde() }, { instructions: INSTRUCTIONS })
     this.#register()
@@ -385,6 +388,7 @@ export class Mcp {
       ...(args.app !== undefined && { app: args.app }),
       ...(args.headless === true && { headless: true }),
       ...(this.#acdevWin !== undefined && { acdevWin: this.#acdevWin }),
+      args: this.#settings,
     })
     this.#launched = acde
     this.#pinned = acde.session.pid

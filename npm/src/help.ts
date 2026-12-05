@@ -1,5 +1,5 @@
 import { Color, type Palette } from './color.ts'
-import { Settings } from './session/settings.ts'
+import { Settings, type Setting } from './session/settings.ts'
 
 export interface HelpOption {
   readonly flag: string
@@ -30,7 +30,8 @@ const ACDEV_WIN: HelpOption = {
     + 'its version must be acde\'s, and one given here must speak acde\'s protocol)',
 }
 
-const RUNTIME: readonly HelpOption[] = Settings.RUNTIME.map((setting) => ({ flag: Settings.usage(setting), about: setting.about }))
+const options = (table: readonly Setting[]): HelpOption[] => table.map((setting) => ({ flag: Settings.usage(setting), about: setting.about }))
+const RUNTIME = options(Settings.RUNTIME)
 
 const ACDEV_VM: HelpOption = {
   flag: '--acdev-vm PATH',
@@ -176,6 +177,8 @@ export class Help {
         about: [
           'Runs *.e2e.ts files (import from acde/test); each test gets a fresh, isolated acde dev, headless '
             + 'unless --headed. What a failing test left goes to <project>/.acde/test-results/<time>-run (the newest 20 runs are kept).',
+          'The runtime settings, from --package-dir on, go to the acde dev of every test; each test fixes --size 1280x800, '
+            + '--color-scheme light and --memory-storage itself. Not with --vm.',
         ],
         options: [
           { flag: '-t PATTERN', about: 'Only the tests whose names match' },
@@ -196,6 +199,7 @@ export class Help {
           { flag: '-u, --update-screenshots', about: 'Rewrite the screenshot baselines' },
           { flag: '--last-failed', about: 'Run only the tests that failed in the last run' },
           { ...ACDEV_WIN, about: `${ACDEV_WIN.about}; not with --vm` },
+          ...options(Settings.TEST),
         ],
         examples: ['acde test', 'acde test e2e/notes.e2e.ts -t saves --headed'],
       },
@@ -503,8 +507,11 @@ export class Help {
         group: 'Agents',
         args: '',
         summary: 'Serve the session tools over MCP (stdio)',
-        about: ['An MCP server on stdio with the session tools, and start / logs to run acde dev itself.'],
-        options: [SESSION, { ...ACDEV_WIN, about: `${ACDEV_WIN.about}; start runs acde dev with it` }],
+        about: [
+          'An MCP server on stdio with the session tools, and start / logs to run acde dev itself.',
+          'The runtime settings, from --package-dir on, go to the acde dev that start runs (see acde dev --help).',
+        ],
+        options: [SESSION, { ...ACDEV_WIN, about: `${ACDEV_WIN.about}; start runs acde dev with it` }, ...RUNTIME],
         examples: ['claude mcp add acde -- acde mcp'],
       },
       {

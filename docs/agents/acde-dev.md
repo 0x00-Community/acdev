@@ -28,7 +28,10 @@
   `Settings.argv` 先在 JS 这边验值 (`serve` 会拒的一律在构建前拒, 一行 `acde: dev: --scale 9: a scale from 0.5 to 4 (acde dev --help)`, 退出 1), 目录按当前目录
   换成绝对路径 (`acde test` 的子进程在工程目录里跑, 相对路径不能留给它). `--gpu-allow-cpu` 不在表里: 只有 acdes 会话的设备读它, acdev-win 的宿主窗口
   只有软件适配器时自己就用. 这张表也是帮助 (`help.ts` 的 `RUNTIME`) 和命令行声明 (`Cli.SPECS.dev`) 的来源.
-- 不读环境: 以前 acdev dev 读来换成参数的 `ACDE_*` 现在一个都不读; 还设着时 `src/env/retired.ts` (`RetiredEnv`) 按命令打一行 warning 指明对应参数
+  `acde mcp` 收同一张表, 验过的参数经 `McpOptions.settings` 交给 `start` 的 `Acde.launch({ args })`. `acde test` 收 `Settings.TEST` (去掉每个测试自己定的
+  `--size`、`--color-scheme`、`--storage`、`--memory-storage`), 验过后放进测试设置的 `dev` (经 preload 交给测试进程), `E2eRun` 起会话时接在 `E2eRun.ARGS`
+  后面; 和 `--vm` 同给报错 (`--vm` 不起 acde dev).
+- 不读环境: 以前 acdev dev 读来换成参数的 `ACDE_*` 现在一个都不读; 还设着时 `src/env/retired.ts` (`RetiredEnv`) 按命令 (`dev`、`test`、`mcp`; `test` 不提它自己定的四个) 打一行 warning 指明对应参数
   (`acde: warning: ACDE_SIZE is set, but acde no longer reads it: pass --size WxH (acde dev --help)`), 照常往下跑. 拒绝而不忽略会让留着旧变量的脚本
   和 CI 起不来, 所以只提示.
 - 就绪: `stdio` 第 4 项是管道 (fd 3), 读到 `acdev-win` 写的那一行 JSON (`Serve.ready`) 才连 `dev` 端点; `ready: false` 时把 `error` 打出来,

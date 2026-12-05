@@ -158,7 +158,7 @@ export class E2eRun {
       startTimeout: E2eRun.startTimeout(timeout),
       force: true,
       ...(settings.acdevWin !== null && { acdevWin: settings.acdevWin }),
-      args: E2eRun.ARGS,
+      args: [...E2eRun.ARGS, ...settings.dev],
     })
   }
 

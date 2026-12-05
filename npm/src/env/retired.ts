@@ -6,19 +6,21 @@ export interface Retired {
   readonly instead: string
 }
 
-const DEV = ['dev']
+const SESSIONS = ['dev', 'test', 'mcp']
+const NOT_TEST = ['dev', 'mcp']
 
-const setting = (name: string, flag: string, value = ''): Retired =>
-  ({ name, commands: DEV, instead: `pass --${flag}${value ? ` ${value}` : ''}` })
+const setting = (name: string, flag: string, value = '', commands = SESSIONS): Retired =>
+  ({ name, commands, instead: `pass --${flag}${value ? ` ${value}` : ''}` })
 
 export class RetiredEnv {
   static readonly LIST: readonly Retired[] = [
     setting('ACDE_PATH', 'package-dir', 'DIR (once for each directory)'),
-    setting('ACDE_HEADLESS', 'headless'),
-    setting('ACDE_SIZE', 'size', 'WxH'),
+    setting('ACDE_HEADLESS', 'headless', '', ['dev']),
+    { name: 'ACDE_HEADLESS', commands: ['mcp'], instead: 'give the start tool headless: true' },
+    setting('ACDE_SIZE', 'size', 'WxH', NOT_TEST),
     setting('ACDE_SCALE', 'scale', 'N'),
-    { name: 'ACDE_STORAGE', commands: DEV, instead: 'pass --storage DIR, or --memory-storage for what the empty value did' },
-    setting('ACDE_COLOR_SCHEME', 'color-scheme', 'light|dark'),
+    { name: 'ACDE_STORAGE', commands: NOT_TEST, instead: 'pass --storage DIR, or --memory-storage for what the empty value did' },
+    setting('ACDE_COLOR_SCHEME', 'color-scheme', 'light|dark', NOT_TEST),
     setting('ACDE_FRAME_STYLE', 'frame-style', 'mac|windows'),
     setting('ACDE_AUDIO', 'null-audio'),
     setting('ACDE_CAPTURE', 'fake-capture'),
@@ -38,7 +40,7 @@ export class RetiredEnv {
     setting('ACDEV_JS_DIR', 'js-dir', 'DIR'),
     {
       name: 'ACDE_GPU_ALLOW_CPU',
-      commands: DEV,
+      commands: SESSIONS,
       instead: 'nothing to pass: acdev-win draws on a software adapter by itself when the machine has no GPU',
     },
   ]

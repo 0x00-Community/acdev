@@ -27,6 +27,7 @@ export interface RunnerOptions {
   readonly vm?: boolean
   readonly lastFailed?: boolean
   readonly acdevWin?: string
+  readonly settings?: readonly string[]
 }
 
 interface Suite {
@@ -223,6 +224,7 @@ export class TestRunner {
         out: E2e.build(suite.project, slot),
         guestHome,
         acdevWin: options.acdevWin ?? null,
+        dev: options.settings ?? [],
       }
       const report = join(scratch, `report-${index}.xml`)
       const marks = join(scratch, `marks-${index}.txt`)

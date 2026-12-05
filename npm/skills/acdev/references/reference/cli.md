@@ -196,7 +196,7 @@ These work with a running `acde dev` session, and all of them accept `--session 
 | `acde evidence [label] [--since T] [--output DIR] [--stuck NAMES]` | Keeps what the session shows now (screen, webs, element tree, console, network, the guest journal, the stacks of pages that do not answer) in a new folder; see [Evidence](../guide/tools.md#evidence) |
 | `acde stop` | Ends the session and its acdev-win; see [Stopping](../guide/dev.md#stopping) |
 | `acde devtools [web]` | Opens the DevTools of Chrome or Edge on a page of the session (a web name, an app id, `desktop`, a window title, or `services` or a service name for the services; default: the focused page) and prints the DevTools address. It looks for Edge, then Chrome on Windows; the Chrome app, then the Edge app on macOS; `google-chrome`, `chrome`, `chromium`, `microsoft-edge` on `PATH` on Linux. The browser runs with a profile of its own in acdev's cache directory (`acde/devtools/` under `%LOCALAPPDATA%`, `~/Library/Caches` or `~/.cache`), never your everyday one; it opens no window of its own and no sync prompt, only the DevTools window, and stays running for the next `acde devtools`. `ACDEV_BROWSER` names another browser; `ACDEV_BROWSER=none` opens nothing. Without a browser, or when it cannot be started or reached, it prints the address and why, to paste into the address bar of Chrome or Edge, and exits 0. Asked again for a page whose DevTools are open, it brings them to the front. F12 in a window of `acde dev` (fn+F12 on a Mac keyboard) does the same for the page in that window, and the page never sees that F12; F12 with a modifier still reaches the page |
-| `acde mcp [--session PID\|vm] [--acdev-win PATH]` | MCP server over stdio; its `start` tool runs `acde dev` with `--acdev-win PATH` when given, and its `doctor` tools check that acdev-win; see [MCP](../guide/mcp.md) |
+| `acde mcp [--session PID\|vm] [--acdev-win PATH] [runtime settings]` | MCP server over stdio; its `start` tool runs `acde dev` with `--acdev-win PATH` and the [runtime settings](#acde-dev) when given, and its `doctor` tools check that acdev-win; see [MCP](../guide/mcp.md) |
 
 | Option | Description |
 | --- | --- |
@@ -261,7 +261,7 @@ See [Coding agents](../guide/agents.md).
 
 ```text
 acde test [dir|file...] [--headed] [-t PATTERN] [--desktop ID|DIR] [--vm] [--timeout MS] [--bail] [--trace] [-u]
-          [--workers N] [--retries N] [--last-failed] [--video[=on|failed|off]] [--acdev-win PATH]
+          [--workers N] [--retries N] [--last-failed] [--video[=on|failed|off]] [--acdev-win PATH] [runtime settings]
 ```
 
 | Option | Description |
@@ -279,5 +279,6 @@ acde test [dir|file...] [--headed] [-t PATTERN] [--desktop ID|DIR] [--vm] [--tim
 | `--retries` | Run a failing test again this many times, each on a fresh session; a test that passes later is reported as flaky (default 0) |
 | `--last-failed` | Run only the tests that failed in the last run |
 | `--video` | Keep `video.png`, an animated PNG of the screen, for failing tests (the same as `--video=failed`); `--video=on` keeps it for every test, `--video=off` for none (the default) |
+| Runtime settings | The [runtime settings of `acde dev`](#acde-dev), such as `--package-dir DIR` or `--null-audio`, go to the session of every test; not `--size`, `--color-scheme`, `--storage` and `--memory-storage`, which every test fixes (1280x800, light, empty storage). Not with `--vm` |
 
 The run ends with one line that counts tests and files and names the failing files (`acde test: 5 tests in 2 files: 4 passed, 1 failed; failed: e2e/notes.e2e.ts`); see [Testing](../guide/testing.md#commands).

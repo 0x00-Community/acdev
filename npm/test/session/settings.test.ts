@@ -38,6 +38,12 @@ describe('the runtime settings of acde dev', () => {
     expect(Settings.flags(Settings.RUNTIME)).not.toContain('gpu-allow-cpu')
     expect(Settings.usage(Settings.RUNTIME.find((s) => s.flag === 'size')!)).toBe('--size WxH')
   })
+
+  test('acde test takes all but what every test session fixes (its size, color scheme and empty storage)', () => {
+    expect(Settings.TEST.map((s) => s.flag)).toEqual(
+      Settings.RUNTIME.map((s) => s.flag).filter((flag) => !['size', 'color-scheme', 'storage', 'memory-storage'].includes(flag)))
+    expect(() => Settings.argv('test', Settings.TEST, given({ 'web-fps': 'x' }))).toThrow('test: --web-fps x: more than 0 (acde test --help)')
+  })
 })
 
 describe('retired environment variables', () => {
@@ -49,5 +55,15 @@ describe('retired environment variables', () => {
     ])
     expect(RetiredEnv.warnings('webs', { ACDE_CAPTURE: 'fake' })).toEqual([])
     expect(RetiredEnv.warnings('dev', {})).toEqual([])
+  })
+
+  test('acde test and acde mcp warn too, except for what acde test fixes itself', () => {
+    const env = { ACDE_HUD: '1', ACDE_SIZE: '800x600', ACDE_HEADLESS: '1' }
+    expect(RetiredEnv.warnings('test', env)).toEqual(['ACDE_HUD is set, but acde no longer reads it: pass --hud (acde test --help)'])
+    expect(RetiredEnv.warnings('mcp', env)).toEqual([
+      'ACDE_HEADLESS is set, but acde no longer reads it: give the start tool headless: true (acde mcp --help)',
+      'ACDE_SIZE is set, but acde no longer reads it: pass --size WxH (acde mcp --help)',
+      'ACDE_HUD is set, but acde no longer reads it: pass --hud (acde mcp --help)',
+    ])
   })
 })

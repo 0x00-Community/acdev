@@ -12,7 +12,7 @@ Claude Code:
 claude mcp add acde -- acde mcp
 ```
 
-Other clients: the command is `acde mcp`, with no arguments (add `--session <pid>` to pin a particular session).
+Other clients: the command is `acde mcp`, with no arguments (add `--session <pid>` to pin a particular session). The sessions its `start` tool runs take the [runtime settings](../reference/cli.md#acde-dev) given to `acde mcp`, such as `acde mcp --fake-capture`.
 
 ## Tools
 
