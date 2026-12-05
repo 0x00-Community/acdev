@@ -221,6 +221,8 @@ class Cli {
       return 0
     }
     const { command, args, flags, lists } = Cli.parse(argv)
+    const followed = await Cli.follow(command, args[0] ?? '.', given)
+    if (followed !== null) return followed
     const { RetiredEnv } = await import('./env/retired.ts')
     for (const warning of RetiredEnv.warnings(command)) console.error(`acde: warning: ${warning}`)
     if (flags.has('sdk')) {
@@ -243,8 +245,6 @@ class Cli {
         ...window, ...(session !== undefined && { session }), ...(flags.has('browser') && { browser: flags.get('browser')! }), say,
       })
     }
-    const followed = await Cli.follow(command, args[0] ?? '.', given)
-    if (followed !== null) return followed
     if (command === 'test') {
       const timeout = flags.has('timeout') ? Number(flags.get('timeout')) : undefined
       if (timeout !== undefined && !(Number.isInteger(timeout) && timeout > 0))
