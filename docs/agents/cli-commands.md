@@ -18,8 +18,8 @@
 | `acdev skills [install\|remove\|path] [--agent ID,...] [--dir 目录] [--copy]` | 给编码 agent 的 skill: 看装在哪、装、删、打印它的目录 (见 `skills.md`) |
 
 参数解析在 `src/cli.ts` (`Cli.SPECS`), 用法文字在 `src/help.ts` (`Help.commands`: 每个命令的分组、一行摘要、说明、选项和默认值、例子). `acdev --version` (`-v`、`version`) 第一行是 acdev 版本号 (脚本可只取第一行),
-再打 `sdk <版本> (contract level N)` (版本在打包时经 `define` 的 `ACDEV_SDK_VERSION` 写进去, 从源码跑时读 `node_modules` 里的 SDK) 和找到的 acdev runtime
-(`requireAcdert` 的顺序) 的 `--version` 那一行加路径, 没找到、起不来 (`acdev runtime does not run (<原因>): <路径>`) 或它没有契约级别时也说清.
+再打 `sdk <版本> (contract level N)` (版本在打包时经 `define` 的 `ACDEV_SDK_VERSION` 写进去, 从源码跑时读 `node_modules` 里的 SDK), 然后 acdev-win、acdev-vm 各一行
+(`Binaries.probe`, `--version` 后面可跟 `--acdev-win PATH` / `--acdev-vm PATH`): 找到的打它的版本行、路径和来源, 没找到或不合规的打原因和修法 (见 `acde-binaries.md`).
 版本号在 `src/versions.ts` (`Versions.acde()` / `Versions.sdk()`), `--version`、MCP 的 server 信息和 doctor 共用. `acdev --help` (`help`、`-h`) 把用法打到 stdout, 退出码 0;
 `acdev --help` 是分组简表 (Project / Develop / Inspect a running session / Agents, 每命令一行对齐); 任何命令后面的 `--help` / `-h` (`--` 之前)
 和 `acdev help <命令>` 打那个命令的完整说明、选项 (含默认值) 和例子 (`Help.command`; 开发会话的工具命令带 `--session`). 按终端宽度换行并保持缩进 (`Help.width`: stdout 的 `columns`, 40 到 100 列; 不是终端时 80 列). 选项说明和命令摘要同一写法: 大写开头、不加句号; 列举取值的写 `One of a, b, c`. `Help.terminal()` 只在 stdout 是终端时给宽度, `acdev new` 的 then 提示和 `acdev skills` 状态表 (第一列至少 16 宽) 用它折行; 不是终端时不折, 脚本照旧按行读.
