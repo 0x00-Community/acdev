@@ -12,7 +12,7 @@ const SKIPPED = new Set(['node_modules', 'dist', 'target'])
 const OURS = /\b(?:ACDEV?_[A-Z0-9_]*[A-Z0-9]|ACDEVTOOL|OVMF_(?:CODE|VARS))\b/g
 const READS = /(?:process\.env|Bun\.env)(?:\[\s*['"`]|\.)(ACDEV?_[A-Z0-9_]+|ACDEVTOOL)/g
 
-type Why = 'vm' | 'backend' | 'electron' | 'define' | 'script-local' | 'test-gate' | 'retired' | 'pending'
+type Why = 'vm' | 'backend' | 'electron' | 'define' | 'script-local' | 'test-gate' | 'retired'
 
 interface Allowed {
   readonly why: Why
@@ -21,7 +21,6 @@ interface Allowed {
 
 const RETIRED = 'npm/src/env/retired.ts'
 const vm = (...files: string[]): Allowed => ({ why: 'vm', files })
-const pending = (...files: string[]): Allowed => ({ why: 'pending', files })
 
 const ALLOWED: Readonly<Record<string, Allowed>> = {
   ACDEV_AGENT: vm('npm/src/vm/command.ts', 'npm/src/vm/guesttools/index.ts'),
@@ -64,9 +63,6 @@ const ALLOWED: Readonly<Record<string, Allowed>> = {
 
   ACDEV_HOST_E2E: { why: 'test-gate', files: ['npm/package.json'] },
 
-  ACDEV_VM: pending('npm/src/help.ts'),
-  ACDEV_WIN: pending('npm/src/help.ts'),
-  ACDE_MS: pending('npm/src/doctor.ts'),
   ...Object.fromEntries([
     'ACDE_AUDIO', 'ACDE_CANVAS_MAX_COMMANDS', 'ACDE_CAPTURE', 'ACDE_CODE_CACHE', 'ACDE_CODE_CACHE_DIR', 'ACDE_COLOR_SCHEME',
     'ACDE_DEBUG_DIR', 'ACDE_FRAME_STYLE', 'ACDE_GPU_CACHE_DIR', 'ACDE_HEADLESS', 'ACDE_HOST_DUMP', 'ACDE_HOST_FAULT', 'ACDE_HUD',

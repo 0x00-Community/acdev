@@ -72,7 +72,7 @@ export class Doctor {
   static readonly RUNTIME_MS = 60_000
   static readonly SESSION_MS = 3_000
   static readonly ONLINE_MS = 5_000
-  static readonly ACDE_MS = 60_000
+  static readonly CLI_MS = 60_000
   static readonly INSTALL_MS = 15 * 60_000
   static readonly KEEP_LINES = 20
   static readonly ANSWER = 'acde allow (or acde deny): approving is the user\'s decision'
@@ -523,9 +523,9 @@ export class Doctor {
   static async apply(repair: Repair, output: Output): Promise<string> {
     switch (repair.action) {
       case 'skill':
-        return await Doctor.#run([cliRuntime(), cliFile(), 'skills', 'install'], {}, output, Doctor.ACDE_MS)
+        return await Doctor.#run([cliRuntime(), cliFile(), 'skills', 'install'], {}, output, Doctor.CLI_MS)
       case 'stop':
-        return await Doctor.#run([cliRuntime(), cliFile(), 'stop', '--session', repair.target], {}, output, Doctor.ACDE_MS)
+        return await Doctor.#run([cliRuntime(), cliFile(), 'stop', '--session', repair.target], {}, output, Doctor.CLI_MS)
       case 'gitignore':
         return `added .acde/ to ${Creator.ignoreBuild(repair.target)}`
       case 'sessions-dir':

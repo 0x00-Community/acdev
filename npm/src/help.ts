@@ -24,7 +24,7 @@ const SESSION: HelpOption = {
     + 'the acde vm guest (the login page until someone logs in)',
 }
 
-const ACDEV_WIN: HelpOption = {
+const WIN_BINARY: HelpOption = {
   flag: '--acdev-win PATH',
   about: 'The acdev-win binary to run, such as a build of your own (default: this platform\'s @dopame/acdev-win package; '
     + 'its version must be acde\'s, and one given here must speak acde\'s protocol)',
@@ -45,7 +45,7 @@ const browser = (opens: string): HelpOption => ({
     + 'on Windows; Chrome, then Edge on macOS; Chrome, Chromium or Edge on PATH on Linux)',
 })
 
-const ACDEV_VM: HelpOption = {
+const VM_BINARY: HelpOption = {
   flag: '--acdev-vm PATH',
   about: 'The acdev-vm binary, such as a build of your own (default: this platform\'s @dopame/acdev-vm package)',
 }
@@ -177,7 +177,7 @@ export class Help {
           { flag: '--lock', about: 'Open the lock page of the desktop project alone, with a stand-in acde:lock (see the lock page checks)' },
           browser('F12 opens'),
           ...BUILD,
-          ACDEV_WIN,
+          WIN_BINARY,
           ...RUNTIME,
         ],
         examples: [
@@ -214,7 +214,7 @@ export class Help {
           { flag: '--video[=on]', about: 'An animated PNG of the screen of failing tests (=on: of every test)' },
           { flag: '-u, --update-screenshots', about: 'Rewrite the screenshot baselines' },
           { flag: '--last-failed', about: 'Run only the tests that failed in the last run' },
-          { ...ACDEV_WIN, about: `${ACDEV_WIN.about}; not with --vm` },
+          { ...WIN_BINARY, about: `${WIN_BINARY.about}; not with --vm` },
           ...BUILD,
           ...options(Settings.TEST),
         ],
@@ -235,8 +235,8 @@ export class Help {
           { flag: '--json', about: 'Print one JSON object' },
           { flag: '--fix', about: 'Then fix what acde may (the skill, .acde/ in .gitignore, the sessions directory)' },
           { flag: '--yes', about: 'With --fix, also do what downloads or stops something, without asking' },
-          ACDEV_WIN,
-          ACDEV_VM,
+          WIN_BINARY,
+          VM_BINARY,
         ],
         examples: ['acde doctor', 'acde doctor --fix'],
       },
@@ -529,7 +529,7 @@ export class Help {
           '--bundler, --load-addons and the runtime settings (from --package-dir on) go to the acde dev that start runs '
             + '(see acde dev --help).',
         ],
-        options: [SESSION, { ...ACDEV_WIN, about: `${ACDEV_WIN.about}; start runs acde dev with it` }, ...BUILD, ...RUNTIME],
+        options: [SESSION, { ...WIN_BINARY, about: `${WIN_BINARY.about}; start runs acde dev with it` }, ...BUILD, ...RUNTIME],
         examples: ['claude mcp add acde -- acde mcp'],
       },
       {
@@ -585,7 +585,7 @@ export class Help {
         ],
         options: [
           { flag: '--headless', about: 'start: no window (screenshots still work)' },
-          { ...ACDEV_VM, about: `${ACDEV_VM.about}; checked when given` },
+          { ...VM_BINARY, about: `${VM_BINARY.about}; checked when given` },
           { flag: '--vnc', about: 'start: a VNC display on 127.0.0.1:5900 instead of a window' },
           {
             flag: '--outputs N',
