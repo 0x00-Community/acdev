@@ -41,7 +41,7 @@ acdev-win --version
 | `--hud` | `hud` | 帧率面板开着起来 | `ACDE_HUD` |
 | `--no-vsync` | `noVsync` | 不跟显示器刷新 (macOS) | `ACDE_NO_VSYNC` |
 | `--host-dump DIR` / `--host-fault F[:MS]` | `hostDump` / `hostFault` | 合成器转储、注入故障 | `ACDE_HOST_DUMP` / `ACDE_HOST_FAULT` |
-| `--gpu-allow-cpu` / `--gpu-cache-dir DIR` | `gpuAllowCpu` / `gpuCacheDir` | 允许 CPU 设备; 管线缓存目录 (绝对路径) | `ACDE_GPU_ALLOW_CPU` / `ACDE_GPU_CACHE_DIR` |
+| `--gpu-allow-cpu` / `--gpu-cache-dir DIR` | `gpuAllowCpu` / `gpuCacheDir` | 交给 libacde 的 `gpu_allow_cpu` (只有 acdes 会话的设备读它; 宿主窗口只有软件适配器时不用它也会用, 见 `hostwin.md`「GPU」); 管线缓存目录 (绝对路径) | `ACDE_GPU_ALLOW_CPU` / `ACDE_GPU_CACHE_DIR` |
 | `--no-code-cache` / `--code-cache-dir DIR` | `noCodeCache` / `codeCacheDir` | V8 代码缓存 | `ACDE_CODE_CACHE` / `ACDE_CODE_CACHE_DIR` |
 | `--paint-verify` / `--canvas-max-commands N` / `--web-fps N` | `paintVerify` / `canvasMaxCommands` / `webFps` | 渲染诊断 | `ACDE_PAINT_VERIFY` / `ACDE_CANVAS_MAX_COMMANDS` / `ACDE_WEB_FPS` |
 | `--profile-dir DIR` / `--profile-seconds N` | `profileDir` / `profileSeconds` | V8 采样 profile | `ACDE_PROFILE_DIR` / `ACDE_PROFILE_SECONDS` |

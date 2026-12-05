@@ -86,7 +86,7 @@
   合成线程每收到一批消息就合成一次, 早交出去会贴上一张空纹理 (面板只剩 backdrop 模糊, 一帧).
 - **GPU**: `gpu.rs` 只开 `acde_gpu::BACKEND` 一个后端 (Windows DX12、macOS Metal、Linux Vulkan); 不要 wgpu 的回退适配器 (`force_fallback_adapter`),
   但适配器里只有软件的 (lavapipe / llvmpipe、WARP) 时就用它 (`acde::gpu::adapters` 把它排在最后), 不看 `--gpu-allow-cpu`: 那个设置只有 libacde 的
-  `vello::Device` (acdes 的会话) 读, acdev-win 收下它只为参数兼容. lavapipe 上页面照常画, 和 GPU 上逐像素相同, 只是慢 (#46); `WGPU_VALIDATION` /
+  `vello::Device` (acdes 的会话) 读, acdev-win 收下它只为参数兼容. lavapipe 上页面照常画, 只是慢: 色块、渐变、圆角投影、backdrop-filter、filter: blur、WebGL、2D canvas 的测试页和 Metal 上的逐区比对差不超过 3 (文字用各自系统的字体, 不比) (#46); `WGPU_VALIDATION` /
   `WGPU_DEBUG` 照 wgpu 的环境变量. 所有 `surface.configure` 和提交都拿 `acde_gpu::Gpu::submit_lock`.
   设备请求适配器支持的全部 WebGPU 可选特性 (`acde_gpu::webgpu_features`, #213); 打不开时依次退到不带可选特性、再退到 vello 的下限
   (`Vello::floor()`: downlevel 默认限制只抬高 vello 要的几项, 保留适配器的纹理尺寸), 每档开好后核对 vello 依赖的限额 (`acde::vello::Capacity`), 不够算这档失败;
