@@ -46,6 +46,15 @@ describe('the runtime settings of acde dev', () => {
   })
 })
 
+describe('the build settings', () => {
+  test('--bundler and --load-addons become build options, and the same arguments for the acde dev a test or mcp starts', () => {
+    expect(Settings.building('build', given({ bundler: 'vite', 'load-addons': '' }))).toEqual({ bundler: 'vite', loadAddons: true })
+    expect(Settings.building('build', given({}))).toEqual({})
+    expect(Settings.argv('test', Settings.BUILD, given({ bundler: 'bun', 'load-addons': '' }))).toEqual(['--bundler', 'bun', '--load-addons'])
+    expect(() => Settings.building('install', given({ bundler: 'webpack' }))).toThrow('install: --bundler webpack: vite or bun (acde install --help)')
+  })
+})
+
 describe('retired environment variables', () => {
   test('one set for a command that used to read it is a warning naming the argument; other commands say nothing', () => {
     expect(RetiredEnv.warnings('dev', { ACDE_CAPTURE: 'fake', ACDE_STORAGE: '', HOME: '/home/me' })).toEqual([

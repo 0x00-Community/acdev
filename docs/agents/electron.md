@@ -40,7 +40,7 @@
 - **原生模块** (`addons.ts`): 打包时不载入任何 `.node` (载入会跑它的初始化代码). `NativeBinary.read` 用小解析器读 Mach-O (含 universal)、ELF、PE 的头和符号表:
   导出 `napi_register_module_v1` 或引用 `napi_module_register` 是 N-API (哪个 Node/Bun 都能载), 导出 `node_register_module_v<N>` 是按 `NODE_MODULE_VERSION` N 编的,
   只引用 `node_module_register` 是老式自注册 (ABI 不明), 都没有就是这个平台上不注册模块. `NativeAddons.judge` 再比格式/架构和后端运行时的
-  `process.versions.modules`, 载不了的打警告 (要为 Node.js 重编的会说). `ACDEV_ELECTRON_LOAD_ADDONS=1` 时另外用运行时 `process.dlopen` 每个看着能载的 (缺依赖库这类只有载了才知道).
+  `process.versions.modules`, 载不了的打警告 (要为 Node.js 重编的会说). `--load-addons` (经 `BuildOptions.loadAddons` → `Build.loadAddons` → `ElectronBuild.loadAddons`) 时另外用运行时 `process.dlopen` 每个看着能载的 (缺依赖库这类只有载了才知道).
   `<x>.asar.unpacked` 和解好的 `<x>.asar` 里是同一批文件, 只看后者. VSCodium 1.143 的 13 个: 11 个 N-API; `@vscode/deviceid` 在 macOS 上不注册模块 (只在 Windows 用);
   kerberos 是 N-API, 但要 `libgssapi_krb5.so.2`, 只有加载时才发现 (Electron 里也是用时才载). 不自动重编.
 - **VS Code (VSCodium 1.143) 现状** (12-02, 桌面会话): 包里放 `acde.config.jsonc` `{ "type": "app", "backend": { "env": { "VSCODE_PORTABLE": "${ACDE_APP_DATA}" } } }`

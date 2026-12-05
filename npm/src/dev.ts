@@ -17,6 +17,7 @@ import { contains, devOut, E2E_FILE, SKIPPED } from './paths.ts'
 import type { Checked } from './binaries/index.ts'
 import { Runtime, type Child } from './session/runtime.ts'
 import { Serve } from './session/serve.ts'
+import type { Building } from './session/settings.ts'
 import { Claims, Sessions, type Reloaded } from './session/sessions.ts'
 import { TreeWatch, type Watching } from './watch.ts'
 
@@ -46,6 +47,7 @@ export interface DevOptions {
   readonly inspectBackend?: number
   readonly settings?: readonly string[]
   readonly browser?: string
+  readonly build?: Building
   readonly binary: Pick<Checked, 'path' | 'level' | 'minLevel'>
 }
 
@@ -132,6 +134,7 @@ export class DevSession {
   readonly #inspectBackend: number | undefined
   readonly #settings: readonly string[]
   readonly #browser: string | null
+  readonly #build: Building
   readonly #endpoint = DevClient.endpoint()
   #link: DevClient | null = null
   readonly #dirty = new Set<Unit>()
@@ -169,6 +172,7 @@ export class DevSession {
     this.#inspectBackend = options.inspectBackend
     this.#settings = options.settings ?? []
     this.#browser = options.browser ?? null
+    this.#build = options.build ?? {}
   }
 
   get multiple(): boolean {
@@ -471,7 +475,7 @@ export class DevSession {
     for (;;) {
       try {
         for (const unit of this.#units) {
-          unit.built = await unit.pkg.build(unit.out, { dev: true })
+          unit.built = await unit.pkg.build(unit.out, { ...this.#build, dev: true })
           DevSession.#warnUnhandled(unit.built)
           unit.served = DevSession.#served(unit.pkg, unit.built)
         }
@@ -682,7 +686,7 @@ export class DevSession {
     const who = this.#units.length > 1 ? `${unit.pkg.name}: ` : ''
     try {
       unit.pkg = new AppPackage(unit.pkg.dir)
-      const built = await unit.pkg.build(unit.out, { dev: true })
+      const built = await unit.pkg.build(unit.out, { ...this.#build, dev: true })
       const refused = DevSession.refusal({ pkg: unit.pkg, built }, this.#binary)
       if (refused) throw new Error(refused)
       unit.built = built

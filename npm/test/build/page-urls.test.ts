@@ -21,7 +21,7 @@ function project(files: Record<string, string>): string {
 
 function build(dir: string, bundler: string) {
   const out = join(tmp(), 'out')
-  return collect([process.execPath, CLI, 'build', '--out', out], { cwd: dir, env: env({ ACDEV_BUNDLER: bundler }) })
+  return collect([process.execPath, CLI, 'build', '--out', out, '--bundler', bundler], { cwd: dir, env: env({}) })
     .then((ran) => ({ ...ran, web: join(out, 'web') }))
 }
 

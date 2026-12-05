@@ -16,7 +16,6 @@
 | `ACDEV_VM_DIST` | Where `acde vm fetch` downloads the guest disk images from; default `https://dl.0x00.community/agentcomputer/dopameos` |
 | `ACDEV_VM_PASSWORD` | The password `acde vm provision` and `acde test --vm` set for the guest's test user; default `dopame-dev` |
 | `ACDEV_DEVD` | The acdevd binary (the device daemon) `acde vm start` puts in the guest; when the file is not there, acde stops with an error. Default: the one the installer put next to acde for the guest's architecture (`libexec/acdevd-<arch>`) |
-| `ACDEV_BUNDLER=vite` | Bundle with Vite on Bun too |
 | `CI` | When set, `toHaveScreenshot` does not write new baselines; a missing baseline fails right away |
 | `NO_COLOR` | Set and not empty: no color in acdev's output |
 | `FORCE_COLOR` | Set and not `0` or `false`: color even when the output is not a terminal |
@@ -40,6 +39,8 @@ acde reads none of these any more; each is an argument now. When one is still se
 | `ACDE_NO_VSYNC`, `ACDE_HOST_DUMP`, `ACDE_HOST_FAULT`, `ACDE_GPU_CACHE_DIR`, `ACDE_CODE_CACHE`, `ACDE_CODE_CACHE_DIR`, `ACDE_PAINT_VERIFY`, `ACDE_CANVAS_MAX_COMMANDS`, `ACDE_WEB_FPS`, `ACDE_PROFILE_DIR`, `ACDE_PROFILE_SECONDS`, `ACDE_DEBUG_DIR`, `ACDEV_JS_DIR` | The `acde dev` argument of the same name: `--no-vsync`, `--host-dump DIR`, `--host-fault FAULT[:MS]`, `--gpu-cache-dir DIR`, `--no-code-cache`, `--code-cache-dir DIR`, `--paint-verify`, `--canvas-max-commands N`, `--web-fps N`, `--profile-dir DIR`, `--profile-seconds N`, `--debug-dir DIR`, `--js-dir DIR` |
 | `ACDEV_DEBUG=1` | `--debug` with any command |
 | `ACDEV_BROWSER` | `acde devtools --browser PATH\|none`, and `acde dev --browser PATH\|none` for F12 |
+| `ACDEV_BUNDLER` | `--bundler vite\|bun` on the commands that build |
+| `ACDEV_ELECTRON_LOAD_ADDONS=1` | `--load-addons` on the commands that build |
 | `ACDE_GPU_ALLOW_CPU=1` | Nothing: acdev-win draws on a software adapter (lavapipe, WARP) by itself when the machine has no GPU |
 
 ## App backends

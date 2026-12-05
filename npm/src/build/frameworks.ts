@@ -48,6 +48,7 @@ export interface Build {
   readonly scratch: string
   readonly bundler: Bundler
   readonly dev?: boolean
+  readonly loadAddons?: boolean
 }
 
 export interface Detecting {
@@ -238,7 +239,7 @@ export class Frameworks {
   }
 
   static #electron(b: Build): Promise<Output> {
-    return ElectronApp.build({ dir: b.dir, pkg: b.pkg, scratch: b.scratch, appId: b.id }, {
+    return ElectronApp.build({ dir: b.dir, pkg: b.pkg, scratch: b.scratch, appId: b.id, ...(b.loadAddons === true && { loadAddons: true }) }, {
       tool: (name, args) => Frameworks.#tool(b, name, args),
       script: (name) => Frameworks.#spawn(b.dir, Runtime.bun ? [process.execPath, '--bun', 'run', name] : PackageManager.of(b.dir).run(name)),
       shell: (command) => Frameworks.#shell(b, command),

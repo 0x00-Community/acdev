@@ -211,15 +211,16 @@ type Built = {
   readonly outputs: readonly { readonly kind: string; readonly path: string }[]
 }
 
+export type BundlerName = 'vite' | 'bun'
+
 export abstract class Bundler {
   static readonly SERVE = 'acde.serve'
   static readonly ENTRY = 'acde-server.mjs'
 
-  static for(dir: string, env: Readonly<Record<string, string | undefined>> = process.env): Bundler {
-    const wanted = env['ACDEV_BUNDLER'] || (Runtime.bun ? 'bun' : 'vite')
+  static for(dir: string, wanted: BundlerName = Runtime.bun ? 'bun' : 'vite'): Bundler {
     if (wanted === 'vite') return new ViteBundler(dir)
-    if (wanted === 'bun' && Runtime.bun) return new BunBundler()
-    throw new Error(`ACDEV_BUNDLER=${wanted}: vite, or bun when acde runs on bun`)
+    if (Runtime.bun) return new BunBundler()
+    throw new Error('--bundler bun: only when acde runs on Bun (this project runs it on Node.js); leave it out, or pass --bundler vite')
   }
 
   static isHtml(entry: string): boolean {

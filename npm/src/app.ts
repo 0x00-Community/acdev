@@ -9,7 +9,7 @@ import type {
   WindowAppConfig,
 } from '@acde/api'
 import { API_LEVEL, Manifest, type ConfiguredService } from './manifest/index.ts'
-import { Bundler, type PublicRules } from './build/bundler.ts'
+import { Bundler, type BundlerName, type PublicRules } from './build/bundler.ts'
 import { CONFIGS } from './configs.ts'
 import { Frameworks, type Output } from './build/frameworks.ts'
 import { unloadableAddons } from './build/natives.ts'
@@ -60,6 +60,8 @@ const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 
 export interface BuildOptions {
   readonly dev?: boolean
+  readonly bundler?: BundlerName
+  readonly loadAddons?: boolean
   readonly command?: string
   readonly verify?: (dir: string, acde: BuiltPackage['acde']) => void
 }
@@ -77,7 +79,8 @@ export class Project {
   readonly config: AcdeConfig
   readonly pkg: Readonly<Record<string, unknown>>
   readonly entryGiven: boolean
-  readonly #bundler: Bundler
+  #bundler: Bundler | null = null
+  #loadAddons = false
   #dev = false
   #leftOut: string[] = []
 
@@ -110,7 +113,11 @@ export class Project {
     this.entryGiven = this.config.entry !== undefined
     this.name = text(this.config.name) ?? text(pkg['name']) ?? basename(this.dir)
     this.version = text(this.config.version) ?? text(pkg['version']) ?? '0.0.0'
-    this.#bundler = Bundler.for(this.dir)
+  }
+
+  get #bundling(): Bundler {
+    if (this.#bundler === null) throw new Error('Project: bundling outside build()')
+    return this.#bundler
   }
 
   get framework(): string | null {
@@ -222,6 +229,8 @@ export class Project {
 
   async build(out: string, options: BuildOptions = {}): Promise<BuiltPackage> {
     this.#dev = options.dev === true
+    this.#bundler = Bundler.for(this.dir, options.bundler)
+    this.#loadAddons = options.loadAddons === true
     this.#leftOut = []
     out = resolve(out)
     const errors = this.check()
@@ -287,7 +296,7 @@ export class Project {
       }
       const scratch = mkdtempSync(join(tmpdir(), 'acde-'))
       try {
-        const built = await framework.build({ id, dir: this.dir, pkg: this.pkg, scratch, bundler: this.#bundler, dev: this.#dev })
+        const built = await framework.build({ id, dir: this.dir, pkg: this.pkg, scratch, bundler: this.#bundling, dev: this.#dev, loadAddons: this.#loadAddons })
         this.#leftOut.push(...(built.leftOut ?? []).map((path) => resolve(this.dir, path)))
         const placed = await this.#place(built, config, out, base, assets, scratch)
         if (!placed.backend && Project.#files(config).length > 0)
@@ -358,7 +367,7 @@ export class Project {
       return { entry: base + built.page!, backend: await this.#ownBackend(config, out, '', base, assets) }
     const backend = join(out, 'backend')
     Project.#take(built.server.dir, backend, scratch, outputs)
-    await this.#bundler.preload(dirname(join(backend, built.server.entry)))
+    await this.#bundling.preload(dirname(join(backend, built.server.entry)))
     this.#carry(config, built.backendFilesIn === 'web' ? web : backend, 'backend.files')
     assets[`${base}backend/`] = ['backend']
     return { entry: built.page ? base + built.page : base, backend: `${base}backend/${built.server.entry}` }
@@ -371,8 +380,8 @@ export class Project {
     if (!server) return null
     const backend = join(out, `${dir}backend`)
     const at = contains(this.dir, server) ? relative(this.dir, dirname(server)) : ''
-    await this.#bundler.backend({ entry: server, out: join(backend, at), dir: this.dir, splitting: false, dev: this.#dev })
-    await this.#bundler.preload(join(backend, at))
+    await this.#bundling.backend({ entry: server, out: join(backend, at), dir: this.dir, splitting: false, dev: this.#dev })
+    await this.#bundling.preload(join(backend, at))
     this.#carry(config, backend, dir ? `apps ${config.id}: backend.files` : 'backend.files')
     const size = Project.#size(backend)
     if (size > Project.LARGE_BACKEND)
@@ -534,7 +543,7 @@ export class Project {
   }
 
   async #service(name: string, module: string, out: string): Promise<ServiceManifest> {
-    await this.#bundler.service(name, resolve(this.dir, module), join(out, 'services'), this.dir)
+    await this.#bundling.service(name, resolve(this.dir, module), join(out, 'services'), this.dir)
     return { name, module: `services/${name}.js` }
   }
 
@@ -554,7 +563,7 @@ export class Project {
       rooted,
       backend: rooted && config.type === 'app' && this.#server(config.backend) !== undefined,
     }
-    const page = await this.#bundler.web({ entry, out, base, rules, dev: this.#dev })
+    const page = await this.#bundling.web({ entry, out, base, rules, dev: this.#dev })
     if (own && existsSync(rules.publicDir))
       cpSync(rules.publicDir, out, { recursive: true, force: false, errorOnExist: false })
     return page

@@ -1,4 +1,5 @@
 import { resolve } from 'node:path'
+import type { BundlerName } from '../build/bundler.ts'
 
 export interface Setting {
   readonly flag: string
@@ -12,6 +13,11 @@ export interface Setting {
 export interface Given {
   readonly flags: ReadonlyMap<string, string>
   readonly lists: ReadonlyMap<string, readonly string[]>
+}
+
+export interface Building {
+  readonly bundler?: BundlerName
+  readonly loadAddons?: boolean
 }
 
 const number = (ok: (n: number) => boolean, expected: string) => (value: string) =>
@@ -45,8 +51,19 @@ export class Settings {
     { flag: 'js-dir', value: 'DIR', path: true, about: 'A debug acdev-win reads its built-in JavaScript from DIR' },
   ]
 
+  static readonly BUILD: readonly Setting[] = [
+    { flag: 'bundler', value: 'vite|bun', expect: oneOf('vite', 'bun'), about: 'The bundler (default: bun when acde runs on Bun, else vite)' },
+    { flag: 'load-addons', about: 'Electron apps: also load each native addon once in the runtime, which catches a missing system library' },
+  ]
+
   static readonly FIXED_BY_TEST: readonly string[] = ['size', 'color-scheme', 'storage', 'memory-storage']
   static readonly TEST: readonly Setting[] = Settings.RUNTIME.filter((s) => !Settings.FIXED_BY_TEST.includes(s.flag))
+
+  static building(command: string, given: Given): Building {
+    Settings.argv(command, Settings.BUILD, given)
+    const bundler = given.flags.get('bundler') as BundlerName | undefined
+    return { ...(bundler !== undefined && { bundler }), ...(given.flags.has('load-addons') && { loadAddons: true }) }
+  }
 
   static flags(table: readonly Setting[]): string[] {
     return table.filter((s) => s.value !== undefined).map((s) => s.flag)

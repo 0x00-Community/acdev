@@ -35,14 +35,17 @@ class Cli {
       switches: ['backend', 'install', 'no-install', 'git', 'yes'],
     },
     check: { args: [0, 1], flags: ['platform'] },
-    build: { args: [0, 1], flags: ['out'] },
-    install: { args: [0, 1], flags: ['out'] },
+    build: { args: [0, 1], flags: ['out', ...Settings.flags(Settings.BUILD)], switches: Settings.switches(Settings.BUILD) },
+    install: { args: [0, 1], flags: ['out', ...Settings.flags(Settings.BUILD)], switches: Settings.switches(Settings.BUILD) },
     uninstall: { args: [0, 1], switches: ['yes', 'data', 'keep-data'] },
     sdk: { args: [0, 2] },
     dev: {
       args: [0, Infinity],
-      flags: ['out', 'app', 'desktop', 'inspect-backend', 'browser', ...Settings.flags(Settings.RUNTIME)],
-      switches: ['headless', 'verbose', 'force', 'lock', 'inspect-backend', 'test-session', ...Settings.switches(Settings.RUNTIME)],
+      flags: ['out', 'app', 'desktop', 'inspect-backend', 'browser', ...Settings.flags(Settings.BUILD), ...Settings.flags(Settings.RUNTIME)],
+      switches: [
+        'headless', 'verbose', 'force', 'lock', 'inspect-backend', 'test-session', ...Settings.switches(Settings.BUILD),
+        ...Settings.switches(Settings.RUNTIME),
+      ],
       repeats: Settings.repeats(Settings.RUNTIME),
     },
     doctor: { args: [0, 1], switches: ['json', 'online', 'fix', 'yes'] },
@@ -79,8 +82,8 @@ class Cli {
     devtools: { args: [0, 1], flags: ['session', 'browser'] },
     mcp: {
       args: [0, 0],
-      flags: ['session', ...Settings.flags(Settings.RUNTIME)],
-      switches: Settings.switches(Settings.RUNTIME),
+      flags: ['session', ...Settings.flags(Settings.BUILD), ...Settings.flags(Settings.RUNTIME)],
+      switches: [...Settings.switches(Settings.BUILD), ...Settings.switches(Settings.RUNTIME)],
       repeats: Settings.repeats(Settings.RUNTIME),
     },
     skills: { args: [0, 1], flags: ['agent', 'dir'], switches: ['copy'] },
@@ -98,8 +101,11 @@ class Cli {
     },
     test: {
       args: [0, Infinity],
-      flags: ['desktop', 'test-name-pattern', 'timeout', 'workers', 'retries', 'video', ...Settings.flags(Settings.TEST)],
-      switches: ['headed', 'bail', 'trace', 'update-screenshots', 'video', 'vm', 'last-failed', ...Settings.switches(Settings.TEST)],
+      flags: ['desktop', 'test-name-pattern', 'timeout', 'workers', 'retries', 'video', ...Settings.flags(Settings.BUILD), ...Settings.flags(Settings.TEST)],
+      switches: [
+        'headed', 'bail', 'trace', 'update-screenshots', 'video', 'vm', 'last-failed', ...Settings.switches(Settings.BUILD),
+        ...Settings.switches(Settings.TEST),
+      ],
       repeats: Settings.repeats(Settings.TEST),
     },
   }
@@ -248,7 +254,7 @@ class Cli {
         throw Output.option('test', 'video', video, 'failed (the default: only for failing tests), on or off')
       if (flags.has('vm') && flags.has('acdev-win'))
         throw new Error('test: --acdev-win is for window emulation, and --vm runs the tests in the VM; leave one out (acde test --help)')
-      const settings = Settings.argv(command, Settings.TEST, { flags, lists })
+      const settings = [...Settings.argv(command, Settings.BUILD, { flags, lists }), ...Settings.argv(command, Settings.TEST, { flags, lists })]
       if (flags.has('vm') && settings.length > 0)
         throw new Error(`test: ${settings[0]} is a setting of the acde dev each test starts, and --vm starts none; leave it out (acde test --help)`)
       const { TestRunner } = await import('./e2e/runner.ts')
@@ -294,7 +300,7 @@ class Cli {
       return await Mcp.serve({
         ...(flags.has('session') && { session: Tools.pid(flags.get('session')!, command) }),
         ...(flags.has('acdev-win') && { acdevWin: resolve(flags.get('acdev-win')!) }),
-        settings: Settings.argv(command, Settings.RUNTIME, { flags, lists }),
+        settings: [...Settings.argv(command, Settings.BUILD, { flags, lists }), ...Settings.argv(command, Settings.RUNTIME, { flags, lists })],
       })
     }
     if (command === 'new') return await Cli.create(args[0] ?? '', flags)
@@ -312,6 +318,7 @@ class Cli {
         ...(flags.has('inspect-backend') && { inspectBackend: DevSession.inspectPort(flags.get('inspect-backend')!) }),
         ...(flags.has('test-session') && { test: true }),
         ...(flags.has('browser') && { browser: flags.get('browser')! }),
+        build: Settings.building(command, { flags, lists }),
         settings: Settings.argv(command, Settings.RUNTIME, { flags, lists }),
         binary: await Cli.binary('acdev-win', flags),
       })
@@ -350,7 +357,7 @@ class Cli {
     if (platform !== undefined) AppPackage.platformKey(platform)
     const pkg = new AppPackage(args[0] ?? '.')
     if (command === 'check') return Cli.report(pkg, flags.get('platform') ?? AppPackage.here()) ? 0 : 1
-    const built = await pkg.build(resolve(pkg.dir, flags.get('out') ?? '.acde'), { command })
+    const built = await pkg.build(resolve(pkg.dir, flags.get('out') ?? '.acde'), { command, ...Settings.building(command, { flags, lists }) })
     const what = [...built.desktops.map((id) => `desktop ${id}`), ...built.apps.map((id) => `app ${id}`)].join(', ')
     const into = pkg.project ? `built ${what} into ${Cli.shown(built.dir)}` : `ok: ${pkg.name} (${what})`
     const done = Color.palette().ok('acde:')

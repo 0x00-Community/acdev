@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { Subprocess } from 'bun'
 import { which } from '../../launcher.mjs'
-import { BunBundler, ViteBundler, type Bundler } from '../../src/build/bundler.ts'
+import { BunBundler, ViteBundler, type Bundler, type BundlerName } from '../../src/build/bundler.ts'
 import { Runtime } from '../../src/session/runtime.ts'
 import { cleanup, collect, env, inetSockets, line, skipping, tmp, WINDOWS } from '../helpers.ts'
 
@@ -199,7 +199,7 @@ describe.skipIf(!NODE)('the Unix-socket preload on Node.js', () => {
   })
 })
 
-describe('acde build with Vite (as on Node.js; here ACDEV_BUNDLER=vite on bun, with acde\'s own vite)', () => {
+describe('acde build with Vite (as on Node.js; here --bundler vite on bun, with acde\'s own vite)', () => {
   const CLI = join(import.meta.dir, '../../src/cli.ts')
   const MODULES = join(import.meta.dir, '../../node_modules')
   const PNG = Buffer.from(
@@ -218,11 +218,9 @@ describe('acde build with Vite (as on Node.js; here ACDEV_BUNDLER=vite on bun, w
     return dir
   }
 
-  async function build(dir: string, extra: Record<string, string> = {}) {
+  async function build(dir: string, bundler: BundlerName = 'vite') {
     const out = join(dir, '.acde')
-    const ran = await collect([process.execPath, CLI, 'build', '--out', out], {
-      cwd: dir, env: env({ ACDEV_BUNDLER: 'vite', ...extra }),
-    })
+    const ran = await collect([process.execPath, CLI, 'build', '--out', out, '--bundler', bundler], { cwd: dir, env: env({}) })
     return { code: ran.code, stdout: ran.stdout, stderr: ran.stderr, out }
   }
 
@@ -335,7 +333,7 @@ describe('acde build with Vite (as on Node.js; here ACDEV_BUNDLER=vite on bun, w
         'export default () => ({ api: { clock: { now: () => [windows, tick()] } } })\n',
       'tick.ts': "export const tick = async () => (await import('acde:fs')).default\n",
     })
-    const runs = [await build(dir, { ACDEV_BUNDLER: 'bun' }), await build(dir)]
+    const runs = [await build(dir, 'bun'), await build(dir)]
     for (const ran of runs) {
       expect(ran.code).toBe(1)
       expect(ran.stderr).toContain('service clock: clock.ts imports acde:windows, tick.ts imports acde:fs: ' +

@@ -87,8 +87,8 @@ describe('new Worker(new URL(path, import.meta.url)) builds the worker script', 
       symlinkSync(join(import.meta.dir, '../../node_modules'), join(dir, 'node_modules'), WINDOWS ? 'junction' : 'dir')
       const out = join(tmp(), 'out')
       const cli = join(import.meta.dir, '../../src/cli.ts')
-      const built = await collect([process.execPath, cli, 'build', '--out', out], {
-        cwd: dir, env: env({ ACDEV_BUNDLER: bundler }),
+      const built = await collect([process.execPath, cli, 'build', '--out', out, '--bundler', bundler], {
+        cwd: dir, env: env({}),
       })
       expect(built.code, built.stderr).toBe(0)
       const web = join(out, 'web')

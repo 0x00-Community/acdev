@@ -8,6 +8,7 @@ export interface Retired {
 
 const SESSIONS = ['dev', 'test', 'mcp']
 const NOT_TEST = ['dev', 'mcp']
+const BUILDS = ['build', 'install', 'dev', 'test', 'mcp']
 
 const setting = (name: string, flag: string, value = '', commands = SESSIONS): Retired =>
   ({ name, commands, instead: `pass --${flag}${value ? ` ${value}` : ''}` })
@@ -40,6 +41,8 @@ export class RetiredEnv {
     setting('ACDEV_JS_DIR', 'js-dir', 'DIR'),
     { name: 'ACDEV_DEBUG', commands: null, instead: 'pass --debug' },
     { name: 'ACDEV_BROWSER', commands: ['dev', 'devtools'], instead: 'pass --browser PATH, or --browser none' },
+    { name: 'ACDEV_BUNDLER', commands: BUILDS, instead: 'pass --bundler vite|bun' },
+    { name: 'ACDEV_ELECTRON_LOAD_ADDONS', commands: BUILDS, instead: 'pass --load-addons' },
     {
       name: 'ACDE_GPU_ALLOW_CPU',
       commands: SESSIONS,

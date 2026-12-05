@@ -32,6 +32,7 @@ const ACDEV_WIN: HelpOption = {
 
 const options = (table: readonly Setting[]): HelpOption[] => table.map((setting) => ({ flag: Settings.usage(setting), about: setting.about }))
 const RUNTIME = options(Settings.RUNTIME)
+const BUILD = options(Settings.BUILD)
 
 const browser = (opens: string): HelpOption => ({
   flag: '--browser PATH|none',
@@ -94,8 +95,8 @@ export class Help {
         args: '[dir]',
         summary: 'Build the project into a package',
         about: ['Builds the project into a package directory whose package.json is the manifest.'],
-        options: [{ flag: '--out DIR', about: 'Where to build (default: .acde)' }],
-        examples: ['acde build'],
+        options: [{ flag: '--out DIR', about: 'Where to build (default: .acde)' }, ...BUILD],
+        examples: ['acde build', 'acde build --bundler vite'],
       },
       {
         name: 'install',
@@ -106,7 +107,7 @@ export class Help {
           'Builds, then installs into $XDG_DATA_HOME/acde/packages (default ~/.local/share/acde/packages, on '
             + 'Windows %USERPROFILE%\\.local\\share\\acde\\packages); a hand-written package is linked.',
         ],
-        options: [{ flag: '--out DIR', about: 'Where to build first (default: .acde)' }],
+        options: [{ flag: '--out DIR', about: 'Where to build first (default: .acde)' }, ...BUILD],
         examples: ['acde install'],
       },
       {
@@ -168,6 +169,7 @@ export class Help {
           },
           { flag: '--lock', about: 'Open the lock page of the desktop project alone, with a stand-in acde:lock (see the lock page checks)' },
           browser('F12 opens'),
+          ...BUILD,
           ACDEV_WIN,
           ...RUNTIME,
         ],
@@ -184,8 +186,8 @@ export class Help {
         about: [
           'Runs *.e2e.ts files (import from acde/test); each test gets a fresh, isolated acde dev, headless '
             + 'unless --headed. What a failing test left goes to <project>/.acde/test-results/<time>-run (the newest 20 runs are kept).',
-          'The runtime settings, from --package-dir on, go to the acde dev of every test; each test fixes --size 1280x800, '
-            + '--color-scheme light and --memory-storage itself. Not with --vm.',
+          '--bundler, --load-addons and the runtime settings (from --package-dir on) go to the acde dev of every test; '
+            + 'each test fixes --size 1280x800, --color-scheme light and --memory-storage itself. Not with --vm.',
         ],
         options: [
           { flag: '-t PATTERN', about: 'Only the tests whose names match' },
@@ -206,6 +208,7 @@ export class Help {
           { flag: '-u, --update-screenshots', about: 'Rewrite the screenshot baselines' },
           { flag: '--last-failed', about: 'Run only the tests that failed in the last run' },
           { ...ACDEV_WIN, about: `${ACDEV_WIN.about}; not with --vm` },
+          ...BUILD,
           ...options(Settings.TEST),
         ],
         examples: ['acde test', 'acde test e2e/notes.e2e.ts -t saves --headed'],
@@ -516,9 +519,10 @@ export class Help {
         summary: 'Serve the session tools over MCP (stdio)',
         about: [
           'An MCP server on stdio with the session tools, and start / logs to run acde dev itself.',
-          'The runtime settings, from --package-dir on, go to the acde dev that start runs (see acde dev --help).',
+          '--bundler, --load-addons and the runtime settings (from --package-dir on) go to the acde dev that start runs '
+            + '(see acde dev --help).',
         ],
-        options: [SESSION, { ...ACDEV_WIN, about: `${ACDEV_WIN.about}; start runs acde dev with it` }, ...RUNTIME],
+        options: [SESSION, { ...ACDEV_WIN, about: `${ACDEV_WIN.about}; start runs acde dev with it` }, ...BUILD, ...RUNTIME],
         examples: ['claude mcp add acde -- acde mcp'],
       },
       {
