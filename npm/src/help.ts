@@ -32,6 +32,11 @@ const ACDEV_WIN: HelpOption = {
 
 const options = (table: readonly Setting[]): HelpOption[] => table.map((setting) => ({ flag: Settings.usage(setting), about: setting.about }))
 const RUNTIME = options(Settings.RUNTIME)
+
+const SDK: HelpOption = {
+  flag: '--sdk DIR',
+  about: 'Another copy of @acde/api to pair with and copy into the project, such as a checkout of your own (default: the one that comes with acde)',
+}
 const BUILD = options(Settings.BUILD)
 
 const browser = (opens: string): HelpOption => ({
@@ -74,6 +79,7 @@ export class Help {
           { flag: '--no-install', about: 'Do not install the dependencies' },
           { flag: '--git', about: 'Start a git repository' },
           { flag: '--yes', about: 'Ask nothing; take the defaults' },
+          SDK,
         ],
         examples: ['acde new my-app', 'acde new shop --template react --pm pnpm --yes'],
       },
@@ -137,7 +143,7 @@ export class Help {
           'Shows the project\'s @acde/api and the version this acde pairs with. update copies this acde\'s SDK into the '
             + 'project\'s .acde-sdk/, points the dependency at it (file:./.acde-sdk) and reinstalls with the project\'s package manager.',
         ],
-        options: [],
+        options: [SDK],
         examples: ['acde sdk', 'acde sdk update'],
       },
       {

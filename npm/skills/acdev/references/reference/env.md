@@ -4,8 +4,6 @@
 
 | Variable | Effect |
 | --- | --- |
-| `ACDEV_INSTALL` | Install directory, default `~/.acdev` |
-| `ACDEV_SDK` | The SDK directory `acde new` and `acde sdk update` copy into the project's `.acde-sdk/`; default the one that comes with acde |
 | `ACDEV_VM_DIR` | Where `acde vm` keeps the guest: images, the overlay disk, sockets, logs; default `~/.local/share/acdev/vm` |
 | `ACDEV_VM_TRANSPORT` | How `acde vm start` reaches acdevd in the guest: `vsock` (default on Linux), `tcp` (a forwarded port on 127.0.0.1, default on macOS and Windows) or `unix` (a forwarded Unix socket in the VM directory; only when set, and it needs a QEMU with `hostfwd=unix` support (merged upstream in October 2025; the first release with it is probably 10.2, not verified), libslirp 4.7.0 or newer, no Windows host, and no `-` in the socket path unless QEMU also has the June 2026 fix that splits the rule at the last dash; QEMU 8.2.2 says `Bad protocol name`) |
 | `ACDEV_QEMU_DIR` | The directory with `qemu-system-x86_64` and `qemu-img` for `acde vm` (searched before `PATH`; on Windows the registry and `%ProgramFiles%\qemu` come after `PATH`, on macOS Homebrew and MacPorts) |
@@ -40,6 +38,8 @@ acde reads none of these any more; each is an argument now. When one is still se
 | `ACDEV_DEBUG=1` | `--debug` with any command |
 | `ACDEV_BROWSER` | `acde devtools --browser PATH\|none`, and `acde dev --browser PATH\|none` for F12 |
 | `ACDEV_BUNDLER` | `--bundler vite\|bun` on the commands that build |
+| `ACDEV_SDK` | `acde new --sdk DIR`, `acde sdk update --sdk DIR` |
+| `ACDEV_INSTALL` | Nothing: an installed acde finds its install directory from where it runs |
 | `ACDEV_ELECTRON_LOAD_ADDONS=1` | `--load-addons` on the commands that build |
 | `ACDE_GPU_ALLOW_CPU=1` | Nothing: acdev-win draws on a software adapter (lavapipe, WARP) by itself when the machine has no GPU |
 

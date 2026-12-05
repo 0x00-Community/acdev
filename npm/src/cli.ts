@@ -31,14 +31,14 @@ class Cli {
   static readonly SPECS: Readonly<Record<string, Spec>> = {
     new: {
       args: [0, 1],
-      flags: ['id', 'label', 'template', 'pm'],
+      flags: ['id', 'label', 'template', 'pm', 'sdk'],
       switches: ['backend', 'install', 'no-install', 'git', 'yes'],
     },
     check: { args: [0, 1], flags: ['platform'] },
     build: { args: [0, 1], flags: ['out', ...Settings.flags(Settings.BUILD)], switches: Settings.switches(Settings.BUILD) },
     install: { args: [0, 1], flags: ['out', ...Settings.flags(Settings.BUILD)], switches: Settings.switches(Settings.BUILD) },
     uninstall: { args: [0, 1], switches: ['yes', 'data', 'keep-data'] },
-    sdk: { args: [0, 2] },
+    sdk: { args: [0, 2], flags: ['sdk'] },
     dev: {
       args: [0, Infinity],
       flags: ['out', 'app', 'desktop', 'inspect-backend', 'browser', ...Settings.flags(Settings.BUILD), ...Settings.flags(Settings.RUNTIME)],
@@ -223,6 +223,13 @@ class Cli {
     const { command, args, flags, lists } = Cli.parse(argv)
     const { RetiredEnv } = await import('./env/retired.ts')
     for (const warning of RetiredEnv.warnings(command)) console.error(`acde: warning: ${warning}`)
+    if (flags.has('sdk')) {
+      const sdk = resolve(flags.get('sdk')!)
+      if (!existsSync(join(sdk, 'package.json')))
+        throw new Error(`${command}: --sdk ${flags.get('sdk')}: no package.json there; it names a copy of @acde/api (acde ${command} --help)`)
+      const { Sdk } = await import('./sdk.ts')
+      Sdk.use(sdk)
+    }
     if (flags.get('browser') === '')
       throw new Error(`${command}: --browser needs a browser to run, or none (acde ${command} --help)`)
     const { Tools } = await import('./tools.ts')

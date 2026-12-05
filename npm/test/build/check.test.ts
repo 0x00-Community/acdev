@@ -146,14 +146,12 @@ describe('acde check on a project', () => {
     const local = Sdk.local(dir)
     // what an acde without the fix left: a copy as read-only as the store
     cpSync(store, local, { recursive: true })
-    const given = process.env['ACDEV_SDK']
-    process.env['ACDEV_SDK'] = store
+    Sdk.use(store)
     try {
       Sdk.vendor(dir)
       Sdk.vendor(dir)
     } finally {
-      if (given === undefined) delete process.env['ACDEV_SDK']
-      else process.env['ACDEV_SDK'] = given
+      Sdk.use(null)
       Sdk.writable(store)
     }
     const walk = (path: string): void => {
@@ -180,7 +178,7 @@ describe('acde check on a project', () => {
     const bun = project(`bun@${process.versions.bun}`)
     writeFileSync(join(bun, 'bun.lock'), 'the old lock\n')
     const before = readFileSync(join(bun, 'package.json'), 'utf8')
-    const failed = await cli(['sdk', 'update'], bun, { ACDEV_SDK: broken })
+    const failed = await cli(['sdk', 'update', '--sdk', broken], bun)
     expect(failed.code).toBe(1)
     expect(failed.stderr).toContain(`so the update to ${Sdk.paired()} was undone: package.json and bun.lock are as `
       + 'before (@acde/api 0.0.7); node_modules may be half updated: run bun install to match them')
@@ -189,7 +187,7 @@ describe('acde check on a project', () => {
     expect(existsSync(join(bun, '.npmrc'))).toBe(false)
     if (!which('npm')) return
     const npm = project('npm@11.0.0')
-    const npmFailed = await cli(['sdk', 'update'], npm, { ACDEV_SDK: broken, npm_config_install_links: 'true' })
+    const npmFailed = await cli(['sdk', 'update', '--sdk', broken], npm, { npm_config_install_links: 'true' })
     expect(npmFailed.code).toBe(1)
     expect(npmFailed.stderr).toContain('package.json are as before (@acde/api 0.0.7)')
     expect(existsSync(join(npm, '.npmrc'))).toBe(false)

@@ -2,7 +2,7 @@ import {
   chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync,
 } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
-import { installDir, installed } from 'acde/launcher'
+import { installed } from 'acde/launcher'
 import { up } from './paths.ts'
 import { Output } from './output.ts'
 import { PackageManager } from './pm.ts'
@@ -24,6 +24,12 @@ export class Sdk {
   static readonly ROOT = realpathSync(join(import.meta.dirname, '..'))
   static readonly SIGNALS: readonly NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP']
   static readonly PREFIX_MS = 30_000
+  static #given: string | null = null
+
+  static use(dir: string | null): void {
+    Sdk.#given = dir === null ? null : realpathSync(resolve(dir))
+  }
+
   static readonly LOCKS = [
     'package-lock.json', 'npm-shrinkwrap.json', 'bun.lock', 'bun.lockb', 'pnpm-lock.yaml', 'yarn.lock',
   ]
@@ -90,11 +96,10 @@ export class Sdk {
   }
 
   static dir(): string {
-    const given = process.env['ACDEV_SDK']
-    if (given) return realpathSync(resolve(given))
+    if (Sdk.#given !== null) return Sdk.#given
     const lib = dirname(Sdk.ROOT)
     if (installed(Sdk.ROOT)) {
-      const current = join(installDir(), 'current', 'lib')
+      const current = join(dirname(dirname(dirname(lib))), 'current', 'lib')
       return existsSync(current) && realpathSync(current) === lib ? join(current, 'acde-api') : join(lib, 'acde-api')
     }
     const self = JSON.parse(readFileSync(join(Sdk.ROOT, 'package.json'), 'utf8')) as {

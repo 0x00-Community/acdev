@@ -727,21 +727,18 @@ describe('a project made by acde from its checkout', () => {
     })
   }
 
-  test('the SDK is acde-api of the libacde-next submodule, copied into the project; ACDEV_SDK names another', () => {
+  test('the SDK is acde-api of the libacde-next submodule, copied into the project; --sdk names another', () => {
     expect(Creator.INSTALLED).toBe(false)
     const { version } = JSON.parse(readFileSync(join(API, 'package.json'), 'utf8')) as { version: string }
     expect(Sdk.paired()).toBe(version)
-    const saved = process.env['ACDEV_SDK']
-    delete process.env['ACDEV_SDK']
     try {
       expect(Sdk.spec()).toBe('file:./.acde-sdk')
       expect(Sdk.dir()).toBe(realpathSync(API))
       const other = tmp()
-      process.env['ACDEV_SDK'] = other
+      Sdk.use(other)
       expect(Sdk.dir()).toBe(realpathSync(other))
     } finally {
-      if (saved === undefined) delete process.env['ACDEV_SDK']
-      else process.env['ACDEV_SDK'] = saved
+      Sdk.use(null)
     }
   })
 

@@ -65,8 +65,6 @@ const ALLOWED: Readonly<Record<string, Allowed>> = {
   ACDEV_HOST_E2E: { why: 'test-gate', files: ['npm/package.json'] },
 
   ACDEV_CI_TOOLCHAINS: pending('scripts/release/build-target.sh'),
-  ACDEV_INSTALL: pending('npm/launcher.mjs'),
-  ACDEV_SDK: pending('npm/src/sdk.ts'),
   ACDEV_VM: pending('npm/src/help.ts'),
   ACDEV_WIN: pending('npm/src/help.ts'),
   ACDE_MS: pending('npm/src/doctor.ts'),
@@ -74,7 +72,7 @@ const ALLOWED: Readonly<Record<string, Allowed>> = {
     'ACDE_AUDIO', 'ACDE_CANVAS_MAX_COMMANDS', 'ACDE_CAPTURE', 'ACDE_CODE_CACHE', 'ACDE_CODE_CACHE_DIR', 'ACDE_COLOR_SCHEME',
     'ACDE_DEBUG_DIR', 'ACDE_FRAME_STYLE', 'ACDE_GPU_CACHE_DIR', 'ACDE_HEADLESS', 'ACDE_HOST_DUMP', 'ACDE_HOST_FAULT', 'ACDE_HUD',
     'ACDE_NO_VSYNC', 'ACDE_PAINT_VERIFY', 'ACDE_PATH', 'ACDE_PROFILE_DIR', 'ACDE_PROFILE_SECONDS', 'ACDE_SCALE', 'ACDE_SIZE',
-    'ACDE_WEB_FPS', 'ACDEV_JS_DIR', 'ACDEV_DEBUG', 'ACDEV_BROWSER', 'ACDEV_BUNDLER', 'ACDEV_ELECTRON_LOAD_ADDONS',
+    'ACDE_WEB_FPS', 'ACDEV_JS_DIR', 'ACDEV_DEBUG', 'ACDEV_BROWSER', 'ACDEV_BUNDLER', 'ACDEV_ELECTRON_LOAD_ADDONS', 'ACDEV_SDK', 'ACDEV_INSTALL',
   ].map((name) => [name, { why: 'retired', files: [RETIRED] } satisfies Allowed])),
   ACDE_STORAGE: { why: 'retired', files: [RETIRED, 'npm/src/uninstall.ts'] },
   ACDE_GPU_ALLOW_CPU: { why: 'retired', files: ['.github/workflows/test.yaml', RETIRED] },
@@ -92,7 +90,6 @@ const TEST_GATES: Readonly<Record<string, string>> = {
   ACDE_APP_ID: 'a fixture backend reads what the runtime gives it',
   ACDE_APP_SOCKETS: 'a fixture backend reads what the runtime gives it',
   ACDE_PLACES: 'a fixture backend reads what the runtime gives it',
-  ACDEV_SDK: 'pending',
 }
 
 function files(path: string): string[] {

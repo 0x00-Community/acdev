@@ -20,7 +20,7 @@ What the installer does:
 
 1. Works out the platform (on a Mac under Rosetta it picks the Apple silicon build; musl systems are recognised). If there is no build for this platform it says which platforms there are and stops.
 2. Downloads the CLI archive, the runtime for this platform, the guest tools and the host tools, checks every file against `SHA256SUMS`, and puts the whole version together in a temporary folder. **Nothing in your install changes until all of it has downloaded and checked**; a failed download leaves the version you had working.
-3. Moves it into `~/.acdev/versions/<version>` (`ACDEV_INSTALL` changes the place) and switches `~/.acdev/current` to it in one step. Old versions are removed except the new one and the one `current` pointed to before; a version a running program still uses is kept until the next install.
+3. Moves it into `~/.acdev/versions/<version>` and switches `~/.acdev/current` to it in one step. Old versions are removed except the new one and the one `current` pointed to before; a version a running program still uses is kept until the next install.
 4. Adds `~/.acdev/bin` to your PATH once (zsh, bash, fish or `.profile`; on Windows the user's `Path` in the registry). If the terminal you ran it in does not have it yet, the last line of the output is the command to type there.
 
 On a slow or stuck network, downloads give up after 30 seconds below 1 KB/s and retry twice. Progress bars show only when the output is a terminal; agents and CI get quiet output with one line per checked file.

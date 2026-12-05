@@ -41,6 +41,12 @@ export class RetiredEnv {
     setting('ACDEV_JS_DIR', 'js-dir', 'DIR'),
     { name: 'ACDEV_DEBUG', commands: null, instead: 'pass --debug' },
     { name: 'ACDEV_BROWSER', commands: ['dev', 'devtools'], instead: 'pass --browser PATH, or --browser none' },
+    { name: 'ACDEV_SDK', commands: ['new', 'sdk'], instead: 'pass --sdk DIR' },
+    {
+      name: 'ACDEV_INSTALL',
+      commands: null,
+      instead: 'nothing to pass: an installed acde finds its install directory from where it runs',
+    },
     { name: 'ACDEV_BUNDLER', commands: BUILDS, instead: 'pass --bundler vite|bun' },
     { name: 'ACDEV_ELECTRON_LOAD_ADDONS', commands: BUILDS, instead: 'pass --load-addons' },
     {

@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, statSync } from 'node:fs'
-import { constants, homedir } from 'node:os'
+import { constants } from 'node:os'
 import { basename, delimiter, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -12,10 +12,6 @@ export const BUN_MINIMUM = [1, 4]
 
 export function packageRoot() {
   return ROOT
-}
-
-export function installDir(env = process.env) {
-  return env.ACDEV_INSTALL || join(homedir(), '.acdev')
 }
 
 export function installed(root = ROOT) {

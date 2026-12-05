@@ -46,7 +46,7 @@ With `--fix`, after the report it prints `fixing: <what>`, the output of what it
 ### acde new
 
 ```text
-acde new [dir] [--template T] [--id ID] [--label NAME] [--backend] [--install|--no-install] [--git] [--pm PM] [--yes]
+acde new [dir] [--template T] [--id ID] [--label NAME] [--backend] [--install|--no-install] [--git] [--pm PM] [--yes] [--sdk DIR]
 ```
 
 Creates a project. In a terminal, it asks for whatever is missing; with `--yes`, or outside a terminal, it asks nothing (then `dir` is required, the template defaults to `html`, the dependencies are installed unless `--no-install` is given, and no repository is created unless `--git` is given).
@@ -59,6 +59,7 @@ Creates a project. In a terminal, it asks for whatever is missing; with `--yes`,
 | `--install` / `--no-install` | Install the dependencies, the SDK included, with the package manager, or do not; without either, `acde new` asks in a terminal and installs them otherwise |
 | `--git` | `git init` and make the first commit (if a git user name and email are configured) |
 | `--pm` | `bun` `npm` `pnpm` `yarn`; decides whether the project runs on Bun or Node.js (default: `bun` when acde runs on Bun, else `npm`; in a terminal with both installed, it asks) |
+| `--sdk DIR` | Copy that `@acde/api` into the project's `.acde-sdk/` instead of the one that comes with acde, such as a checkout of your own |
 
 ### acde check
 
@@ -110,10 +111,10 @@ The data of the package's apps and desktops (`storage/app-<id>/`, `storage/deskt
 ### acde sdk
 
 ```text
-acde sdk [update] [dir]
+acde sdk [update] [dir] [--sdk DIR]
 ```
 
-Shows the project's `@acde/api` and the SDK version this acde pairs with. `acde sdk update` copies this acdev's SDK into the project's `.acde-sdk/`, points the dependency at it (`file:./.acde-sdk`; also for projects that named an absolute path on one machine) and reinstalls with the project's package manager (from its lock file or `packageManager`). If the package manager is not on PATH it changes nothing. If the install fails or is interrupted (Ctrl+C), it puts `package.json`, the lock file, `.npmrc` and `.acde-sdk/` back as they were and says so, naming any file it could not put back; run the install again to bring `node_modules` back in line. `acde check` also warns when `node_modules` holds another SDK version than `package.json` names. `acde check` and `acde dev` warn when the two differ, for example after upgrading acde.
+Shows the project's `@acde/api` and the SDK version this acde pairs with (with `--sdk DIR`, that copy's version). `acde sdk update` copies this acde's SDK (or the one `--sdk DIR` names) into the project's `.acde-sdk/`, points the dependency at it (`file:./.acde-sdk`; also for projects that named an absolute path on one machine) and reinstalls with the project's package manager (from its lock file or `packageManager`). If the package manager is not on PATH it changes nothing. If the install fails or is interrupted (Ctrl+C), it puts `package.json`, the lock file, `.npmrc` and `.acde-sdk/` back as they were and says so, naming any file it could not put back; run the install again to bring `node_modules` back in line. `acde check` also warns when `node_modules` holds another SDK version than `package.json` names. `acde check` and `acde dev` warn when the two differ, for example after upgrading acde.
 
 ### acde dev
 

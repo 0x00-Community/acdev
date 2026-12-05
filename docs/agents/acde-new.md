@@ -29,8 +29,8 @@
   (表单值、滚动、焦点、选区由运行时恢复). 测试用 `test/fixtures/create-vite/<模板>/` 里 create-vite 9.3.4 原样的文件 (提到 HMR 的那些; 源码加了
   `.txt` 后缀, 免得被类型检查和格式检查当成本仓源码), 换新版 create-vite 时照着更新.
 - `@acde/api` 的依赖写法: `acdev new` 和 `acdev sdk update` 把这个 acdev 自己那份 SDK
-  (`Sdk.dir()`: 检出跑的是 acdev 自己 `file:` 依赖的 SDK, 即子模块里的 `vendor/libacde-next/acde-api`; 全局装的是安装目录的 `current/lib/acde-api`; 设了 `ACDEV_SDK`
-  时用它) 拷进工程的 `.acde-sdk/` (`Sdk.vendor`: SDK `package.json` 和它 `files` 列的项, 再加 `LICENSE` (SDK 目录或它上一层的, AGPL-3.0), 先拷到旁边的临时目录再换上),
+  (`Sdk.dir()`: 检出跑的是 acdev 自己 `file:` 依赖的 SDK, 即子模块里的 `vendor/libacde-next/acde-api`; 全局装的是安装目录的 `current/lib/acde-api` (安装目录按 `lib` 往上三层算: `<安装目录>/versions/<版本>/lib`); 给了 `--sdk DIR`
+  (`acde new` / `acde sdk`, 命令行先查它有 `package.json` 再 `Sdk.use`) 时用它) 拷进工程的 `.acde-sdk/` (`Sdk.vendor`: SDK `package.json` 和它 `files` 列的项, 再加 `LICENSE` (SDK 目录或它上一层的, AGPL-3.0), 先拷到旁边的临时目录再换上),
   依赖写成相对路径 `file:./.acde-sdk` (`Sdk.spec()`). SDK 只有类型声明 (约 200 KB), 不发 npm; 工程连同 `.acde-sdk/` 进 git 就能在别的机器、CI 里装, 不要 acdev.
   `.acde-sdk` 不在模板的 `.gitignore` 里 (那里只有 `.acde/`), 在 `SKIPPED` (导入检查等的遍历) 和 `Changes.IGNORED` (`acdev dev` 的改动和监视) 里;
   以点开头, TypeScript 的通配不会把里面的声明再收一遍. 验过: 新工程拷到别处、换一个没有 `~/.acdev` 的 HOME、删掉 `node_modules`, bun 1.4.4 和 npm 11.16 都装得上,
