@@ -88,6 +88,11 @@ describe.skipIf(skip)('acdev-win against the real binary', () => {
       expect(ready.cdp).toBeNull()
       expect(ready.protocol).toBe(1)
       expect(ready.gpu.name).not.toBe('')
+      expect(ready.gpu.cpu).toBe(ready.gpu.type === 'Cpu')
+      expect(['WebGPU features', 'no optional features', "vello's minimum limits"]).toContain(ready.gpu.tier!)
+      expect(ready.gpu.renderer?.computeShaders).toBe(true)
+      expect(ready.gpu.renderer?.storageBuffersPerStage).toBeGreaterThanOrEqual(8)
+      expect(ready.gpu.renderer?.workgroupInvocations).toBeGreaterThanOrEqual(256)
       expect(existsSync(poison)).toBe(false)
     } finally {
       await stop()

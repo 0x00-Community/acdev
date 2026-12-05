@@ -17,6 +17,12 @@ export interface ServeOptions {
   readonly inspectBackend?: number
 }
 
+export interface ReadyRenderer {
+  readonly computeShaders: boolean
+  readonly storageBuffersPerStage: number
+  readonly workgroupInvocations: number
+}
+
 export interface ReadyGpu {
   readonly name: string
   readonly backend: string
@@ -25,6 +31,9 @@ export interface ReadyGpu {
   readonly driverInfo: string
   readonly vendor: number
   readonly device: number
+  readonly cpu?: boolean
+  readonly tier?: string | null
+  readonly renderer?: ReadyRenderer
 }
 
 export interface Ready {

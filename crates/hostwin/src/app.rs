@@ -206,6 +206,8 @@ pub struct Ready {
     pub dev: Option<String>,
     pub cdp: Option<u16>,
     pub adapter: acde::gpu::wgpu::AdapterInfo,
+    pub tier: Option<&'static str>,
+    pub renderer: acde::vello::Capacity,
     pub headless: bool,
     pub screen: [f64; 2],
     pub scale: f64,
@@ -397,10 +399,13 @@ impl Handler for App {
             return self.fail(host, format!("Broker thread: {e}"));
         }
         let screen = server.state().screen;
+        let gpu = server.gpu();
         let ready = Ready {
             cdp: dev.as_ref().and_then(|_| acde::runtime::devtools::port()),
             dev,
-            adapter: server.gpu().shared.info.clone(),
+            adapter: gpu.shared.info.clone(),
+            tier: gpu.shared.tier(),
+            renderer: acde::vello::Capacity::of(&gpu.shared.device.limits(), &gpu.adapter.get_downlevel_capabilities()),
             headless: platform::headless(),
             screen: [screen[0], screen[1]],
             scale,

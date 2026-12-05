@@ -59,8 +59,19 @@ acdev-win --version
 ```json
 {"ready":true,"pid":123,"version":"1.3.0","protocol":1,"dev":"/…/acde-dev-456.sock","cdp":51234,"headless":true,
  "screen":{"width":1440,"height":900,"scale":1},
- "gpu":{"name":"Apple M2","backend":"metal","type":"IntegratedGpu","driver":"","driverInfo":"","vendor":0,"device":0}}
+ "gpu":{"name":"Apple M3 Pro","backend":"metal","type":"IntegratedGpu","driver":"","driverInfo":"","vendor":0,"device":0,
+        "cpu":false,"tier":"WebGPU features","renderer":{"computeShaders":true,"storageBuffersPerStage":29,"workgroupInvocations":1024}}}
 ```
+
+`gpu` 是宿主窗口实际开成的设备 (`acde_hostwin::Ready`, 取自 libacde 的 `Gpu`): 适配器信息 (`name` … `device`), 加上 #46 起的三项, 都是加出来的, 协议版本不变
+(#17: 只加不改时不升协议; 没有这几项的旧 acdev-win, `acde doctor` 照旧的说法报):
+- `cpu`: 适配器是软件的 (wgpu `DeviceType::Cpu`: lavapipe / llvmpipe、WARP). 只有它时宿主窗口照样用它, 页面画得对, 只是在 CPU 上画、慢.
+- `tier`: 设备开成的档位, `WebGPU features` (适配器的全部 WebGPU 可选特性) → `no optional features` → `vello's minimum limits` (见 `hostwin.md`「GPU」);
+  不是第一档时页面的 WebGPU 拿不到可选特性. 不知道时为 `null`.
+- `renderer`: 这块设备上渲染器 (vello) 依赖的几项的值 (`acde::vello::Capacity`): 有没有计算着色器、每个着色器阶段的存储缓冲数、一个工作组的调用数 (取
+  `max_compute_invocations_per_workgroup` 和 `max_compute_workgroup_size_x` 的小者). 门槛在 libacde (`Capacity::VELLO`: 要有、8、256), 不够的设备
+  宿主窗口不用 (换下一个适配器, 都不够就是下面的 `ready: false`, `error` 写着 `vello cannot draw on it: …`), 所以 `ready: true` 时它们总是够的.
+  不报 WebGPU 可选特性的清单: vello 一个也不依赖 (没有 `SHADER_F16` 也照常画).
 
 `cdp` 是开发模式下 CDP 端点 (`127.0.0.1`) 的端口, 不是开发模式时为 `null`。起不来时 (没有可用的 GPU、窗口或合成器失败、端点绑不上) 写 `{"ready":false,"pid":…,"error":"…"}` 并非零退出; 没写任何一行就退出 (崩溃) 时父进程读到 EOF。没给 `--control-fd` 时这一行只进日志 (info)。
 

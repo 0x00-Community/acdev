@@ -373,6 +373,13 @@ pub fn ready_line(result: &Result<acde_hostwin::Ready, String>) -> Value {
                     "driverInfo": adapter.driver_info,
                     "vendor": adapter.vendor,
                     "device": adapter.device,
+                    "cpu": adapter.device_type == acde::gpu::wgpu::DeviceType::Cpu,
+                    "tier": ready.tier,
+                    "renderer": {
+                        "computeShaders": ready.renderer.compute_shaders,
+                        "storageBuffersPerStage": ready.renderer.storage_buffers_per_stage,
+                        "workgroupInvocations": ready.renderer.workgroup_invocations,
+                    },
                 },
             })
         }
@@ -383,6 +390,52 @@ pub fn ready_line(result: &Result<acde_hostwin::Ready, String>) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use acde::gpu::wgpu;
+
+    fn ready(device_type: wgpu::DeviceType, tier: Option<&'static str>) -> acde_hostwin::Ready {
+        acde_hostwin::Ready {
+            dev: None,
+            cdp: None,
+            adapter: wgpu::AdapterInfo {
+                name: "llvmpipe (LLVM 19.1.7, 128 bits)".into(),
+                vendor: 65541,
+                driver: "llvmpipe".into(),
+                driver_info: "Mesa 25.0.7".into(),
+                ..wgpu::AdapterInfo::new(device_type, wgpu::Backend::Vulkan)
+            },
+            tier,
+            renderer: acde::vello::Capacity { compute_shaders: true, storage_buffers_per_stage: 8, workgroup_invocations: 256 },
+            headless: true,
+            screen: [400.0, 300.0],
+            scale: 1.0,
+        }
+    }
+
+    #[test]
+    fn the_ready_line_says_the_tier_whether_the_adapter_is_a_cpu_and_what_the_renderer_depends_on() {
+        let line = ready_line(&Ok(ready(wgpu::DeviceType::Cpu, Some("WebGPU features"))));
+        let gpu = &line["gpu"];
+        assert_eq!(gpu["type"], "Cpu");
+        assert_eq!(gpu["cpu"], true);
+        assert_eq!(gpu["tier"], "WebGPU features");
+        assert_eq!(gpu["renderer"], json!({ "computeShaders": true, "storageBuffersPerStage": 8, "workgroupInvocations": 256 }));
+        assert_eq!(gpu["backend"], "vulkan");
+        assert_eq!(line["protocol"], PROTOCOL);
+    }
+
+    #[test]
+    fn a_hardware_adapter_is_not_a_cpu_and_an_unknown_tier_is_null() {
+        let line = ready_line(&Ok(ready(wgpu::DeviceType::IntegratedGpu, None)));
+        assert_eq!(line["gpu"]["cpu"], false);
+        assert_eq!(line["gpu"]["tier"], Value::Null);
+    }
+
+    #[test]
+    fn a_runtime_that_cannot_draw_says_why() {
+        let line = ready_line(&Err("web layer unavailable: llvmpipe: vello cannot draw on it: no compute shaders".into()));
+        assert_eq!(line["ready"], false);
+        assert_eq!(line["error"], "web layer unavailable: llvmpipe: vello cannot draw on it: no compute shaders");
+    }
 
     fn parse(args: &[&str]) -> Result<Serve, String> {
         Serve::parse(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>(), || Ok(String::new()))
