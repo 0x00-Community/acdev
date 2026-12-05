@@ -73,7 +73,7 @@ const ALLOWED: Readonly<Record<string, Allowed>> = {
   ACDEV_INSTALL: pending('npm/launcher.mjs'),
   ACDEV_SDK: pending('npm/src/sdk.ts'),
   ACDEV_VM: pending('npm/src/help.ts'),
-  ACDEV_WIN: pending('npm/src/e2e/settings.ts', 'npm/src/help.ts'),
+  ACDEV_WIN: pending('npm/src/help.ts'),
   ACDE_MS: pending('npm/src/doctor.ts'),
   ...Object.fromEntries([
     'ACDE_AUDIO', 'ACDE_CANVAS_MAX_COMMANDS', 'ACDE_CAPTURE', 'ACDE_CODE_CACHE', 'ACDE_CODE_CACHE_DIR', 'ACDE_COLOR_SCHEME',
@@ -83,9 +83,6 @@ const ALLOWED: Readonly<Record<string, Allowed>> = {
   ].map((name) => [name, { why: 'retired', files: [RETIRED] } satisfies Allowed])),
   ACDE_STORAGE: { why: 'retired', files: [RETIRED, 'npm/src/uninstall.ts'] },
   ACDE_GPU_ALLOW_CPU: { why: 'retired', files: ['.github/workflows/test.yaml', RETIRED] },
-  ACDE_TEST_DESKTOP: pending('npm/src/e2e/settings.ts'),
-  ...Object.fromEntries(['DIRS', 'FILE', 'GUEST_HOME', 'HEADLESS', 'MARKS', 'OUT', 'PATTERN', 'RESULTS', 'RETRIES', 'TIMEOUT',
-    'TRACE', 'UPDATE', 'VIDEO', 'ACDEV_WIN'].map((name) => [`ACDEV_TEST_${name}`, pending('npm/src/e2e/settings.ts')])),
 }
 
 const TEST_GATES: Readonly<Record<string, string>> = {

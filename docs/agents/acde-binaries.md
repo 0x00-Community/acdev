@@ -28,7 +28,7 @@
 
 调用方:
 - `acde dev`: `Cli.binary('acdev-win')` 得到 `Checked`, `DevSession` 用它的 `path` 起 `serve`, 用 `level`/`minLevel` 判工程的契约级别; 不再自己跑 `--version`.
-- `acde test`: 起测试之前查一次; 是参数给的就经 `E2e.ACDEV_WIN` (`ACDEV_TEST_ACDEV_WIN`, 测试子进程间的内部通道, #29 处理) 传给每个测试的 `acde dev`, 驱动的 `Acde.launch({ acdevWin })` 加 `--acdev-win`.
+- `acde test`: 起测试之前查一次; 是参数给的就放进测试设置的 `acdevWin` (经 preload 交给测试进程, 见 devtools-driver-mcp.md) 传给每个测试的 `acde dev`, 驱动的 `Acde.launch({ acdevWin })` 加 `--acdev-win`.
   `--vm` 和 `--acdev-win` 同时给报错.
 - `acde mcp --acdev-win`: 传给 `start` (`Acde.launch`) 和 `doctor` 工具.
 - `acde -v [--acdev-win P] [--acdev-vm P]`: 每种一行, 找到的打版本行加路径和来源, 找不到的打原因和修法.

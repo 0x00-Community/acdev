@@ -375,6 +375,50 @@ describe('the count of tests comes from the JUnit report bun test writes', () =>
   })
 })
 
+describe('the runner hands each test file its settings through a preload, not the environment', () => {
+  const settings = {
+    dirs: ['/p'], desktop: 'dopame', headless: false, results: '/p/results', file: 'e2e/a.e2e.ts', timeout: 5000,
+    trace: true, update: true, retries: 2, video: 'on' as const, out: '/p/out', guestHome: null, acdevWin: '/bin/acdev-win',
+  }
+
+  test('the preload module sets what E2e.given() reads back, and the settings and marks come from it', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'acde-e2e-preload-'))
+    const marks = join(dir, 'marks.txt')
+    const file = join(dir, 'settings.mjs')
+    writeFileSync(file, E2e.preload({ settings, marks, pattern: '^adds' }))
+    const global = globalThis as Record<symbol, unknown>
+    const before = global[E2e.KEY]
+    try {
+      await import(file)
+      expect(E2e.given()).toEqual({ settings, marks, pattern: '^adds' })
+      expect(E2e.read()).toEqual(settings)
+      E2e.mark('registered', 'adds a task')
+      E2e.mark('registered', 'removes a task')
+      E2e.mark('ran', 'adds a task')
+      expect(readFileSync(marks, 'utf8')).toBe('registered\nselected\nregistered\nran\n')
+    } finally {
+      global[E2e.KEY] = before
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('without a preload (bun test run by hand) the settings are the defaults for the project around the cwd, and no marks are written', () => {
+    const project = mkdtempSync(join(tmpdir(), 'acde-e2e-defaults-'))
+    writeFileSync(join(project, 'acde.config.json'), '{}\n')
+    mkdirSync(join(project, 'e2e'))
+    try {
+      expect(E2e.read(null, join(project, 'e2e'))).toEqual({
+        dirs: [project], desktop: null, headless: true, results: join(project, '.acde', 'test-results'), file: null,
+        timeout: E2e.TIMEOUT_MS, trace: false, update: false, retries: 0, video: 'off', out: E2e.build(project), guestHome: null,
+        acdevWin: null,
+      })
+      expect(() => E2e.mark('ran', 'anything', null)).not.toThrow()
+    } finally {
+      rmSync(project, { recursive: true, force: true })
+    }
+  })
+})
+
 describe('TestTsconfig', () => {
   const resolves = 'acde/test and acde/driver resolve to this acde; the project\'s own paths stay, ' +
     'through extends chains (relative, array, package) and JSONC'

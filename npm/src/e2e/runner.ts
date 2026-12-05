@@ -6,7 +6,7 @@ import { Color, type Palette } from '../color.ts'
 import { E2E_FILE, SKIPPED } from '../paths.ts'
 import { Runtime } from '../session/runtime.ts'
 import { cpus } from 'node:os'
-import { E2e, type VideoMode } from './settings.ts'
+import { E2e, type E2eSettings, type VideoMode } from './settings.ts'
 import { dropEmpty, newRun } from './archive.ts'
 import * as LastRun from './lastrun.ts'
 import { TestTsconfig } from './tsconfig.ts'
@@ -209,7 +209,7 @@ export class TestRunner {
     const one = async (suite: Suite, slot: number, index: number): Promise<void> => {
       const name = relative(suite.project, suite.file).split(sep).join('/')
       const pattern = suite.pattern ?? options.pattern
-      const settings = {
+      const settings: E2eSettings = {
         dirs: [suite.project],
         desktop: options.desktop === undefined ? null : TestRunner.#desktop(options.desktop, cwd),
         headless: options.headed !== true,
@@ -225,8 +225,11 @@ export class TestRunner {
         acdevWin: options.acdevWin ?? null,
       }
       const report = join(scratch, `report-${index}.xml`)
+      const marks = join(scratch, `marks-${index}.txt`)
+      const preload = join(scratch, `settings-${index}.mjs`)
+      writeFileSync(preload, E2e.preload({ settings, marks, pattern: pattern ?? null }))
       const argv = [
-        bun, 'test', suite.file, '--tsconfig-override', tsconfig(suite.project), '--timeout', String(settings.timeout),
+        bun, 'test', suite.file, '--preload', preload, '--tsconfig-override', tsconfig(suite.project), '--timeout', String(settings.timeout),
         '--reporter=junit', '--reporter-outfile', report,
         ...(pattern !== undefined ? ['--test-name-pattern', pattern] : []),
         ...(options.bail ? ['--bail'] : []),
@@ -235,13 +238,7 @@ export class TestRunner {
       const where = guestHome !== null ? ' (in the guest)' : settings.headless ? '' : ' (headed)'
       const header = `acde test: ${shown}${where}`
       if (!parallel) console.log(header)
-      const marks = join(scratch, `marks-${index}.txt`)
-      const env = cliEnv(bun, {
-        ...process.env,
-        ...E2e.env(settings),
-        [E2e.MARKS]: marks,
-        ...(pattern !== undefined && { [E2e.PATTERN]: pattern }),
-      })
+      const env = cliEnv(bun, process.env)
       const child = Runtime.spawn(argv, { cwd: suite.project, env, stdio: parallel ? 'pipe' : 'inherit' })
       const { stdout, stderr } = child.process
       const output = parallel ? Promise.all([TestRunner.#collect(stdout), TestRunner.#collect(stderr)]) : null

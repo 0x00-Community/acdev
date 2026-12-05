@@ -189,11 +189,11 @@
   (`E2eRun`), 隔离: 临时 `HOME` 和 `XDG_*`, `acde dev` 带 `E2eRun.ARGS` (`--memory-storage`、`--size 1280x800`、`--color-scheme light`、`--test-session`), 减少动画、不跑 autostart, 构建进 `E2e.build(工程)` (工程外, 和 `acdev dev` 同一处下的 `test`, 第 n 个并行槽 `test-n`). 失败时在
   `<results>/<文件>/<测试>/` 留证, 用和 `acdev evidence` 同一份代码 (`Evidence.write`, 见上面「留证」): `error.txt`、`output.log`、`screen.png`、`webs.txt`、`snapshot.txt` 和 `windows.json`、`timeline.txt`、`console.txt`、`network.txt`、`redacted.json`、`manifest.json` (客户机里 `--vm` 时再加从测试开始起的 `journal.txt`), 再加 `trace.txt` (截图比对的
   `-actual` / `-expected` / `-diff` 也在这). `--trace` 每个测试都留 `trace.html`; `-u` / `--update-screenshots` 重写基线. `TestRunner` 每个文件一个
-  `bun test` 子进程, 设置走 `ACDE_TEST_*` (`settings.ts`); 默认 headless、每个测试 60 s. 结果按次存档 (`archive.ts`): 每次运行在 `.acde/test-results` 下建 `<UTC 时间>-run` (`Evidence.folder`, 不覆盖), 这就是 `<results>`; 建之前删掉不是这种名字的旧布局和更早的运行, 连同这次只留最近 `KEEP_RUNS` (20) 次 (按名字即按时间, 从旧到新删); 一次运行什么都没留下 (全部通过) 时把它的目录删掉, 不占名额.
+  `bun test` 子进程, 设置不走环境变量: 每个文件写一个 `settings-<n>.mjs`, 经 `bun test --preload` 加载 (追加在工程 bunfig 的 preload 之后), 它把 `{settings, marks, pattern}` 放进 `globalThis[Symbol.for('acde.test')]`, 测试进程里 `E2e.given()` / `E2e.read()` 读它 (`settings.ts`; bun test 不把自定义参数交给测试文件, 实测 bun 1.4.4); 手动 `bun test` 没有它时用工程默认值; 默认 headless、每个测试 60 s. 结果按次存档 (`archive.ts`): 每次运行在 `.acde/test-results` 下建 `<UTC 时间>-run` (`Evidence.folder`, 不覆盖), 这就是 `<results>`; 建之前删掉不是这种名字的旧布局和更早的运行, 连同这次只留最近 `KEEP_RUNS` (20) 次 (按名字即按时间, 从旧到新删); 一次运行什么都没留下 (全部通过) 时把它的目录删掉, 不占名额.
   **`--vm`**: 用例跑在 `acdev vm` 客户机里登录着的会话里, 不起 `acdev dev`. 开跑前经 acdevd 以 root 跑一段脚本 (`src/vm/guest.ts`):
   从 logind 取 seat0 活动会话的用户和 HOME, 用 `chpasswd` 把密码设成 `ACDEV_VM_PASSWORD` (默认 `dopame-dev`, 给锁屏页的用例),
   `faillock --user <用户> --reset`; 没有活动会话时报错. 一次只跑一个文件, 所有用例接同一个会话 (`Acde.attach({session: 'vm'})`),
-  `home` 是那个用户的 HOME (`ACDEV_TEST_GUEST_HOME` 传给测试进程), acdev 不替用例清它; 用例开头自己清状态. 不能和 `--desktop`、`--headed` 同用.
+  `home` 是那个用户的 HOME (设置里的 `guestHome` 传给测试进程), acdev 不替用例清它; 用例开头自己清状态. 不能和 `--desktop`、`--headed` 同用.
   测的是客户机里已经装好的东西, 宿主上不需要 acde 工程: 测试文件 (或目录) 不在任何 acde 工程里时, 工程按它自己所在的目录 (给的是目录时就是
   那个目录) 算, 其余用默认值; 在工程里时照常用工程 (`TestRunner.suites` 的 `standalone`). 宿主模式仍要求工程.
   **汇总** (一行, `TestRunner.summary`): `acdev test: N tests in M files: P passed, F failed[, S not run (skipped, todo, or not
@@ -204,7 +204,7 @@
   只读根元素的这三个属性: 跑了的 = tests − skipped, 通过 = 跑了的 − failures. 不解析 bun 给人看的输出. 文件加载就出错 (顶层抛错) 或进程被杀时
   bun 不写报告 (实测), 这样的文件不计数, 点名: `; not counted: <文件> (bun test left no report: the file did not load, or its run was killed)`.
   被 `-t` 整个跳过的文件不计.
-  `-t`: 子进程把登记的、名字匹配 `-t` 的、真正跑了的测试写进 `ACDEV_TEST_MARKS` 指的文件 (`E2e.mark`); 登记过测试却一个也没匹配、一个也没跑的文件
+  `-t`: 子进程把登记的、名字匹配 `-t` 的、真正跑了的测试写进设置里 `marks` 指的文件 (`E2e.mark`); 登记过测试却一个也没匹配、一个也没跑的文件
   算跳过 (bun 对这种文件退出码非 0), 不算失败; 所有文件都跳过时报 `no test matches -t` 并退出 1. 匹配按 JS 正则只看测试自己的名字, 正则无效当匹配
   (只会少算跳过; describe 名匹配时 bun 会跑, 有 `ran` 也不算跳过).
   启动 `acdev dev` 的限时是测试限时减 3 s (至少一半, `E2eRun.startTimeout`), 起不来时报的是 `Acde.launch` 的原因和输出 (`LaunchError`, 见 driver),
@@ -217,7 +217,7 @@
   这几步合计最多 `KEEP_MS` (15 s, 每步 `E2eRun.within`), acdev runtime 不答时写 `<文件>.error.txt` (`not saved: …`), 不把宽限期耗在 `DevClient` 的 30 s 上.
   **只重跑失败项** (`--last-failed`; `lastrun.ts`): 照 Playwright 的 `.last-run.json`. 每次运行结束, 每个工程在 `.acde/test-results/last-run.json` 写 `{status, failed: [{file, test}]}`: 失败的文件从它的 JUnit 报告里取有 `<failure>` 的 `<testcase>` 的 `name` (反转义 XML 实体), 全部通过时 `failed` 为空. 存档清理 (`archive.ts` `prune`) 不删这个文件. `--last-failed` 读它, 只留下有失败项的文件, 每个文件的 `--test-name-pattern` 是它那些测试名 (正则转义、去重、`(?:a|b)$` 锚在全名末尾, 所以 describe 前缀不影响); 没有可跑的就打 `acdev test: --last-failed: the last run in <目标> left no failed test; nothing to run` 并退出 0; 和 `-t` 一起给报错.
   `--workers N` 同时跑几个文件 (默认核数的一半, 最多 4; `--headed` / `--bail` 时 1): 每个 worker 构建进自己的目录 (`.acde/test`、`.acde/test-2` …,
-  `ACDEV_TEST_OUT`, 否则同一工程的几个文件互相覆盖构建产物), 输出按文件攒着, 跑完一个打一段. `--retries N`: 失败的测试换个新的 acdev dev 再跑
+  设置里的 `out`, 否则同一工程的几个文件互相覆盖构建产物), 输出按文件攒着, 跑完一个打一段. `--retries N`: 失败的测试换个新的 acdev dev 再跑
   (后来过了就打 flaky; 每次尝试各留一份: 第一次在 `<测试>/`, 第 n 次在 `<测试>.attempt-n/`), 每次尝试各有自己的测试限时 (`E2eRun.run` 的 deadline), 交给 bun 的是 (限时 + `GRACE_MS`) × 次数. `--video` (= failed) 失败的测试留 `video.png` (`Video`: 每秒 4 次 `screen`,
   和上一张一样的不要, 最多 600 张, 拼成 APNG, `Png.animate` 只搬 PNG 的块不重编码), `--video=on` 每个测试都留; 失败时停录像最多等
   `VIDEO_MS` (5 s, 在 `keep` 之前, 两者都在宽限期里), 录像在 `acde.close()` 之后才收尾 (会话关了录像的循环才一定结束).
