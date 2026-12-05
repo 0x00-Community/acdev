@@ -27,12 +27,13 @@ What a command found goes to stdout; "nothing found", errors and notes go to std
 acde doctor [dir] [--json] [--online] [--fix [--yes]] [--acdev-win PATH] [--acdev-vm PATH]
 ```
 
-Checks what `acde dev` and `acde test` need on this machine: acde on PATH, Bun and Node.js, acdev-win (`--acdev-win PATH`, else the platform package next to acde: found, of acde's version or protocol, built for this machine, runs the contract level this acde builds), the GPU the runtime picks (from one headless `acdev-win serve`) and on Linux the display, running `acde dev` sessions and the approvals they wait for, the project in `dir` (default: the current directory; `acde check`, this platform, its dependencies, `.acde/` in `.gitignore`), and the acdev skill for coding agents. See [Check the setup](../guide/doctor.md).
+Checks what `acde dev` and `acde test` need on this machine: acde on PATH, Bun and Node.js, acdev-win and acdev-vm (`--acdev-win PATH` / `--acdev-vm PATH`, else the platform packages next to acde: where each comes from, its version and contract level, of acde's version or protocol, built for this machine; acdev-vm is skipped when no package brings it), whether acdev-win runs the contract level this acde builds, the GPU the runtime picks (from one headless `acdev-win serve`) and on Linux the display, running `acde dev` sessions and the approvals they wait for, the project in `dir` (default: the current directory; `acde check`, this platform, its dependencies, `.acde/` in `.gitignore`), and the acdev skill for coding agents. See [Check the setup](../guide/doctor.md).
 
 | Option | Description |
 | --- | --- |
 | `--json` | One JSON object instead of lines: `{"ok": …, "checks": [{"id", "title", "status", "summary", "fix", "repair"}]}`; with `--fix` also `"fixed"` |
-| `--online` | Also ask the acde download site (`ACDEV_DIST`) whether a newer acde is out |
+| `--online` | Also ask the npm registry (`npm_config_registry`, else registry.npmjs.org) whether a newer acde is out |
+| `--acdev-win`, `--acdev-vm` | Check these binaries instead of the ones in the platform packages next to acde |
 | `--fix` | After the checks, fix what acde can: some fixes right away, the others after asking; then check again. See [Fix what it can](../guide/doctor.md#fix-what-it-can) |
 | `--yes` | With `--fix`: do the fixes that ask first without asking |
 

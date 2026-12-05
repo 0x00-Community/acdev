@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { API_LEVEL } from '../../src/manifest/index.ts'
@@ -11,6 +11,7 @@ import { Sessions } from '../../src/session/sessions.ts'
 import { Runtime } from '../../src/session/runtime.ts'
 import { Versions } from '../../src/versions.ts'
 import { platformKey } from '../../src/binaries/index.ts'
+import { fakeBinary, versionLine } from '../binaries/fake.ts'
 import { cleanup, collect, env, fakeAcdert, standIn, tmp, WINDOWS } from '../helpers.ts'
 
 const CLI = join(import.meta.dir, '../../src/cli.ts')
@@ -96,7 +97,10 @@ describe('acde doctor', () => {
     expect(started.ours).toEqual([])
     const cpu = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'cpu' }, s.acdevWin)
     expect(line(cpu.stdout, 'gpu'))
-      .toBe('warn   gpu: Fake GPU (Metal, CPU): this is a software adapter, so pages render on the CPU and animate slowly')
+      .toBe(`warn   gpu: Fake GPU (Metal, CPU): ${Doctor.CPU_SAYS}`)
+    expect(Doctor.CPU_SAYS).toContain('may show the preview blank: acde dev cannot show what the app draws here')
+    expect(fixAfter(cpu.stdout, 'gpu')).toBe(Doctor.CPU_FIX)
+    expect(cpu.code).toBe(0)
     const garbage = await doctor([], s.project, { ...s.env, FAKE_ACDERT_DOCTOR: 'garbage' }, s.acdevWin)
     expect(garbage.code).toBe(1)
     expect(line(garbage.stdout, 'gpu')).toBe('error  gpu: acdev-win serve --headless exited (3) before it was ready: acdert: it broke')
@@ -143,7 +147,7 @@ describe('acde doctor', () => {
     expect(ran.code).toBe(1)
     const report = JSON.parse(ran.stdout) as { ok: boolean; checks: Check[] }
     expect(report.ok).toBe(false)
-    const ids = ['acde', 'acdev-win', 'contract', 'runtime.gpu', 'project']
+    const ids = ['acde', 'acdev-win', 'acdev-vm', 'contract', 'runtime.gpu', 'project']
     expect(report.checks.map((check) => check.id)).toEqual(expect.arrayContaining(ids))
     expect(report.checks.find((check) => check.id === 'runtime.gpu')).toEqual({
       id: 'runtime.gpu', title: 'gpu', status: 'error', summary: 'no usable Metal driver was found',
@@ -280,19 +284,77 @@ describe('acde doctor', () => {
       .toEqual([1, 'acde: no display here (no WAYLAND_DISPLAY or DISPLAY): run acde test without --headed'])
   }, 60_000)
 
-  test('an npm install: the @dopame/acdev wrapper on PATH runs this platform package', () => {
-    const lib = join(tmp(), 'lib', 'node_modules', '@dopame', 'acdev')
-    const home = join(lib, 'node_modules', '@dopame', 'acdev-linux-x64')
-    mkdirSync(home, { recursive: true })
-    writeFileSync(join(home, 'package.json'), JSON.stringify({ name: '@dopame/acdev-linux-x64', version: '0.0.0' }))
-    writeFileSync(join(lib, 'acdev.mjs'), '')
-    const other = join(tmp(), 'acdev.mjs')
-    writeFileSync(other, '')
-    expect(Doctor.fromNpm(home)).toBe(true)
-    expect(Doctor.fromNpm(join(tmp(), 'versions', '0.0.0'))).toBe(false)
-    expect(Doctor.npmWrapper(join(lib, 'acdev.mjs'), home)).toBe(true)
-    expect(Doctor.npmWrapper(other, home)).toBe(false)
+  test('PATH: the acde on PATH is this one through npm\'s link, or a Windows npm shim beside its node_modules', () => {
+    const prefix = tmp()
+    const home = join(prefix, 'lib', 'node_modules', 'acde')
+    mkdirSync(join(home, 'bin'), { recursive: true })
+    writeFileSync(join(home, 'bin', 'acde-cli.js'), '')
+    mkdirSync(join(prefix, 'bin'))
+    if (!WINDOWS) {
+      symlinkSync(join(home, 'bin', 'acde-cli.js'), join(prefix, 'bin', 'acde'))
+      expect(Doctor.runs(join(prefix, 'bin', 'acde'), home)).toBe(true)
+    }
+    const shims = tmp()
+    mkdirSync(join(shims, 'node_modules', 'acde'), { recursive: true })
+    writeFileSync(join(shims, 'acde.cmd'), '')
+    expect(Doctor.runs(join(shims, 'acde.cmd'), join(shims, 'node_modules', 'acde'))).toBe(true)
+    expect(Doctor.runs(join(shims, 'acde.cmd'), home)).toBe(false)
+    expect(Doctor.runs(join(tmp(), 'acde'), home)).toBe(false)
   })
+
+  test('PATH and upgrade fixes follow how acde was installed: checkout, project dependency, or global', () => {
+    const checkout = join(tmp(), 'acdev', 'npm')
+    mkdirSync(join(checkout, 'src'), { recursive: true })
+    writeFileSync(join(checkout, 'src', 'cli.ts'), '')
+    expect(Doctor.pathFix(checkout, checkout)).toBe(`bun link (in ${checkout}) puts this checkout's acde on PATH`)
+    expect(Doctor.upgrade('9.9.9', checkout)).toBe(`git pull in ${dirname(checkout)}`)
+    const project = tmp()
+    writeFileSync(join(project, 'package.json'), JSON.stringify({ devDependencies: { acde: '1.3.0' } }))
+    writeFileSync(join(project, 'bun.lock'), '')
+    const inProject = join(project, 'node_modules', 'acde')
+    mkdirSync(inProject, { recursive: true })
+    expect(Doctor.pathFix(inProject, inProject)).toBe(`acde is a dependency of ${project}: run it there as npx acde (bunx acde with bun)`)
+    expect(Doctor.upgrade('9.9.9', inProject)).toBe(`in ${project}: bun add -d acde@9.9.9`)
+    const global = join(tmp(), 'lib', 'node_modules', 'acde')
+    mkdirSync(global, { recursive: true })
+    expect(Doctor.pathFix(global, global)).toBe(`add npm's global bin directory (${WINDOWS ? 'npm prefix -g' : '$(npm prefix -g)/bin'}) to PATH`)
+    expect(Doctor.upgrade('9.9.9', global)).toBe('npm install -g acde@9.9.9')
+  })
+
+  test('--online asks the npm registry (npm_config_registry, else registry.npmjs.org) for the latest acde', async () => {
+    const answers: Record<string, () => Response> = {
+      '/acde/latest': () => Response.json({ name: 'acde', version: '99.0.0' }),
+    }
+    const server = Bun.serve({ port: 0, fetch: (request) => (answers[new URL(request.url).pathname] ?? (() => new Response('no', { status: 404 })))() })
+    try {
+      const registry = `http://127.0.0.1:${server.port}/`
+      const newer = await Doctor.latest({ npm_config_registry: registry })
+      expect(newer.status).toBe('warn')
+      expect(newer.summary).toBe(`acde 99.0.0 is out; this is ${Versions.acde()}`)
+      expect(newer.fix).toBe(Doctor.upgrade('99.0.0'))
+      answers['/acde/latest'] = () => Response.json({ name: 'acde', version: Versions.acde() })
+      expect((await Doctor.latest({ npm_config_registry: registry })).summary).toBe(`acde ${Versions.acde()} is the latest release`)
+      answers['/acde/latest'] = () => Response.json({ error: 'not found' })
+      expect((await Doctor.latest({ npm_config_registry: registry })).summary)
+        .toBe(`could not read http://127.0.0.1:${server.port}/acde/latest: it names no version (undefined)`)
+    } finally {
+      server.stop(true)
+    }
+  })
+
+  test('acdev-vm: skipped when no package brings it, an error when given and unusable, listed like acdev-win when it runs', async () => {
+    const s = standIn()
+    const absent = await doctor([], s.project, s.env, s.acdevWin)
+    expect(line(absent.stdout, 'acdev-vm')).toStartWith(`skip   acdev-vm: acdev-vm (VM emulation) is not installed: no @dopame/acdev-vm-${platformKey()}; `
+      + 'only acde vm uses it (to add it: this acde runs from its checkout')
+    const old = fakeBinary(join(tmp(), 'acdev-vm'), { said: versionLine('acdev-vm', '0.9.0', { level: API_LEVEL, min: API_LEVEL, protocol: 4 }) })
+    const refused = await doctor(['--acdev-vm', old], s.project, s.env, s.acdevWin)
+    expect(refused.code).toBe(1)
+    expect(line(refused.stdout, 'acdev-vm')).toBe(`error  acdev-vm: acdev-vm (VM emulation) at ${old} speaks protocol 4, and acde ${Versions.acde()} speaks 1`)
+    const good = fakeBinary(join(tmp(), 'acdev-vm'), { said: versionLine('acdev-vm', '0.9.0', { level: API_LEVEL, min: API_LEVEL }) })
+    const listed = await doctor(['--acdev-vm', good], s.project, s.env, s.acdevWin)
+    expect(line(listed.stdout, 'acdev-vm')).toBe(`ok     acdev-vm: 0.9.0, contract level ${API_LEVEL} (min ${API_LEVEL}), protocol 1, given by --acdev-vm (${good})`)
+  }, 60_000)
 
   test('format: one line per check, a fix under it, a last line that counts', () => {
     const checks: Check[] = [
@@ -349,13 +411,13 @@ describe('acde doctor', () => {
     const checks = [
       Doctor.warn('path', 'PATH', `acde on PATH is another one (/usr/local/bin/acdev), not this one (${home})`,
         `add ${home}/bin to PATH (the installer does that unless it is told not to)`),
-      Doctor.warn('latest', 'latest release', 'acde 0.0.10 is out; this is 0.0.9', Doctor.installer({})),
+      Doctor.warn('latest', 'latest release', 'acde 0.0.10 is out; this is 0.0.9', 'npm install -g acde@0.0.10'),
     ]
     expect(Doctor.format(checks, Color.palette(false), null).split('\n')).toEqual([
       `warn   PATH: acde on PATH is another one (/usr/local/bin/acdev), not this one (${home})`,
       `       fix: add ${home}/bin to PATH (the installer does that unless it is told not to)`,
       'warn   latest release: acde 0.0.10 is out; this is 0.0.9',
-      `       fix: ${Doctor.installer({})}`,
+      '       fix: npm install -g acde@0.0.10',
       'acde doctor: no errors, 2 warnings',
     ])
   })

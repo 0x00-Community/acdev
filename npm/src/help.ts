@@ -197,8 +197,9 @@ export class Help {
         args: '[dir]',
         summary: 'Check this machine for acde dev and say how to fix it',
         about: [
-          'Checks acde on PATH, Bun and Node.js, acdev-win (found, runs, pairs with this acde, its own check of the '
-            + 'GPU and its files), running sessions, the project in dir and the agent skill. Exit code 1 on an error.',
+          'Checks acde on PATH, Bun and Node.js, acdev-win and acdev-vm (where each comes from, its version and '
+            + 'contract level), the GPU acdev-win picks (from one headless serve), running sessions, the project in dir '
+            + 'and the agent skill. Exit code 1 on an error.',
         ],
         options: [
           { flag: '--online', about: 'Also check whether a newer acde is out' },

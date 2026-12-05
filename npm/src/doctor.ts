@@ -1,11 +1,10 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, lstatSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import type { Readable } from 'node:stream'
-import { createRequire } from 'node:module'
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { API_LEVEL } from './manifest/index.ts'
-import { BUN_MINIMUM, cliFile, cliRuntime, installed, NODE_MINIMUM, packageRoot, runtimes, which } from 'acde/launcher'
-import { Binaries, type Checked, type Probed } from './binaries/index.ts'
+import { BUN_MINIMUM, cliFile, cliRuntime, NODE_MINIMUM, packageRoot, runtimes, which } from 'acde/launcher'
+import { Binaries, Finder, type Checked, type Probed } from './binaries/index.ts'
 import { Agents } from './agents.ts'
 import { Color, type Palette } from './color.ts'
 import { Project } from './app.ts'
@@ -16,7 +15,6 @@ import { Sdk } from './sdk.ts'
 import { Acde } from './driver/acde.ts'
 import { AppPackage } from './package.ts'
 import { up } from './paths.ts'
-import { Pkgs } from './pkgs.ts'
 import { PackageManager } from './pm.ts'
 import { Runtime, type SpawnOptions } from './session/runtime.ts'
 import { Serve, type Ready } from './session/serve.ts'
@@ -64,12 +62,13 @@ export interface DoctorOptions {
   readonly dir?: string
   readonly online?: boolean
   readonly acdevWin?: string
+  readonly acdevVm?: string
 }
 
 type Available = Readonly<Record<'bun' | 'node', string | null>>
 
 export class Doctor {
-  static readonly DIST = Pkgs.ACDEV
+  static readonly REGISTRY = 'https://registry.npmjs.org'
   static readonly RUNTIME_MS = 60_000
   static readonly SESSION_MS = 3_000
   static readonly ONLINE_MS = 5_000
@@ -82,12 +81,14 @@ export class Doctor {
 
   static async run(options: DoctorOptions = {}): Promise<Check[]> {
     const win = await Binaries.probe('acdev-win', options.acdevWin)
+    const vm = await Binaries.probe('acdev-vm', options.acdevVm)
     const available = runtimes()
     return [
       Doctor.acde(),
       Doctor.onPath(),
       Doctor.runtimes(available),
       Doctor.binary(win),
+      Doctor.binary(vm),
       win.checked ? Doctor.contract(win.checked) : Doctor.skip('contract', 'contract level', 'needs an acdev-win that runs'),
       ...(win.checked ? await Doctor.selfCheck(win.checked.path)
         : [Doctor.skip('runtime.gpu', 'gpu', 'needs an acdev-win that runs')]),
@@ -134,7 +135,7 @@ export class Doctor {
     const home = Doctor.home()
     const found = which('acde', env)
     if (!found) return Doctor.warn('path', 'PATH', `no acde on PATH (this one is in ${home})`, Doctor.pathFix(home))
-    if (Doctor.inside(Doctor.real(found), Doctor.real(home)) || Doctor.npmWrapper(found, home))
+    if (Doctor.runs(found, home))
       return Doctor.ok('path', 'PATH', `acde on PATH is this one (${found})`)
     return Doctor.warn('path', 'PATH', `acde on PATH is another one (${found}), not this one (${home})`,
       'remove the other acde from PATH, or put this one first')
@@ -152,7 +153,9 @@ export class Doctor {
 
   static binary(probed: Probed): Check {
     const { kind } = probed.found
-    const { checked, problem } = probed
+    const { found, checked, problem } = probed
+    if (!checked && kind === 'acdev-vm' && found.path === null && found.source === 'package')
+      return Doctor.skip(kind, kind, `${problem!.reason}; only acde vm uses it (to add it: ${problem!.fix})`)
     if (!checked) return Doctor.error(kind, kind, problem!.reason, problem!.fix)
     const source = checked.source === 'argument' ? `given by ${checked.from}` : `from the package ${checked.from}`
     return Doctor.ok(kind, kind, `${checked.version}, contract level ${checked.level} (min ${checked.minLevel}), protocol `
@@ -187,6 +190,11 @@ export class Doctor {
   static readonly GPU_KINDS: Readonly<Record<string, string>> = {
     IntegratedGpu: 'integrated GPU', DiscreteGpu: 'discrete GPU', VirtualGpu: 'virtual GPU', Cpu: 'CPU', Other: 'GPU',
   }
+
+  static readonly CPU_SAYS = 'a software adapter: pages render on the CPU and animate slowly, and one without 16-bit float '
+    + 'shaders (llvmpipe and lavapipe often lack them) may show the preview blank: acde dev cannot show what the app draws here'
+  static readonly CPU_FIX = 'install the GPU\'s driver (on Linux its Vulkan driver); on a machine without a GPU, test the DOM and APIs here '
+    + '(acde inspect, acde eval, acde test without screenshots) and take screenshots on a machine with a GPU'
 
   static async gpu(acdevWin: string, timeout = Doctor.RUNTIME_MS): Promise<Check> {
     const { argv } = Serve.args({ target: null, headless: true }, process.env)
@@ -229,8 +237,8 @@ export class Doctor {
     } catch {}
     const fix = release.toLowerCase().includes('microsoft')
       ? 'on WSL, WGPU_ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER=1 uses the GPU through Dozen (Vulkan on Direct3D 12, not a conformant driver)'
-      : 'install or update the GPU\'s driver (on Linux its Vulkan driver), or run on a machine with a GPU'
-    return Doctor.warn('runtime.gpu', 'gpu', `${name}: this is a software adapter, so pages render on the CPU and animate slowly`, fix)
+      : Doctor.CPU_FIX
+    return Doctor.warn('runtime.gpu', 'gpu', `${name}: ${Doctor.CPU_SAYS}`, fix)
   }
 
   static async sessions(): Promise<Check[]> {
@@ -420,51 +428,35 @@ export class Doctor {
   }
 
   static async latest(env: NodeJS.ProcessEnv = process.env): Promise<Check> {
-    const base = (env['ACDEV_DIST'] || Doctor.DIST).replace(/\/+$/, '')
+    const registry = (env['npm_config_registry'] || Doctor.REGISTRY).replace(/\/+$/, '')
+    const url = `${registry}/acde/latest`
     const current = Versions.acde()
     let latest: string
     try {
-      const response = await fetch(`${base}/latest`, { signal: AbortSignal.timeout(Doctor.ONLINE_MS) })
+      const response = await fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(Doctor.ONLINE_MS) })
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
-      latest = (await response.text()).trim()
-      if (!/^\d+\.\d+\.\d+/.test(latest)) throw new Error(`it says ${JSON.stringify(latest.slice(0, 40))}, not a version`)
+      const said = Doctor.#record(await response.json())['version']
+      if (typeof said !== 'string' || !/^\d+\.\d+\.\d+/.test(said)) throw new Error(`it names no version (${JSON.stringify(said)})`)
+      latest = said
     } catch (error) {
-      return Doctor.warn('latest', 'latest release', `could not read ${base}/latest: ${error instanceof Error ? error.message : String(error)}`)
+      return Doctor.warn('latest', 'latest release', `could not read ${url}: ${error instanceof Error ? error.message : String(error)}`)
     }
     if (Versions.newer(latest, current))
-      return Doctor.warn('latest', 'latest release', `acde ${latest} is out; this is ${current}`, Doctor.installer(env))
+      return Doctor.warn('latest', 'latest release', `acde ${latest} is out; this is ${current}`, Doctor.upgrade(latest))
     const relation = latest === current ? 'the latest release' : `newer than the latest release (${latest})`
     return Doctor.ok('latest', 'latest release', `acde ${current} is ${relation}`)
   }
 
-  static fromNpm(home: string = Doctor.home()): boolean {
-    return basename(dirname(home)) === '@dopame' && basename(home).startsWith('acdev-')
+  static upgrade(version: string, root: string = packageRoot()): string {
+    const place = Finder.place(root)
+    if (place.kind === 'checkout') return `git pull in ${place.root}`
+    if (place.kind === 'project') return `in ${place.dir}: ${Finder.adds(place.dir)} acde@${version}`
+    return `npm install -g acde@${version}`
   }
 
-  static npmWrapper(found: string, home: string): boolean {
-    const file = Doctor.real(found)
-    if (basename(file) !== 'acdev.mjs' || !Doctor.fromNpm(home)) return false
-    try {
-      const resolved = createRequire(file).resolve(`${basename(dirname(home))}/${basename(home)}/package.json`)
-      return Doctor.real(dirname(resolved)) === Doctor.real(home)
-    } catch {
-      return false
-    }
-  }
-
-  static installer(env: NodeJS.ProcessEnv = process.env, version?: string): string {
-    if (Doctor.fromNpm()) return `install it again from npm: npm install -g @dopame/acdev${version ? `@${version}` : ''}`
-    const base = (env['ACDEV_DIST'] || Doctor.DIST).replace(/\/+$/, '')
-    if (process.platform === 'win32') return `run the installer again: irm ${base}/install.ps1 | iex`
-    return `run the installer again: curl -fsSL ${base}/install.sh | sh`
-  }
-
-  static dist(env: NodeJS.ProcessEnv = process.env): string {
-    return (env['ACDEV_DIST'] || Doctor.DIST).replace(/\/+$/, '')
-  }
-
-  static installRoot(): string {
-    return resolve(Doctor.home(), '..', '..')
+  static runs(found: string, home: string): boolean {
+    if (Doctor.inside(Doctor.real(found), Doctor.real(home))) return true
+    return /\.(?:cmd|ps1)$/i.test(found) && Doctor.real(join(dirname(found), 'node_modules', 'acde')) === Doctor.real(home)
   }
 
   static mend(check: Check, repair: Repair | null): Check {
@@ -552,16 +544,15 @@ export class Doctor {
   }
 
   static home(): string {
-    const root = packageRoot()
-    return installed(root) ? resolve(root, '..', '..') : root
+    return packageRoot()
   }
 
-  static pathFix(home: string): string {
-    if (!installed(packageRoot())) return `bun link (in ${home}) puts this checkout's acde on PATH`
-    if (Doctor.fromNpm()) return 'add the bin directory of npm\'s global prefix (npm prefix -g) to PATH'
-    const root = Doctor.installRoot()
-    const bin = process.platform === 'win32' ? join(root, 'current', 'bin') : join(root, 'bin')
-    return `add ${bin} to PATH (the installer does that unless it is told not to)`
+  static pathFix(home: string, root: string = packageRoot()): string {
+    const place = Finder.place(root)
+    if (place.kind === 'checkout') return `bun link (in ${home}) puts this checkout's acde on PATH`
+    if (place.kind === 'project') return `acde is a dependency of ${place.dir}: run it there as npx acde (bunx acde with bun)`
+    const bin = process.platform === 'win32' ? 'npm prefix -g' : '$(npm prefix -g)/bin'
+    return `add npm's global bin directory (${bin}) to PATH`
   }
 
   static inside(path: string, dir: string): boolean {

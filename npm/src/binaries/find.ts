@@ -92,6 +92,11 @@ export class Finder {
     return kind === 'acdev-win' ? `${platformPackage(kind, key)}@${version}` : `${KINDS[kind].umbrella}@${version}`
   }
 
+  static adds(dir: string): string {
+    const pm = PackageManager.of(dir).name
+    return pm === 'npm' ? 'npm install -D' : pm === 'bun' ? 'bun add -d' : `${pm} add -D`
+  }
+
   static install(kind: Kind, lookup: Lookup): string {
     const key = lookup.key ?? platformKey()
     const flag = `--${KINDS[kind].flag}`
@@ -102,11 +107,7 @@ export class Finder {
       const built = kind === 'acdev-win' ? ` (cargo build --release in ${place.root} makes target/release/${exe(kind)})` : ''
       return `this acde runs from its checkout, which has no packages: pass ${flag} <path of an ${kind} build>${built}`
     }
-    if (place.kind === 'project') {
-      const pm = PackageManager.of(place.dir).name
-      const add = pm === 'npm' ? 'npm install -D' : pm === 'bun' ? 'bun add -d' : `${pm} add -D`
-      return `install it into ${place.dir}: ${add} ${wanted}`
-    }
+    if (place.kind === 'project') return `install it into ${place.dir}: ${Finder.adds(place.dir)} ${wanted}`
     return `install it next to acde: npm install -g acde@${lookup.version} ${wanted}`
   }
 }

@@ -140,14 +140,14 @@ export class Mcp {
       'doctor',
       {
         description: 'Check this machine for acde dev, one line per check (ok, warn, error, skip) with a fix for '
-          + 'what is wrong: acde on PATH, Bun and Node.js, acdev-win (found, runs, pairs with this acde, and its '
-          + 'own check of the GPU and its files), running sessions and approvals they wait for, the project, the '
-          + 'agent skill. Call it first when acde dev or start does not come up.',
+          + 'what is wrong: acde on PATH, Bun and Node.js, acdev-win and acdev-vm (where each comes from, its '
+          + 'version and contract level), the GPU acdev-win picks, running sessions and approvals they wait for, the '
+          + 'project, the agent skill. Call it first when acde dev or start does not come up.',
         inputSchema: z.object({
           dir: z.string().optional().describe('the project directory to check, relative to the working directory '
             + '(default: the working directory)'),
           online: z.boolean().optional()
-            .describe('also ask the acde download site (ACDEV_DIST) whether a newer acde is out'),
+            .describe('also ask the npm registry whether a newer acde is out'),
         }),
         annotations: { readOnlyHint: true, openWorldHint: true },
       },

@@ -7,10 +7,11 @@ acde doctor
 ```
 
 ```text
-ok     acde: X.Y.Z on Bun 1.4.4 (/Users/me/.acdev/versions/X.Y.Z)
-ok     PATH: acde on PATH is this one (/Users/me/.acdev/bin/acdev)
+ok     acde: X.Y.Z on Node.js 24.11.1 (/opt/homebrew/lib/node_modules/acde)
+ok     PATH: acde on PATH is this one (/opt/homebrew/bin/acde)
 ok     Bun and Node.js: Bun 1.4+ at /Users/me/.bun/bin/bun; Node.js 22.3+ at /opt/homebrew/bin/node
-ok     acdev-win: X.Y.Z, contract level 1 (min 1), protocol 1, from the package @dopame/acdev-win-darwin-arm64 (/Users/me/notes/node_modules/@dopame/acdev-win-darwin-arm64/bin/acdev-win)
+ok     acdev-win: X.Y.Z, contract level 1 (min 1), protocol 1, from the package @dopame/acdev-win-darwin-arm64 (/opt/homebrew/lib/node_modules/acde/node_modules/@dopame/acdev-win-darwin-arm64/bin/acdev-win)
+skip   acdev-vm: acdev-vm (VM emulation) is not installed: no @dopame/acdev-vm-darwin-arm64; only acde vm uses it (to add it: install it next to acde: npm install -g acde@X.Y.Z @dopame/acdev-vm@X.Y.Z)
 ok     contract level: acde builds level 1 apps; acdev-win X.Y.Z runs level 1 (acde X.Y.Z, SDK X.Y.Z)
 ok     gpu: Apple M3 Pro (Metal, integrated GPU): acdev-win serve started on it
 ok     acde dev sessions: none running
@@ -37,19 +38,20 @@ The last line counts errors and warnings. The exit code is 1 when any check is a
 
 | Check | What it looks at |
 | --- | --- |
-| `acde` | The version of acde and the JavaScript runtime it runs on |
-| `PATH` | Whether the `acde` on PATH is this one, not another install or checkout |
+| `acde` | The version of acde, the JavaScript runtime it runs on, and where it is installed |
+| `PATH` | Whether the `acde` on PATH is this one, not another install or checkout; the fix depends on how acde was installed (globally with npm, as a project dependency, or a checkout) |
 | `Bun and Node.js` | Bun 1.4+ and Node.js 22.3+ on PATH; `acde test` and projects that use bun need Bun |
 | `acdev-win` | The acdev-win `acde dev` would run (`--acdev-win PATH`, else the platform package next to acde) and its `--version` line: a package of acde's own version, or a given binary of any version that speaks acde's protocol, built for this machine |
+| `acdev-vm` | The same for acdev-vm (`--acdev-vm PATH`, else its platform package); when no package brings it, it is skipped, since only `acde vm` uses it |
 | `contract level` | Whether that acdev-win runs the contract level this acde builds apps for |
-| `gpu`, `display` | The GPU the runtime picks: `acde doctor` starts `acdev-win serve --headless` once and reads the adapter it reports when it is ready (a software adapter is a warning); and on Linux whether a host window can open (`WAYLAND_DISPLAY` or `DISPLAY`) |
+| `gpu`, `display` | The GPU the runtime picks: `acde doctor` starts `acdev-win serve --headless` once and reads the adapter it reports when it is ready (a software adapter is a warning, see below); and on Linux whether a host window can open (`WAYLAND_DISPLAY` or `DISPLAY`) |
 | `acde dev sessions`, `approval` | The running `acde dev` sessions, and every camera or microphone prompt that waits for an answer |
 | `project` | `acde check` of the project |
 | `platform` | Whether this platform has every capability the project's apps require |
 | `dependencies` | The project's dependencies are installed (also when a workspace keeps them in a parent directory), its runtime is on PATH, and its `@acde/api` (in `package.json` and installed) is the version this acde is built with; an older SDK is reported here once, fixed by `acde sdk update` (followed by the directory when `acde doctor` was given one) |
 | `git` | Whether git ignores `.acde/` |
 | `agent skill` | Whether the acdev skill is installed for coding agents and current |
-| `latest release` | With `--online`: whether a newer acde is out |
+| `latest release` | With `--online`: whether the npm registry (`npm_config_registry`, else registry.npmjs.org) has a newer acde |
 
 ## Common findings
 
@@ -70,7 +72,14 @@ A runtime that cannot draw is an error of the `gpu` check, with the same reason 
 error  gpu: the system has a GPU (card0, kernel driver xe) but no usable Vulkan driver was found: install the GPU's Vulkan driver (for example vulkan-intel, vulkan-radeon, nvidia-utils) or point VK_DRIVER_FILES at its ICD (wgpu: No suitable graphics adapter found; …)
 ```
 
-Install the driver (see [The runtime](../start/install.md#the-runtime)). With only a software driver (lavapipe), `gpu` is a warning: pages render on the CPU, and a page that animates the whole screen (a live wallpaper) shows only a few frames a second. When it works, the line names the GPU, the graphics API and the driver, such as `ok     gpu: Intel(R) Graphics (PTL) (Vulkan, integrated GPU, driver Intel open-source Mesa driver Mesa 26.2.5-arch3.1): acdev-win serve started on it`.
+Install the driver (see [The runtime](../start/install.md#the-runtime)). With only a software adapter (llvmpipe or lavapipe on Linux, WARP on Windows, for example on a cloud machine without a GPU), `gpu` is a warning, not an error: acde dev starts, the backend answers and reloads work, but pages render on the CPU, a page that animates the whole screen shows only a few frames a second, and a software adapter without 16-bit float shaders may show the preview blank:
+
+```text
+warn   gpu: llvmpipe (LLVM 20.1.8, 256 bits) (Vulkan, CPU, driver llvmpipe Mesa 25.2.4): a software adapter: pages render on the CPU and animate slowly, and one without 16-bit float shaders (llvmpipe and lavapipe often lack them) may show the preview blank: acde dev cannot show what the app draws here
+       fix: install the GPU's driver (on Linux its Vulkan driver); on a machine without a GPU, test the DOM and APIs here (acde inspect, acde eval, acde test without screenshots) and take screenshots on a machine with a GPU
+```
+
+A blank window there is the machine, not your app. When it works, the line names the GPU, the graphics API and the driver, such as `ok     gpu: Intel(R) Graphics (PTL) (Vulkan, integrated GPU, driver Intel open-source Mesa driver Mesa 26.2.5-arch3.1): acdev-win serve started on it`.
 
 On Linux in a shell with no graphical session (over SSH, for example):
 
@@ -108,7 +117,7 @@ acde: skill linked to /Users/me/.agents/skills/acdev (Cline, Codex, …)
 fixed: install the acdev skill for the coding agents found here (acde skills install)
 skipped: install the project's dependencies (bun install in /Users/me/notes) (it asks first: pass --yes to allow it)
 acde doctor: after fixing:
-ok     acde: X.Y.Z on Bun 1.4.4 (/Users/me/.acdev/versions/X.Y.Z)
+ok     acde: X.Y.Z on Node.js 24.11.1 (/opt/homebrew/lib/node_modules/acde)
 …
 ```
 
@@ -133,6 +142,6 @@ acde: acdev-win exited (1) before it was ready; acde doctor checks the runtime, 
 }
 ```
 
-`ok` is false when a check is an error. A check that `--fix` can repair carries `"repair": {"action", "target", "ask", "does"}` (`ask` is true for the fixes that ask first), and with `--fix` the object also has `"fixed": [{"repair", "result", "said"}]`, `result` being `fixed`, `failed` or `skipped`; the progress lines then go to stderr. The ids are `acde`, `path`, `runtimes`, `acdev-win`, `contract`, `runtime.gpu`, `runtime.display`, `sessions`, `approval`, `project`, `platform`, `dependencies`, `gitignore`, `skill` and `latest`; `fix` is left out when there is none. The MCP server has the same check as its `doctor` tool, and the fixes that do not ask as `doctor_fix` (it names the others and leaves them to the user); see [MCP](mcp.md).
+`ok` is false when a check is an error. A check that `--fix` can repair carries `"repair": {"action", "target", "ask", "does"}` (`ask` is true for the fixes that ask first), and with `--fix` the object also has `"fixed": [{"repair", "result", "said"}]`, `result` being `fixed`, `failed` or `skipped`; the progress lines then go to stderr. The ids are `acde`, `path`, `runtimes`, `acdev-win`, `acdev-vm`, `contract`, `runtime.gpu`, `runtime.display`, `sessions`, `approval`, `project`, `platform`, `dependencies`, `gitignore`, `skill` and `latest`; `fix` is left out when there is none. The MCP server has the same check as its `doctor` tool, and the fixes that do not ask as `doctor_fix` (it names the others and leaves them to the user); see [MCP](mcp.md).
 
-The runtime binary has no check of its own: everything here runs in `acde doctor`.
+acdev-win and acdev-vm have no checks of their own: everything here runs in `acde doctor`.
