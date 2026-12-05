@@ -93,8 +93,6 @@ jobs:
       - name: Build the workspace
         run: cargo build --workspace
       - name: Test the Rust workspace
-        env:
-          ACDE_GPU_ALLOW_CPU: '1'
         run: cargo nextest run --workspace --test-threads 2
       - name: Test the main CLI
         if: github.ref == 'refs/heads/main'
