@@ -7,7 +7,7 @@ Synced with docs/agents on 2026-11-24
 ## 1. Get an image and start the guest
 
 ```sh
-acdev vm fetch      # the newest Dopame OS image (minutes, once)
+acdev vm fetch      # the Dopame OS system, installed from its ISO (once)
 acdev vm start      # boots in the background and waits until ready
 acdev vm status
 ```

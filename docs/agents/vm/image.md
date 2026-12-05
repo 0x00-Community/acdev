@@ -9,15 +9,24 @@
 `logs/` (`serial.log` 串口、`qemu.log` QEMU 自己的输出、`qemu.cmd` 实际的命令行). 一个目录一台客户机, `start` 前看 `qemu.pid`,
 已有在跑的就报错. 同一目录同时只能有一台客户机, 起之前先 `acdev vm status`.
 
-`fetch` 取最新发布的系统 (`Machine.DIST` = `https://dl.0x00.community/iso`, `ACDEV_VM_DIST` 可换):
-磁盘镜像是 `latest-qcow2` 指的那个 (约 1.7 GB), 下载站上没有或比 ISO 旧时从 ISO 装出来 (见下「从 ISO 装出镜像」). 边下边算 SHA-256, 和 `.sha256` 对不上就删掉报错. 镜像是 acinstall 整盘装好的系统 (UEFI、systemd-boot、
+`fetch` 取的系统 (`src/vm/image/fetch.ts`) 分两种来源:
+- **默认: 钉死的 CES ISO.** `Machine.ISO` 是这一版 acdev 对应的 CES Dopame OS ISO 的完整地址
+  (`https://dl.0x00.community/ces/iso/47510311070-1/dopameos-47510311070-1-x86_64.iso`, 前缀取 `Pkgs.BASE`), 约 4.3 GB. `fetch` 不读任何
+  `latest` / `latest-qcow2` 指针, 也不比时间戳 (这个名字没有时间戳), 直接下载这个 ISO 并从它装出 `images/dopameos-47510311070-1-x86_64.from-iso.qcow2`
+  (见下「从 ISO 装出镜像」). 理由: `ces` 是冻结的发布线, 下载站 `iso/` 下的指针跟着 main 的开发版走, 按指针取会装上和这一版不配套的系统.
+  换 ISO 就是改这个常量 (一个修复提交). 下载站没有 qcow2, 所以 `--qcow2` 没设 `ACDEV_VM_DIST` 时直接报错, 说去设它; `--from-iso` 和默认一样.
+- **`ACDEV_VM_DIST`: 自己的镜像服务器.** 设了就照旧按那里的指针取最新的: 磁盘镜像是 `latest-qcow2` 指的那个, 没有或比 `latest` 指的 ISO 旧时从
+  ISO 装出来; `--from-iso` / `--qcow2` 强制走其中一条. 给有自己镜像服务器的人 (os CI 的产物、内网镜像), 末尾的 `/` 去掉.
+
+两种都由 `getImage` 拿完整地址下载: 边下边算 SHA-256, 和同地址加 `.sha256` 对不上就删掉报错. 下载先写 `<文件>.part`, 中断后再跑从头重下
+(不续传), 校验通过才改名; ISO 已经在 `images/` 里 (上次装机失败留下的, 只有校验过的才会在) 就不再下载. 镜像是 acinstall 整盘装好的系统 (UEFI、systemd-boot、
 根在 acfs、内核 `linux-ackernel`), 装了 qemu-guest-agent, 启动后 greetd 在 tty1 起 acdes 的登录页. 用户 `dopame` 的密码是
 os CI 的 secret, 用不着: 所有操作经 guest agent 以 root 跑.
 
-**从 ISO 装出镜像** (`src/vm/image/install.ts`, `image/fetch.ts`): os 的 `scripts/publish-iso.sh` 只往下载站发 ISO 并更新 `iso/latest`, 不发 qcow2 和 `latest-qcow2` (没有这个指针时当作没有镜像).
-`fetch` 先比两个指针里文件名的时间戳 (`dopameos-<YYYYMMDDTHHMMSSZ>-<架构>`): 镜像不比 ISO 旧就照旧下载镜像; ISO 更新时下载 ISO (同样核对
-`.sha256`), 在一台自己的虚拟机里把它装成 `images/<ISO 名>.from-iso.qcow2`, 同一个 ISO 只装一次 (文件在就直接用), 装好后删掉 ISO. `--from-iso` /
-`--qcow2` 强制走其中一条. 做法照 os 仓 `image/from-iso.sh` (那里是 CI 出云镜像用的), 收进 acdev, 运行时不依赖 os 仓、python3 或 dash:
+**从 ISO 装出镜像** (`src/vm/image/install.ts`, `image/fetch.ts`): 在一台自己的虚拟机里把 ISO 装成 `images/<ISO 名>.from-iso.qcow2`, 同一个 ISO
+只装一次 (文件在就直接用), 装好后删掉 ISO. 走 `ACDEV_VM_DIST` 时先比两个指针里文件名的时间戳 (`dopameos-<YYYYMMDDTHHMMSSZ>-<架构>`, `isoIsNewer`):
+镜像不比 ISO 旧就下载镜像, ISO 更新时才装 ISO; 没有 `latest-qcow2` 指针时当作没有镜像. 做法照 os 仓 `image/from-iso.sh` (那里是 CI 出云镜像用的),
+收进 acdev, 运行时不依赖 os 仓、python3 或 dash:
 1. 工作目录 `images/.install-<名>/` (一台独立的 `Machine`: 自己的 `run/`、`logs/`、套接字, 不碰正在用的客户机), 建 32G 的空 qcow2, 拷一份 UEFI 变量模板;
 2. 用 ISO 启动 live 系统 (q35、`-vga std -display none`、光驱 `ide-cd`, 加速器照 `start` 选: KVM / WHPX / HVF, 起不来退回 TCG 并说一声), 等 guest agent (最多 600 s);
 3. 经 guest agent 跑 `acinstall probe`, 取唯一一块不忙、没有分区的盘; 写安装计划 `/run/acinstaller-plan.json` (只经 agent 的文件写入, 不上命令行):
@@ -29,7 +38,7 @@ os CI 的 secret, 用不着: 所有操作经 guest agent 以 root 跑.
 7. `qemu-img convert -c -O qcow2 -o compression_type=zstd` 写出镜像.
 全程写 `logs/install-<名>.log`. 对着的安装器格式: os `f866410`  时的 `acinstall probe` (`{disks: [{path, busy, partitions}]}`)、上面的计划、
 `status.json`; 回来的形状对不上时 (不是 JSON、缺字段) 报「the installer's format changed」(`InstallerChanged`), 和装机本身失败分开, 那时要更新 acdev.
-aarch64 (Apple 芯片) 没有 ISO 也没有镜像: 直接说没有本架构的 ISO, 让用 `start --image FILE` 给一个已有的镜像.
+aarch64 (Apple 芯片) 没有 ISO 也没有镜像: 直接说没有本架构的 ISO, 让用 `start --image FILE` 给一个已有的镜像 (`ACDEV_VM_DIST` 上有 `latest-qcow2-aarch64` 时取它).
 未核实: WHPX、HVF 下 live ISO 能不能起、装机多久 (Linux KVM 上 from-iso.sh 约 10 到 20 分钟). `start` 不改基础镜像; `--fresh` 丢掉覆盖盘和 UEFI 变量重来, 换了 `--image`
 也重建覆盖盘.
 

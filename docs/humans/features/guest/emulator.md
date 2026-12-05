@@ -16,7 +16,7 @@ Synced with docs/agents on 2026-11-26
 acdev vm fetch
 ```
 
-Downloads the newest published Dopame OS disk image (about 1.7 GB) and checks it. When the newest published ISO is newer than the newest image, it downloads the ISO instead and **installs it into an image in a VM of its own** with the real installer (minutes, once per ISO), then checks that the result boots. `--from-iso` and `--qcow2` force one way. Everything lives in `~/.local/share/acdev/vm` (`ACDEV_VM_DIR`; on Windows `%LOCALAPPDATA%\acdev\vm`): images, the guest's overlay disk, UEFI variables, sockets and logs. One folder holds one guest.
+Downloads the CES Dopame OS ISO this acdev is pinned to (about 4.3 GB), checks it, and **installs it into an image in a VM of its own** with the real installer (minutes, once per ISO), then checks that the result boots. With `ACDEV_VM_DIST` pointing at an image server of your own, it takes the newest system there instead: the published image, or the ISO when that is newer (`--from-iso` and `--qcow2` force one way). Everything lives in `~/.local/share/acdev/vm` (`ACDEV_VM_DIR`; on Windows `%LOCALAPPDATA%\acdev\vm`): images, the guest's overlay disk, UEFI variables, sockets and logs. One folder holds one guest.
 
 ## Starting and stopping
 

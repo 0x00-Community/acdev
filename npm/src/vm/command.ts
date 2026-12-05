@@ -145,7 +145,7 @@ async function status(machine: Machine, rest: readonly string[]): Promise<number
   console.log(`dir: ${machine.dir}`)
   const base = machine.overlayBase()
   const fetched = machine.image()
-  const image = base ? `${base} (under the overlay disk)` : fetched ? `${fetched} (the newest fetched)` : 'none (acdev vm fetch, or start --image)'
+  const image = base ? `${base} (under the overlay disk)` : fetched ? `${fetched} (the last fetched)` : 'none (acdev vm fetch, or start --image)'
   console.log(`image: ${image}`)
   console.log(`accelerator: ${machine.accelerator()}`)
   if (pid === null) {

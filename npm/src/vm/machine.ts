@@ -20,7 +20,7 @@ import { Devd, PORT, RelayTransport, SocketTransport, type Transport } from './d
 import { AGENT, devdUnit } from './guesttools/index.ts'
 import { audioDriver, gpuArgs, hardwareArgs, type Audio, type AudioDriver, type Resolution, type Vga } from './hardware.ts'
 import { Usb } from './usb.ts'
-import { getImage, newestImage, type FetchFrom } from './image/fetch.ts'
+import { getImage, imageName, newestImage, pinnedImage, type FetchFrom } from './image/fetch.ts'
 import {
   chooseGraphics, firstLine, hostVenus, lesserGraphics, notedGraphics, noteGraphics, qemuDevices, renderNode, type GraphicsAsked, type Venus,
 } from './gl.ts'
@@ -61,7 +61,7 @@ export function defaultLink(platform: NodeJS.Platform): Link['kind'] {
 }
 
 export class Machine {
-  static readonly DIST = `${Pkgs.BASE}/iso`
+  static readonly ISO = `${Pkgs.BASE}/ces/iso/47510311070-1/dopameos-47510311070-1-x86_64.iso`
   static readonly MOUNT_TAG = 'acdev'
   static readonly SHARE = '/mnt/acdev'
   readonly dir: string
@@ -192,13 +192,14 @@ export class Machine {
   }
 
   async fetch(say: (line: string) => void, from: FetchFrom = 'newest'): Promise<string> {
-    const dist = (this.env['ACDEV_VM_DIST'] || Machine.DIST).replace(/\/+$/, '')
+    const dist = this.env['ACDEV_VM_DIST']?.replace(/\/+$/, '')
     mkdirSync(this.images, { recursive: true })
-    const name = await newestImage(this, Machine.latestName(this.guest), dist, from, say)
+    const url = dist ? await newestImage(this, Machine.latestName(this.guest), dist, from, say) : pinnedImage(this.guest, Machine.ISO, from)
+    const name = imageName(url)
     const file = join(this.images, name)
     const work = () => new Machine({ ...this.env, ACDEV_VM_DIR: join(this.images, `.install-${name}`) }, this.host)
     if (existsSync(file)) say(`${name} is already here`)
-    else await getImage({ machine: this, work, kvm: Machine.kvm() }, dist, name, file, say)
+    else await getImage({ machine: this, work, kvm: Machine.kvm() }, url, file, say)
     writeFileSync(join(this.images, this.#latestFile()), `${name}\n`)
     if (this.guest !== 'x86_64' || this.host.platform === 'win32') return file
     const latest = join(this.images, 'latest.qcow2')

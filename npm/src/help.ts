@@ -500,8 +500,9 @@ export class Help {
         args: '<subcommand> [args]',
         summary: 'Run a Dopame OS guest under QEMU (KVM, WHPX or HVF)',
         about: [
-          'fetch gets the newest Dopame OS x86_64 disk image: it downloads the published image, or, when the published ISO is '
-            + 'newer, downloads the ISO and installs it into an image in a VM of its own (minutes; once per ISO). '
+          'fetch gets this acdev\'s Dopame OS x86_64 system: it downloads the CES Dopame OS ISO acdev is pinned to and installs '
+            + 'it into an image in a VM of its own (minutes; once per ISO); with ACDEV_VM_DIST set it takes the newest system on that '
+            + 'image server instead (its published image, or its ISO when that is newer). '
             + 'start boots it in the background under an overlay '
             + 'disk (the image stays as it is) and waits until the guest is ready; stop powers it off; status, wait. '
             + 'screenshot FILE.png takes the guest screen. start also puts acdevd, the device daemon, in the guest; '
@@ -549,9 +550,9 @@ export class Help {
               + 'resolution, so the guest starts small until you enlarge the window',
           },
           { flag: '--share DIR', about: 'start: export DIR to the guest over 9p (then acdev vm mount)' },
-          { flag: '--image FILE', about: 'start: the base disk image (default: the newest fetched)' },
-          { flag: '--from-iso', about: 'fetch: install the newest ISO into an image even when a published image is as new' },
-          { flag: '--qcow2', about: 'fetch: download the published image even when the ISO is newer' },
+          { flag: '--image FILE', about: 'start: the base disk image (default: the last fetched)' },
+          { flag: '--from-iso', about: 'fetch: with ACDEV_VM_DIST, install its ISO even when its published image is as new' },
+          { flag: '--qcow2', about: 'fetch: with ACDEV_VM_DIST, download its published image even when its ISO is newer' },
           { flag: '--fresh', about: 'start: drop the guest\'s changes (overlay disk, UEFI variables) first; run provision again after it' },
           { flag: '--pkgs DIR', about: 'provision: install every *.pkg.tar.zst in DIR (acdes, dopame from the artifact site) with pacman -U, removing the old acdebin-system and acde-dopame first' },
           { flag: '--acdes DIR', about: 'provision: the acdes checkout (its PKGBUILD lays acdes out), with --acdes-bin' },

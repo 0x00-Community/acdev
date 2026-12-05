@@ -20,7 +20,7 @@
 ## 命令
 
 ```sh
-acdev vm fetch                                  # 下载并校验最新镜像
+acdev vm fetch                                  # 下载并校验钉死的 CES ISO, 装成镜像 (见 vm/image.md)
 acdev vm start                                  # 后台起客户机, 开一个窗口, 等到 guest agent 和 acdevd 应答 (--wait 秒, 默认 300; 0 不等)
 acdev vm start --headless --share ~/acompositor/target/release
 acdev vm start --viewer                         # 画面在 acdev 自己的窗口 (acdevtool view, QEMU 的 D-Bus 显示, 见 docs/agents/viewer.md)
