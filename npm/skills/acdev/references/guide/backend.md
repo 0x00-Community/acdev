@@ -96,7 +96,7 @@ The bundle sits in `backend/` where its source sits in the project: `server.ts` 
 { "backend": { "entry": "src/server.ts", "files": ["migrations", "bin/redis-server"] } }
 ```
 
-Read them relative to the backend's own file, so the same code works in the project and once built: `join(import.meta.dir, '../migrations')`. Not `process.cwd()`: the working directory is the app's data directory. A file outside the project, or one that doesn't exist, fails `acde check`. `acde build` warns when `backend/` grows past 100 MB.
+Read them relative to the backend's own file, so the same code works in the project and once built: `join(import.meta.dir, '../migrations')`. Not `process.cwd()`: the working directory is the app's data directory. A file outside the project fails `acde check`, in every kind of app. Whether a file exists is left to `acde build`, so a file your build script makes (a program it downloads, say) can be listed before it is there: the build fails, naming the file, when it is still missing once the build steps have run. `acde build` warns when `backend/` grows past 100 MB.
 
 ## Running
 

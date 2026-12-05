@@ -219,8 +219,61 @@ describe('backends', () => {
     writeFileSync(join(dir, 'acde.config.jsonc'), config(['../elsewhere', 'nope']))
     const refused = await cli(['check'], dir)
     expect(refused.code).toBe(1)
-    expect(refused.stderr).toContain('../elsewhere is outside the project')
-    expect(refused.stderr).toContain('no nope (backend.files')
+    expect(refused.stderr).toContain('backend.files in acde.config.jsonc: ../elsewhere is outside the project')
+    expect(refused.stderr).not.toContain('nope')
+  })
+
+  test('backend.files: check leaves existence to the build, which fails on a file still missing after it', async () => {
+    const dir = tmp()
+    writeFileSync(join(dir, 'package.json'), '{"name": "later"}')
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><title>later</title>')
+    writeFileSync(join(dir, 'server.ts'), 'export default { fetch: () => new Response("ok") }\n')
+    writeFileSync(join(dir, 'acde.config.jsonc'), JSON.stringify({ type: 'app', id: 'later', backend: { files: ['bin/meilisearch'] } }))
+    const checked = await cli(['check'], dir)
+    expect(checked.stderr).toBe('')
+    expect(checked.code).toBe(0)
+    const out = join(dir, '.acde')
+    const built = await cli(['build', '--out', out], dir)
+    expect(built.code).toBe(1)
+    expect(built.stderr).toContain('no bin/meilisearch (backend.files in acde.config.jsonc) after the build')
+    expect(existsSync(out)).toBe(false)
+  })
+
+  test('backend.files a build script makes pass check on a clean checkout and travel in the package', async () => {
+    const dir = tmp()
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({
+      name: 'made', scripts: { build: 'bun -e "require(\'fs\').mkdirSync(\'dist\',{recursive:true});require(\'fs\').mkdirSync(\'bin\',{recursive:true});require(\'fs\').writeFileSync(\'dist/index.html\',\'<!doctype html><title>made</title>\');require(\'fs\').writeFileSync(\'bin/tool\',\'made\')"' },
+    }))
+    mkdirSync(join(dir, 'node_modules'))
+    writeFileSync(join(dir, 'server.ts'), 'export default { fetch: () => new Response("ok") }\n')
+    writeFileSync(join(dir, 'acde.config.jsonc'), JSON.stringify({ type: 'app', id: 'made', framework: 'script', backend: { files: ['bin/tool'] } }))
+    const checked = await cli(['check'], dir)
+    expect(checked.code).toBe(0)
+    const out = join(tmp(), 'out')
+    const built = await cli(['build', '--out', out], dir)
+    expect(built.code).toBe(0)
+    expect(readFileSync(join(out, 'backend/bin/tool'), 'utf8')).toBe('made')
+  })
+
+  test('backend.files outside the project fail check in a framework app and in a desktop app too', async () => {
+    const app = tmp()
+    writeFileSync(join(app, 'package.json'), JSON.stringify({ name: 'scripted', scripts: { build: 'true' } }))
+    writeFileSync(join(app, 'acde.config.jsonc'), JSON.stringify({ type: 'app', id: 'scripted', framework: 'script', backend: { files: ['../elsewhere'] } }))
+    const framed = await cli(['check'], app)
+    expect(framed.code).toBe(1)
+    expect(framed.stderr).toContain('backend.files in acde.config.jsonc: ../elsewhere is outside the project')
+    const desk = tmp()
+    writeFileSync(join(desk, 'package.json'), '{"name": "desk"}')
+    writeFileSync(join(desk, 'index.html'), '<!doctype html><title>desk</title>')
+    mkdirSync(join(desk, 'notes'))
+    writeFileSync(join(desk, 'notes/index.html'), '<!doctype html><title>notes</title>')
+    writeFileSync(join(desk, 'server.ts'), 'export default { fetch: () => new Response("ok") }\n')
+    writeFileSync(join(desk, 'acde.config.jsonc'), JSON.stringify({
+      type: 'desktop', id: 'desk', apps: [{ id: 'notes', entry: 'notes/index.html', backend: { files: ['../elsewhere'] } }],
+    }))
+    const desktop = await cli(['check'], desk)
+    expect(desktop.code).toBe(1)
+    expect(desktop.stderr).toContain('apps notes: backend.files in acde.config.jsonc: ../elsewhere is outside the project')
   })
 
   test('entry "/": the backend renders the pages, public/ is still served at the app root', async () => {

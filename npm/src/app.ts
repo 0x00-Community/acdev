@@ -186,6 +186,7 @@ export class Project {
     const config = this.config
     if (config.type === 'app') {
       icon(config.icon, 'icon')
+      errors.push(...this.#outside(config, 'backend.files'))
       try {
         // a packaged app's addons are what its packager shipped; the framework judges them (Electron warns per addon)
         if (this.framework) return this.prebuilt ? errors : [...errors, ...unloadableAddons(this.dir)]
@@ -193,13 +194,7 @@ export class Project {
         return [...errors, (error as Error).message]
       }
       if (this.#server(config.backend)) errors.push(...unloadableAddons(this.dir))
-      if (config.backend) {
-        need(config.backend.entry, 'backend.entry')
-        for (const file of config.backend.files ?? []) {
-          if (!contains(this.dir, resolve(this.dir, file))) errors.push(`backend.files in ${this.from}: ${file} is outside the project`)
-          else need(file, 'backend.files')
-        }
-      }
+      if (config.backend) need(config.backend.entry, 'backend.entry')
       if (!Project.rendered(config.entry)) need(config.entry ?? 'index.html', 'entry')
       else if (config.entry !== '/')
         errors.push(`entry ${JSON.stringify(config.entry)} in ${this.from}: an entry ending in / means the backend renders the pages, and it is "/"`)
@@ -214,6 +209,7 @@ export class Project {
     for (const app of config.apps ?? []) {
       need(app.entry, `apps ${app.id}: entry`)
       icon(app.icon, `apps ${app.id}: icon`)
+      errors.push(...this.#outside(app, `apps ${app.id}: backend.files`))
     }
     return errors
   }
@@ -366,14 +362,31 @@ export class Project {
     const at = contains(this.dir, server) ? relative(this.dir, dirname(server)) : ''
     await this.#bundler.backend({ entry: server, out: join(backend, at), dir: this.dir, splitting: false, dev: this.#dev })
     await this.#bundler.preload(join(backend, at))
-    for (const file of (config.backend || null)?.files ?? []) {
-      cpSync(resolve(this.dir, file), join(backend, relative(this.dir, resolve(this.dir, file))), { recursive: true, verbatimSymlinks: true })
-    }
+    this.#carry(config, backend, dir ? `apps ${config.id}: backend.files` : 'backend.files')
     const size = Project.#size(backend)
     if (size > Project.LARGE_BACKEND)
       console.error(`warning: app ${config.id ?? this.id}: its backend is ${Math.round(size / 2 ** 20)} MB; is backend.files carrying only what it uses?`)
     assets[`${base}backend/`] = [`${dir}backend`]
     return `${base}backend/${[...at.split(sep).filter(Boolean), 'server.js'].join('/')}`
+  }
+
+  static #files(config: WindowAppConfig): readonly string[] {
+    return (config.backend || null)?.files ?? []
+  }
+
+  #outside(config: WindowAppConfig, what: string): string[] {
+    return Project.#files(config)
+      .filter((file) => !contains(this.dir, resolve(this.dir, file)))
+      .map((file) => `${what} in ${this.from}: ${file} is outside the project`)
+  }
+
+  #carry(config: WindowAppConfig, backend: string, what: string): void {
+    for (const file of Project.#files(config)) {
+      const from = resolve(this.dir, file)
+      if (!lstatSync(from, { throwIfNoEntry: false }))
+        throw new Error(`no ${file} (${what} in ${this.from}) after the build: list files the project has, or that its build makes`)
+      cpSync(from, join(backend, relative(this.dir, from)), { recursive: true, verbatimSymlinks: true })
+    }
   }
 
   static #take(from: string, to: string, scratch: string, outputs: readonly string[]): void {
