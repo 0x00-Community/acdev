@@ -9,8 +9,8 @@ const ROOTS = [
 ]
 const CODE = /\.(?:rs|ts|tsx|mts|mjs|js|cmd|sh|ps1|ya?ml|json)$/
 const SKIPPED = new Set(['node_modules', 'dist', 'target'])
-const OURS = /\b(?:ACDEV?_[A-Z0-9_]*[A-Z0-9]|OVMF_(?:CODE|VARS))\b/g
-const READS = /(?:process\.env|Bun\.env)(?:\[\s*['"`]|\.)(ACDEV?_[A-Z0-9_]+)/g
+const OURS = /\b(?:ACDEV?_[A-Z0-9_]*[A-Z0-9]|ACDEVTOOL|OVMF_(?:CODE|VARS))\b/g
+const READS = /(?:process\.env|Bun\.env)(?:\[\s*['"`]|\.)(ACDEV?_[A-Z0-9_]+|ACDEVTOOL)/g
 
 type Why = 'vm' | 'backend' | 'electron' | 'define' | 'script-local' | 'test-gate' | 'retired' | 'pending'
 
@@ -26,6 +26,7 @@ const pending = (...files: string[]): Allowed => ({ why: 'pending', files })
 const ALLOWED: Readonly<Record<string, Allowed>> = {
   ACDEV_AGENT: vm('npm/src/vm/command.ts', 'npm/src/vm/guesttools/index.ts'),
   ACDEV_DEVD: vm('npm/src/vm/devd.ts', 'npm/src/vm/machine.ts'),
+  ACDEVTOOL: vm('npm/src/vm/binary.ts'),
   ACDEV_QEMU_DIR: vm('npm/src/help.ts', 'npm/src/vm/host.ts'),
   ACDEV_VM_ARCH: vm('npm/src/vm/host.ts', 'npm/src/vm/machine.ts'),
   ACDEV_VM_CPUS: vm('npm/src/vm/machine.ts'),
