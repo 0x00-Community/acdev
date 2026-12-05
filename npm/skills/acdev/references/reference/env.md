@@ -39,7 +39,7 @@ The runtime binary, `acdev-win`, reads none of these: `acde dev` (and so `acde t
 | `ACDE_CAPTURE=fake` | A fake camera and microphone (`Fake camera`, `Fake microphone`) in place of the system's devices, for `getUserMedia()` | `--fake-capture` |
 | `ACDE_FRAME_STYLE` | Title bar style: `mac` (traffic lights) or `windows` (Windows buttons). Unset: `windows` in the host window on Windows, else `mac` | `--frame-style` |
 | `ACDE_HUD=1` | The frame meter is on from the start | `--hud` |
-| `ACDE_GPU_ALLOW_CPU=1` | Allow a CPU renderer (lavapipe) when there is no GPU, for development and measuring only | `--gpu-allow-cpu` |
+| `ACDE_GPU_ALLOW_CPU=1` | No effect in acde dev: the runtime already uses a software adapter (lavapipe, WARP) when the machine has no GPU. Kept so existing scripts keep working | `--gpu-allow-cpu` |
 
 ## App backends
 
