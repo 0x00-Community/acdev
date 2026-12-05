@@ -306,7 +306,7 @@ acdev 是 Dopame 的开发仓库, 目标是多平台模拟器. 它由三块组�
 | `ACDEV_ESBUILD` | 锁定版本的 esbuild 路径; CI 写进 `GITHUB_ENV` |
 | `ACDEV_ESBUILD_ARCHIVE_DIR` | `bootstrap-esbuild.sh` 的 esbuild 归档缓存 |
 | `ACDEV_CI_TOOLCHAINS` | `build-target.sh` 的工具链缓存, 默认 `~/.cache/acdev-ci/toolchains` |
-| `ACDE_GPU_ALLOW_CPU` | `1` 时允许 CPU 渲染 (CI 没有 GPU; libacde 读) |
+| `ACDE_GPU_ALLOW_CPU` | `1` 时 acdes 会话的设备可用 CPU 适配器 (libacde 的 `vello::Device` 读); acdev-win 的宿主窗口不看它, 只有软件适配器 (lavapipe、WARP) 时自己就用 (`docs/agents/hostwin.md`「GPU」) |
 | `DEP_ACDE_NAPI_DEF` | Cargo 从 libacde 的 `links` 传来; `src/build.rs` 在 Windows 上把它交给链接器 |
 
 还有两个不算环境变量但常被误认的:
