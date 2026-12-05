@@ -64,7 +64,6 @@ const ALLOWED: Readonly<Record<string, Allowed>> = {
 
   ACDEV_HOST_E2E: { why: 'test-gate', files: ['npm/package.json'] },
 
-  ACDEV_CI_TOOLCHAINS: pending('scripts/release/build-target.sh'),
   ACDEV_VM: pending('npm/src/help.ts'),
   ACDEV_WIN: pending('npm/src/help.ts'),
   ACDE_MS: pending('npm/src/doctor.ts'),

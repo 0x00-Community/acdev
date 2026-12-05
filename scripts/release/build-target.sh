@@ -2,8 +2,17 @@
 set -euo pipefail
 
 target=$1
-mode=${2:-build}
-toolchains=${ACDEV_CI_TOOLCHAINS:-${XDG_CACHE_HOME:-$HOME/.cache}/acdev-ci/toolchains}
+shift
+mode=build
+toolchains=${XDG_CACHE_HOME:-$HOME/.cache}/acdev-ci/toolchains
+while (($#)); do
+  case $1 in
+    --toolchains) toolchains=${2:?--toolchains needs a directory}; shift 2 ;;
+    --toolchains=*) toolchains=${1#*=}; shift ;;
+    -*) echo "build-target.sh: unknown argument $1 (TARGET [MODE] [--toolchains DIR])" >&2; exit 2 ;;
+    *) mode=$1; shift ;;
+  esac
+done
 host=$(uname -s)/$(uname -m)
 cargo_build=(cargo build)
 exe=

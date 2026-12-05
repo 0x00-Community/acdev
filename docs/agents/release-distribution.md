@@ -55,6 +55,7 @@ acde 找二进制 (`acde-binaries.md`) 和发版用的是同一份, 两边不会
 - **build**: Linux x64、Windows x64 和 Intel macOS 在 `dopame-linux-x64` runner 上构建. ARM64 的 Linux 和 macOS
   在 `dopame-mac-arm64` runner 上构建. `scripts/release/build-target.sh` 用 Ubuntu 24.04 sysroot 构建 Linux, 用
   cargo-xwin 构建 Windows、cargo-zigbuild 构建 Intel macOS. 两个 Linux 目标各带同架构的 musl 客户机程序.
+  参数 `build-target.sh <目标> [build|verify] [--toolchains DIR]`, 工具链缓存默认 `$XDG_CACHE_HOME/acdev-ci/toolchains` (`~/.cache/...`).
 - **私有依赖**: runner 自己的 SSH 配置用于检出 Blitz 子模块和 Cargo 的 acde-scene git 依赖.
 - **publish** (五个都成功才跑): 检出发布的那个提交 (dist.ts、release-guard.ts 用它的), 另检出工作流所在提交的 `scripts/release/`
   (pack.sh、publish.sh 用这一份, 手动重发旧标签时它比那个提交新); `pack.sh` 把各平台程序打成归档, `dist.ts --runtime` 放进版本目录并写
