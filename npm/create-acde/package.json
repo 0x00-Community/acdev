@@ -1,7 +1,7 @@
 {
   "name": "create-acde",
-  "version": "0.1.0",
-  "description": "bun create acde / npm create acde: make a Dopame OS app or desktop with acdev new",
+  "version": "1.3.0",
+  "description": "npm create acde / bun create acde: make a Dopame OS app or desktop with acde new",
   "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
@@ -19,5 +19,8 @@
   },
   "files": [
     "index.mjs"
-  ]
+  ],
+  "dependencies": {
+    "acde": "1.3.0"
+  }
 }

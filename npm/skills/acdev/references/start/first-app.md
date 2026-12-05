@@ -8,7 +8,7 @@ acde new my-app
 
 In a terminal, `acde new` asks for whatever is missing: the directory, app or desktop, template, display name, whether to add a backend, Bun or Node.js (when both are installed), whether to install dependencies, and whether to run `git init`. Press Enter at each prompt to accept the defaults.
 
-`bun create acde` (or `npm create acde`, `pnpm create acde`, `yarn create acde`) does the same: it runs `acde new` with the same options, and the project uses the package manager you ran it with. If acde is not installed yet, it offers to run the [installer](install.md) first (in a terminal; otherwise it prints the install command and exits).
+`bun create acde` (or `npm create acde`, `pnpm create acde`, `yarn create acde`) does the same without installing anything first: the `create-acde` package depends on acde of the same version and runs its `acde new` with the same options, and the project uses the package manager you ran it with. When the project is made it says to run it with `npx acde dev` in the project directory.
 
 ```sh
 bun create acde my-app
@@ -31,7 +31,7 @@ Available templates:
 
 Framework templates run the latest version of the framework's scaffolding tool through your package manager, then add `acde.config.jsonc`.
 
-`npm create acde`, `bun create acde`, `pnpm create acde` and `yarn create acde` run `acde new` with the same arguments. If acde is not installed, they offer to run the installer in a terminal; otherwise they print the install command and exit with code 1.
+`npm create acde`, `bun create acde`, `pnpm create acde` and `yarn create acde` run `acde new` of the acde that `create-acde` brings along, with the same arguments, and exit with its exit code (3 when it was stopped with Ctrl+C).
 
 ## Run
 
