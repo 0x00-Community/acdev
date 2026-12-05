@@ -34,14 +34,33 @@ function Install-Acde {
     }
     $spec = if ($Version) { "acde@$Version" } else { 'acde' }
 
+    function Run([string]$exe, [string[]]$arguments) {
+        $ErrorActionPreference = 'Continue'
+        $said = & $exe @arguments 2>&1 | Out-String
+        return [pscustomobject]@{ Code = $LASTEXITCODE; Said = $said.Trim() }
+    }
+
+    function Shown([string]$exe, [string[]]$arguments) {
+        $ErrorActionPreference = 'Continue'
+        & $exe @arguments 2>&1 | Out-Host
+        return $LASTEXITCODE
+    }
+
+    function FirstLine([string]$text) {
+        return ($text -split "`r?`n" | Select-Object -First 1)
+    }
+
+    function LastLines([string]$text) {
+        return (($text -split "`r?`n" | Select-Object -Last 20) -join "`n")
+    }
+
     function NodeVersion {
         if (-not (Get-Command npm.cmd -ErrorAction SilentlyContinue)) { return $null }
         if (-not (Get-Command node.exe -ErrorAction SilentlyContinue)) { return $null }
-        & npm.cmd --version *> $null
-        if ($LASTEXITCODE -ne 0) { return $null }
-        $said = (& node.exe --version 2>$null | Select-Object -First 1)
-        if ($LASTEXITCODE -ne 0 -or -not $said) { return $null }
-        return $said.Trim().TrimStart('v')
+        if ((Run 'npm.cmd' @('--version')).Code -ne 0) { return $null }
+        $node = Run 'node.exe' @('--version')
+        if ($node.Code -ne 0 -or -not $node.Said) { return $null }
+        return (FirstLine $node.Said).Trim().TrimStart('v')
     }
 
     function NewEnough([string]$found) {
@@ -67,7 +86,7 @@ function Install-Acde {
     $originalPath = $env:Path
     $found = NodeVersion
     if (NewEnough $found) {
-        Say "using Node.js $found and npm $(& npm.cmd --version)"
+        Say "using Node.js $found and npm $(FirstLine (Run 'npm.cmd' @('--version')).Said)"
     } else {
         $why = if ($found) { "Node.js $found is older than $nodeMinimum" } else { 'npm (Node.js) is not installed' }
         if ($Yes) {
@@ -89,9 +108,9 @@ function Install-Acde {
             return 1
         }
         Say 'installing Node.js with winget (winget install OpenJS.NodeJS.LTS)'
-        & winget.exe install --id OpenJS.NodeJS.LTS --exact --silent --accept-package-agreements --accept-source-agreements
-        if ($LASTEXITCODE -ne 0) {
-            Fail "installing Node.js failed (winget exited with code $LASTEXITCODE)"
+        $winget = Shown 'winget.exe' @('install', '--id', 'OpenJS.NodeJS.LTS', '--exact', '--silent', '--accept-package-agreements', '--accept-source-agreements')
+        if ($winget -ne 0) {
+            Fail "installing Node.js failed (winget exited with code $winget)"
             ByHand $spec
             return 1
         }
@@ -106,35 +125,35 @@ function Install-Acde {
     }
 
     Say "installing acde (npm install -g $spec)"
-    $said = & npm.cmd install -g $spec 2>&1 | Out-String
-    if ($LASTEXITCODE -eq 0) {
-        $bin = (& npm.cmd prefix -g | Select-Object -First 1).Trim()
-    } elseif ($said -match 'EACCES|EPERM') {
+    $npm = Run 'npm.cmd' @('install', '-g', $spec)
+    if ($npm.Code -eq 0) {
+        $bin = (FirstLine (Run 'npm.cmd' @('prefix', '-g')).Said).Trim()
+    } elseif ($npm.Said -match 'EACCES|EPERM') {
         $prefix = Join-Path $env:LOCALAPPDATA 'npm'
         Say "npm's global directory is not writable; installing into $prefix instead (npm install -g --prefix $prefix $spec)"
-        $said = & npm.cmd install -g --prefix $prefix $spec 2>&1 | Out-String
-        if ($LASTEXITCODE -ne 0) {
+        $npm = Run 'npm.cmd' @('install', '-g', '--prefix', $prefix, $spec)
+        if ($npm.Code -ne 0) {
             Fail "installing acde into $prefix failed:"
-            Fail (($said.Trim() -split "`r?`n" | Select-Object -Last 20) -join "`n")
+            Fail (LastLines $npm.Said)
             Fail "finish by hand: npm install -g --prefix $prefix $spec"
             return 1
         }
         $bin = $prefix
     } else {
         Fail 'installing acde failed:'
-        Fail (($said.Trim() -split "`r?`n" | Select-Object -Last 20) -join "`n")
+        Fail (LastLines $npm.Said)
         Fail "finish by hand: npm install -g $spec"
         return 1
     }
 
     $acde = Join-Path $bin 'acde.cmd'
-    $said = & $acde --version 2>&1 | Out-String
-    if ($LASTEXITCODE -ne 0) {
+    $version = Run $acde @('--version')
+    if ($version.Code -ne 0) {
         Fail "acde was installed, but $acde --version failed:"
-        Fail $said.Trim()
+        Fail (LastLines $version.Said)
         return 1
     }
-    Say "installed acde $(($said.Trim() -split "`r?`n")[0]) in $bin"
+    Say "installed acde $(FirstLine $version.Said) in $bin"
     $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
     $known = (@($originalPath, $userPath) -join ';').Split(';') | ForEach-Object { $_.TrimEnd('\') }
     if ($known -notcontains $bin.TrimEnd('\')) {
