@@ -133,7 +133,7 @@ export class Acde {
       '--verbose',
       ...(options.args ?? []),
     ]
-    const env = cliEnv(runtime, { ...Serve.env(process.env), ...options.env, ACDEV_FOLLOWED: '1' })
+    const env = cliEnv(runtime, { ...Serve.env(process.env), ...options.env })
     const child = Runtime.spawn(argv, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] })
     const logs = new Logs()
     logs.follow(child.process.stdout!, 'stdout')

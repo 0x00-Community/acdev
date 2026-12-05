@@ -381,7 +381,7 @@ class Cli {
 
   static async follow(command: string, dir: string, argv: readonly string[]): Promise<number | null> {
     const bundled = import.meta.url.endsWith('.js')
-    if (!['dev', 'build', 'install'].includes(command) || !bundled || process.env['ACDEV_FOLLOWED']) return null
+    if (!['dev', 'build', 'install'].includes(command) || !bundled) return null
     const current = Runtime.bun ? 'bun' : 'node'
     let wanted: 'bun' | 'node'
     try {
@@ -393,10 +393,7 @@ class Cli {
     }
     if (wanted === current) return null
     const exe = runtimes()[wanted]
-    if (exe) {
-      process.env['ACDEV_FOLLOWED'] = '1'
-      return await run(argv, exe)
-    }
+    if (exe) return await run(argv, exe)
     const needed = wanted === 'bun' ? 'Bun 1.4+' : 'Node.js 22.3+'
     const using = current === 'bun' ? 'Bun' : 'Node.js'
     console.error(`acde: this project runs on ${needed}, which is not on PATH: going on with ${using}`)

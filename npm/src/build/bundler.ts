@@ -437,10 +437,9 @@ export class BunBundler extends Bundler {
   }
 
   protected async server(job: BackendJob, wrapper: string, addons: readonly string[]): Promise<void> {
-    const onBun = (process.env['ACDEV_HOST_RUNTIME'] || (process.versions['bun'] ? 'bun' : 'node')) === 'bun'
     const result = await Bun.build({
       ...BunBundler.OPTIONS,
-      target: job.dev && onBun ? 'bun' : 'node',
+      target: job.dev ? 'bun' : 'node',
       external: ['bun', 'bun:*', ...addons.flatMap((name) => [name, `${name}/*`])],
       entrypoints: [Bundler.ENTRY],
       outdir: job.out,

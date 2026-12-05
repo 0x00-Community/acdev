@@ -37,7 +37,7 @@ describe('launcher: the environment of the CLI', () => {
     Object.keys(env).filter((k) => k.toUpperCase() === 'PATH')
 
   test('Windows: PATH is found under any case and left as one PATH key, the runtime first', () => {
-    const one = cliEnv(exe, { Path: 'C:a;C:\b', ACDEV_HOST_RUNTIME: 'bun' }, 'win32')
+    const one = cliEnv(exe, { Path: 'C:a;C:\b' }, 'win32')
     expect(pathKeys(one)).toEqual(['PATH'])
     expect(one['PATH']).toBe(`${bin}${delimiter}C:\a;C:\b`)
   })
@@ -53,7 +53,7 @@ describe('launcher: the environment of the CLI', () => {
   })
 
   test('elsewhere names are case-sensitive: only PATH is PATH', () => {
-    const env = cliEnv(exe, { PATH: '/usr/bin', Path: 'other', ACDEV_HOST_RUNTIME: 'bun' }, 'linux')
+    const env = cliEnv(exe, { PATH: '/usr/bin', Path: 'other' }, 'linux')
     expect(env['PATH']).toBe(`${bin}${delimiter}/usr/bin`)
     expect(env['Path']).toBe('other')
   })

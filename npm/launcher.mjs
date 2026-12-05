@@ -14,10 +14,6 @@ export function packageRoot() {
   return ROOT
 }
 
-export function runtime() {
-  return process.versions.bun ? 'bun' : 'node'
-}
-
 export function installDir(env = process.env) {
   return env.ACDEV_INSTALL || join(homedir(), '.acdev')
 }
@@ -83,11 +79,7 @@ export function cliEnv(exe, env = process.env, platform = process.platform) {
   const names = Object.keys(out).filter(isPath)
   const path = names.length > 0 ? out[names.at(-1)] : undefined
   for (const name of names) delete out[name]
-  return {
-    ...out,
-    PATH: `${dirname(exe)}${delimiter}${path || ''}`,
-    ACDEV_HOST_RUNTIME: env.ACDEV_HOST_RUNTIME || runtime(),
-  }
+  return { ...out, PATH: `${dirname(exe)}${delimiter}${path || ''}` }
 }
 
 export function run(args, exe = cliRuntime()) {

@@ -30,10 +30,9 @@ export class PackageManager {
     return new PackageManager(name as PmName)
   }
 
-  static invoking(): PackageManager {
-    const agent = process.env['npm_config_user_agent']?.split(/[/ ]/, 1)[0] ?? ''
+  static invoking(env: NodeJS.ProcessEnv = process.env, runtime: 'bun' | 'node' = process.versions['bun'] ? 'bun' : 'node'): PackageManager {
+    const agent = env['npm_config_user_agent']?.split(/[/ ]/, 1)[0] ?? ''
     if ((PackageManager.NAMES as readonly string[]).includes(agent)) return new PackageManager(agent as PmName)
-    const runtime = process.env['ACDEV_HOST_RUNTIME'] || (process.versions['bun'] ? 'bun' : 'node')
     return new PackageManager(PackageManager.RUNTIMES[runtime] ?? 'npm')
   }
 

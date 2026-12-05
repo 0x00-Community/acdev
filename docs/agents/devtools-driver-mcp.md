@@ -101,7 +101,7 @@
     命令行用例传 `--browser none`; 启动浏览器的用例用假浏览器 (`test/fixtures/dev/fake-browser.ts`, `fakeBrowser()`): 它按
     `--user-data-dir` 写 `DevToolsActivePort`, 记下启动参数和收到的 CDP 调用, 闲 15 s 自己退出; 进程内的用例经 `launch` 注入只记录.
 - **driver** (`acde/driver`, `src/driver/`, 只用 `node:` 模块; 公开的接口类型、`ACTIONS`、`ActError` 和 `LaunchError` 在 `types.ts`, `acde.ts` 原样再导出, 只放 `Acde` 类): `Acde.attach` / `Acde.launch` (用工程的运行时跑 `cliFile()` (`Acde.runtime`: 规则同
-  `Cli.follow`, 没有就用 `process.execPath`), 带 `ACDEV_FOLLOWED=1`: 会话文件按子进程 pid 找, `acdev dev` 自己再换运行时的话登记的是孙进程, 永远等不到;
+  `Cli.follow`, 没有就用 `process.execPath`): 会话文件按子进程 pid 找, `acdev dev` 自己再换运行时的话登记的是孙进程, 永远等不到; 规则相同, 子进程要么已经在工程的运行时上, 要么同样找不到它, 所以不会再换;
   输出进 `Logs`,
   等会话文件再等 `ready()`: 窗口表不空且每个 web 的窗口都在表里, 因为 acdev runtime 先答 `webs`, 窗口稍后进表; 有待答的批准提示 (只剩摄像头 / 麦克风会问) 也算起来了; 默认 120 s (等不到会话文件时报出这段时间里别的进程登记的会话); `close()` 见下文 `Acde.#stop`).
   **起不来** (`LaunchError`, 是 `Error`, `name` 仍是 `Error`: 0.0.8 的输出里是 `error:` / `Error:`; `phase` / `code` / `logs` 是 getter, bun 打错误时

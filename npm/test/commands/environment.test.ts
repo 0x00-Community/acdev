@@ -65,8 +65,6 @@ const ALLOWED: Readonly<Record<string, Allowed>> = {
   ACDEV_HOST_E2E: { why: 'test-gate', files: ['npm/package.json'] },
 
   ACDEV_CI_TOOLCHAINS: pending('scripts/release/build-target.sh'),
-  ACDEV_FOLLOWED: pending('npm/src/cli.ts', 'npm/src/driver/acde.ts'),
-  ACDEV_HOST_RUNTIME: pending('npm/launcher.mjs', 'npm/src/build/bundler.ts', 'npm/src/pm.ts'),
   ACDEV_INSTALL: pending('npm/launcher.mjs'),
   ACDEV_SDK: pending('npm/src/sdk.ts'),
   ACDEV_VM: pending('npm/src/help.ts'),
@@ -95,7 +93,6 @@ const TEST_GATES: Readonly<Record<string, string>> = {
   ACDE_APP_SOCKETS: 'a fixture backend reads what the runtime gives it',
   ACDE_PLACES: 'a fixture backend reads what the runtime gives it',
   ACDEV_SDK: 'pending',
-  ACDEV_HOST_RUNTIME: 'pending',
 }
 
 function files(path: string): string[] {
