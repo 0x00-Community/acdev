@@ -75,7 +75,7 @@ error  gpu: the system has a GPU (card0, kernel driver xe) but no usable Vulkan 
 Install the driver (see [The runtime](../start/install.md#the-runtime)). With only a software adapter (llvmpipe or lavapipe on Linux, WARP on Windows, for example on a cloud machine without a GPU), `gpu` is a warning, not an error: acde dev starts, the backend answers and reloads work, but pages render on the CPU, a page that animates the whole screen shows only a few frames a second, and a software adapter without 16-bit float shaders may show the preview blank:
 
 ```text
-warn   gpu: llvmpipe (LLVM 20.1.8, 256 bits) (Vulkan, CPU, driver llvmpipe Mesa 25.2.4): a software adapter: pages render on the CPU and animate slowly, and one without 16-bit float shaders (llvmpipe and lavapipe often lack them) may show the preview blank: acde dev cannot show what the app draws here
+warn   gpu: llvmpipe (LLVM X.Y.Z, 256 bits) (Vulkan, CPU, driver llvmpipe Mesa X.Y.Z): a software adapter: pages render on the CPU and animate slowly, and one without 16-bit float shaders (llvmpipe and lavapipe often lack them) may show the preview blank: acde dev cannot show what the app draws here
        fix: install the GPU's driver (on Linux its Vulkan driver); on a machine without a GPU, test the DOM and APIs here (acde inspect, acde eval, acde test without screenshots) and take screenshots on a machine with a GPU
 ```
 
