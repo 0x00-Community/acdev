@@ -151,4 +151,4 @@ lib/acde-api/       @acde/api 的构建产物 (压缩的 js、d.ts、package.jso
 
 Linux x64、Windows x64 和 Intel macOS 由 Linux x64 runner 构建，Linux ARM64 和 macOS ARM64 由 Mac ARM64 runner 构建。公开 libacde 子模块提供 SDK 和清单源码，Cargo 从 crates.io 获取精确的 libacde CES 版本，scene、dirs 和 wire 沿用该版 libacde 对应的公开 crate。只有构建和打包步骤需要公开子模块，不检出嵌套依赖。Cargo 发布前先验证 CES 源码使用的依赖有对应 registry 版本，先发 `acde-hostwin`，再发 `acdev`。两个 crate 的 crates.io Trusted Publisher 都指向 `0x00-Community/acdev` 的 `release-ces.yml`。
 
-R2 只写 `dl-0x00` 的 `ces/acdev/ces-N/`，对象存在时校验原内容，最后提供 `release.json`。此渠道使用显式版本，无 `latest`。安装时运行该版本目录下的 `install.sh --version <版本>`，Windows 对应 `install.ps1 -Version <版本>`。可以通过 `ACDEV_INSTALL` 指定独立安装目录。
+R2 在两个 Cargo 包通过发布校验后, 只写 `dl-0x00` 的 `ces/acdev/ces-N/`. 对象存在时校验原内容, 最后提供 `release.json`. 每个平台的 runtime 归档根有 `libacde.json`, 记录锁定构建实际使用的 registry 包名、版本、来源、校验和与 SDK 提交. `release.json` 的 `libacde` 记录同一身份和各 runtime 归档的 SHA-256 (`artifacts`), 供 CES ISO 核对; 构建来源不一致时发布失败. 此渠道使用显式版本，无 `latest`。安装时运行该版本目录下的 `install.sh --version <版本>`，Windows 对应 `install.ps1 -Version <版本>`。可以通过 `ACDEV_INSTALL` 指定独立安装目录。

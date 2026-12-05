@@ -9,6 +9,8 @@ cargo metadata --no-deps --format-version 1 | jq -er --arg version "$V" '
           or .source != "registry+https://github.com/rust-lang/crates.io-index"
           or (.req | test("^=1\\.1\\.1-ces\\.[1-9][0-9]*$") | not))) then
       error("both CES packages must pin a crates.io libacde CES release")
+    elif ([$crates[].dependencies[] | select(.name == "libacde") | .req] | unique | length) != 1 then
+      error("both CES packages must use the same libacde release")
     elif any($crates[].dependencies[]; (.source // "" | startswith("git+"))) then
       error("CES packages must use registry releases for external Cargo dependencies")
     else

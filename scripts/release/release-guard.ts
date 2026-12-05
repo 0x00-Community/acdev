@@ -73,6 +73,7 @@ if (problems.length === 0) {
     sdk?: string
     base?: string
     files?: string[]
+    libacde?: Record<string, unknown> & { artifacts?: Record<string, string> }
   }
   if (manifest.version !== version) problems.push(`latest.json says ${manifest.version}, the release is ${version}`)
   const tag = values.ces ? `ces-${version.slice('1.2.3-ces.'.length)}` : `v${version}`
@@ -109,7 +110,30 @@ if (problems.length === 0) {
       problems.push(`${archive}: not exactly the files ${wanted.join(', ')}`)
     }
   }
-  for (const [index, runtime] of runtimes.entries()) programs(runtime, [exe('acdev', targets[index]!)])
+  const libacde = manifest.libacde
+  if (values.ces && JSON.stringify(Object.keys(libacde?.artifacts ?? {}).sort()) !== JSON.stringify([...runtimes].sort())) {
+    problems.push('latest.json: libacde.artifacts does not identify every CES runtime')
+  }
+  const identity = ['name', 'version', 'source', 'checksum', 'sdkCommit']
+  for (const [index, runtime] of runtimes.entries()) {
+    const members = [exe('acdev', targets[index]!)]
+    if (!values.ces) {
+      programs(runtime, members)
+      continue
+    }
+    programs(runtime, [...members, 'libacde.json'])
+    if (libacde?.artifacts?.[runtime] !== listed.get(runtime)) {
+      problems.push(`${runtime}: libacde provenance is attached to a different archive checksum`)
+    }
+    const embedded = systemTar([...compression(runtime), '-xOf', join(dir, version, runtime), 'libacde.json'])
+    try {
+      if (embedded.status !== 0) throw new Error()
+      const actual = JSON.parse(embedded.stdout)
+      if (identity.some((key) => typeof actual[key] !== 'string' || actual[key] !== libacde?.[key])) throw new Error()
+    } catch {
+      problems.push(`${runtime}: embedded libacde provenance does not match latest.json`)
+    }
+  }
   programs(guest, ['acdevd-x86_64', 'acdevd-aarch64', 'acdev-agent-x86_64', 'acdev-agent-aarch64'])
   for (const tool of tools) programs(tool.file, tool.programs)
   const sdkNames = systemTar(['-tzf', join(dir, version, sdk)])

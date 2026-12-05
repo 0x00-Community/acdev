@@ -53,7 +53,7 @@ class PublishCes(unittest.TestCase):
             version = "1.2.3-ces.1"
             output = release / version
             output.mkdir(parents=True)
-            archive = "acdev-1.2.3-ces.1.tar.gz"
+            archive = "acdevrt-x86_64-unknown-linux-gnu.tar.zst"
             content = b"archive fixture"
             (output / archive).write_bytes(content)
             (output / "SHA256SUMS").write_text(f"{hashlib.sha256(content).hexdigest()}  {archive}\n")
@@ -62,6 +62,11 @@ class PublishCes(unittest.TestCase):
             (release / "latest.json").write_text(json.dumps({
                 "tag": "ces-1", "version": version, "commit": "a" * 40,
                 "base": "https://dl.0x00.community/ces/acdev/ces-1/",
+                "libacde": {
+                    "name": "libacde", "version": "1.1.1-ces.3", "checksum": "b" * 64,
+                    "source": "registry+https://github.com/rust-lang/crates.io-index", "sdkCommit": "c" * 40,
+                    "artifacts": {archive: hashlib.sha256(content).hexdigest()},
+                },
             }))
             env = {
                 **os.environ,

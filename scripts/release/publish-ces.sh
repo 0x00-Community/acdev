@@ -15,9 +15,17 @@ scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 
 manifest=$release/latest.json
-jq -e --arg version "$version" --arg tag "$tag" --arg base "$base/" '
+jq -e --arg version "$version" --arg tag "$tag" --arg base "$base/" --rawfile sums "$dir/SHA256SUMS" '
   .version == $version and .tag == $tag and
-  .base == $base and (.commit | test("^[a-f0-9]{40}$"))
+  .base == $base and (.commit | test("^[a-f0-9]{40}$")) and
+  (.libacde | .name == "libacde" and
+    (.version | test("^1\\.1\\.1-ces\\.[1-9][0-9]*$")) and
+    .source == "registry+https://github.com/rust-lang/crates.io-index" and
+    (.checksum | test("^[a-f0-9]{64}$")) and (.sdkCommit | test("^[a-f0-9]{40}$")) and
+    (.artifacts | type == "object" and length > 0 and all(.[]; test("^[a-f0-9]{64}$")))) and
+  .libacde.artifacts == ($sums | split("\n") | map(
+    capture("^(?<value>[a-f0-9]{64}) [ *](?<key>acdevrt-[A-Za-z0-9._-]+)$")
+  ) | from_entries)
 ' "$manifest" >/dev/null || fail 'invalid CES manifest'
 (cd "$dir" && sha256sum -c SHA256SUMS) || fail 'local checksum mismatch'
 

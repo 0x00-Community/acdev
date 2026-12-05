@@ -85,7 +85,9 @@ jobs:
       - name: Resolve CES Cargo dependencies
         run: bash scripts/release/ces-locks.sh
       - name: Build the CES binaries
-        run: bash scripts/release/build-ces-target.sh "$T"
+        run: |
+          bash scripts/release/build-ces-target.sh "$T"
+          bun scripts/release/ces-provenance.ts record "$T"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ces-built-${{ matrix.target }}
@@ -124,7 +126,7 @@ jobs:
         run: bash scripts/release/publish-ces-crates.sh
 
   r2:
-    needs: [plan, build]
+    needs: [plan, build, registry]
     runs-on: [self-hosted, Linux, X64, dopame-linux-x64]
     timeout-minutes: 60
     env:
@@ -153,8 +155,9 @@ jobs:
             bun install --frozen-lockfile
             bun scripts/dist.ts --ces --sdk "$V" --version "$V" --commit "$SHA" --out ../release --runtime ../shipped
           )
-          bun scripts/release/release-guard.ts --ces --dir release --version "$V" \
-            --targets x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu,x86_64-pc-windows-msvc,aarch64-apple-darwin,x86_64-apple-darwin
+          targets=(x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-pc-windows-msvc aarch64-apple-darwin x86_64-apple-darwin)
+          bun scripts/release/ces-provenance.ts attach release/latest.json "${targets[@]}"
+          bun scripts/release/release-guard.ts --ces --dir release --version "$V" --targets "$(IFS=,; echo "${targets[*]}")"
       - name: Write and verify only immutable CES version objects
         env:
           R2_BUCKET: ${{ vars.R2_BUCKET }}
