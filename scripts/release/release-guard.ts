@@ -5,25 +5,47 @@ import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { compression, listFiles, shipLeaks, systemTar } from '../../npm/scripts/shipped.ts'
 import { Pkgs } from '../../npm/src/pkgs.ts'
+import { npmProblems } from './npm-guard.ts'
 
 const { values } = parseArgs({
   options: {
-    dir: { type: 'string', default: 'out' },
+    dir: { type: 'string' },
     version: { type: 'string' },
     targets: { type: 'string', default: '' },
+    npm: { type: 'string' },
+    'allow-placeholders': { type: 'boolean', default: false },
   },
 })
 
 const problems: string[] = []
-const dir = resolve(values.dir!)
 const version = values.version ?? ''
+const passed: string[] = []
 
 function fail(message: string): never {
   console.error(`release guard: ${message}`)
   process.exit(1)
 }
 
+function finish(): never {
+  if (problems.length > 0) {
+    console.error(`release guard: ${problems.length} problem${problems.length === 1 ? '' : 's'}`)
+    for (const problem of problems) console.error(`  ${problem}`)
+    process.exit(1)
+  }
+  for (const line of passed) console.log(`release guard: ${line}`)
+  process.exit(0)
+}
+
+if (values.dir === undefined && values.npm === undefined) fail('--dir (the dist.ts release directory) or --npm (the npm package tarballs), or both')
 if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) fail(`--version ${version || '(missing)'}: x.y.z`)
+if (values.npm !== undefined) {
+  const npm = npmProblems(resolve(values.npm), version, { allowPlaceholders: values['allow-placeholders'] })
+  problems.push(...npm.problems.map((problem) => `npm: ${problem}`))
+  for (const placeholder of npm.placeholders) console.warn(`release guard: PLACEHOLDER (dry run only): ${placeholder}`)
+  passed.push(`npm: ${npm.checked} packages at ${version}: acde, both umbrella packages, acdev-win and acdev-vm for every platform, the guest builds`)
+}
+if (values.dir === undefined) finish()
+const dir = resolve(values.dir)
 if (!existsSync(dir)) fail(`${dir}: no such directory`)
 
 const TARGETS = ['x86_64-unknown-linux-gnu', 'aarch64-unknown-linux-gnu', 'aarch64-apple-darwin', 'x86_64-apple-darwin', 'x86_64-pc-windows-msvc']
@@ -150,11 +172,7 @@ if (problems.length === 0) {
   }
 }
 
-if (problems.length > 0) {
-  console.error(`release guard: ${problems.length} problem${problems.length === 1 ? '' : 's'}`)
-  for (const problem of problems) console.error(`  ${problem}`)
-  process.exit(1)
-}
-console.log('release guard: the CLI archive, the acdev runtime builds, the guest daemons, acdevtool, the SDK, SHA256SUMS, '
+passed.push('the CLI archive, the acdev runtime builds, the guest daemons, acdevtool, the SDK, SHA256SUMS, '
   + 'latest, latest.json, '
   + 'the installers and install.md are listed')
+finish()

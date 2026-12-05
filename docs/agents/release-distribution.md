@@ -35,6 +35,12 @@ acde 找二进制 (`acde-binaries.md`) 和发版用的是同一份, 两边不会
 - **`scripts/release/npm-packages.ts --version V --built DIR --acde DIR --out DIR [--placeholders]`**: `--built` 是 `build-target.sh` 的输出
   (`<triple>/acdev-win[.exe]`、`acdevtool[.exe]`、`acdev-vm[.exe]`, `vm/acdev-vm-<arch>`), 平台键对 triple 见文件里的 `TARGETS`. 缺一个程序就失败.
   `--out` 里只许有这次的包. `--placeholders` 是演练: 缺的程序换成一个打印 `ACDEV-RELEASE-PLACEHOLDER` 并退出 1 的脚本, 输出里逐个标 `PLACEHOLDER`.
+- **`release-guard.ts --npm DIR [--allow-placeholders]`** (`npm-guard.ts` 的 `npmProblems`, 可和 `--dir` 一起给): 读压缩包本身, 不解到盘上. 不合格就退出 1:
+  - 少了哪个包 (报出是哪种、哪个平台), 或多了不是这次的包 (版本号不同的文件名也算); 每个包的 `name`、`version` 要对, 许可证 AGPL-3.0-only, 不许 `private`、
+    `preinstall` / `install` / `postinstall`, 条目只许 `package/` 下的普通文件和目录.
+  - 平台包的 `os` / `cpu` 正好是它的平台, 没有依赖; 程序齐全、可执行, 按文件头 (ELF / Mach-O / PE) 认出的系统和架构就是这个平台的; guest 的程序是没有解释器的静态 ELF.
+  - 伞包和 acde 的依赖正好是上面「依赖」说的、钉在这个版本; acde 有 `bin`、`launcher.mjs`、`dist/cli.js`.
+  - 占位程序默认算问题; 只有 `--allow-placeholders` 时放过, 并逐个警告 `PLACEHOLDER (dry run only)`.
 
 ## 发布工作流 (`.github/workflows/release.yaml`)
 
