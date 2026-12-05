@@ -39,7 +39,7 @@ describe('acde checks the binary before it starts it', () => {
     expect(existsSync(out)).toBe(false)
   }, 30_000)
 
-  test('any version that speaks the protocol and runs the app\'s level starts when given by argument', async () => {
+  test('given by argument, any version that speaks the protocol and runs the app\'s level is accepted', async () => {
     const s = standIn()
     const ran = await cli(['--version', '--acdev-win', s.acdevWin], s.project, { ...s.env, ...home() })
     expect(ran.code).toBe(0)
