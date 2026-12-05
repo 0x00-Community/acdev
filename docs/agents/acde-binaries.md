@@ -11,7 +11,8 @@
   - 从检出跑 (`packageRoot()` 下有 `src/cli.ts`, 不在 `node_modules` 里): 没有平台包, 只能 `--acdev-win <自己编的>`, acdev-win 加上 `cargo build --release` 的提示;
   - 工程依赖 (`node_modules` 上一层的 `package.json` 声明了 `acde`): 用工程的包管理器 (`PackageManager.of`) `npm install -D` / `bun add -d` / `<pm> add -D` 装进工程;
   - 其余 (全局、npx/bunx 缓存): `npm install -g acde@<版本> <包>@<版本>`.
-  acdev-win 装平台包本身 (规格里 acde 的 `optionalDependencies` 就是这五个平台包; 往 `package.json` 里加上它们是发布平台包那一步的事, 包还没发布), acdev-vm 装伞包 `@dopame/acdev-vm` (它带上平台包和 guest 包). 平台键不在五个里时只能给参数.
+  acdev-win 装平台包本身 (发布的 acde 的 `optionalDependencies` 就是这五个平台包, 由 `dist.ts --npm` 写进去, 源码的 `package.json` 没有), acdev-vm 装伞包 `@dopame/acdev-vm` (它带上平台包和 guest 包). 平台键不在五个里时只能给参数.
+  包的内容和发布见 `release-distribution.md`「npm 包」.
 - `check.ts` (`Binary.check`): 跑 `<二进制> --version` (10 s 超时, `Runtime.capture`), 只认一行
   `<种类> <版本> (contract level N, min level M, protocol P, target <三元组>)` (`Binary.LINE`, 和 `src/serve.rs` 打印的一致). 规则:
   - 来自平台包: 版本必须等于 acde 自己的版本; 来自参数: 版本不限, 协议必须相同.

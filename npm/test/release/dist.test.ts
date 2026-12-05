@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { compression, systemTar } from '../../scripts/shipped.ts'
 import { Pkgs } from '../../src/pkgs.ts'
@@ -14,8 +14,10 @@ function run(argv: string[], extra: Record<string, string>, cwd = ROOT) {
   return collect(argv, { cwd, env: env(extra) })
 }
 
-function dist(out: string, version: string, runtime?: string) {
-  const args = ['--api', API, '--sdk', SDK, '--version', version, '--out', out, ...(runtime ? ['--runtime', runtime] : [])]
+function dist(out: string, version: string, runtime?: string, npm?: string) {
+  const args = [
+    '--api', API, '--sdk', SDK, '--version', version, '--out', out, ...(runtime ? ['--runtime', runtime] : []), ...(npm ? ['--npm', npm] : []),
+  ]
   return run([process.execPath, 'scripts/dist.ts', ...args], {})
 }
 
@@ -75,12 +77,13 @@ function releaseFiles(version: string): string[] {
 
 describe('dist', () => {
   const out = tmp()
+  const npm = join(tmp(), 'acde')
 
   beforeAll(async () => {
     for (const version of ['0.0.1', '0.0.2']) {
       const runtime = join(tmp(), version)
       runtimeFiles(runtime, version)
-      const made = await dist(out, version, runtime)
+      const made = await dist(out, version, runtime, npm)
       expect(made.code, made.out).toBe(0)
     }
   }, 300_000)
@@ -112,6 +115,25 @@ describe('dist', () => {
       version: '0.0.2', tag: 'v0.0.2', commit: head, sdk: SDK, base: `${Pkgs.ACDEV}/0.0.2/`, files: readdirSync(join(out, '0.0.2')).sort(),
     })
   }, 300_000)
+
+  test('--npm writes the acde package: bin acde, the five acdev-win platform packages pinned, and it starts', async () => {
+    const manifest = JSON.parse(readFileSync(join(npm, 'package.json'), 'utf8')) as Record<string, unknown>
+    expect(manifest['name']).toBe('acde')
+    expect(manifest['version']).toBe('0.0.2')
+    expect(manifest['private']).toBeUndefined()
+    expect(manifest['bin']).toEqual({ acde: './bin/acde-cli.js' })
+    expect(manifest['optionalDependencies']).toEqual(Object.fromEntries(
+      ['darwin-arm64', 'darwin-x64', 'linux-x64', 'linux-arm64', 'win32-x64'].map((platform) => [`@dopame/acdev-win-${platform}`, '0.0.2']),
+    ))
+    for (const path of ['bin/acde-cli.js', 'launcher.mjs', 'dist/cli.js', 'dist/lightningcss_node.wasm', 'LICENSE', 'skills/acdev/SKILL.md']) {
+      expect(existsSync(join(npm, path))).toBe(true)
+    }
+    expect(existsSync(join(npm, 'src'))).toBe(false)
+    if (process.platform !== 'win32') expect(statSync(join(npm, 'bin', 'acde-cli.js')).mode & 0o111).toBe(0o111)
+    const help = await run([process.execPath, join(npm, 'bin', 'acde-cli.js'), '--help'], {}, tmp())
+    expect(help.code, help.out).toBe(0)
+    expect(help.out).toContain('Usage: acde <command>')
+  }, 60_000)
 })
 
 describe('the release archive and the installed CLI', () => {

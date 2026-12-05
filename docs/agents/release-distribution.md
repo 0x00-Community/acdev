@@ -4,7 +4,31 @@
 
 发布由 GitHub Actions 的 `.github/workflows/release.yaml` 做 (#14, 见下「发布工作流」). 下面记的是打包脚本 (`npm/scripts/dist.ts`、
 `scripts/release/pack.sh`)、上传脚本 (`scripts/release/publish.sh`)、安装器 (`scripts/release/install.sh`、`scripts/release/install.ps1`)、
-发布检查 (`scripts/release/release-guard.ts`) 和安装后的目录布局.
+发布检查 (`scripts/release/release-guard.ts`)、npm 包 (`scripts/release/npm-*.ts`, 见下「npm 包」) 和安装后的目录布局.
+
+## npm 包 (#23, #17 第 2 节「Packaging」)
+
+一次发布 14 个 npm 包, 版本号都是 acde 的 (同 `Cargo.toml`、`npm/package.json`). 包名、平台键、包里程序的路径都取自 `npm/src/binaries/kinds.ts`,
+acde 找二进制 (`acde-binaries.md`) 和发版用的是同一份, 两边不会对不上.
+
+| 包 | 内容 | `os` / `cpu` |
+| --- | --- | --- |
+| `@dopame/acdev-win-<平台>` ×5 | `bin/acdev-win[.exe]` | 平台键 `process.platform-process.arch`: darwin-arm64、darwin-x64、linux-x64、linux-arm64、win32-x64 |
+| `@dopame/acdev-vm-<平台>` ×5 | `bin/acdev-vm[.exe]`、`bin/acdevtool[.exe]` | 同上 |
+| `@dopame/acdev-vm-guest` | `bin/acdev-vm-x86_64`、`bin/acdev-vm-aarch64` (静态 musl, 装进客户机) | 不限, 和宿主平台无关 |
+| `@dopame/acdev-win`、`@dopame/acdev-vm` (伞包) | 没有二进制; `index.js` 导出本机的 `path`、`version`、`platform` (vm 另有 `tool`、`guests`) | 不限 |
+| `acde` | 命令行 (`dist.ts --npm` 的目录), `bin` 是 `acde` → `bin/acde-cli.js` | 不限 |
+
+- **依赖**: acde 的 `optionalDependencies` 是五个 acdev-win 平台包, 精确钉住这个版本 (`Finder` 先按平台包名直接找); `@dopame/acdev-win` 也列这五个.
+  `@dopame/acdev-vm` 列五个 VM 平台包, 另以 `dependencies` 带上 guest 包. acde 不依赖 VM 的包 (规格: 默认只装窗口模拟).
+- **只装本机的那个**: 包管理器按平台包的 `os` / `cpu` 跳过别的平台, 没有 `postinstall`、不下载. 规格只要 `os` / `cpu`, 没写 `libc`:
+  Linux 包是 glibc 2.39 的构建, musl 系统上装得上但起不来, acde 查版本时报「will not start」.
+
+### 组装、检查、发布
+
+- **`dist.ts --npm <目录>`**: 把检查过的 `lib/acdev` 暂存树 (打包、混淆、`shipLeaks` 之后) 拷进目录, 加上 `bin/acde-cli.js`, 写 npm 用的 `package.json`
+  (`published()` 加 `bin` 和 `optionalDependencies`, 没有 `private`). 源码里的 `npm/package.json` 不变, 检出照旧没有平台包 (`Finder.place` 认检出).
+  目录非空且不是 acde 包时拒绝. 还没带 SDK: `Sdk.dir()` 只认安装器的 `lib/` 布局或 `file:` 依赖, 从 npm 装的 acde 跑 `new` / `check` 要等 SDK 上 npm (#17 第 3 节「SDK published on npm」).
 
 ## 发布工作流 (`.github/workflows/release.yaml`)
 

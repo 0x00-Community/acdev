@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import JavaScriptObfuscator from 'javascript-obfuscator'
 import ts from 'typescript'
+import { PLATFORMS, platformPackage } from '../src/binaries/kinds.ts'
 import { Bundler } from '../src/build/bundler.ts'
 import { ElectronShim } from '../src/electron/shim.ts'
 import { API_LEVEL, MIN_API_LEVEL } from '../src/manifest/level.ts'
@@ -56,6 +57,7 @@ const { values } = parseArgs({
     sdk: { type: 'string' },
     commit: { type: 'string' },
     runtime: { type: 'string' },
+    npm: { type: 'string' },
     version: { type: 'string', default: SELF.version },
     out: { type: 'string', default: join(ROOT, '.dist') },
   },
@@ -76,6 +78,10 @@ const commit = values.commit ?? headCommit()
 if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error(`--commit ${commit}: the full sha of the acdev commit this release is built from`)
 const runtime = values.runtime === undefined ? null : resolve(values.runtime)
 if (runtime !== null && !existsSync(runtime)) throw new Error(`--runtime ${runtime}: no such directory`)
+const npm = values.npm === undefined ? null : resolve(values.npm)
+if (npm !== null && existsSync(npm) && readdirSync(npm).length > 0 && published().name !== packageName(npm)) {
+  throw new Error(`--npm ${npm}: not empty and not an earlier acde package directory`)
+}
 
 const skill = join(ROOT, 'skills', 'acdev')
 const unfit = skillProblems(skill)
@@ -126,6 +132,16 @@ const leaking = shipLeaks(top)
 if (leaking.length > 0) {
   rmSync(stage, { recursive: true, force: true })
   throw new Error(`dist would ship sources or source maps:\n${leaking.join('\n')}`)
+}
+
+if (npm !== null) {
+  rmSync(npm, { recursive: true, force: true })
+  cpSync(lib, npm, { recursive: true })
+  mkdirSync(join(npm, 'bin'), { recursive: true })
+  copyFileSync(join(ROOT, 'bin', 'acde-cli.js'), join(npm, 'bin', 'acde-cli.js'))
+  chmodSync(join(npm, 'bin', 'acde-cli.js'), 0o755)
+  writeFileSync(join(npm, 'package.json'), `${JSON.stringify(npmPackage(), null, 2)}\n`)
+  pinTimes(npm)
 }
 
 const tarball = join(dir, `${name}.tar.gz`)
@@ -229,6 +245,22 @@ function declarations(outDir: string): void {
 function pinTimes(path: string): void {
   utimesSync(path, PINNED_TIME, PINNED_TIME)
   if (statSync(path).isDirectory()) for (const entry of readdirSync(path)) pinTimes(join(path, entry))
+}
+
+function packageName(at: string): string | null {
+  try {
+    return (JSON.parse(readFileSync(join(at, 'package.json'), 'utf8')) as { name?: string }).name ?? null
+  } catch {
+    return null
+  }
+}
+
+function npmPackage() {
+  return {
+    ...published(),
+    bin: { acde: './bin/acde-cli.js' },
+    optionalDependencies: Object.fromEntries(PLATFORMS.map((platform) => [platformPackage('acdev-win', platform), version])),
+  }
 }
 
 function published() {
