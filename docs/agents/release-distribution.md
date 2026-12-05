@@ -107,30 +107,23 @@ lib/acde-api/       @acde/api 的构建产物 (压缩的 js、d.ts、package.jso
   Windows 的仍是 `.tar.gz` (Windows 10 自带的 `tar.exe` 是 bsdtar 3.5.2, 只有 zlib, 不认 xz 也不认 zstd; Windows 11 较新的版本带 libzstd, 但不是每台都有);
   两个平台都用的命令行 `acdev-<版本>.tar.gz` 和 `acdev-guest-<版本>.tar.gz` 因此仍是 gzip; SDK `acde-api-<版本>.tar.gz` 必须是 gzip (包管理器按 URL 装 tarball, 只认 gzip).
   格式按 triple 定, `scripts/release/release-guard.ts` 和测试按同一规则取名 (`shipped.ts` 的 `compression` 给出 tar 的压缩参数).
-- **install.sh** (sh / dash / `bash --posix`): 认 triple (Rosetta 里按 `sysctl.proc_translated` 换 aarch64; 有 `/lib/ld-musl-*` 是 musl; MSYS 叫去用
-  install.ps1), 按 triple 选 `acdevrt-<triple>` (SHA256SUMS 里列着 `.tar.zst` 就取它, 否则 `.tar.xz`; tools 包同理); 解 `.tar.zst` 先用 `zstd` 解到临时目录再 `tar -xf`, 没有 `zstd` 时
-  要 tar 自带 libzstd (`tar --version` 里有), 都没有时在下载 acdev runtime 之前就失败并提示装 zstd; 解 `.tar.xz` 要 tar 认 xz: bsdtar (macOS) 自带, GNU tar 调 `xz`,
-  两样都没有时同样先失败并提示装 xz / xz-utils; 包里必须有普通文件 `acdev runtime`; curl / wget 下载 (`fetch` 取小文件, 不出声;
-  `download` 取 acdev 包、acdev runtime、guest 和 tools 包: stderr 是终端时 curl `--progress-bar` / GNU wget `--show-progress` (在临时目录里按文件名下, 进度条标的是文件名),
-  不是终端时 (agent、CI) 和 fetch 一样安静; 每个下完校验后一行 `<文件>: <大小>, SHA-256 matches`; 开头先说一行在做什么. 超时: curl
-  `--connect-timeout 20 --retry 2 --speed-limit 1024 --speed-time 30` (30 s 不到 1 KB/s 算卡住, 重试两次后失败), wget `-T 30`, GNU wget 再加
-  `--tries=3`; BusyBox wget 不认 `--tries` / `--show-progress`, 只用 `-q -T 30 -O`. 进度测试用 `Bun.spawn` 的 `terminal` 开伪终端), shasum / sha256sum / openssl 校验, acdev 和 acdev runtime 都下载校验完、在暂存目录里
-  拼好 (`libexec/acdev-win` 和 guest、tools 包里的程序) 才动安装目录, 失败什么都不动. 解进 `$ACDEV_INSTALL` (默认 `~/.acdev`) 的临时目录再改名成
-  `versions/<版本>`; `current` 原子换 (`mv -T` / `mv -h`, 退回 `ln -sfn`); `bin` → `current/bin` (相对链接). 换完后清旧版本: 只留这次装的和 `current` 原先指的那个, 其余 `versions/*` 删掉; 还有程序在用的 (Linux 看 `/proc/*/exe`, 再看 `ps -axo command=` 里有没有那个目录) 留着, 说一声下次再删. `install.ps1` 同理: 先把旧版本改名成 `<版本>.old-<guid>` (里面有文件被占用时改名失败, 就留着), 改名成功再删. PATH 上没有且没给 `--no-modify-path` 时按
-  `$SHELL` 往 zsh / bash (macOS 加 `.bash_profile`) / fish / `.profile` 的启动文件加一次. sh 一族的那行是
-  `case ":$PATH:" in *":$HOME/.acdev/bin:"*) ;; *) export PATH=… ;; esac`: 同时读 `.zprofile` 和 `.zshrc` (登录的交互 zsh) 或 `.profile` 和 `.bashrc`
-  的 shell 里也只加一次; 旧版装的不带判断的整行原地换成这行 (`awk` 改写, 写回原文件). 这个终端的 PATH 上没有时, 输出的最后单独一行是
-  这个终端里要敲的 `export PATH=…` (fish 是 `fish_add_path`): 装完在原来的终端里敲 `acdev` 是 command not found, 人会漏看夹在中间的提示.
-- **install.ps1** (Windows PowerShell 5.1 或 PowerShell 7.2+, 只有 x64): 出错 `throw` 不 `exit` (`irm | iex` 时 `exit` 关掉用户的终端); 参数也可走
-  `ACDEV_VERSION` / `ACDEV_NO_MODIFY_PATH`; 用系统的 `tar.exe`. 下载不用 `Invoke-WebRequest` (5.1 上它的进度条每块重画, 下载慢几倍; 关掉进度又一声不吭): `Save-Remote` 用 `System.Net.Http.HttpClient` 流式写文件, 每个异步操作按 250 ms 轮询等 (Ctrl+C 能停),
-  30 s 没数据算卡住 (`TimeoutException`), 连接失败、卡住、5xx/408/429、提前断开重试, 共 3 次, 其他 HTTP 错误直接失败 (`HTTP 404`).
-  `-Shown` 的下载 (acdev 包、acdev runtime、guest 和 tools 包) 在终端里每 200 ms 一次 `Write-Progress` (标题是文件名, 已下/总量、速度、剩余秒数), 条件是调用方的
-  `$ProgressPreference` 不是 `SilentlyContinue` (开头先记下, 再为脚本本身设成静默) 且输出没被重定向; 每个下完校验后一行
-  `acdev: <文件>: <大小>, SHA-256 matches`, 和 install.sh 一样. Linux 上的 pwsh 7.4 / 7.6 跑过下载部分 (跳过 Windows 检查); Windows PowerShell 5.1 没在真机上跑过. triple 按 `PROCESSOR_ARCHITECTURE` (WOW64 下看 `PROCESSOR_ARCHITEW6432`):
-  `x86_64-pc-windows-msvc` / `aarch64-pc-windows-msvc`, 取 `acdevrt-<triple>.tar.gz` (不用 xz: 安装器只用系统的 `tar.exe`, Windows 10 带的那个不一定认 xz), 用 `tar.exe` 解出 `acdev-win.exe`; 同样先在临时目录拼好整个版本目录 (`libexec\acdev-win.exe` 和 guest、tools 包里的程序) 再换. 同版本已在时整体改名挪开 (`<版本>.old-<guid>`, 改名失败才报「还在运行」), 装好再删,
-  删不掉留到下次 (`Remove-Item -Recurse` 遇到占用的文件连 `-ErrorAction Stop` 都不停). `current` 是 junction, 先建 `current.next` 再换. PATH 加
-  `current\bin` (`bin` 不做成链接: `acde.cmd` 的 `%~dp0..` 按字面算), 写 `HKCU\Environment` 的 `Path` (`DoNotExpandEnvironmentNames` 读、写回
-  `REG_EXPAND_SZ`, 原有的 `%…%` 不展开), 设用户级 `ACDEV_INSTALL` (顺带广播 `WM_SETTINGCHANGE`), 当前会话也加上.
+- **install.sh / install.ps1** (#27, #17 第 3 节「Install」): 只装 npm 包 `acde`, 不下载任何归档、不建 `~/.acdev`、不用 sudo、不改 shell 启动文件; 二进制由 npm 经 acde 的
+  `optionalDependencies` 装. 参数而不是环境变量: `--yes` / `-y` (PowerShell `-Yes`)、`--version X.Y.Z` (`-Version`), 别的参数退出 2. 每步一行 `acde-install: …`.
+  - 有 npm (在 PATH 上且 `npm --version` 能跑) 且 `node --version` 至少 22.3 才算有; 太旧当作没有.
+  - 没有时: `--yes` 直接装; 否则只在终端里问 `Install Node.js 22.3 or newer now? (Y/n)` (回车算是). 终端的判断是 stdout 是 tty 且能打开 `/dev/tty`, 问和读都走 `/dev/tty`:
+    `curl … | sh` 时 stdin 是管道, 照 stdin 判断就永远不问. 不在终端也没 `--yes`: 说怎么手装, 退出 1. 拒绝: `installed nothing`, 退出 1.
+  - 装 Node: macOS 有 Homebrew 用 `brew install node` (已装但旧时 `brew upgrade node`), 再把 `$(brew --prefix)/bin` 放进这次的 PATH; 没有 Homebrew 或它失败、以及
+    Linux / 其他: fnm (PATH 上有就用, 否则 `curl -fsSL https://fnm.vercel.app/install | bash -s -- --install-dir ~/.local/share/fnm --skip-shell`),
+    `fnm install --lts`、`fnm default lts-latest`, `eval "$(fnm env --shell bash)"`, 最后告诉用户新终端要加的 `eval "$(<fnm> env --use-on-cd)"`. 都不行时按 `/etc/os-release`
+    给出发行版的命令让用户自己跑 (pacman / dnf / apk / zypper; Debian/Ubuntu 指向 nodejs.org, apt 的版本常常太旧). Windows: `winget install OpenJS.NodeJS.LTS`, 装完从注册表重读
+    Machine + User 的 `Path`; 没有 winget 指向 nodejs.org 的安装包, 退出 1.
+  - `npm install -g <acde 或 acde@版本>`; 失败且输出里有 `EACCES` / `EPERM` 时不问、不用 sudo, 改成 `--prefix ~/.local` (Windows `%LOCALAPPDATA%\npm`: 规格写的是 `%LOCALAPPDATA%`,
+    放进它的 `npm` 子目录免得 npm 的文件铺在它根上); 别的失败照原样报 npm 输出的最后 20 行, 退出 1. 装完跑 `<bin>/acde --version` 确认; bin 不在用户原来的 PATH 上时说要加的那一行.
+  - 退出码: 0 装好; 1 没装 (拒绝、不在终端、某一步失败, 说是哪一步和怎么手动完成); 2 参数错.
+  - install.ps1 在 `irm | iex` 里不 `exit` (那会关掉用户的终端), 只设 `$LASTEXITCODE`; 作为文件跑 (`-File`) 时 `exit <码>`.
+  - 测试: `test/release/install.test.ts` 在临时 PATH (只有假的 node / npm / brew / fnm / curl / uname 和几样系统工具的链接) 和临时 HOME 里跑 install.sh: 问 (Bun 的 `terminal` 开伪终端,
+    `cat install.sh | sh` 模拟 `curl | sh`)、`--yes`、不在终端、Node 太旧、Homebrew、fnm、装 Node 失败、EACCES 回退、别的 npm 失败、退出码. 这台机器没有 pwsh, install.ps1 没跑过.
+  `Pkgs.scriptProblems` (dist.ts 发布前也查) 只核对两个脚本用 `npm install -g` 装、不提 `~/.acdev`、不碰 `SHA256SUMS` 和 `.tar.` 归档.
 - **launcher** (`launcher.mjs`, 只用 `node:` 模块, 类型手写在 `launcher.d.mts`; 源码一律 `import … from 'acde/launcher'`): `bin/acde-cli.js` (检出用) →
   `run`: `cliRuntime()` 跑 `cliFile()` (`dist/cli.js`, 否则 `src/cli.ts`, 这时 Node 上找 PATH 上的 bun), 环境 `cliEnv`; unix 上 SIGINT、SIGTERM、
   SIGHUP 都转给子进程 (只发给 launcher 的 SIGINT 也要停下 `acdev dev`; 终端 Ctrl+C 时子进程收到两份, `acdev dev` 合并成一次, 见 `acde-dev.md`;

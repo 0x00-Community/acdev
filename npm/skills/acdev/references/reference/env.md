@@ -5,7 +5,6 @@
 | Variable | Effect |
 | --- | --- |
 | `ACDEV_INSTALL` | Install directory, default `~/.acdev` |
-| `ACDEV_DIST` | Where the installers download acde and its runtime from, and where `acde doctor --online` looks for a newer one; default `https://dl.0x00.community/agentcomputer/acdev` |
 | `ACDEV_SDK` | The SDK directory `acde new` and `acde sdk update` copy into the project's `.acde-sdk/`; default the one that comes with acde |
 | `ACDEV_VM_DIR` | Where `acde vm` keeps the guest: images, the overlay disk, sockets, logs; default `~/.local/share/acdev/vm` |
 | `ACDEV_VM_TRANSPORT` | How `acde vm start` reaches acdevd in the guest: `vsock` (default on Linux), `tcp` (a forwarded port on 127.0.0.1, default on macOS and Windows) or `unix` (a forwarded Unix socket in the VM directory; only when set, and it needs a QEMU with `hostfwd=unix` support (merged upstream in October 2025; the first release with it is probably 10.2, not verified), libslirp 4.7.0 or newer, no Windows host, and no `-` in the socket path unless QEMU also has the June 2026 fix that splits the rule at the last dash; QEMU 8.2.2 says `Bad protocol name`) |

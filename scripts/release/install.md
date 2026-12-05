@@ -2,18 +2,18 @@
 
 You are a coding agent, and the user asked you to set up acde on this machine. acde is the command line tool for building apps and desktops for Dopame OS. Do the steps below in order and run the commands yourself. Ask the user only where a step says to. End with the report in the last step.
 
-Everything you need comes from `https://dl.0x00.community/agentcomputer/acdev/`. Do not fetch installers for acde from anywhere else.
+acde is the npm package `acde`. The install scripts at `https://dl.0x00.community/agentcomputer/acdev/` install it with npm, and Node.js first when it is missing. Do not fetch installers for acde from anywhere else.
 
-## 1. A JavaScript runtime
+## 1. Node.js
 
-acde runs on Bun 1.4 or newer, or Node.js 22.3 or newer. Check what is there:
+acde runs on Node.js 22.3 or newer (Bun 1.4 or newer also runs it). Check what is there:
 
 ```sh
-bun --version
 node --version
+npm --version
 ```
 
-If neither is new enough, ask the user whether to install Bun (https://bun.sh) or Node.js (https://nodejs.org), install the one they choose the way its site says, and check again.
+If npm is there with Node.js 22.3 or newer, go to step 2. If not, the install script in step 2 can install Node.js (Homebrew on macOS, fnm in the home directory on Linux, winget on Windows), but it asks first, and without a terminal it does not ask: ask the user whether to install Node.js, and only if they agree pass `--yes` (in PowerShell `-Yes`). If they decline, stop here and tell them to install Node.js 22.3 or newer from https://nodejs.org.
 
 ## 2. Install acde
 
@@ -29,13 +29,9 @@ Windows, in PowerShell:
 irm https://dl.0x00.community/agentcomputer/acdev/install.ps1 | iex
 ```
 
-Run the plain command unless the user asked for something else. The installers take options: a version (`sh -s -- --version X.Y.Z`; in PowerShell `ACDEV_VERSION`), leaving the shell startup files or the user `Path` alone (`sh -s -- --no-modify-path`; in PowerShell `ACDEV_NO_MODIFY_PATH=1`), and another install directory (`ACDEV_INSTALL`, both). `irm | iex` cannot pass parameters, so in PowerShell set the environment variables first, or run `& ([scriptblock]::Create((irm https://dl.0x00.community/agentcomputer/acdev/install.ps1))) -Version X.Y.Z -NoModifyPath`.
+Run the plain command unless the user asked for something else or agreed to installing Node.js in step 1. The scripts take two options: `--yes` (install Node.js without asking) and `--version X.Y.Z` (that version of acde); pass them after `sh -s --`, as in `curl -fsSL https://dl.0x00.community/agentcomputer/acdev/install.sh | sh -s -- --yes`. `irm | iex` cannot pass parameters, so in PowerShell run `& ([scriptblock]::Create((irm https://dl.0x00.community/agentcomputer/acdev/install.ps1))) -Yes -Version X.Y.Z`. With npm already there, `npm install -g acde` does the same as the script.
 
-If the user asked for npm, or the machine installs its tools with npm (a CI image, a container), run `npm install -g @dopame/acdev` instead (Node.js 22.3 or later; add `@X.Y.Z` for a version). It installs acde with the runtime for this platform, acdev-win, next to it, puts `acde` where npm puts global commands (`npm prefix -g`), and changes no shell startup file; the steps below are the same.
-
-The installer downloads the acde archive and the Dopame runtime it pairs with (the binary for this platform and its host files), checks every SHA-256, and unpacks them into `~/.acdev` (`%USERPROFILE%\.acdev` on Windows): `acde` goes into `bin`, the runtime into `libexec/acdev-win` next to it. It then adds that directory to PATH: on macOS and Linux in the startup files of every shell installed (bash, zsh, fish, sh, csh/tcsh, nushell; login shells included), on Windows in front of the user `Path`. It needs no root. On Linux it unpacks the runtime with `zstd`; if `zstd` is missing it stops before installing anything and says so: install the `zstd` package and run it again. If any download or check fails, it installs nothing and an earlier install stays as it was. Running it again upgrades an existing install, runtime included.
-
-The PATH change reaches new shells only. When the shell you are in does not have it yet, the installer's last line is the command that puts it on PATH there; run it, or call acde by its path, `~/.acdev/bin/acdev` (Windows: `%USERPROFILE%\.acdev\current\bin\acdev.cmd`).
+The script prints one line per step, each beginning `acde-install:`, and exits with code 0 when acde is installed, 1 when it is not (it says which step failed and how to finish by hand), 2 for a wrong option. It runs `npm install -g acde`; npm also installs acdev-win, the runtime, as the platform package for this machine (`@dopame/acdev-win-<platform>`). When npm's global directory is not writable it installs into `~/.local` (Windows: `%LOCALAPPDATA%\npm`) instead. It needs no root and changes no shell startup file: when acde's directory, or the Node.js it installed, is not on PATH, its last lines say which line to add. Then either add it for the user (ask first) or call acde by the path it printed for the rest of this setup.
 
 ## 3. Check that it runs
 
@@ -64,16 +60,16 @@ Most agents load new skills when a session starts. For the rest of this session,
 
 ## 5. Check the setup
 
-`acde dev` and `acde test` run apps in the Dopame runtime. The installer put the runtime that this acde pairs with in `libexec/acdev-win`, so they should work now. acde looks for the runtime in `ACDEV_RUNTIME`, then in `libexec/acdev-win` of the install; not on PATH, where `acde` is the CLI. Check everything acde needs:
+`acde dev` and `acde test` run apps in the Dopame runtime, acdev-win, which npm installed with acde as the platform package for this machine. Check everything acde needs:
 
 ```sh
 acde doctor
 ```
 
-It prints one line per check, each beginning `ok`, `warn`, `error` or `skip`, a line beginning `fix:` under each warning and error, and a last line beginning `acde doctor:`; it exits with code 1 when a check is an error. The `runtime` line names the runtime it found with its version and contract level, and the `gpu` line is the runtime drawing a test frame on this machine's GPU.
+It prints one line per check, each beginning `ok`, `warn`, `error` or `skip`, a line beginning `fix:` under each warning and error, and a last line beginning `acde doctor:`; it exits with code 1 when a check is an error. The `acdev-win` line names where the runtime came from, its version and contract level; the `acdev-vm` line is skipped unless the VM package is installed; the `gpu` line is the GPU acdev-win starts on.
 
-- An error on the `runtime` line (none found, or one that does not run) means the install did not finish: run `acde doctor --fix --yes`, which runs the installer of this version again (after an npm install: run the same `npm install -g` again), and report what it printed. Only if the installer cannot work here (no access to `https://dl.0x00.community/`, or no acdev-win build for this platform), ask the user whether to set the runtime up by hand; if they agree, follow the section "Install the runtime by hand" in the skill's `references/start/install.md` (in the directory `acde skills path` prints), and nothing else: do not build it or fetch it from anywhere else.
-- Any other error: report the line and its fix to the user. A `gpu` error means the runtime cannot draw on this machine; it is not something to work around.
+- An error on the `acdev-win` line (none found, or one that does not run) means npm did not install the platform package: run the command its `fix:` line names, and report what it printed. Do not build the runtime or fetch it from anywhere else.
+- Any other error: report the line and its fix to the user. A `gpu` error means the runtime cannot draw on this machine; it is not something to work around. A `gpu` warning about a software adapter means the preview may stay blank here: say so.
 - Warnings and skips do not stop the next step. A `PATH` warning is expected in a shell started before the install (step 2), and the `project` check is skipped because there is no project yet.
 
 ## 6. Try it
@@ -99,7 +95,7 @@ acde dev --headless
 
 Tell the user, in a few lines:
 
-- the acde version installed and where (`~/.acdev/versions/<version>`), and whether a new terminal is needed for PATH;
+- the acde version installed and where (the directory the install script named), whether it installed Node.js, and whether a new terminal or a PATH line is needed;
 - which JavaScript runtime acde will use;
 - where the skill was installed (the output of `acde skills`);
 - what `acde doctor` printed: the acdev-win it found with its version and contract level, the `gpu` line, and every warning and error;

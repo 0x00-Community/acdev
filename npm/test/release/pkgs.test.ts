@@ -7,12 +7,14 @@ const ROOT = join(import.meta.dir, '../..')
 const read = (file: string) => readFileSync(join(ROOT, file), 'utf8')
 const INSTALLERS = '../scripts/release'
 
-describe('the download address', () => {
-  test('the install scripts default to Pkgs.ACDEV', () => {
-    expect(Pkgs.scriptProblems(read(`${INSTALLERS}/install.sh`), read(`${INSTALLERS}/install.ps1`))).toEqual([])
-    expect(Pkgs.scriptProblems(read(`${INSTALLERS}/install.sh`).replaceAll(Pkgs.BASE, 'https://elsewhere'), read(`${INSTALLERS}/install.ps1`)))
+describe('the install scripts', () => {
+  test('the install scripts only install the npm package acde', () => {
+    const [sh, ps1] = [read(`${INSTALLERS}/install.sh`), read(`${INSTALLERS}/install.ps1`)]
+    expect(Pkgs.scriptProblems(sh, ps1)).toEqual([])
+    expect(Pkgs.scriptProblems(`${sh}\nmkdir -p "$HOME/.acdev"\n`, ps1.replaceAll('install -g', 'ci')))
       .toEqual([
-        `install.sh: the default download address is not ACDEV_DIST=\${ACDEV_DIST:-${Pkgs.ACDEV}}`,
+        'install.sh: names an ~/.acdev install (.acdev); the installers only install the npm package acde',
+        'install.ps1: does not install acde with npm install -g',
       ])
   })
 

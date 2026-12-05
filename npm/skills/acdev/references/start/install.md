@@ -1,6 +1,6 @@
 # Install
 
-The installer sets up acde (the CLI, the project templates, and the SDK) together with the runtime it pairs with, which runs your apps. The installer needs no npm and no root. See [The runtime](#the-runtime).
+acde is the npm package `acde`. Installing it also installs acdev-win, the runtime that runs your apps, as the npm platform package for your machine. The install scripts below do only that: they run `npm install -g acde`, and install Node.js first if it is missing. They download no other files, need no root, and change no shell startup file. See [The runtime](#the-runtime).
 
 ## With a coding agent
 
@@ -10,28 +10,31 @@ Give your agent this prompt:
 Read https://dl.0x00.community/agentcomputer/acdev/install.md and follow it to set up acde on this machine.
 ```
 
-The page it reads tells it to check for Bun or Node.js, run the installer below, install the acdev skill for itself, and report what is ready. See [Coding agents](../guide/agents.md).
+The page it reads tells it to run the install script below, install the acdev skill for itself, and report what is ready. See [Coding agents](../guide/agents.md).
 
 ## Requirements
 
-acde runs on a JavaScript runtime you already have. Either one works:
-
-- [Bun](https://bun.sh) 1.4 or later
-- [Node.js](https://nodejs.org) 22.3 or later
-
-If you have both, acde uses Bun. The install script doesn't install either of them for you.
-
-`acde test` (end-to-end tests) runs on Bun only. With only Node.js, every other command works.
+acde runs on [Node.js](https://nodejs.org) 22.3 or later, which brings npm. [Bun](https://bun.sh) 1.4 or later runs it too; if you have both, acde uses Bun. `acde test` (end-to-end tests) runs on Bun only. With only Node.js, every other command works.
 
 ## Supported platforms
 
-| System | CPU |
-| --- | --- |
-| macOS | Apple silicon (arm64), Intel (x86_64) |
-| Linux | x86_64 |
-| Windows | x64 |
+| System | CPU | Platform package |
+| --- | --- | --- |
+| macOS | Apple silicon (arm64), Intel (x86_64) | `@dopame/acdev-win-darwin-arm64`, `@dopame/acdev-win-darwin-x64` |
+| Linux | x86_64, arm64 | `@dopame/acdev-win-linux-x64`, `@dopame/acdev-win-linux-arm64` |
+| Windows | x64 | `@dopame/acdev-win-win32-x64` |
 
-acde itself is JavaScript; these are the platforms the runtime is built for (`aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`), and the installer stops with this list on any other. The Windows installer is x64 only. What the runtime can do differs somewhat between them; see [Platform support](../reference/platforms.md).
+acde itself is JavaScript and installs anywhere Node.js runs; acdev-win is built for these platforms, and npm installs only the package for yours. What the runtime can do differs somewhat between them; see [Platform support](../reference/platforms.md).
+
+## With npm
+
+With Node.js 22.3 or later:
+
+```sh
+npm install -g acde
+```
+
+`npm install -g acde@X.Y.Z` installs a specific version; running it again upgrades acde and acdev-win together. acde is wherever npm puts global commands (`npm prefix -g`). In a project you can also add it as a dev dependency (`npm install -D acde`) and run it as `npx acde`.
 
 ## macOS / Linux
 
@@ -39,15 +42,25 @@ acde itself is JavaScript; these are the platforms the runtime is built for (`aa
 curl -fsSL https://dl.0x00.community/agentcomputer/acdev/install.sh | sh
 ```
 
-This installs into `~/.acdev` (change it with `ACDEV_INSTALL`) and adds `~/.acdev/bin` to PATH in the startup files of every shell on the machine, once each, and lists them: `~/.profile` (sh, dash, ksh and login shells), `~/.bashrc` and an existing `~/.bash_profile` or `~/.bash_login` (bash), `~/.zshrc` and `~/.zprofile` (zsh), `~/.config/fish/conf.d/acdev.fish` (fish), `~/.cshrc` and an existing `~/.tcshrc` (csh, tcsh), and nushell's `env.nu`. In the sh-family files the line adds `~/.acdev/bin` only when PATH doesn't have it yet, so a shell that reads several of them (a login zsh reads `.zprofile` and `.zshrc`) has it once; an unguarded line from an earlier install is replaced in place. Before each download it prints the file's name and size; in a terminal it shows a progress bar; after each one, and also when its output is captured (a coding agent, CI), it prints the file's size and that its SHA-256 matches. A download that stalls (under 1 KB/s for 30 seconds) is retried twice, then the installer stops and installs nothing.
+The script:
 
-To leave your startup files alone:
+1. checks for npm with Node.js 22.3 or later;
+2. if there is none, asks `Install Node.js 22.3 or newer now? (Y/n)` (on the terminal, also under `curl | sh`) and installs it: on macOS with Homebrew (`brew install node`; it does not install Homebrew), else, and when that fails, the Node.js LTS with [fnm](https://github.com/Schniz/fnm) in `~/.local/share/fnm`. On Linux it never uses sudo; when fnm cannot be installed it prints your distribution's command for you to run;
+3. runs `npm install -g acde`. If npm's global directory is not writable (EACCES or EPERM, for example a system npm under `/usr`), it installs into `~/.local` instead (`npm install -g --prefix ~/.local acde`), without asking; any other npm error is shown as it is;
+4. runs `acde --version` to check, and says which line to add to your shell's startup file when acde's directory (or fnm's Node.js) is not on PATH yet.
+
+Each step prints one line beginning `acde-install:`. Without a terminal (a coding agent, CI) it asks nothing: with no Node.js it says what to install and exits with code 1, unless given `--yes`. Options, after `sh -s --`:
+
+| Option | What it does |
+| --- | --- |
+| `-y`, `--yes` | Install Node.js without asking when it is missing |
+| `--version X.Y.Z` | Install that version of acde instead of the latest |
 
 ```sh
-curl -fsSL https://dl.0x00.community/agentcomputer/acdev/install.sh | sh -s -- --no-modify-path
+curl -fsSL https://dl.0x00.community/agentcomputer/acdev/install.sh | sh -s -- --yes --version X.Y.Z
 ```
 
-To install a specific version: `sh -s -- --version X.Y.Z`.
+Exit codes: 0 installed; 1 nothing or not everything was installed (Node.js missing and not installed, a step failed); 2 a wrong option.
 
 ## Windows
 
@@ -57,46 +70,17 @@ In PowerShell:
 irm https://dl.0x00.community/agentcomputer/acdev/install.ps1 | iex
 ```
 
-This installs into `%USERPROFILE%\.acdev` and adds it to your user `Path`. Like the macOS / Linux installer, it shows each download's progress (size, speed, time left) in a terminal, prints the size and SHA-256 check of each file, and gives up on a download that receives nothing for 30 seconds after three tries. If you turned progress off (`$ProgressPreference = 'SilentlyContinue'`), it stays off.
+It does the same as the macOS / Linux script: Node.js with winget (`winget install OpenJS.NodeJS.LTS`; without winget it points at the installer on nodejs.org), then `npm install -g acde`, into `%LOCALAPPDATA%\npm` when npm's global directory is not writable. `irm | iex` cannot pass parameters; to pass `-Yes` or `-Version`, run it as a script block:
+
+```powershell
+& ([scriptblock]::Create((irm https://dl.0x00.community/agentcomputer/acdev/install.ps1))) -Yes -Version X.Y.Z
+```
 
 In the classic Windows console (powershell.exe or cmd.exe started on their own), the boxes and frames that `acde new` and other prompts draw use ASCII characters (`+`, `-`, `|`); Windows Terminal and the VS Code terminal show line-drawing ones. Both work the same; Windows Terminal is recommended.
 
-`irm | iex` cannot pass parameters. Set environment variables before it, or run the script as a script block to pass its parameters `-Version` and `-NoModifyPath`:
-
-```powershell
-$env:ACDEV_VERSION = 'X.Y.Z'; $env:ACDEV_NO_MODIFY_PATH = '1'
-irm https://dl.0x00.community/agentcomputer/acdev/install.ps1 | iex
-
-& ([scriptblock]::Create((irm https://dl.0x00.community/agentcomputer/acdev/install.ps1))) -Version X.Y.Z -NoModifyPath
-```
-
-## With npm
-
-Where tools are installed with npm (a CI image, a container, a machine set up by a script that already uses npm), install acde from the npm registry instead of running the installer:
-
-```sh
-npm install -g @dopame/acdev
-```
-
-This needs Node.js 22.3 or later: the `acde` command npm puts on PATH starts with Node.js. It installs `@dopame/acdev` and, through it, the package for this platform (`@dopame/acdev-linux-x64`, `@dopame/acdev-darwin-arm64`, `@dopame/acdev-darwin-x64` or `@dopame/acdev-win32-x64`), which holds acde and the runtime binary laid out as the installer lays them out, so acde finds the runtime next to it and `acde doctor` checks it the same way. The platforms are the ones above; npm skips the packages of the others. The versions are those of the installer's releases: `npm install -g @dopame/acdev@X.Y.Z` installs that one, and running the command again upgrades acde and the runtime together. No shell startup file is changed; acde is wherever npm puts global commands (`npm prefix -g`). To remove it: `npm uninstall -g @dopame/acdev`.
-
-The installer below is still the way for a machine without npm, and the one the rest of these pages assume (`~/.acdev`, the PATH lines, the upgrade notes).
-
-## Installer options
-
-Both installers take the same options, each in its own form:
-
-| Option | `install.sh` | `install.ps1` |
-| --- | --- | --- |
-| Install a specific version (and its runtime) | `--version X.Y.Z` | `-Version X.Y.Z` or `ACDEV_VERSION` |
-| Leave startup files / the user `Path` alone | `--no-modify-path` | `-NoModifyPath` or `ACDEV_NO_MODIFY_PATH` set to any value |
-| Install somewhere else than `~/.acdev` | `ACDEV_INSTALL` | `ACDEV_INSTALL` |
-
-In PowerShell, environment variables set this way stay set in that terminal; remove them afterwards (`Remove-Item Env:ACDEV_VERSION`) if a later install should take the defaults.
-
 ## Verify
 
-> **Open a new terminal first.** The installer changes `PATH` only for terminals opened after it, so in the terminal you installed from, `acde` is `command not found`. To use that terminal anyway, run the last line the installer printed (`export PATH=…`, or `$env:Path = …` in PowerShell).
+> **Open a new terminal first** when the script installed Node.js or said to add a line to your startup file: until then, `acde` may be `command not found` in the terminal you installed from.
 
 In the new terminal, run:
 
@@ -141,11 +125,11 @@ Your app is in the desktop's app list; open it from there. The desktop's assista
 
 ## Upgrade and uninstall
 
-To upgrade, run the install command again; it upgrades the runtime too. Each version is installed in `~/.acdev/versions/<version>`, with its runtime in its `libexec`, and `~/.acdev/current` points to the one in use. The installer keeps the version it installs and the one it replaces, and removes older ones (about 100 MB each); a version a running program still uses (an `acde dev` started from it) stays until the next install.
+To upgrade, run `npm install -g acde` (or the install command) again; it upgrades acdev-win too, since the platform package has acde's version. `acde doctor --online` says when a newer acde is out.
 
-`acde uninstall` removes installed apps and desktops, not acde itself (see [Local install](../guide/install.md#uninstall)). To uninstall acde, run `acde skills remove` if you installed the skill, delete `~/.acdev`, and remove the `# acde` lines the installer added to your shells' startup files (it listed them); on Windows remove `%USERPROFILE%\.acdev\current\bin` from your user `Path` and the user variable `ACDEV_INSTALL`.
+`acde uninstall` removes installed apps and desktops, not acde itself (see [Local install](../guide/install.md#uninstall)). To uninstall acde, run `acde skills remove` if you installed the skill, then `npm uninstall -g acde` (add `--prefix ~/.local` if the install script put it there), and remove a PATH line you added for it.
 
-acde and the runtime keep data outside the install directory. Delete these too to remove everything; otherwise a later install finds the old apps, desktops and their data again. The same paths are used on macOS; on Windows, without `XDG_*` variables, they are under `%USERPROFILE%` with the same names (`%USERPROFILE%\.local\share\acde` and so on):
+acde and the runtime keep data outside the npm package. Delete these too to remove everything; otherwise a later install finds the old apps, desktops and their data again. The same paths are used on macOS; on Windows, without `XDG_*` variables, they are under `%USERPROFILE%` with the same names (`%USERPROFILE%\.local\share\acde` and so on):
 
 | Directory | What is in it |
 | --- | --- |
@@ -155,5 +139,3 @@ acde and the runtime keep data outside the install directory. Delete these too t
 | `$XDG_CONFIG_HOME/acde-mimeapps.list` and `$XDG_CONFIG_HOME/acde-extensions.list` (`~/.config/…`) | The default app chosen for a file type or extension |
 | `$XDG_CACHE_HOME/acde` (`~/.cache/acde`) | Caches (only when `XDG_RUNTIME_DIR` is not set) |
 | `acde/devtools` under `~/Library/Caches` (macOS), `%LOCALAPPDATA%` (Windows) or `$XDG_CACHE_HOME` (`~/.cache`, Linux) | The browser profile that `acde devtools` and F12 open DevTools in |
-
-On Windows, reinstalling the same version while `acde dev` runs moves the files in use aside (`versions/<version>.old-…`); the installer says so, and removes them the next time it runs.

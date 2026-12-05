@@ -35,7 +35,7 @@ Framework templates run the latest version of the framework's scaffolding tool t
 
 ## Run
 
-`acde dev` runs your app in the runtime, which the installer set up next to acde. `acde doctor` checks that it is there and works on this machine; see [The runtime](install.md#the-runtime).
+`acde dev` runs your app in the runtime, acdev-win, which npm installed together with acde. `acde doctor` checks that it is there and works on this machine; see [The runtime](install.md#the-runtime).
 
 ```sh
 cd my-app

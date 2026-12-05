@@ -1,447 +1,262 @@
 #!/bin/sh
-set -eu
+set -u
 
-ACDEV_DIST=${ACDEV_DIST:-https://dl.0x00.community/agentcomputer/acdev}
-ACDEV_DIST=${ACDEV_DIST%/}
+NODE_MAJOR=22
+NODE_MINOR=3
+FNM_INSTALLER=https://fnm.vercel.app/install
 
 say() {
-  printf 'acdev-install: %s\n' "$*"
+  printf 'acde-install: %s\n' "$*"
 }
 
 die() {
-  printf 'acdev-install: %s\n' "$*" >&2
+  printf 'acde-install: %s\n' "$*" >&2
   exit 1
 }
 
-in_use() {
-  for exe in /proc/[0-9]*/exe; do
-    target=$(readlink "$exe" 2>/dev/null) || continue
-    case $target in "$1"/*) return 0 ;; esac
-  done
-  commands=$(ps -axo command= 2>/dev/null) || return 1
-  printf '%s\n' "$commands" | grep -F "$1/" >/dev/null
-}
-
-prune() {
-  for dir in "$1"/versions/*; do
-    [ -d "$dir" ] && [ ! -h "$dir" ] || continue
-    name=${dir##*/}
-    if [ "$name" = "$2" ] || [ "$name" = "$3" ]; then
-      continue
-    fi
-    if in_use "$dir"; then
-      say "kept acdev $name ($dir): a program in it is still running; the next install removes it"
-    elif rm -rf "$dir"; then
-      say "removed acdev $name ($dir)"
-    fi
-  done
-}
-
 usage() {
-  cat <<EOF
-usage: curl -fsSL $ACDEV_DIST/install.sh | sh
-       curl -fsSL $ACDEV_DIST/install.sh | sh -s -- [--version X.Y.Z] [--no-modify-path]
-       sh install.sh [--version X.Y.Z] [--no-modify-path]
+  cat <<'EOF'
+usage: curl -fsSL https://dl.0x00.community/agentcomputer/acdev/install.sh | sh
+       curl -fsSL https://dl.0x00.community/agentcomputer/acdev/install.sh | sh -s -- [--yes] [--version X.Y.Z]
+       sh install.sh [--yes] [--version X.Y.Z]
 
-Installs acdev (the developer CLI and its SDK) and the debug runtime released with it
-(acdev runtime) into \$ACDEV_INSTALL (default ~/.acdev) and puts \$ACDEV_INSTALL/bin on
-PATH. No root needed. Every download is checked against its SHA256SUMS; if any part
-fails, nothing is installed and an earlier install stays as it was.
-  --version X.Y.Z    that version of acdev (and its acdev runtime) instead of the latest
-  --no-modify-path   do not touch any shell startup file
-  ACDEV_DIST          where to download acdev from (now $ACDEV_DIST)
+Installs acde, the command line for Dopame apps, with npm (npm install -g acde). npm brings
+the acdev-win binary for this machine with it. Without Node.js 22.3 or newer it offers to
+install Node.js first: with Homebrew on macOS, else with fnm in your home directory. It never
+uses sudo and changes no shell startup file. When npm's global directory is not writable it
+installs into ~/.local instead.
+  -y, --yes          install Node.js without asking when it is missing
+  --version X.Y.Z    install that version of acde instead of the latest
 EOF
 }
 
+usage_error() {
+  printf 'acde-install: %s\n' "$*" >&2
+  printf 'acde-install: sh install.sh --help lists the options\n' >&2
+  exit 2
+}
+
+terminal() {
+  [ -t 1 ] && { : </dev/tty; } 2>/dev/null
+}
+
+ask() {
+  printf '%s (Y/n) ' "$1" >/dev/tty
+  read -r answer </dev/tty || return 1
+  case $answer in
+    '' | y | Y | yes | Yes | YES) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+node_version() {
+  command -v npm >/dev/null 2>&1 || return 1
+  command -v node >/dev/null 2>&1 || return 1
+  npm --version >/dev/null 2>&1 || return 1
+  node --version 2>/dev/null
+}
+
+new_enough() {
+  version=${1#v}
+  major=${version%%.*}
+  rest=${version#*.}
+  minor=${rest%%.*}
+  case $major$minor in '' | *[!0-9]*) return 1 ;; esac
+  [ "$major" -gt "$NODE_MAJOR" ] || { [ "$major" -eq "$NODE_MAJOR" ] && [ "$minor" -ge "$NODE_MINOR" ]; }
+}
+
+by_hand() {
+  case $(uname -s) in
+    Darwin) how='brew install node, or the installer from https://nodejs.org' ;;
+    Linux) how=$(distro_command) ;;
+    *) how='the installer from https://nodejs.org' ;;
+  esac
+  printf 'acde-install: install Node.js %s.%s or newer (%s), then run this again, or run npm install -g %s\n' \
+    "$NODE_MAJOR" "$NODE_MINOR" "$how" "$spec" >&2
+}
+
+distro_command() {
+  id=
+  like=
+  if [ -r /etc/os-release ]; then
+    id=$(sed -n 's/^ID=//p' /etc/os-release | tr -d '"')
+    like=$(sed -n 's/^ID_LIKE=//p' /etc/os-release | tr -d '"')
+  fi
+  case " $id $like " in
+    *' arch '*) printf 'sudo pacman -S nodejs npm' ;;
+    *' fedora '* | *' rhel '*) printf 'sudo dnf install nodejs npm' ;;
+    *' debian '* | *' ubuntu '*) printf 'Node.js 22 from https://nodejs.org/en/download (the apt package may be older)' ;;
+    *' alpine '*) printf 'sudo apk add nodejs npm' ;;
+    *' opensuse'* | *' suse '*) printf 'sudo zypper install nodejs npm' ;;
+    *) printf "your distribution's nodejs and npm packages, or the binaries from https://nodejs.org" ;;
+  esac
+}
+
+with_brew() {
+  say "installing Node.js with Homebrew (brew install node)"
+  if brew list --versions node >/dev/null 2>&1; then
+    brew upgrade node || return 1
+  else
+    brew install node || return 1
+  fi
+  PATH="$(brew --prefix)/bin:$PATH"
+  export PATH
+}
+
+with_fnm() {
+  fnm=$(command -v fnm 2>/dev/null) || fnm=
+  if [ -z "$fnm" ]; then
+    dir="$HOME/.local/share/fnm"
+    command -v curl >/dev/null 2>&1 || { say "fnm needs curl to install, and there is no curl"; return 1; }
+    command -v bash >/dev/null 2>&1 || { say "fnm's installer needs bash, and there is no bash"; return 1; }
+    say "installing fnm, a Node.js version manager, into $dir"
+    curl -fsSL "$FNM_INSTALLER" | bash -s -- --install-dir "$dir" --skip-shell || return 1
+    fnm="$dir/fnm"
+    [ -x "$fnm" ] || { say "fnm's installer did not put fnm in $dir"; return 1; }
+  fi
+  say "installing the Node.js LTS with fnm ($fnm install --lts)"
+  "$fnm" install --lts || return 1
+  "$fnm" default lts-latest || return 1
+  env=$("$fnm" env --shell bash) || return 1
+  eval "$env"
+  node_line="eval \"\$($fnm env --use-on-cd)\""
+}
+
+install_node() {
+  case $(uname -s) in
+    Darwin)
+      if command -v brew >/dev/null 2>&1; then
+        with_brew && return 0
+        say "Homebrew could not install Node.js; trying fnm"
+      else
+        say "there is no Homebrew here (it is not installed for you); using fnm"
+      fi
+      with_fnm ;;
+    Linux | FreeBSD)
+      with_fnm ;;
+    MINGW* | MSYS* | CYGWIN*)
+      say "on Windows, run the PowerShell installer: irm https://dl.0x00.community/agentcomputer/acdev/install.ps1 | iex"
+      return 1 ;;
+    *)
+      with_fnm ;;
+  esac
+}
+
+denied() {
+  grep -E 'EACCES|EPERM' "$1" >/dev/null 2>&1
+}
+
+npm_install() {
+  log=$1
+  shift
+  npm install -g "$@" "$spec" >"$log" 2>&1
+}
+
+tail_of() {
+  tail -n 20 "$1" | sed 's/^/  /' >&2
+}
+
+on_path() {
+  case ":$original_path:" in
+    *":$1:"*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 main() {
+  yes=0
   version=
-  modify_path=1
   while [ $# -gt 0 ]; do
     case $1 in
+      -y | --yes) yes=1 ;;
       --version)
-        [ $# -ge 2 ] || die "--version needs a value, like --version 0.0.3"
+        [ $# -ge 2 ] || usage_error "--version needs a version, such as 1.3.0"
         version=$2
-        shift 2
-        ;;
-      --version=*)
-        version=${1#--version=}
-        shift
-        ;;
-      --no-modify-path)
-        modify_path=0
-        shift
-        ;;
+        shift ;;
+      --version=*) version=${1#--version=} ;;
       -h | --help)
         usage
-        exit 0
-        ;;
-      *)
-        usage >&2
-        die "unknown argument: $1"
-        ;;
+        exit 0 ;;
+      *) usage_error "unknown argument $1" ;;
     esac
+    shift
   done
+  if [ -n "$version" ]; then
+    printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$' ||
+      usage_error "--version $version: not a version such as 1.3.0"
+    spec="acde@$version"
+  else
+    spec=acde
+  fi
+  original_path=$PATH
+  node_line=
 
-  [ -n "${HOME:-}" ] || die "HOME is not set"
-
-  os=$(uname -s)
-  case $os in
-    MINGW* | MSYS* | CYGWIN*) die "this is Windows: in PowerShell run  irm $ACDEV_DIST/install.ps1 | iex" ;;
-  esac
-  arch=$(uname -m)
-  case $arch in
-    x86_64 | amd64) cpu=x86_64 ;;
-    aarch64 | arm64) cpu=aarch64 ;;
-    *) cpu=$arch ;;
-  esac
-  case $os in
-    Darwin)
-      if [ "$cpu" = x86_64 ] && [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || echo 0)" = 1 ]; then
-        cpu=aarch64
+  if found=$(node_version) && new_enough "$found"; then
+    say "using Node.js $found and npm $(npm --version)"
+  else
+    if [ -n "${found:-}" ]; then
+      why="Node.js $found is older than $NODE_MAJOR.$NODE_MINOR"
+    else
+      why="npm (Node.js) is not installed"
+    fi
+    if [ "$yes" = 1 ]; then
+      say "$why; installing it (--yes)"
+    elif terminal; then
+      if ! ask "$why. Install Node.js $NODE_MAJOR.$NODE_MINOR or newer now?"; then
+        say "installed nothing"
+        by_hand
+        exit 1
       fi
-      triple=$cpu-apple-darwin
-      ;;
-    Linux)
-      libc=gnu
-      if ls /lib/ld-musl-* >/dev/null 2>&1; then
-        libc=musl
-      fi
-      triple=$cpu-unknown-linux-$libc
-      ;;
-    *) triple=$cpu-$(printf '%s' "$os" | tr '[:upper:]' '[:lower:]') ;;
-  esac
-
-  shows=0
-  if [ -t 2 ]; then
-    shows=1
+    else
+      printf 'acde-install: %s, and this is not a terminal to ask in: pass --yes to install Node.js without asking\n' "$why" >&2
+      by_hand
+      exit 1
+    fi
+    if ! install_node; then
+      printf 'acde-install: installing Node.js failed\n' >&2
+      by_hand
+      exit 1
+    fi
+    if ! found=$(node_version) || ! new_enough "$found"; then
+      printf 'acde-install: installing Node.js did not give a working npm with Node.js %s.%s or newer\n' "$NODE_MAJOR" "$NODE_MINOR" >&2
+      by_hand
+      exit 1
+    fi
+    say "installed Node.js $found; new terminals find it, this one may not"
   fi
-  if command -v curl >/dev/null 2>&1; then
-    fetch() {
-      curl -fsSL --connect-timeout 20 --retry 2 --speed-limit 1024 --speed-time 30 "$1" -o "$2"
-    }
-    size_of() {
-      curl -fsSIL "$1" 2>/dev/null | tr -d '\r' | awk 'tolower($1) == "content-length:" { n = $2 } END { print n }'
-    }
-    if [ "$shows" = 1 ]; then
-      pull() {
-        curl -fSL --progress-bar --connect-timeout 20 --retry 2 --speed-limit 1024 --speed-time 30 "$1" -o "$2"
-      }
-    else
-      pull() {
-        fetch "$1" "$2"
-      }
+
+  log=$(mktemp "${TMPDIR:-/tmp}/acde-install.XXXXXX") || die "could not make a temporary file"
+  trap 'rm -f "$log"' EXIT
+  say "installing acde (npm install -g $spec)"
+  if npm_install "$log"; then
+    bin="$(npm prefix -g)/bin"
+  elif denied "$log"; then
+    prefix="$HOME/.local"
+    say "npm's global directory ($(npm prefix -g 2>/dev/null)) is not writable; installing into $prefix instead (npm install -g --prefix $prefix $spec)"
+    if ! npm_install "$log" --prefix "$prefix"; then
+      printf 'acde-install: installing acde into %s failed:\n' "$prefix" >&2
+      tail_of "$log"
+      die "finish by hand: npm install -g --prefix $prefix $spec"
     fi
-  elif command -v wget >/dev/null 2>&1; then
-    gnu_wget=0
-    if wget --help 2>&1 | grep -q -- --show-progress; then
-      gnu_wget=1
-    fi
-    if [ "$gnu_wget" = 1 ]; then
-      fetch() {
-        wget -q -T 30 --tries=3 -O "$2" "$1"
-      }
-    else
-      fetch() {
-        wget -q -T 30 -O "$2" "$1"
-      }
-    fi
-    size_of() {
-      wget --spider -S "$1" 2>&1 | tr -d '\r' | awk 'tolower($1) == "content-length:" { n = $2 } END { print n }'
-    }
-    if [ "$shows" = 1 ] && [ "$gnu_wget" = 1 ]; then
-      pull() {
-        (cd "$(dirname "$2")" && wget -q --show-progress --progress=bar:force -T 30 --tries=3 -O "$(basename "$2")" "$1")
-      }
-    else
-      pull() {
-        fetch "$1" "$2"
-      }
-    fi
+    bin="$prefix/bin"
   else
-    die "needs curl or wget to download acdev"
+    printf 'acde-install: installing acde failed:\n' >&2
+    tail_of "$log"
+    die "finish by hand: npm install -g $spec"
   fi
 
-  human() {
-    awk -v b="$1" 'BEGIN { if (b >= 1048576) printf "%.1f MB", b / 1048576; else printf "%d KB", (b + 1023) / 1024 }'
-  }
-
-  size() {
-    human "$(wc -c <"$1" | tr -d ' ')"
-  }
-
-  download() {
-    bytes=$(size_of "$1")
-    case $bytes in
-      '' | *[!0-9]*) say "downloading $3" ;;
-      *) say "downloading $3 ($(human "$bytes"))" ;;
-    esac
-    pull "$1" "$2"
-  }
-
-  if command -v shasum >/dev/null 2>&1; then
-    sha256() {
-      shasum -a 256 "$1" | cut -d ' ' -f 1
-    }
-  elif command -v sha256sum >/dev/null 2>&1; then
-    sha256() {
-      sha256sum "$1" | cut -d ' ' -f 1
-    }
-  elif command -v openssl >/dev/null 2>&1; then
-    sha256() {
-      openssl dgst -sha256 -r "$1" | cut -d ' ' -f 1
-    }
-  else
-    die "needs shasum, sha256sum or openssl to verify the download"
+  if ! said=$("$bin/acde" --version 2>&1); then
+    printf 'acde-install: acde was installed, but %s/acde --version failed:\n' "$bin" >&2
+    printf '%s\n' "$said" | tail -n 20 | sed 's/^/  /' >&2
+    exit 1
   fi
-
-  tmp=$(mktemp -d 2>/dev/null || mktemp -d -t acdev-install)
-  trap 'rm -rf "$tmp"' EXIT
-  trap 'exit 130' INT TERM HUP
-
-  if [ -z "$version" ]; then
-    say "looking up the latest acdev at $ACDEV_DIST"
-    fetch "$ACDEV_DIST/latest" "$tmp/latest" || die "could not download $ACDEV_DIST/latest (is ACDEV_DIST right?)"
-    version=$(tr -d ' \t\r\n' <"$tmp/latest")
+  say "installed acde $(printf '%s\n' "$said" | head -n 1) in $bin"
+  if [ -n "$node_line" ]; then
+    say "to use Node.js and acde in new terminals, add this line to your shell's startup file: $node_line"
+  elif ! on_path "$bin"; then
+    say "$bin is not on PATH; add this line to your shell's startup file: export PATH=\"$bin:\$PATH\""
   fi
-  case $version in
-    '' | *[!0-9A-Za-z.-]*) die "not a version: '$version'" ;;
-  esac
-
-  listed() {
-    awk -v f="$2" '$2 == f || $2 == "*" f { print $1 }' "$1"
-  }
-
-  verify() {
-    expected=$(listed "$1" "$2")
-    [ -n "$expected" ] || die "$2 is not in its SHA256SUMS"
-    actual=$(sha256 "$3")
-    [ "$actual" = "$expected" ] ||
-      die "$2 does not match its checksum (expected $expected, got $actual); not installing it"
-  }
-
-  got() {
-    verify "$1" "$2" "$3"
-    say "$2: $(size "$3"), SHA-256 matches"
-  }
-
-  untar() {
-    case $1 in
-      *.tar.zst)
-        if command -v zstd >/dev/null 2>&1; then
-          zstd -dcq "$1" >"$1.tar" && tar -xf "$1.tar" -C "$2" && rm -f "$1.tar"
-        else
-          tar -xf "$1" -C "$2"
-        fi
-        ;;
-      *.tar.xz) tar -xJf "$1" -C "$2" ;;
-      *) tar -xzf "$1" -C "$2" ;;
-    esac
-  }
-
-  file=acdev-$version.tar.gz
-  say "installing acdev $version"
-  fetch "$ACDEV_DIST/$version/SHA256SUMS" "$tmp/SHA256SUMS" ||
-    die "could not download $ACDEV_DIST/$version/SHA256SUMS (is there an acdev $version?)"
-  [ -n "$(listed "$tmp/SHA256SUMS" "$file")" ] || die "acdev $version is not in its SHA256SUMS ($file)"
-  download "$ACDEV_DIST/$version/$file" "$tmp/$file" "$file" || die "could not download $ACDEV_DIST/$version/$file"
-  got "$tmp/SHA256SUMS" "$file" "$tmp/$file"
-  binary=acdevrt-$triple
-  if [ -n "$(listed "$tmp/SHA256SUMS" "$binary.tar.zst")" ]; then
-    binary=$binary.tar.zst
-    command -v zstd >/dev/null 2>&1 || tar --version 2>/dev/null | grep -q libzstd ||
-      die "needs zstd to unpack $binary: install the zstd package and run this again"
-  elif [ -n "$(listed "$tmp/SHA256SUMS" "$binary.tar.xz")" ]; then
-    binary=$binary.tar.xz
-    tar --version 2>/dev/null | grep -q bsdtar || command -v xz >/dev/null 2>&1 ||
-      die "needs xz to unpack $binary: install the xz (or xz-utils) package and run this again"
-  elif [ -n "$(listed "$tmp/SHA256SUMS" "acdert-version")" ]; then
-    die "acdev $version comes from before acdev and its runtime were released together: leave out --version for the latest"
-  else
-    supported=$(awk '{ f = $2; sub(/^\*/, "", f); if (f ~ /^acdevrt-/) {
-      sub(/^acdevrt-/, "", f); sub(/\.tar\.(gz|xz|zst)$/, "", f); print f } }' "$tmp/SHA256SUMS" |
-      sort -u | tr '\n' ' ')
-    die "acdev $version has no acdev runtime for this platform ($triple); it is built for: ${supported% }"
-  fi
-  say "getting acdev runtime $version for $triple"
-  download "$ACDEV_DIST/$version/$binary" "$tmp/$binary" "$binary" || die "could not download $ACDEV_DIST/$version/$binary"
-  got "$tmp/SHA256SUMS" "$binary" "$tmp/$binary"
-  extras=
-  for extra in "acdev-guest-$version.tar.gz" "acdevtools-$triple.tar.zst" "acdevtools-$triple.tar.xz" "acde-host-$version.tar.gz"; do
-    [ -n "$(listed "$tmp/SHA256SUMS" "$extra")" ] || continue
-    download "$ACDEV_DIST/$version/$extra" "$tmp/$extra" "$extra" || die "could not download $ACDEV_DIST/$version/$extra"
-    got "$tmp/SHA256SUMS" "$extra" "$tmp/$extra"
-    extras="$extras $extra"
-  done
-
-  root=${ACDEV_INSTALL:-$HOME/.acdev}
-  mkdir -p "$root/versions" || die "cannot create $root/versions"
-  case $root in
-    /*) ;;
-    *) root=$(pwd)/$root ;;
-  esac
-  say "unpacking into $root/versions/$version"
-  stage=$(mktemp -d "$root/versions/.stage.XXXXXX")
-  trap 'rm -rf "$tmp" "$stage"' EXIT
-  tar -xzf "$tmp/$file" -C "$stage" || die "could not unpack $file"
-  unpacked=$stage/acdev-$version
-  [ -x "$unpacked/bin/acdev" ] || die "$file does not hold bin/acdev"
-  mkdir "$stage/runtime" && untar "$tmp/$binary" "$stage/runtime" || die "could not unpack $binary"
-  [ -f "$stage/runtime/acdev-win" ] && [ ! -h "$stage/runtime/acdev-win" ] || die "$binary does not hold the runtime acdev-win"
-  mkdir -p "$unpacked/libexec" && mv "$stage/runtime/acdev-win" "$unpacked/libexec/acdev-win" && chmod 755 "$unpacked/libexec/acdev-win" ||
-    die "could not place acdev runtime"
-  for extra in $extras; do
-    rm -rf "$stage/extra" && mkdir "$stage/extra" || die "cannot unpack $extra"
-    untar "$tmp/$extra" "$stage/extra" || die "could not unpack $extra"
-    case $extra in
-      acde-host-*)
-        [ -f "$stage/extra/app/dist/broker.js" ] || die "$extra does not hold app/dist/broker.js"
-        mv "$stage/extra/app" "$unpacked/libexec/app" || die "could not place the host files (app/)"
-        ;;
-      *)
-        for program in "$stage/extra"/*; do
-          [ -f "$program" ] && [ ! -h "$program" ] || die "$extra holds something other than programs"
-          mv "$program" "$unpacked/libexec/" && chmod 755 "$unpacked/libexec/${program##*/}" || die "could not place ${program##*/}"
-        done
-        ;;
-    esac
-  done
-  if [ -e "$root/versions/$version" ]; then
-    mv "$root/versions/$version" "$stage/old"
-  fi
-  mv "$unpacked" "$root/versions/$version"
-
-  previous=$(readlink "$root/current" 2>/dev/null || true)
-  previous=${previous##*/}
-  ln -s "versions/$version" "$root/.current.$$"
-  mv -T "$root/.current.$$" "$root/current" 2>/dev/null ||
-    mv -h "$root/.current.$$" "$root/current" 2>/dev/null || {
-    rm -f "$root/.current.$$"
-    ln -sfn "versions/$version" "$root/current"
-  }
-  if [ -h "$root/bin" ] || [ ! -e "$root/bin" ]; then
-    ln -sfn current/bin "$root/bin"
-  else
-    die "$root/bin is in the way (it should be a link to current/bin): move it and run this again"
-  fi
-  bin=$root/bin
-  prune "$root" "$version" "$previous"
-
-  case $bin in
-    "$HOME"/*) shown="\$HOME${bin#"$HOME"}" ;;
-    *) shown=$bin ;;
-  esac
-
-  on_path=0
-  case ":${PATH:-}:" in
-    *":$bin:"*) on_path=1 ;;
-  esac
-
-  add_to() {
-    case $1 in
-      *.fish)
-        line="fish_add_path -g \"$bin\""
-        mkdir -p "$(dirname "$1")"
-        ;;
-      *.cshrc | *.tcshrc) line="setenv PATH \"$bin:\$PATH\"" ;;
-      *.nu) line="\$env.PATH = (\$env.PATH | split row (char esep) | prepend '$bin')" ;;
-      *)
-        unguarded="export PATH=\"$shown:\$PATH\""
-        line="case \":\$PATH:\" in *\":$shown:\"*) ;; *) $unguarded ;; esac"
-        if grep -qsxF "$unguarded" "$1"; then
-          updated=$(awk -v old="$unguarded" -v new="$line" '$0 == old { $0 = new } { print }' "$1") &&
-            printf '%s\n' "$updated" >"$1" && say "made the acdev PATH line in $1 add $shown only once"
-          return
-        fi
-        ;;
-    esac
-    if ! grep -qsF "$line" "$1"; then
-      printf '\n# acdev\n%s\n' "$line" >>"$1"
-      say "added $shown to PATH in $1"
-    fi
-  }
-
-  has_shell() {
-    [ "$(basename "${SHELL:-}")" = "$1" ] || command -v "$1" >/dev/null 2>&1 ||
-      grep -qs "/$1\$" /etc/shells
-  }
-
-  if [ "$modify_path" = 1 ] && [ "$on_path" = 0 ]; then
-    add_to "$HOME/.profile"
-    if has_shell bash; then
-      add_to "$HOME/.bashrc"
-      for login in .bash_profile .bash_login; do
-        if [ -f "$HOME/$login" ]; then
-          add_to "$HOME/$login"
-          break
-        fi
-      done
-    fi
-    if has_shell zsh; then
-      add_to "${ZDOTDIR:-$HOME}/.zshrc"
-      add_to "${ZDOTDIR:-$HOME}/.zprofile"
-    fi
-    has_shell fish && add_to "${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/acdev.fish"
-    if has_shell tcsh || has_shell csh; then
-      add_to "$HOME/.cshrc"
-      [ -f "$HOME/.tcshrc" ] && add_to "$HOME/.tcshrc"
-    fi
-    if has_shell nu; then
-      nu_env=$(nu -n -c '$nu.env-path' 2>/dev/null) || nu_env=
-      if [ -n "$nu_env" ]; then
-        mkdir -p "$(dirname "$nu_env")" && add_to "$nu_env"
-      fi
-    fi
-  fi
-
-  say "installed acdev $version with acdev runtime $version in $root/versions/$version"
-  printf '  acdev        %s/acdev\n' "$bin"
-  printf '  runtime      %s/libexec/acdev-win\n' "$root/versions/$version"
-
-  runs=
-  if command -v bun >/dev/null 2>&1; then
-    bun_version=$(bun --version 2>/dev/null || true)
-    case $bun_version in
-      1.[4-9]* | [2-9].* | [1-9][0-9]*) runs=bun ;;
-      *)
-        say "acdev needs Bun 1.4 or newer, and the bun on PATH is $bun_version:" \
-          "update it (bun upgrade, or https://bun.sh)"
-        ;;
-    esac
-  fi
-  if [ -z "$runs" ] && command -v node >/dev/null 2>&1; then
-    node_major=$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || true)
-    node_minor=$(node -p 'process.versions.node.split(".")[1]' 2>/dev/null || true)
-    case $node_major in
-      '' | *[!0-9]*) node_major=0 ;;
-    esac
-    case $node_minor in
-      '' | *[!0-9]*) node_minor=0 ;;
-    esac
-    if [ "$node_major" -gt 22 ] || { [ "$node_major" -eq 22 ] && [ "$node_minor" -ge 3 ]; }; then
-      runs=node
-    else
-      say "acdev needs Node.js 22.3 or newer, and the node on PATH is $(node --version 2>/dev/null):" \
-        "update it (https://nodejs.org)"
-    fi
-  fi
-  if [ -z "$runs" ]; then
-    say "acdev runs on Bun 1.4 or newer, or Node.js 22.3 or newer, and found neither:" \
-      "install Bun (https://bun.sh) or Node.js (https://nodejs.org)"
-  fi
-  say "next: acdev new my-app (it uses your bun, or npm / pnpm / yarn on Node.js)"
-  say "for a coding agent: acdev skills install (teaches Claude Code, Codex, Cursor and others to use acdev)"
-  if [ "$on_path" = 0 ]; then
-    case $(basename "${SHELL:-sh}") in
-      fish) now="fish_add_path \"$bin\"" ;;
-      *) now="export PATH=\"$bin:\$PATH\"" ;;
-    esac
-    if [ "$modify_path" = 1 ]; then
-      say "acdev is on PATH in new terminals; in this one, run:"
-    else
-      say "$bin is not on PATH; add it to your shell's startup file, and in this terminal run:"
-    fi
-    printf '\n  %s\n\n' "$now"
-  fi
+  say "done: run acde --help, or acde new my-app"
 }
 
 main "$@"
