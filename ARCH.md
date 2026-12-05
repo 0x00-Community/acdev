@@ -186,157 +186,88 @@ acdev 是 Dopame 的开发仓库, 目标是多平台模拟器. 它由三块组�
 ## 构建与发布
 
 - **Rust 工作区**: 根工作区包含根包和 `crates/hostwin`. `acdevd`、`acdev-agent`、`acdevtool` 各是独立工作区, 有自己的 `.cargo/config.toml`.
-- **测试**: 在仓库根依次跑:
-  - `ACDEV_TEST_NATIVE_CLI=1 cargo nextest run --locked --workspace`
-  - `cargo test --doc --locked --workspace`
-  - `sh npm/test/run.sh`
+- **测试**: 在仓库根跑 `cargo nextest run --workspace`, 在 `npm/` 跑 `bun run typecheck` 和 `bun test` (CI 的 `test.yaml` 也是这几步); 宿主端到端
+  测试要真的 acdev-win: `ACDEV_RUNTIME=<acdev-win> bun run test:host`.
 - **发版**: 打标签触发 `release.yaml`, 构建五个目标, 打包后传到 `dl.0x00.community`. 用户用 `scripts/release/install.sh` / `install.ps1` 安装. 见 [release-distribution.md](docs/agents/release-distribution.md).
 
 ## 环境变量
 
-统计于 2026-12-03. 范围: `src/`、`crates/`、`npm/`、`scripts/`、`.github/` 里读或设的变量, 不含 `vendor/`. 运行时那组 (`ACDE_*`) 多数由 libacde 读, 用法以 skill [env.md](npm/skills/acdev/references/reference/env.md) 为准.
+规则 ([acdev#17](https://github.com/0x00-Community/acdev/issues/17) 第 5 节): 设置都是参数. acde (`npm/`) 和 acdev-win 不读自己的 `ACDE_*` / `ACDEV_*`;
+还读的只有系统的和生态的 (文末). 用户能设的旧变量换成了什么见 skill [env.md](npm/skills/acdev/references/reference/env.md#retired).
 
-代码里出现的 `ACDEV_` / `ACDE_` 变量共 **84** 个, 另有 `ACDE_FD_<名字>` 一族. 1.x 的 `ACDEVTOOL` 不算在内 (见「不一致」). 分组如下:
+`npm/test/commands/environment.test.ts` 守着这条: 扫 `src/`、`crates/`、`npm/src/`、`npm/bin/`、`npm/scripts/`、`npm/launcher.mjs`、`npm/create-acde/`、
+`npm/package.json`、`scripts/`、`.github/workflows/` 里测试以外的代码 (Rust 去掉 `#[cfg(test)] mod`), 出现的每个 `ACDE_*` / `ACDEV_*` / `ACDEVTOOL` /
+`OVMF_*` 名字都得在它的清单里, 且只出现在清单列出的文件里; 清单里的每一项也必须还在, 换掉一个就在同一个提交里删掉它; `npm/test/` 里只许读清单里的测试开关.
+清单分下面几类.
 
-| 分组 | 数量 |
-| --- | --- |
-| 命令行与安装 | 7 |
-| 虚拟机 | 13 |
-| 客户机工具 | 3 |
-| 运行时 (用户可设) | 11 |
-| 宿主窗口调试 | 5 |
-| 运行时内部 | 8 |
-| 包管理 | 2 |
-| 构建、测试、发版 | 6 |
-| 只有 1.x TS 读 | 34 |
-| 系统变量 | 另计, 见文末 |
+### acde vm: 还没换 (#25)
 
-各组合计 89, 比 84 多出 5 个: 不带前缀的 `OVMF_CODE`、`OVMF_VARS`、`JOURNAL_STREAM`、`DEP_ACDE_NAPI_DEF`, 以及 `ACDE_FD_<名字>` 这一族.
+`acde vm` 留给 #25 按新模型重写, 现在照旧读这些; 右列是要换成的参数.
 
-### 命令行与安装 (7)
-
-| 变量 | 读的地方 | 作用 |
+| 变量 | 读的地方 | 换成 |
 | --- | --- | --- |
-| `ACDEV_INSTALL` | `src/cli`、`launcher.mjs`、安装器、`create-acde` | 安装目录, 默认 `~/.acdev` |
-| `ACDEV_DIST` | 安装器、`create-acde`、发版工作流 | 下载站, 默认 `https://dl.0x00.community/agentcomputer/acdev` |
-| `ACDEV_VERSION` | `install.ps1` | 装指定版本 (sh 安装器用 `--version`) |
-| `ACDEV_NO_MODIFY_PATH` | `install.ps1` | 不改用户的 `Path` |
-| `ACDEV_RUNTIME` | `src/cli/launcher.rs`、`launcher.mjs` | 运行时二进制的路径; 不设时用同目录或 `libexec/` 下的 `acde` |
-| `ACDEV_CLI_ROOT` | `src/cli/assets.rs`; `launcher.mjs` 设 | 命令行资源目录, 不设时用嵌入的 `assets.tar.gz` |
-| `ACDEV_SDK` | `src/cli` | `acdev new` / `sdk update` 拷进工程的 SDK 目录 |
+| `ACDEV_VM_DIR` | `npm/src/vm/machine.ts`、`scripts/vm.sh` | `acde vm --dir DIR` |
+| `ACDEV_VM_TRANSPORT` | `npm/src/vm/machine.ts` | `acde vm start --transport vsock\|tcp\|unix` |
+| `ACDEV_VM_ARCH` | `npm/src/vm/host.ts`、`machine.ts` | `acde vm --arch x86_64\|aarch64` |
+| `ACDEV_VM_CPUS` / `ACDEV_VM_MEMORY` | `npm/src/vm/machine.ts` | `acde vm start --cpus N` / `--memory SIZE` |
+| `ACDEV_VM_DIST` | `npm/src/vm/machine.ts` | `acde vm fetch --dist URL` |
+| `ACDEV_VM_PASSWORD` | `npm/src/vm/guest.ts` (`acde vm provision` 和 `acde test --vm`) | `--password` (两处) |
+| `ACDEV_QEMU_DIR` | `npm/src/vm/host.ts` | `acde vm --qemu-dir DIR` |
+| `ACDEV_DEVD` | `npm/src/vm/devd.ts`、`machine.ts` | `acde vm start --devd PATH` |
+| `ACDEV_AGENT` | `npm/src/vm/guesttools/index.ts`、`command.ts` | `acde vm provision --agent PATH` |
+| `ACDEVTOOL` | `npm/src/vm/binary.ts` | `acde vm --acdevtool PATH` |
+| `OVMF_CODE` / `OVMF_VARS` | `npm/src/vm/host.ts`、`machine.ts` | `acde vm start --ovmf-code PATH --ovmf-vars PATH` |
+| `ACDEV_VIEWER_DEBUG` / `ACDEV_VIEWER_WAYLAND` | `crates/acdevtool/src/view/mod.rs` | `acdevtool view --debug` / `--wayland` (`acde vm` 起它时传) |
 
-### 虚拟机 (13, `src/cli/vm/`)
+`acde push --session vm` 的构建也走这条路径, 现在用默认的打包器 (没有 `--bundler`).
 
-| 变量 | 作用 |
-| --- | --- |
-| `ACDEV_VM_DIR` | 客户机的数据目录, 默认 `~/.local/share/acdev/vm`; `scripts/vm.sh` 也读 |
-| `ACDEV_VM_TRANSPORT` | 怎么连到客户机的 acdevd: `vsock` / `tcp` / `unix` |
-| `ACDEV_VM_ARCH` | `x86_64` / `aarch64` |
-| `ACDEV_VM_CPUS` | CPU 数, 默认 4 |
-| `ACDEV_VM_MEMORY` | 内存, 默认 `8G` |
-| `ACDEV_VM_DIST` | 客户机镜像的下载站, 默认 `https://dl.0x00.community/agentcomputer/dopameos` |
-| `ACDEV_VM_PASSWORD` | 测试用户的密码, 默认 `dopame-dev` |
-| `ACDEV_QEMU_DIR` | QEMU 所在目录, 比 `PATH` 先找 |
-| `ACDEV_DEVD` | 放进客户机的 acdevd 二进制 |
-| `ACDEV_AGENT` | `provision` 放进客户机的 acdev-agent 二进制 |
-| `ACDEV_TOOL` | acdevtool 二进制 (见下面「不一致」) |
-| `OVMF_CODE`、`OVMF_VARS` | UEFI 固件, 两个都设时代替内置的搜索路径 |
+### 运行时交给后端的 (要和 libacde 一起改)
 
-### 客户机工具 (3)
+libacde 起应用后端时在它的环境里设 `ACDE_APP_ID`、`ACDE_APP_DATA`、`ACDE_APP_SOCKETS`、`ACDE_APP_CHANNEL`、`ACDE_APP_CONTROL`、`ACDE_APP_CALLS`、`ACDE_PLACES`
+(桌面后端还有 `ACDE_DEV`、`ACDE_STORAGE`、`ACDE_MANAGER`), acde 打进后端的 preload 读它们 (`npm/src/session/channel.ts`、`sockets.ts`、`lifeline.ts`,
+`npm/src/electron/runtime/main/paths.ts`、`runtime-link.ts`). 按 #17 应改成 `acde:backend` 的 `info`, 要 libacde 建环境的代码和这些 preload 一起换, 见
+[serve.md](docs/agents/serve.md).
 
-| 变量 | 读的地方 | 作用 |
-| --- | --- | --- |
-| `ACDEV_VIEWER_DEBUG` | `crates/acdevtool` | 客户机窗口打调试日志 |
-| `ACDEV_VIEWER_WAYLAND` | `crates/acdevtool` | WSLg 上也试 Wayland (默认用 X11) |
-| `JOURNAL_STREAM` | `crates/acdev-agent` | systemd 设的; 有它时日志直接写进 journald |
+### Electron 子进程
 
-### 运行时, 用户可设 (11)
+`ACDE_ELECTRON_NODE`、`ACDE_ELECTRON_UTILITY` (`npm/src/electron/runtime/protocol.ts`): Electron 应用起的子进程靠它们认出自己是 `ELECTRON_RUN_AS_NODE`
+式的 Node 进程或 utility 进程, 和 Electron 自己的做法一样; 换成参数会出现在应用看得到的 `process.argv` 里.
 
-#20 以后 `acdev-win` 不读这一组和下面「宿主窗口调试」「运行时内部」里的运行时设置: 都是 `serve` 的参数 (对照表见 [docs/agents/serve.md](docs/agents/serve.md)), `acdev dev` 读这些变量再换成参数 (留到 #29). `ACDE_DESKTOP`、`ACDE_AUTOSTART` 早就没人读. libacde 只在没给设置的前端 (acdes) 里按这些名字读环境.
+### 构建时常量
 
-| 变量 | 作用 |
-| --- | --- |
-| `ACDE_PATH` | 额外的包目录 (Windows 上用 `;` 分隔); `acdev dev` 用它交出构建 |
-| `ACDE_DESKTOP` | 默认桌面 |
-| `ACDE_HEADLESS` | `1` 时不开窗口 |
-| `ACDE_SIZE` | 屏幕大小, 如 `1280x800` |
-| `ACDE_SCALE` | 无窗口时的缩放 (0.5–4) |
-| `ACDE_COLOR_SCHEME` | `light` / `dark` |
-| `ACDE_STORAGE` | web 存储的根目录; 设为空时只放内存 |
-| `ACDE_AUTOSTART` | `1` 在宿主窗口里也跑自启动项, `0` 跳过 |
-| `ACDE_AUDIO` | `null` 时没有声音 |
-| `ACDE_CAPTURE` | `fake` 时用假摄像头和麦克风 |
-| `ACDE_FRAME_STYLE` | 标题栏样式 `mac` / `windows` |
+不是环境变量: `ACDEV_LISTEN_JSON`、`ACDEV_ELECTRON_JSON`、`ACDEV_SDK_VERSION`、`ACDEV_API_LEVEL`、`ACDEV_MIN_API_LEVEL` 是 `npm/scripts/dist.ts` 打包时
+`--define` 进去的常量; `DEP_ACDE_NAPI_DEF` 是 Cargo 从 libacde 的 `links` 传给 `src/build.rs` 的, 只在构建时.
 
-### 宿主窗口调试 (5, `crates/hostwin`)
+### 脚本里的局部变量
 
-| 变量 | 作用 |
-| --- | --- |
-| `ACDE_DEV` | dev IPC 的端点, 由 `acdev dev` 设; 有它才开调试接口 |
-| `ACDE_HUD` | 非空且不是 `0` 时显示 HUD |
-| `ACDE_NO_VSYNC` | 关垂直同步 |
-| `ACDE_HOST_DUMP` | 把合成的帧转储到这个目录 |
-| `ACDE_HOST_FAULT` | `<故障>[:<毫秒>]`: 注入合成器故障, 如过期的 surface 或丢掉 GPU 设备 |
+`npm/bin/acdev.cmd` 的 `ACDEV_CLI`、`ACDEV_CACHE`、`ACDEV_BUN`、`ACDEV_NODE`、`ACDEV_KEY`、`ACDEV_CACHED_KEY`、`ACDEV_CHOSEN`: `setlocal` 之后的批处理变量,
+不从外面读.
 
-### 运行时内部 (8)
+### 测试开关
 
-不是给用户设的.
+`bun test` 不把自定义参数交给测试文件 (实测 bun 1.4.4), 所以 `npm/test/` 只靠这几个, 只给开发和 CI 用, 不进用户文档:
+`ACDEV_HOST_E2E` (`bun run test:host` 设) 和 `ACDEV_RUNTIME` (真的 acdev-win) 打开宿主端到端测试, `ACDEV_HOST_KEEP` 留着窗口, `ACDEV_TEST_NODE` 是后端测试用的
+node, `ACDEV_TEST_API` 是发版测试打包的 SDK, `ACDEV_VM_TEST_IMAGE` 是客户机测试的镜像; 夹具里的后端读运行时给的 `ACDE_APP_*` / `ACDE_PLACES`.
+`acde test` 交给每个 `bun test` 子进程的设置不走环境变量, 走 `--preload` 的设置模块 (见 [devtools-driver-mcp.md](docs/agents/devtools-driver-mcp.md)).
+`ACDE_HOSTWIN_TEST_CHILD` 只在 hostwin 的 `#[cfg(test)]` 里.
 
-| 变量 | 作用 |
-| --- | --- |
-| `ACDE_RUNTIME`、`ACDE_PLACES` | macOS 应用包启动时由 `src/bundle.rs` 设 (`ACDE_PATH` 也在那里补上包内目录) |
-| `ACDE_NOTIFY_TITLE` / `_SUBTITLE` / `_BODY` | hostwin 发 macOS 通知时传给 `osascript` |
-| `ACDE_HOSTWIN_TEST_CHILD` | hostwin 的 GPU 测试起子进程时用 |
-| `ACDE_FD_TOOLS`、`ACDE_FD_<名字>` | Dopame 起执行器时用它们传继承下来的文件描述符号 (MCP 通道等) |
+### 退役的
 
-### 包管理 (2, `scripts/pm/install.mjs`)
-
-| 变量 | 作用 |
-| --- | --- |
-| `ACDE_PACKAGE_CACHE` | 包的缓存目录 |
-| `ACDE_TARGET_LIBC` | `glibc` / `musl`; Linux 上认不出 libc 时要设 |
-
-另外, 离线端到端测试 `scripts/pm/test/offline-e2e.py` 读 `PM_OFFLINE`、`PM_REGISTRY`.
-
-### 构建、测试、发版 (6)
-
-| 变量 | 作用 |
-| --- | --- |
-| `ACDEV_TEST_NATIVE_CLI` | `1` 时 `cargo nextest` 跑 `npm/test/native_cli.rs` 的原生命令行测试 |
-| `ACDEV_ESBUILD` | 锁定版本的 esbuild 路径; CI 写进 `GITHUB_ENV` |
-| `ACDEV_ESBUILD_ARCHIVE_DIR` | `bootstrap-esbuild.sh` 的 esbuild 归档缓存 |
-| `ACDEV_CI_TOOLCHAINS` | `build-target.sh` 的工具链缓存, 默认 `~/.cache/acdev-ci/toolchains` |
-| `ACDE_GPU_ALLOW_CPU` | `1` 时 acdes 会话的设备可用 CPU 适配器 (libacde 的 `vello::Device` 读); acdev-win 的宿主窗口不看它, 只有软件适配器 (lavapipe、WARP) 时自己就用 (`docs/agents/hostwin.md`「GPU」) |
-| `DEP_ACDE_NAPI_DEF` | Cargo 从 libacde 的 `links` 传来; `src/build.rs` 在 Windows 上把它交给链接器 |
-
-还有两个不算环境变量但常被误认的:
-- `CARGO_TARGET_DIR`: 产物目录, 见 `docs/agents/runtime-build.md`.
-- `ACDEV_API_LEVEL` / `ACDEV_MIN_API_LEVEL`: `check-bundle.sh` 里 esbuild 的 `--define` 常量.
-
-### 只有 1.x TS 读 (34, `npm/src/`)
-
-2.0 的原生命令行不读这些.
-
-| 用途 | 变量 |
-| --- | --- |
-| 命令行 | `ACDEV_BUNDLER`、`ACDEV_DEBUG`、`ACDEV_BROWSER`、`ACDEV_HOST_RUNTIME`、`ACDEV_FOLLOWED`、`ACDEV_SDK_VERSION` |
-| 构建 / Electron | `ACDEV_LISTEN_JSON`、`ACDEV_ELECTRON_JSON`、`ACDEV_ELECTRON_LOAD_ADDONS`、`ACDE_ELECTRON_NODE`、`ACDE_ELECTRON_UTILITY` |
-| 会话 / 后端 | `ACDE_APP_ID`、`ACDE_APP_CHANNEL`、`ACDE_APP_CONTROL`、`ACDE_APP_SOCKETS`、`ACDE_APP_DATA`、`ACDE_APP_CALLS`、`ACDE_INSPECT_BACKEND`、`ACDE_MS` |
-| `acdev test` | `ACDEV_TEST_DIRS` / `FILE` / `GUEST_HOME` / `HEADLESS` / `MARKS` / `OUT` / `PATTERN` / `RESULTS` / `RETRIES` / `SESSION` / `TIMEOUT` / `TRACE` / `UPDATE` / `VIDEO`、`ACDE_TEST_DESKTOP` |
-
-按 [acdev#17](https://github.com/0x00-Community/acdev/issues/17) 第 3 节, 命令行将搬到 JS 包 `acde`. 搬的时候, 这组和「命令行与安装」「虚拟机」两组要一起重新清点.
-
-### 不一致
-
-- **acdevtool 的变量名**: skill 的 env.md 写 `ACDEVTOOL` (1.x TS `npm/src/vm/binary.ts` 读它), 2.0 的 `src/cli/vm/mod.rs` 读的却是 `ACDEV_TOOL`.
-- **skill 写了、2.0 不读**: env.md 把 `ACDEV_BUNDLER`、`ACDEV_DEBUG`、`ACDEV_BROWSER`、`NO_COLOR`、`FORCE_COLOR` 写成 acdev 的变量, 但 2.0 的 Rust 命令行一个都不读, 只有 1.x TS 读.
+`npm/src/env/retired.ts` 列着以前读、现在不读的变量和代替它们的参数; 还设着时用过它的命令打一行 warning 再照常跑 (不拒绝, 留着旧变量的脚本和 CI 照样能跑).
+运行时设置 (`ACDE_PATH`、`ACDE_SIZE`、`ACDE_STORAGE` …) 是 `acde dev` / `test` / `mcp` 的参数 (`npm/src/session/settings.ts`, 原样交给 `acdev-win serve`);
+`ACDEV_DEBUG` → `--debug`, `ACDEV_BROWSER` → `--browser`, `ACDEV_BUNDLER` / `ACDEV_ELECTRON_LOAD_ADDONS` → `--bundler` / `--load-addons`,
+`ACDEV_SDK` → `--sdk`, `ACDE_STORAGE` (卸载) → `acde uninstall --storage`; `ACDEV_INSTALL` 和 `ACDE_GPU_ALLOW_CPU` 没有代替的 (安装目录从 acde 所在的位置算,
+acdev-win 没有 GPU 时自己用软件适配器). 不再有的内部变量: `ACDEV_HOST_RUNTIME`、`ACDEV_FOLLOWED` (看进程自己的运行时)、`ACDEV_TEST_*` / `ACDE_TEST_DESKTOP`
+(preload)、`ACDEV_CI_TOOLCHAINS` (`build-target.sh --toolchains`).
 
 ### 系统变量
 
-- 路径与目录: `HOME`、`PATH`、`PATHEXT`、`XDG_DATA_HOME`、`XDG_CACHE_HOME`、`XDG_RUNTIME_DIR`、`TMPDIR` / `TMP` / `TEMP`、`LOCALAPPDATA`.
-- 显示: `DISPLAY`、`WAYLAND_DISPLAY`、`GDK_BACKEND`.
-- 平台识别: `WSL_DISTRO_NAME`、`PROCESSOR_ARCHITECTURE` / `PROCESSOR_ARCHITEW6432`.
-- 终端与区域: `TERM`、`LANG`.
-- 1.x 后端: `NODE_ENV`、`PORT`.
-- 包管理器: `npm_config_user_agent`.
+- 路径与目录: `HOME`、`PATH` / `Path`、`PATHEXT`、`XDG_DATA_HOME`、`XDG_CACHE_HOME`、`XDG_CONFIG_HOME`、`XDG_STATE_HOME`、`XDG_RUNTIME_DIR`、`TMPDIR` / `TMP` / `TEMP`、
+  `LOCALAPPDATA`、`ProgramFiles`、`SystemRoot`、`ComSpec`.
+- 显示与桌面: `DISPLAY`、`WAYLAND_DISPLAY`、`GDK_BACKEND`、`XDG_CURRENT_DESKTOP`.
+- 平台识别: `WSL_DISTRO_NAME`.
+- 终端与区域: `TERM`、`LANG`、`NO_COLOR`、`FORCE_COLOR`.
+- 包管理器和运行时: `npm_config_user_agent`、`npm_config_registry`、`NODE_ENV`、`PORT` / `HOST` / `BUN_PORT` / `NODE_PORT` (后端监听)、`ELECTRON_NO_ASAR`.
+- 构建: `CARGO_TARGET_DIR` (`acde vm` 找本地构建的客户机程序)、QEMU 的 `RENDER_SERVER_EXEC_PATH`.
+- 日志: `JOURNAL_STREAM` (`crates/acdev-agent`, systemd 设的).
 - CI: `CI`.
