@@ -41,6 +41,12 @@ acde 找二进制 (`acde-binaries.md`) 和发版用的是同一份, 两边不会
   - 平台包的 `os` / `cpu` 正好是它的平台, 没有依赖; 程序齐全、可执行, 按文件头 (ELF / Mach-O / PE) 认出的系统和架构就是这个平台的; guest 的程序是没有解释器的静态 ELF.
   - 伞包和 acde 的依赖正好是上面「依赖」说的、钉在这个版本; acde 有 `bin`、`launcher.mjs`、`dist/cli.js`.
   - 占位程序默认算问题; 只有 `--allow-placeholders` 时放过, 并逐个警告 `PLACEHOLDER (dry run only)`.
+- **`scripts/release/npm-publish.ts --dir DIR --version V --registry URL --userconfig NPMRC [--npm PATH] [--dry-run] [--allow-placeholders]`**:
+  先跑同一份检查, 不过不发. 顺序: 十个平台包和 guest 包, 再两个伞包, 最后 acde; 用户装 acde 时它要的包都已经在了.
+  - 每个包先读注册表: 这个版本已有且 `dist.integrity` (sha512) 和本地包相同就跳过 (重跑失败的发布), 不同就停下 (发出去的版本不能改, 只能发新版本).
+  - 发完再读回核对 integrity (最多 10 次, 隔 3 s). 预发布版本 (`x.y.z-…`) 用 tag `next`, 其余 `latest`; `--access public`.
+  - `--registry`、`--userconfig` 都要明给, 不回落到 `~/.npmrc` 或 npmjs. 占位程序永远不发到 `https://registry.npmjs.org` (`--dry-run` 除外).
+  - `--dry-run` 只读注册表、按顺序列出要发的包, 什么也不发.
 
 ## 发布工作流 (`.github/workflows/release.yaml`)
 
