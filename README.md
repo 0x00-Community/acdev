@@ -17,7 +17,7 @@ Documentation: [docs.dopame.ai](https://docs.dopame.ai) (guides, the `acde:` mod
 - **`acdev-win`** (Rust, `src/`, `crates/hostwin`): the window emulator. It runs a desktop or one app in a native window
   on Linux, macOS and Windows, and knows only `serve` and `--version`; `acde dev` starts it and reloads the app when the
   project changes. It ships as the npm platform package `@dopame/acdev-win-<platform>`, which npm installs with acde.
-- **`acde vm`** (`npm/src/vm/`, with `crates/acdevd`, `crates/acdev-agent` and `crates/acdevtool`): boots a Dopame OS
+- **`acde vm`** (`npm/src/vm/`, with `crates/acdev-vm` and `crates/acdevtool`): boots a Dopame OS
   guest under QEMU (KVM on Linux, WHPX on Windows, HVF on macOS) and runs your app there.
 
 The runtime itself (V8, the DOM and renderer, the `acde:` modules) is the library

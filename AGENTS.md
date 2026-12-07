@@ -4,7 +4,7 @@ acdev 是 Dopame 的开发仓库, 方向是多平台模拟器: 内部用各平�
 
 - `npm/`: 开发者命令行 `acde` (TypeScript, npm 包 `acde`), 跑在开发者已有的 bun ≥ 1.4 或 Node.js ≥ 22.3 上.
 - 仓库根 `src/` 和 `crates/hostwin`: 窗口模拟器 `acdev-win`, 跨平台调试运行时 (宿主窗口); `acde dev` 等命令起它.
-- `crates/acdevd`、`crates/acdev-agent`、`crates/acdevtool` 与 `npm/src/vm/`: QEMU 客户机、客户机里的守护进程与代理、acdev 自己的客户机窗口 (`acde vm`). 虚拟机模拟器 `acdev-vm` 还没有 (#21、#25).
+- `crates/acdev-vm`、`crates/acdevtool` 与 `npm/src/vm/`: QEMU 客户机、虚拟机模拟器 `acdev-vm` (客户机里的守护进程与代理, 宿主上的 vsock 转接)、acdev 自己的客户机窗口 (`acde vm`).
 
 运行时库在 libacde, 是子模块 `vendor/libacde-next` (`0x00-Community/libacde`, 钉提交号; 检出用 `git clone --recurse-submodules`), 以 path 依赖链它 (代码里 `use acde::…`). 跨仓契约 (包清单与清单规则、SDK `@acde/api`、契约级别、`acde_*` 协议) 和运行时的文档都在 libacde. 开源, 许可证 AGPL-3.0-only. 给人看的介绍是 `README.md` / `README.zh-CN.md` 和 `docs/humans/`; 给 Agent 的说明在本文件和 `docs/agents/`, 子目录不放 AGENTS.md.
 

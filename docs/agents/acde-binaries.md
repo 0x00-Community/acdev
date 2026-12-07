@@ -2,7 +2,7 @@
 
 > 路径相对 CLI 包根 `npm/`。规格见 #17 第 3 节「Binary resolution」「Version check」「Command table」, 实现是 #24。
 
-两种二进制: `acdev-win` (窗口模拟, `serve` 和 `--version`) 和 `acdev-vm` (VM 模拟; 仓库里还没有这个 crate, 现在没有命令真的执行它). 命令行一处找、一处查、一张表选, 别的模块不自己找二进制.
+两种二进制: `acdev-win` (窗口模拟, `serve` 和 `--version`) 和 `acdev-vm` (VM 模拟, `crates/acdev-vm`, 见 `acdev-vm.md`; 宿主构建由 `acde vm start` / `provision` 查, 客户机构建另由 `guest.ts` 找和查). 命令行一处找、一处查、一张表选, 别的模块不自己找二进制.
 
 - `kinds.ts`: 两种的名字、说明、参数名 (`--acdev-win` / `--acdev-vm`)、伞包名、各自的协议版本 (acdev-win 的就是 `Serve.PROTOCOL`, 只有一个常量);
   `PLATFORMS` 是五个平台键 (`process.platform-process.arch`), 平台包名 `@dopame/<种类>-<平台键>`, 包里的程序在 `bin/<种类>[.exe]`.
@@ -21,7 +21,7 @@
   每种失败一条 `BinaryProblem` (`reason` + `fix`), 消息末尾不加别的; 不是版本行的 (旧 `acdev …`、`acdert …`、别的程序) 说「not an acdev-win version line」.
 - 缓存 (`VersionCache`): 用户缓存目录下 `acde/binaries.json` (`cacheDir`: macOS `~/Library/Caches`, Linux `$XDG_CACHE_HOME` 或 `~/.cache`, Windows `%LOCALAPPDATA%`),
   键是绝对路径, 值是 `mtimeMs:size` 和那一行. 只缓存答出合法版本行的; 规则每次都重新判 (升级 acde 后旧包照样被拒). 写的时候顺手删掉已不存在的路径, 先写临时文件再改名.
-- `table.ts`: 一张表, 每条命令一行 `{ uses, how }`: `starts` (起之前查, dev、test), `later` (之后由它起的命令查: mcp 的 `start` 跑 `acde dev`; vm 只在给了 `--acdev-vm` 时查),
+- `table.ts`: 一张表, 每条命令一行 `{ uses, how }`: `starts` (起之前查, dev、test), `later` (之后由它起的命令查: mcp 的 `start` 跑 `acde dev`; vm 的 `start`、`provision` 一定查, 别的子命令只在给了 `--acdev-vm` 时查),
   `probes` (doctor, 两种都看, 不报错退出), `talks` (只连已在跑的会话, 不接参数), `none`. `test --vm` 单独一行 (talks acdev-vm). `flagsOf` 由表算出哪些命令接受 `--acdev-win` / `--acdev-vm`,
   `Cli.parse` 用它, 不在 `SPECS` 里重复写. `--help` 列出的每条命令都必须有一行 (`test/commands/binaries.test.ts` 核对).
 - `index.ts` (`Binaries.require` / `Binaries.probe`): 前者给 dev、test 用, 缺了或不合规就抛 (`acde dev` 在构建之前就退出 1); 后者给 `-v` 和 doctor 用, 把问题当数据返回.

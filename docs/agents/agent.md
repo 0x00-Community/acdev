@@ -1,4 +1,4 @@
-# 客户机代理 acdev-agent (`crates/acdev-agent`)
+# 客户机代理 acdev-agent (`acdev-vm agent`, `crates/acdev-vm/src/agent/`)
 
 > 路径相对仓库根。
 
@@ -6,19 +6,19 @@
 (acdes `docs/agents/manager/dev.md`「开发钩子」) 和一条开发信任级 (`Trust::Dev`) 的合成器连接. 宿主一侧的 acde 不用改: acdevd 的 `C` 隧道不带路径时先连
 `/run/acdev/agent.sock`, 连不上 (旧客户机没有代理) 再退回 `dev.sock` (见 `docs/agents/devd.md`).
 
-`crates/acdev-agent` 是独立的 Cargo 工作区 (根工作区 `exclude` 掉, 有自己的 `Cargo.lock`), 以 path 依赖 libacde 的 `acde-wire` (管家控制通道的帧、
-acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (注入的节奏), 以及 `crates/acdevd` 的库部分 (`acdevd::key` 读密钥、
-`acdevd::seat` 问 logind 的活动用户, 两个程序共用一份). 交叉编译同 acdevd (`.cargo/config.toml`, musl 加 rust-lld).
+代理是 VM 模拟程序 acdev-vm 的一个角色 (子命令 `agent`; 程序、依赖、构建和版本见 `docs/agents/acdev-vm.md`): 用 libacde 的 `acde-wire` (管家控制通道的帧、
+acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (注入的节奏), 和设备守护进程 acdevd (`acdev-vm devd`) 共用 `src/guest/`
+(`guest::key` 读密钥、`guest::seat` 问 logind 的活动用户). 下文的 `src/…` 相对 `crates/acdev-vm/src/agent/`, `guest::…` 在 `crates/acdev-vm/src/guest/`.
 
-- `acdev-agent serve [--socket PATH]`: 读 fw_cfg 密钥 (`acdevd::key::FW_CFG`), 没有就退出 (只在 `acde vm` 起的客户机里跑); 在 `PATH`
+- `acdev-vm agent [--socket PATH]`: 读 fw_cfg 密钥 (`guest::key::FW_CFG`), 没有就退出 (只在 `acde vm` 起的客户机里跑); 在 `PATH`
   (缺省 `/run/acdev/agent.sock`, 0600) 上听, 每条宿主连接一个线程, 每个请求再一个线程, 慢的请求不挡别的.
-- `acdev-agent --version`.
-- systemd 单元 `acdev-agent.service` 的正文在 `npm/src/vm/guesttools/index.ts` (`AGENT_UNIT`): `ConditionPathExists` 是密钥文件, `Restart=always`, 日志进 journald, 标识 `acdev-agent`.
+- 版本是 acdev-vm 的版本 (`acdev-vm --version`), 启动时记进日志.
+- systemd 单元 `acdev-agent.service` (`ExecStart=/usr/bin/acdev-vm agent`) 的正文在 `npm/src/vm/guesttools/index.ts` (`AGENT_UNIT`): `ConditionPathExists` 是密钥文件, `Restart=always`, 日志进 journald, 标识 `acdev-agent`.
 - 怎样装进客户机: 随 `acdev-guest-tools` 包, 由 `acde vm provision` 装 (见 `docs/agents/vm/guest-tools.md`「客户机工具包 acdev-guest-tools」).
 
-## 连管家 (`src/link.rs`, `src/agent.rs`)
+## 连管家 (`src/link.rs`, `src/state.rs`)
 
-- 找会话: `loginctl` 问 seat0 的活动会话的用户 (`acdevd::seat::active_uid`), 在 `/run/user/<uid>/` 下找 `*.acde-manager` (管家的控制套接字,
+- 找会话: `loginctl` 问 seat0 的活动会话的用户 (`guest::seat::active_uid`), 在 `/run/user/<uid>/` 下找 `*.acde-manager` (管家的控制套接字,
   `SOCK_SEQPACKET`), 有几个时取名字最小的.
 - 握手: 发 `{hello: {api, pid, dev_key}}`, `dev_key` 是密钥原文; 管家回 `{welcome: {kind: "dev", hooks}}` 才算连上, 回 `welcome: null` 时
   把 `error.message` 报出来. 帧的收发用 `acde_wire::channel::Channel`.
@@ -110,7 +110,7 @@ acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (�
 
 ## 检查
 
-`cargo check --tests` (在 `crates/acdev-agent`; 子模块 `vendor/libacde-next` 要带 `wire/`). 单元测试: 时间线行的引号、答案的拼法、`open` / `appearance`
+`cargo test` (在 `crates/acdev-vm`, Linux 上, 见 `acdev-vm.md`「测试」; 子模块 `vendor/libacde-next` 要带 `wire/`). 单元测试: 时间线行的引号、答案的拼法、`open` / `appearance`
 到 `dev.act`、逐页收日志的 `since` 与出错的行、窗口怎样对上、合成器的区域按窗口筛、缩小截图.
 
 ## acde push 的叠加 (`src/overlay.rs`; 宿主一侧 `npm/src/push/index.ts`)
@@ -119,15 +119,15 @@ acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (�
 
 - 宿主 `acde push [dir] --session vm`: 照 `acde build` 构建出包目录, 读客户机叠加目录 `/var/lib/acdev/overlay/<包名>/push.json` 里上次的文件表
   (每个文件 `[大小, 修改时间毫秒]`, 不算哈希), 只推变了的, 删掉本地已没有的, 再写新的 `push.json` (`commit`、`dirty`、`at`、`files`); 都经 acdevd.
-  然后在客户机里以 root 跑 `acdev-agent overlay mount <包名> [--reload <应用>]... [--desktop]`. 改了后台 (`backend/`、`services/`、`apps/<id>/backend/`)
+  然后在客户机里以 root 跑 `/usr/bin/acdev-vm agent overlay mount <包名> [--reload <应用>]... [--desktop]`. 改了后台 (`backend/`、`services/`、`apps/<id>/backend/`)
   的照推, 提示要重开会话才跑新的.
-- `acdev-agent overlay mount NAME`: 包名只许一段 (`[A-Za-z0-9._@-]`); 叠加目录 0755、其中 `package.json` 0644 (管家要求包目录与清单 root 所有、
+- `acdev-vm agent overlay mount NAME`: 包名只许一段 (`[A-Za-z0-9._@-]`); 叠加目录 0755、其中 `package.json` 0644 (管家要求包目录与清单 root 所有、
   组和其他人不可写). 包已装就挂在它上面: 先在 `/usr/local/share/acde/packages/*`、`/usr/share/acde/packages/*` 里找 `package.json` 的 `name` 和推来的相同的目录
   (dopame 装在 `dopame/`, 包名是 `@dopame/acde-dopame`, 按目录名找不到), 找不到再按 `<名>` 目录找;
   没装就建 `/usr/local/share/acde/packages/<名>` 再挂. 推来的清单 (`package.json` 的 `acde`) 和装着的不同就拒绝 (退出码 2, 说改装包).
   已挂着时只核对清单. 挂好后各开一条到管家的开发连接调 `dev.act({action: "reload", app})` (`--desktop` 不带 `app`), 打印 `{target, mounted, reloaded}`.
 - 记账: `/run/acdev/overlay.json` 记每个挂上的包 `{target, created, acde}` (`acde` 是挂之前装着的清单, 挂上后原包被盖住, 读不到了). 重启后挂载和这份记录一起没有.
-- `acdev-agent overlay reset [NAME]`: 卸下 (`MNT_DETACH`), 自己建的挂载点删掉, 叠加目录删掉; 不给名字时全部. 宿主 `acde push --reset` 跑它;
+- `acdev-vm agent overlay reset [NAME]`: 卸下 (`MNT_DETACH`), 自己建的挂载点删掉, 叠加目录删掉; 不给名字时全部. 宿主 `acde push --reset` 跑它;
   `acde vm provision` 在装任何包之前也跑一次, 免得旧的叠加盖住新装的包.
 - 还没做: 打包安装 (`--install`) 之前调 `overlay reset`; `acde evidence` 与 `acde test` 的留证附上 `push.json`; 只重启后台服务.
 
@@ -135,7 +135,7 @@ acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (�
 
 页面“不回答”时 (壁纸卡死、文件页挂起), 一条命令取到手动装 gdb、读 `/proc`、跑 `ss -xp` 才能拿到的东西.
 
-- `acdev-agent stuck [--stalled] [--within 秒] [名字|pid]...` (root, 经 acdevd 跑, 不经代理的套接字和管家会话: 会话卡住时照样能用), 也可经行协议 `{op: "stuck", targets, stalled, within}` 调.
+- `acdev-vm agent stuck [--stalled] [--within 秒] [名字|pid]...` (root, 经 acdevd 跑, 不经代理的套接字和管家会话: 会话卡住时照样能用), 也可经行协议 `{op: "stuck", targets, stalled, within}` 调.
   打印 `{targets: [{name, pid, text} | {name, error}]}`.
 - 名字换 pid: 数字就是 pid; 否则问一次 `dev.webs()` (3 s), 按名字、再按应用编号找 `webs` 行, 行里的 `window` 在 `windows` 表里取 `pid`, 没有窗口的页面再查 `ports` (开了 DevTools 端口的页面). `--stalled` 另加 `webs` 里 `stalled: true` (宿主显示 not answering) 的全部页面. 管家不回答时名字都报原因, pid 照采.
 - 每个 pid 采 (`text`): `comm`、`cmdline`、`status` 的 `State`; 每个线程的 `comm`、`wchan`、`syscall`、`stack` (读不到写原因); `/proc/<pid>/fd` 每个链接的目标; `ss -xp` 里属于它的行 (`pid=<pid>,`), 按对端 inode 找到另一端那一行, 写出持有它的进程; 有 gdb 时 `gdb -batch -p <pid> -ex 'info threads' -ex 'thread apply all bt'`.

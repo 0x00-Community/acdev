@@ -14,7 +14,7 @@ acdev 用来构建、运行和测试 Dopame 上的应用. acde 应用就是一�
   操作运行中应用的工具. 跑在 Node.js 或 Bun 上.
 - **`acdev-win`** (Rust, `src/`、`crates/hostwin`): 窗口模拟器. 在 Linux、macOS、Windows 的原生窗口里跑一个桌面或一个应用, 只认 `serve`
   和 `--version`; `acde dev` 起它, 工程改了就重新加载. 它以 npm 平台包 `@dopame/acdev-win-<平台>` 发布, 装 acde 时 npm 一起装上.
-- **`acde vm`** (`npm/src/vm/`, 加上 `crates/acdevd`、`crates/acdev-agent`、`crates/acdevtool`): 在 QEMU 里起一台 Dopame OS 客户机
+- **`acde vm`** (`npm/src/vm/`, 加上 `crates/acdev-vm`、`crates/acdevtool`): 在 QEMU 里起一台 Dopame OS 客户机
   (Linux 上用 KVM, Windows 上 WHPX, macOS 上 HVF), 在里面跑你的应用.
 
 运行时本身 (V8、DOM 和渲染器、`acde:` 模块) 是运行时库 [libacde](https://github.com/0x00-Community/libacde),

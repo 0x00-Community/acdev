@@ -8,7 +8,7 @@ acdev is where developers meet Dopame. It is heading towards a multi-platform em
 
 - **`acde`, the command line** (`npm/`, the npm package `acde`): every command lives here. It creates projects, builds packages, runs dev sessions and end-to-end tests, offers the driver and MCP tools for agents, and starts the emulators. It runs on Node.js or Bun. See [cli-overview.md](../../agents/cli-overview.md).
 - **`acdev-win`, the window emulator** (`src/`, `crates/hostwin`): runs a desktop or one app in a native window on Linux, Windows and macOS. It has no commands of its own beyond `serve` and `--version`; `acde dev` writes its settings and starts it. It ships as the npm platform package `@dopame/acdev-win-<platform>`, installed with acde. See [serve.md](../../agents/serve.md), [acde-binaries.md](../../agents/acde-binaries.md) and [hostwin.md](../../agents/hostwin.md).
-- **The guest** (`npm/src/vm/`, `crates/acdevd`, `crates/acdev-agent`, `crates/acdevtool`): `acde vm` boots Dopame OS under QEMU and installs the session from your checkouts. See [vm.md](../../agents/vm.md).
+- **The guest** (`npm/src/vm/`, `crates/acdev-vm`, `crates/acdevtool`): `acde vm` boots Dopame OS under QEMU and installs the session from your checkouts. See [vm.md](../../agents/vm.md).
 
 acde and acdev-win split the work the way wrangler and workerd do: the binary only runs, and everything that can be JavaScript (projects, builds, checks, policy, error messages) is in acde.
 

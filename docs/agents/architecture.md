@@ -5,7 +5,7 @@
 ## 是什么
 
 acdev 是 Dopame 的开发仓库, 方向是多平台模拟器. 本仓库有三块: 跨平台调试运行时 `acdev-win` (仓库根的 `src/` 和 `crates/hostwin`)、
-在 QEMU 里跑 Dopame OS 的客户机工具 (`npm/src/vm/`、`crates/acdevd`、`crates/acdev-agent`、`crates/acdevtool`) 和开发者命令行 `acde` (`npm/`, 见 `docs/agents/cli-overview.md`).
+在 QEMU 里跑 Dopame OS 的客户机工具 (`npm/src/vm/`、`crates/acdev-vm`、`crates/acdevtool`) 和开发者命令行 `acde` (`npm/`, 见 `docs/agents/cli-overview.md`).
 运行时库是子模块 `vendor/libacde-next` 里的 libacde, Dopame OS 上的系统态运行时是 acdes.
 
 窗口模拟器 `acdev-win` 在 Linux / Windows / macOS 的别人桌面里开宿主原生窗口, 跑一个应用 (`acdev-win serve --app <id>`) 或一个桌面

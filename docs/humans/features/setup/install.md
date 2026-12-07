@@ -39,7 +39,7 @@ In a project you can also add acde as a dev dependency (`npm install -D acde`, `
 
 Before it starts the binary, acde asks for its `--version` line: a binary from the package must be acde's own version, one given by `--acdev-win` may be any version that speaks acde's protocol, and both must run your app's contract level and be built for this machine. When it is missing or does not fit, acde stops before building and prints the one command that installs it. acde running from its own source checkout has no platform packages, so there it always needs `--acdev-win`.
 
-`acde vm` does not use acdev-win; it runs QEMU and puts its own programs (acdevd, acdev-agent) into the guest, see [The emulator](../guest/emulator.md).
+`acde vm` does not use acdev-win; it runs QEMU with acdev-vm, the VM emulator, and puts the acdev-vm guest build of the same version into the guest, where it runs as the device daemon (acdevd) and the guest agent, see [The emulator](../guest/emulator.md).
 
 ## Other ways to start
 

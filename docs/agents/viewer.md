@@ -6,7 +6,7 @@
 不再用 QEMU 自带的 GTK 窗口. 选 QEMU 的 D-Bus 显示, VNC 作退路. 先做 Linux;
 Windows (`Listener.Win32.Map`、`get-win32-socket`) 和 macOS (按键码表) 待做.
 
-`crates/acdevtool` 是独立的 Cargo 工作区 (根工作区 `exclude` 掉, 同 `crates/acdevd`), 出一个程序 `acdevtool`, 窗口是它的子命令 `view` (`src/view/`; 另一个子命令 `relay` 见 `vm.md`). `view` 只在 unix 上编进去. 不依赖运行时库:
+`crates/acdevtool` 是独立的 Cargo 工作区 (根工作区 `exclude` 掉, 同 `crates/acdev-vm`), 出一个程序 `acdevtool`, 窗口是它的子命令 `view` (`src/view/`; 另一个子命令 `relay` 见 `vm.md`). `view` 只在 unix 上编进去. 不依赖运行时库:
 窗口用 winit, 画面用 softbuffer (CPU 拷贝到窗口, 不要 GPU), D-Bus 用 zbus, 传描述符用 rustix. 没有用 `qemu-display` crate: 它连带
 usbredir (C 库)、qapi 等我们用不到的东西, 而我们只要五六个方法; 接口语义照它和 QEMU 的 `ui/dbus-display1.xml`.
 

@@ -116,16 +116,15 @@
   连接时遇到 10022 (或 `EINVAL`) 不再等满 `--wait` 的 300 秒: guest agent 的等待 (`GuestAgent.ping`) 直接报错, 说是哪个套接字.
   Windows 从 10 1803 起支持 AF_UNIX (微软 https://devblogs.microsoft.com/commandline/af_unix-comes-to-windows/ ), 而 WHPX 本来就要 2004.
   Node 在 Windows 上把 `connect(path)` 当命名管道, 连不了 AF_UNIX (Node 文档 net「IPC support」), 所以每次连接起一个 `acdevtool relay`
-  (`crates/acdevtool`, 只用 std 加 `uds_windows`), 它把标准输入输出接到这个套接字上, 做法同 `acdevd connect`; 找它用 `ACDEVTOOL`, 否则
+  (`crates/acdevtool`, 只用 std 加 `uds_windows`), 它把标准输入输出接到这个套接字上, 做法同 `acdev-vm connect`; 找它用 `ACDEVTOOL`, 否则
   检出里 `crates/acdevtool` 编出的. 它出错时 (连不上) 把标准错误的那行当错误交给调用方, acde 不退出. Linux、macOS 照旧直接连.
   - 不用 TCP: QMP 能关机、截屏、注入按键, guest agent 能以 root 在客户机里跑任何命令, 开在本机端口上等于给本机所有进程客户机的 root;
     不用 QEMU 的命名管道 (`-chardev pipe`): 8.2.2 的 `chardev/char-pipe.c` 只开一个实例, 初始化时阻塞到第一个客户端连上
     (`GetOverlappedResult(…, TRUE)`), 断开后不再接新连接; 不用 TLS 预共享密钥: Bun 1.4.4 的 `tls.connect` 不支持 `pskCallback`
     (实测 TLS 1.2、1.3 都失败).
   - 别的用户连不上靠的是 `%TEMP%` (在用户自己的 `AppData\Local\Temp` 下) 的访问控制 (默认只有本人、SYSTEM 和管理员), 套接字文件继承它〔未核实〕.
-- acdevd 要的是客户机 (Linux x86_64) 的程序, Windows、macOS 上既跑不了也编不出它: 不是 Linux 的宿主必须设 `ACDEV_DEVD` 指向一个在 Linux
-  上编好的 acdevd (`crates/acdevd` 里 `cargo build --release`, 或 `--target x86_64-unknown-linux-musl`), 否则 `start` 一开始就报错. 宿主上
-  跑不了 `acdevd --version`, 所以版本改在装进客户机后核对: 客户机里的 acdevd 回答的版本和 `crates/acdevd/Cargo.toml` 不同就报错 (所有平台).
+- 装进客户机的 acdevd 是 acdev-vm 的客户机构建 (静态 musl), 任何宿主都能交叉编出、但跑不了它; acde 从文件里读它的版本行核对 (和宿主 acdev-vm
+  同版本), 装进客户机后再问一次 acdevd 的版本 (所有平台), 见 `docs/agents/acdev-vm.md`.
 - `push` 的权限位: 别的平台按宿主文件有没有执行位定 755 或 644; Windows 的文件没有执行位 (Node 22.20 在 Windows 上 `stat` 出的 `mode` 连 `.exe` 都是 666),
   照它推进去的一律是 644, Linux 程序跑不起来. 所以 Windows 上看内容: 开头是 ELF 魔数 (`\x7fELF`) 或 `#!` 的给 755, 其余 644
   (`Devd.runnable`, `src/vm/devd.ts`).
@@ -172,7 +171,7 @@ Intel Mac 跑 x86_64 客户机 (和 Linux、Windows 同一份镜像); Apple 芯�
 - 调试通道默认走 `127.0.0.1` 的 TCP 端口转发加密钥 (`hostfwd=unix` 要较新的 QEMU, 见「调试通道」); QMP 和 guest agent 照旧是 `run/` 下的
   Unix 套接字 (macOS 的 Unix 套接字路径上限 104 字节, `ACDEV_VM_DIR` 别放太深〔推论〕). 9p `--share` 可用.
 - QEMU 用分离的子进程起 (macOS 没有 `setsid` 命令, 用 Node 的 `detached`).
-- acdevd 同 Windows: 设 `ACDEV_DEVD` 指向 Linux x86_64 的 acdevd.
+- acdevd 同 Windows: `--guest` 给客户机构建, 或装好的 `@dopame/acdev-vm-guest`.
 
 ## aarch64 客户机
 
@@ -192,8 +191,8 @@ Intel Mac 跑 x86_64 客户机 (和 Linux、Windows 同一份镜像); Apple 芯�
   `vhost-vsock-pci`) 写法不变: virt 也有 `pcie.0`; fw_cfg 在 virt 上走 MMIO, 客户机的 `qemu_fw_cfg` 驱动从设备树或 ACPI 找到它,
   `/sys/firmware/qemu_fw_cfg/by_name/…` 路径一样〔推论, 未在 aarch64 客户机上看过〕.
 - CPU 特性检查只对 x86_64 做.
-- acdevd 要 aarch64 的: 宿主架构和客户机不同 (或不是 Linux) 时必须设 `ACDEV_DEVD` (`--target aarch64-unknown-linux-musl`, 或在 aarch64
-  Linux 上编).
+- acdevd 要 aarch64 的: 客户机构建按客户机架构取 (`@dopame/acdev-vm-guest` 的 `bin/acdev-vm-aarch64`, 或 `--guest` 给
+  `--target aarch64-unknown-linux-musl` 编出的), 目标不对 acde 在起 QEMU 之前就拒绝.
 - 镜像: `fetch` 读 `ACDEV_VM_DIST` 下的 `latest-qcow2-aarch64` (x86_64 照旧是 `latest-qcow2`), 名字里要有 `aarch64`; 最新的名字记在
   `images/latest-aarch64`, 不建 `latest.qcow2`. `latest-qcow2-aarch64` 这个文件名是我们定的, 要和 os 维护者对齐〔os 仓还没有 aarch64 镜像〕.
 - Apple 芯片上的 HVF 要 macOS 15 以上编的 QEMU (Homebrew 配方在 Sonoma 及更早关掉 arm64 的 HVF). 客户机内存超过 IPA 范围时的布局 (`highmem`)

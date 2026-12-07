@@ -75,7 +75,8 @@ acde 找二进制 (`acde-binaries.md`) 和发版用的是同一份, 两边不会
 - **plan**: 发布标签必须和提交里的 Cargo / npm 版本一致. 普通分支的构建和测试由 `test.yaml` 在两台 runner 上执行.
 - **build**: Linux x64、Windows x64 和 Intel macOS 在 `dopame-linux-x64` runner 上构建. ARM64 的 Linux 和 macOS
   在 `dopame-mac-arm64` runner 上构建. `scripts/release/build-target.sh` 用 Ubuntu 24.04 sysroot 构建 Linux, 用
-  cargo-xwin 构建 Windows、cargo-zigbuild 构建 Intel macOS. 两个 Linux 目标各带同架构的 musl 客户机程序.
+  cargo-xwin 构建 Windows、cargo-zigbuild 构建 Intel macOS. 每个目标另编 `crates/acdev-vm` 的宿主构建 (`built/<triple>/acdev-vm[.exe]`), 两个 Linux 目标各带同架构的 musl 客户机构建 (`built/vm/acdev-vm-<架构>`;
+  verify 查它是静态 ELF、文件里的版本行的 target 对).
   参数 `build-target.sh <目标> [build|verify] [--toolchains DIR]`, 工具链缓存默认 `$XDG_CACHE_HOME/acdev-ci/toolchains` (`~/.cache/...`).
 - **私有依赖**: runner 自己的 SSH 配置用于检出 Blitz 子模块和 Cargo 的 acde-scene git 依赖.
 - **publish** (五个都成功才跑): 检出发布的那个提交 (dist.ts、release-guard.ts 用它的), 另检出工作流所在提交的 `scripts/release/`
@@ -83,8 +84,8 @@ acde 找二进制 (`acde-binaries.md`) 和发版用的是同一份, 两边不会
   `SHA256SUMS`、`latest`、`latest.json`; 从命令行归档起 `bin/acdev` (`--help` 里找 `Usage: acdev <command>`、在一个小工程里 `check`), `release-guard.ts` 查五个平台; 最后 `publish.sh` 上传.
   npm 包的组装、检查、发布 (上面「npm 包」) 还没接进这个工作流.
   只有上传那一步拿 R2 的密钥 (secrets `R2_ACCOUNT_ID`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`, 变量 `R2_BUCKET`). 同一时间只跑一个发布 (`concurrency: release`).
-- **`scripts/release/pack.sh VERSION BUILT OUT`**: `BUILT` 里每个 `<triple>/` 的 `acdev-win[.exe]`、`acdevtool[.exe]` 各打一个 `acdevrt-<triple>`、
-  `acdevtools-<triple>` (格式按 triple, 见下「压缩格式」), `BUILT/vm/` 的四个客户机程序打成 `acdev-guest-<版本>.tar.gz`; ustar、属主 0、
+- **`scripts/release/pack.sh VERSION BUILT OUT`**: `BUILT` 里每个 `<triple>/` 的 `acdev-win[.exe]` 打成 `acdevrt-<triple>`, `acdevtool[.exe]` 和 `acdev-vm[.exe]` 打成
+  `acdevtools-<triple>` (格式按 triple, 见下「压缩格式」), `BUILT/vm/` 的两个 acdev-vm 客户机构建打成 `acdev-guest-<版本>.tar.gz`; ustar、属主 0、
   权限 755、时间 2000-01-01, 同样的程序得到同样的字节. 本地构建的输出目录 (`<triple>/`、`vm/`) 也直接能用.
 - **`scripts/release/publish.sh RELEASE`** (R2 的 S3 接口, curl `--aws-sigv4 'aws:amz:auto:s3'`, 密钥经 stdin 给 `curl -K -`, 不上命令行; 同旧 acdev 的发布工作流):
   1. 读桶里的 `agentcomputer/acdev/latest`: 要发的版本不比它新就拒绝. `latest` 指过的版本 (现在的和更早的) 一律不覆盖; 比它新、还没当过 latest 的版本可以整体替换.
@@ -94,11 +95,11 @@ acde 找二进制 (`acde-binaries.md`) 和发版用的是同一份, 两边不会
   单个 PUT 传整个文件: R2 的 S3 单次上传上限是 5 GiB 少 5 MiB (Cloudflare R2 文档「Limits」), 运行时最大的约 180 MB; wrangler 的 300 MiB 上限与此无关.
   版本目录的文件 `Cache-Control: public, max-age=3600` (还没当过 latest 时可能被替换), 根上的文件 `public, max-age=0, must-revalidate`.
 
-一次发布、一个版本号, 把五个平台的 `acdevrt-<triple>` (acdev-win)、`acdevtools-<triple>` (宿主小工具 `acdevtool`)、客户机程序
-`acdev-guest-<版本>.tar.gz` (两个架构的 acdevd 和客户机代理)、SDK `acde-api-<版本>.tar.gz`、命令行归档 `acdev-<版本>.tar.gz` 和安装器一起放进
-`dl.0x00.community/agentcomputer/acdev/<版本>/`. 版本号是提交在仓库里的那个: `Cargo.toml` 的 `[workspace.package]` (crates/hostwin 跟着走) 和
-`npm/package.json`, 两处必须一样. libacde 和它的 `acde-scene` 等小包保留自己的版本号 (blitz 要的是 `acde-scene` 0.1).
-发一版先单独提交新版本号 (`chore(release): <版本>`: 两处版本号). `acde --version` 和 `acdev-win --version` (`acde::program_version`) 打印的都是这个版本号.
+一次发布、一个版本号, 把五个平台的 `acdevrt-<triple>` (acdev-win)、`acdevtools-<triple>` (宿主小工具 `acdevtool` 和 VM 模拟程序 `acdev-vm` 的宿主构建)、客户机程序
+`acdev-guest-<版本>.tar.gz` (两个架构的 acdev-vm 客户机构建, 跑成 acdevd 和客户机代理)、SDK `acde-api-<版本>.tar.gz`、命令行归档 `acdev-<版本>.tar.gz` 和安装器一起放进
+`dl.0x00.community/agentcomputer/acdev/<版本>/`. 版本号是提交在仓库里的那个: `Cargo.toml` 的 `[workspace.package]` (crates/hostwin 跟着走)、`crates/acdev-vm/Cargo.toml`
+(独立工作区, 自己写版本号) 和 `npm/package.json`, 三处必须一样 (发布工作流的 gate 核对). libacde 和它的 `acde-scene` 等小包保留自己的版本号 (blitz 要的是 `acde-scene` 0.1).
+发一版先单独提交新版本号 (`chore(release): <版本>`: 三处版本号). `acde --version` 和 `acdev-win --version` (`acde::program_version`) 打印的都是这个版本号.
 SDK 随同一次发布, 版本号也是这一个: `dist.ts --sdk <版本>` 把它写进两份 SDK 拷贝 (命令行包里的 `lib/acde-api` 和
 `acde-api-<版本>.tar.gz`) 的 `package.json`, 源码里的 `vendor/libacde-next/acde-api` 不动; 工程里的 SDK 拷贝和 acde 带的版本号不同时
 `acde check` 提示更新, 靠的就是它每版都变. 页面资源和启动器已嵌进 acdev-win 二进制, 没有单独的 `acde-host` 包和 `libexec/app`.
@@ -113,19 +114,18 @@ TLS 的加密底层是 ring, 不是 aws-lc: aws-lc-sys 在 Windows x86_64 上要
 `agentcomputer/acdev/install.ps1`、`agentcomputer/acdev/install.md` (给 agent 读的安装步骤, 见 `skills.md`)、`agentcomputer/acdev/latest`、`agentcomputer/acdev/latest.json`, 和版本目录 `agentcomputer/acdev/<版本>/`:
 `SHA256SUMS` (下面每个文件一行)、`acdev-<版本>.tar.gz` (命令行, 一个通用包)、`acde-api-<版本>.tar.gz` (SDK, `package/` 布局, 只有类型
 声明, 工程的 `@acde/api` 指向它)、`acdevrt-<triple>.tar.zst` (Linux, `zstd -3`; macOS `.tar.xz`, Windows `.tar.gz`, 见下文「压缩格式」; 里面只有 `acdev-win[.exe]`)、
-`acdev-guest-<版本>.tar.gz` (`acdevd-x86_64`、`acdevd-aarch64`: 装进客户机的设备守护进程; `acdev-agent-x86_64`、`acdev-agent-aarch64`: 客户机代理, 见 `docs/agents/agent.md`; 都是静态 musl, 和宿主平台无关)、
-`acdevtools-<triple>.tar.zst` (格式同 `acdevrt`, 里面只有 `acdevtool[.exe]`, 每个平台都有). `acdevtool` 是 `crates/acdevtool` 的一个程序, 两个子命令:
+`acdev-guest-<版本>.tar.gz` (`acdev-vm-x86_64`、`acdev-vm-aarch64`: acdev-vm 的客户机构建, 在客户机里跑成设备守护进程和客户机代理, 见 `docs/agents/acdev-vm.md`; 都是静态 musl, 和宿主平台无关)、
+`acdevtools-<triple>.tar.zst` (格式同 `acdevrt`, 里面是 `acdevtool[.exe]` 和 `acdev-vm[.exe]`, 每个平台都有). `acdevtool` 是 `crates/acdevtool` 的一个程序, 两个子命令:
 `relay SOCKET` (Windows 上命令行经它连 QMP 和客户机代理的 Unix 套接字) 和 `view` (客户机窗口, 见 `viewer.md`; 只在 unix 上编进去, 命令行目前只在 Linux 上用). 官网 `https://dopame.ai/install.*` 指向这里. 本地托管目录就是
 dist.ts 的 `--out`: `install.sh`、`install.ps1`、`install.md`、`latest` (版本号)、`latest.json` (`{version, tag, commit, sdk, base, files}`: 版本号、发版标签 `v<版本>`、打包所用的 acdev 提交 (完整 sha; 默认取检出的 `git rev-parse HEAD`, 不是 git 检出时用 `--commit <sha>` 给出, 两者都没有就在打包前失败)、SDK 版本号、版本目录的地址 `Pkgs.ACDEV/<版本>/` 和版本目录里的全部文件; `release-guard.ts` 核对版本、标签、提交的格式、地址和文件) 和上面的版本目录.
 
 **托管**: 下载站是 Cloudflare R2 的桶 `dl-0x00` (账号 `08a4be188a15a094c20569deaf38a2a5`), 经 `https://dl.0x00.community` 公开, 没有目录列表, 只能按 `latest`、`latest.json`、`SHA256SUMS` 里写明的路径取文件. 发版把 dist.ts 的 `--out` 目录按原路径传进这个桶 (`publish.sh`, 见上「发布工作流」). wrangler 的 `r2 object put` 一次最多传 300 MiB; `publish.sh` 走 S3 接口, 单次上限约 5 GiB. 旧地址 `https://pkgs.dopame.ai` 路径相同, 暂时仍可用.
 
-**客户机程序**: `acde vm` 找 acdevd、acdev-agent、acdevtool 用 `crateBinary` (`npm/src/vm/binary.ts`): 先看环境变量 (`ACDEV_DEVD`、`ACDEV_AGENT`、`ACDEVTOOL`),
-再看 launcher 的 `libexecBeside` 给的 `libexec/<名字>` (acdevd 按客户机架构取 `acdevd-<x86_64|aarch64>`), 最后用检出的构建产物或在检出里 `cargo build`.
-`libexecBeside` 只在 acde 跑在下面的命令行归档布局里时给路径 (`lib/acdev` 的上两级), 那是 1.x 安装器摆程序的地方; 现在的归档没有 `libexec/`, 安装器也不再摆,
-所以这一步实际找不到. 从 npm 装的 acde 不在检出里, 于是: `acde vm start` 每次都要 `ACDEV_DEVD` (`installDevd` 先拿宿主上这份比对客户机里的,
-客户机里已有打包的 acdevd 也一样); `provision` 在 Linux 宿主上要 `ACDEV_AGENT`, 别的宿主上没有时只提示一句、包里不带代理; `ACDEVTOOL` 只在用到 acdevtool 时要
-(Windows 的转接和调窗口、`--viewer`、`vm view`). VM 的二进制以后由 npm 包 `@dopame/acdev-vm` 带 (#21、#25).
+**客户机程序**: `acde vm` 的宿主程序 acdev-vm 和装进客户机的 acdev-vm 客户机构建都按 `docs/agents/acdev-vm.md` 找 (参数 `--acdev-vm`、`--guest`, 否则 npm 包
+`@dopame/acdev-vm` 带来的 `@dopame/acdev-vm-<平台>` 和 `@dopame/acdev-vm-guest`), 不看 `libexec/`. 只有 acdevtool 还用 `crateBinary` (`npm/src/vm/binary.ts`):
+先看 `ACDEVTOOL`, 再看 launcher 的 `libexecBeside` 给的 `libexec/acdevtool`, 最后用检出的构建产物或在检出里 `cargo build`. `libexecBeside` 只在 acde 跑在下面的
+命令行归档布局里时给路径 (`lib/acdev` 的上两级), 那是 1.x 安装器摆程序的地方; 现在的归档没有 `libexec/`, 安装器也不再摆, 所以这一步实际找不到; `ACDEVTOOL` 只在用到
+acdevtool 时要 (Windows 的转接和调窗口、`--viewer`、`vm view`).
 Dopame 桌面包不随 acde 安装.
 
 命令行归档 `acdev-<版本>.tar.gz` 的顶层目录 `acdev-<版本>/` (`dist.ts` 的暂存树; 没有 `libexec/`, 二进制在各自的归档里; `bin/acdev` 只给发布工作流的冒烟测试和 `dist.test.ts` 用) 是:
