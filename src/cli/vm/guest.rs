@@ -148,6 +148,42 @@ pub(super) fn write_guest(machine: &Machine, name: &str, data: &[u8]) -> io::Res
     transfer.and(close.map(|_| ()))
 }
 
+const ENSURE_AGENT: &str = r#"set -e
+export PATH=/run/current-system/sw/bin:$PATH
+unit=acdev-agent.service
+case "$(systemctl show --property=LoadState --value "$unit")" in
+    not-found|masked) exit 0 ;;
+    loaded) ;;
+    *) printf '%s\n' "could not inspect $unit" >&2; exit 1 ;;
+esac
+case "$(systemctl show --property=UnitFileState --value "$unit")" in
+    disabled|masked|masked-runtime) exit 0 ;;
+esac
+if systemctl is-active -q "$unit"; then exit 0; fi
+systemctl start "$unit"
+if systemctl is-active -q "$unit"; then exit 0; fi
+firmware=/sys/firmware/qemu_fw_cfg/by_name/opt/acdev/key/raw
+provided=/run/acdev/host-key
+if [ -r "$firmware" ] || [ ! -s "$provided" ]; then
+    printf '%s\n' "$unit did not become active" >&2
+    exit 1
+fi
+config=$(systemctl cat --no-pager "$unit")
+conditions=$(printf '%s\n' "$config" | sed -n 's/^[[:space:]]*//; /^Condition[^=]*=/ { s/[[:space:]]//g; p; }')
+if [ "$conditions" != "ConditionPathExists=$firmware" ]; then
+    printf '%s\n' "$unit has additional or different conditions" >&2
+    exit 1
+fi
+dropin=/run/systemd/system/acdev-agent.service.d
+mkdir -p "$dropin"
+pending=$(mktemp "$dropin/.acdev-host-key.XXXXXX")
+trap 'rm -f "$pending"' EXIT
+printf '[Unit]\nConditionPathExists=\nConditionPathExists=%s\n' "$provided" > "$pending"
+mv -f "$pending" "$dropin/10-acdev-host-key.conf"
+systemctl daemon-reload
+systemctl start "$unit"
+systemctl is-active -q "$unit""#;
+
 pub(super) fn start_devd(machine: &Machine) -> io::Result<()> {
     let binary = machine.guest_cli()?;
     let timeout = Duration::from_secs(30);
@@ -199,6 +235,77 @@ pub(super) fn start_devd(machine: &Machine) -> io::Result<()> {
         execute(machine, rule, timeout)?.check("allow the development host to reach acdevd")?;
     }
     let version = super::devd::probe(machine, timeout)?;
+    execute(machine, ENSURE_AGENT, timeout)?.check("start the installed guest agent")?;
     eprintln!("acdev vm: the guest is ready; acdevd {version} answers");
     Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::ENSURE_AGENT;
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+    use std::process::Command;
+
+    #[test]
+    fn late_key_retries_only_the_installed_agent_with_the_matching_condition() {
+        for mode in ["missing", "disabled", "late", "other"] {
+            let root = tempfile::tempdir().unwrap();
+            let dir = root.path();
+            let firmware = dir.join("firmware");
+            let provided = dir.join("host-key");
+            let dropin = dir.join("dropin");
+            fs::write(&provided, "fixture-key").unwrap();
+            let systemctl = dir.join("systemctl");
+            fs::write(
+                &systemctl,
+                r#"#!/bin/sh
+printf '%s\n' "$*" >> "$FIXTURE/calls"
+case "$1:$2" in
+  show:--property=LoadState)
+    if [ "$MODE" = missing ]; then printf '%s\n' not-found; exit 1; fi
+    printf '%s\n' loaded ;;
+  show:--property=UnitFileState)
+    if [ "$MODE" = disabled ]; then printf '%s\n' disabled; else printf '%s\n' enabled; fi ;;
+  is-active:-q) test -f "$FIXTURE/active" ;;
+  start:acdev-agent.service)
+    if [ -f "$FIXTURE/dropin/10-acdev-host-key.conf" ]; then : > "$FIXTURE/active"; fi ;;
+  cat:--no-pager)
+    printf 'ConditionPathExists=%s/firmware\n' "$FIXTURE"
+    if [ "$MODE" = other ]; then printf '%s\n' 'ConditionArchitecture=arm64'; fi ;;
+  daemon-reload:) ;;
+  *) exit 1 ;;
+esac
+"#,
+            )
+            .unwrap();
+            fs::set_permissions(&systemctl, fs::Permissions::from_mode(0o755)).unwrap();
+            let script = ENSURE_AGENT
+                .replace("/sys/firmware/qemu_fw_cfg/by_name/opt/acdev/key/raw", firmware.to_str().unwrap())
+                .replace("/run/acdev/host-key", provided.to_str().unwrap())
+                .replace("/run/systemd/system/acdev-agent.service.d", dropin.to_str().unwrap());
+            let env_path = std::env::join_paths([dir.to_path_buf(), "/usr/bin".into(), "/bin".into()]).unwrap();
+            let output = Command::new("sh").arg("-c").arg(script).env("FIXTURE", dir).env("MODE", mode).env("PATH", env_path).output().unwrap();
+            assert_eq!(output.status.success(), mode != "other", "{mode}: {output:?}");
+            let calls = fs::read_to_string(dir.join("calls")).unwrap();
+            let starts = calls.lines().filter(|line| *line == "start acdev-agent.service").count();
+            assert_eq!(
+                starts,
+                if mode == "late" {
+                    2
+                } else if mode == "other" {
+                    1
+                } else {
+                    0
+                }
+            );
+            if mode == "late" {
+                let expected = format!("[Unit]\nConditionPathExists=\nConditionPathExists={}\n", provided.display());
+                assert_eq!(fs::read_to_string(dropin.join("10-acdev-host-key.conf")).unwrap(), expected);
+                assert!(dir.join("active").exists());
+            } else {
+                assert!(!dropin.exists());
+            }
+        }
+    }
 }

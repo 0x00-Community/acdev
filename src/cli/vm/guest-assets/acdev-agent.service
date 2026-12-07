@@ -1,6 +1,7 @@
 [Unit]
 Description=acdev's agent: the dev socket over the session manager's dev hooks
-ConditionPathExists=/sys/firmware/qemu_fw_cfg/by_name/opt/acdev/key/raw
+ConditionPathExists=|/sys/firmware/qemu_fw_cfg/by_name/opt/acdev/key/raw
+ConditionPathExists=|/run/acdev/host-key
 After=systemd-logind.service acdevd.service
 
 [Service]
