@@ -152,6 +152,8 @@ export class Machine {
     let endpoints = this.#socketEndpoints()
     mkdirSync(this.run, { recursive: true })
     if (this.host.platform === 'win32') {
+      mkdirSync(this.sockets, { recursive: true })
+      if (HOST.platform === 'win32') userOnly(this.sockets)
       makeCredentials(this.tls, new Date(), HOST.platform === 'win32' ? userOnly : undefined)
       const ports = new Set<number>()
       while (ports.size < 2) ports.add(await Machine.#freePort())
@@ -290,12 +292,10 @@ export class Machine {
     say(`the guest is restarting: waiting up to ${seconds} s for the keeper (pid ${keeper}) to start QEMU again`)
     for (const until = Date.now() + seconds * 1000; Date.now() < until;) {
       const pid = this.pid()
-      if (pid !== null) return pid
-      if (this.keeper.restarting() === null) return this.pid()
+      if (pid !== null && (await monitor(this.qmp, 'query-status', undefined, 5_000).then(() => true, () => false))) return pid
+      if (pid === null && this.keeper.restarting() === null) return null
       await new Promise((resolve) => setTimeout(resolve, 250))
     }
-    const pid = this.pid()
-    if (pid !== null) return pid
     throw new Error(`vm: the keeper (pid ${keeper}) did not start QEMU again within ${seconds} s; see ${this.keeper.log}`)
   }
 
@@ -603,7 +603,7 @@ export class Machine {
   async stop(say: (line: string) => void = () => undefined): Promise<Stopped> {
     const pid = this.pid() ?? (await this.#afterRestart(Machine.RESTART_SECONDS, say))
     if (pid === null) return 'not running'
-    return await Machine.shutdown({ ...this.#stopWays(pid), diagnose: () => stopDiagnostics(this.qga, this.logs, Machine.ORDERLY_SECONDS, say) })
+    return await Machine.shutdown({ ...this.#stopWays(), diagnose: () => stopDiagnostics(this.qga, this.logs, Machine.ORDERLY_SECONDS, say) })
   }
 
   static async shutdown(ways: StopWays): Promise<Stopped> {
@@ -635,7 +635,7 @@ export class Machine {
     }
   }
 
-  #stopWays(pid: number): StopWays {
+  #stopWays(): StopWays {
     return {
       devd: async () => {
         const devd = this.devd()
@@ -653,13 +653,17 @@ export class Machine {
         return true
       },
       exited: async (seconds) => {
+        const ended = () => this.pid() === null && this.keeper.restarting() === null
         for (const until = Date.now() + seconds * 1000; Date.now() < until;) {
-          if (this.pid() === null) return true
+          if (ended()) return true
           await new Promise((resolve) => setTimeout(resolve, 500))
         }
-        return this.pid() === null
+        return ended()
       },
-      kill: (force) => process.kill(pid, force ? 'SIGKILL' : 'SIGTERM'),
+      kill: (force) => {
+        const now = this.pid()
+        if (now !== null) process.kill(now, force ? 'SIGKILL' : 'SIGTERM')
+      },
     }
   }
 

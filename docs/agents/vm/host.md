@@ -125,10 +125,12 @@
     `#boot` 看到 `Failed to find an available port` / `Address already in use` 就换一组端口重来 (`portTaken`, 最多 3 次). 没让 QEMU 自己挑端口
     (`port=0`) 再读回来: JS 在 Windows 上没有别的通道问 QEMU 它挑了哪个 (QMP 本身就在这些端口上).
   - 剩下的: QEMU 的 socket chardev 一次只服务一个客户端, 别的进程连上不说话 (TLS 握手前) 就一直占着, 后来的连接排队: 能让 acde 连不上 (拒绝服务),
-    但拿不到 QMP. unix 上的套接字也是一样, 只是那边有文件权限挡着别的用户.
+    但拿不到 QMP. unix 上的套接字也是一样, 只是那边有文件权限挡着别的用户. 看守进程重起 QEMU 时用同一条命令行、同样的端口: 旧 QEMU 退出到
+    新 QEMU 监听之间别的程序占了端口, 新 QEMU 监听失败退出, 看守进程报「qemu did not start again」, 虚拟机就此结束 (同样冒充不了, 只是拒绝服务).
   - 看守进程的 QMP 不走 TCP: QEMU 在 Windows 上也能开 AF_UNIX 套接字 (`util/qemu-sockets.c` 的 `unix_listen_saddr` 不分平台, `os-win32.h` 带
     `sockaddr_un`; Windows 10 1803 起系统支持), 看守进程是 Rust, 用 `uds_windows` 连. 套接字放在 `%TEMP%\acdev-<哈希>\keeper.sock`
-    (`Machine.sockets`; 放 `%LOCALAPPDATA%` 下 connect 报 10022 WSAEINVAL), `%TEMP%` 只有这个用户能进. Node 在 Windows 上把 `connect(path)`
+    (`Machine.sockets`; 放 `%LOCALAPPDATA%` 下 connect 报 10022 WSAEINVAL); `%TEMP%` 本来只有这个用户能进, 但它只是个环境变量,
+    所以这个目录也照 `run\tls` 一样用 `icacls` 只留当前用户 (连 AF_UNIX 套接字要对套接字文件有写权限, 文件继承目录的权限). Node 在 Windows 上把 `connect(path)`
     当命名管道, 连不了 AF_UNIX, 所以 JS 用的两个端点只能是 TCP.
   - 没选的两条路: QEMU 的命名管道 (`-chardev pipe`): `chardev/char-pipe.c` 的 `win_chr_pipe_init` 用 `CreateNamedPipe(…, MAXCONNECT=1, …, NULL)`
     只开一个实例、不设访问控制, 初始化时 `GetOverlappedResult(…, TRUE)` 阻塞到第一个客户端连上才往下走, 断开后不再 `ConnectNamedPipe`,

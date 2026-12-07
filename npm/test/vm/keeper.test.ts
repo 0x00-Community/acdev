@@ -33,7 +33,7 @@ async function until<T>(what: string, seconds: number, probe: () => T | null): P
 const notBuilt = skipping(process.platform === 'win32' || !existsSync(ACDEV_VM), `the keeper contract: needs ${ACDEV_VM} (cargo build --release in crates/acdev-vm) on Unix`)
 
 describe('acdev-vm keep, the real keeper, against a QEMU that resets once', () => {
-  test.skipIf(notBuilt)('it starts QEMU again after a guest reset, is a peer the VM outlives, and ends with the VM', async () => {
+  test.skipIf(notBuilt)('it starts QEMU again after a guest reset, is a peer the VM outlives, and ends with the VM; stop waits out a restart', async () => {
     const dir = tmp()
     const machine = new Machine(env({ ACDEV_VM_DIR: dir }))
     mkdirSync(machine.run, { recursive: true })
@@ -83,11 +83,20 @@ describe('acdev-vm keep, the real keeper, against a QEMU that resets once', () =
     expect(machine.keeper.pid()).toBe(next)
     await expect(machine.keeper.open(ACDEV_VM, machine.env)).rejects.toThrow(`a keeper already keeps this VM (pid ${next})`)
 
-    await monitor(machine.qmp, 'system_powerdown')
+    await monitor(machine.qmp, 'system_reset')
+    await until('the second reboot gap', 10, () => (machine.pid() === null && machine.keeper.restarting() === next ? true : null))
+    const said: string[] = []
+    expect(await machine.stop((line) => said.push(line))).toBe('acpi')
+    expect(said[0]).toBe(`the guest is restarting: waiting up to ${Machine.RESTART_SECONDS} s for the keeper (pid ${next}) to start QEMU again`)
     await until('the keeper to end by itself', 10, () => (alive(next) ? null : true))
     expect(machine.pid()).toBeNull()
+    expect(machine.keeper.restarting()).toBeNull()
     expect(existsSync(join(machine.run, 'keeper.pid'))).toBe(false)
     expect(readFileSync(machine.keeper.log, 'utf8')).toContain('the VM ended (SHUTDOWN guest-shutdown); nothing more to keep')
-    expect(readFileSync(boots, 'utf8').trim().split('\n').map(Number)).toEqual([first, second])
+    const all = readFileSync(boots, 'utf8').trim().split('\n').map(Number)
+    started.push(...all)
+    expect(all.slice(0, 2)).toEqual([first, second])
+    expect(all).toHaveLength(3)
+    expect(all.every((pid) => !alive(pid))).toBe(true)
   }, 60_000)
 })

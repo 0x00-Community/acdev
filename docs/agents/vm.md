@@ -100,7 +100,8 @@ acde vm stop                                   # 让客户机自己关机 (acdev
 - 重启: WHPX 带 `-action reboot=shutdown`, 客户机重启时 QEMU 发 `SHUTDOWN guest-reset` 后退出, 看守进程收到这个事件就写 `run/restarting`
   (内容是它的 pid; 赶在 QEMU 删掉 `qemu.pid` 之前), QEMU 退出后用同一条命令行分离地起 QEMU, 新 QEMU 写出 pid 后删掉标记. 间隙里 `Keeper.restarting()` 给出看守进程的 pid
   (标记里的进程死了就当没有), `running()` 报「is restarting … the keeper (pid N) starts QEMU again」而不是「没在跑」, `status` 写
-  `guest: restarting`, `ready` / `wait` 接着等 (QEMU 没了且不在重启才算结束), `stop` 先等新 QEMU (`RESTART_SECONDS`, 60 s) 再照常关,
+  `guest: restarting`, `ready` / `wait` 接着等 (QEMU 没了且不在重启才算结束), `stop` 先等新 QEMU 写出 pid 且 QMP 能答 (`RESTART_SECONDS`, 60 s) 再照常关, 关完的判定是 `qemu.pid` 没了且不在重启
+  (否则关机撞上重启会误报已关), 最后的 SIGTERM / SIGKILL 发给当时的 QEMU,
   `start` 拒绝. 串口的 chardev 带 `append=on`, 重启后接着写 `serial.log` (`#boot` 每次启动前清空它). 为什么要看守进程见
   [vm/host.md](vm/host.md) 硬件加速一条.
 - `stop` 不碰看守进程: 客户机关机 (`SHUTDOWN` 原因不是 `guest-reset`) 或 QEMU 被杀, 看守进程自己记一行「the VM ended」退出并删掉
