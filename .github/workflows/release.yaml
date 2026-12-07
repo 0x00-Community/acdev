@@ -194,7 +194,7 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: |
           rm -rf smoke && mkdir smoke && tar -xzf "$GITHUB_WORKSPACE/release/$V/acdev-$V.tar.gz" -C smoke
-          "smoke/acdev-$V/bin/acdev" --help 2>&1 | grep -q 'Usage: acdev <command>' || { echo "::error::bin/acdev does not start the CLI"; exit 1; }
+          "smoke/acdev-$V/bin/acdev" --help 2>&1 | grep -q 'Usage: acde <command>' || { echo "::error::bin/acdev does not start the CLI"; exit 1; }
           mkdir smoke/app
           printf '<!doctype html><title>smoke</title>\n' > smoke/app/index.html
           printf '{"type": "app", "id": "smoke", "entry": "index.html", "capabilities": {}}\n' > smoke/app/acde.config.jsonc
