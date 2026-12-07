@@ -59,7 +59,7 @@ const archive = (name: string, target: string) => `${name}-${target}${packed(tar
 const exe = (name: string, target: string) => (windows(target) ? `${name}.exe` : name)
 const runtimes = targets.map((target) => archive('acdevrt', target))
 const guest = `acdev-guest-${version}.tar.gz`
-const tools = targets.map((target) => ({ file: archive('acdevtools', target), programs: [exe('acdevtool', target)] }))
+const tools = targets.map((target) => ({ file: archive('acdevtools', target), programs: [exe('acdevtool', target), exe('acdev-vm', target)] }))
 const sdk = `acde-api-${version}.tar.gz`
 const checked = [...archives, ...runtimes, guest, ...tools.map((tool) => tool.file), sdk]
 const allowed = new Set([
@@ -128,7 +128,7 @@ if (problems.length === 0) {
     }
   }
   for (const [index, runtime] of runtimes.entries()) programs(runtime, [exe('acdev-win', targets[index]!)])
-  programs(guest, ['acdevd-x86_64', 'acdevd-aarch64', 'acdev-agent-x86_64', 'acdev-agent-aarch64'])
+  programs(guest, ['acdev-vm-x86_64', 'acdev-vm-aarch64'])
   for (const tool of tools) programs(tool.file, tool.programs)
   const sdkNames = systemTar(['-tzf', join(dir, version, sdk)])
   const sdkList = sdkNames.status === 0 ? sdkNames.stdout.split('\n').filter(Boolean) : []

@@ -69,8 +69,8 @@ describe('npm packages', () => {
     expect(order.slice(11)).toEqual(['umbrella', 'umbrella', 'acde'])
   })
 
-  test('without --placeholders a missing build stops the assembly, and acdev-vm names #21', () => {
-    expect(() => release(inputs({ vm: true }))).toThrow(/acdev-vm.*#21/)
+  test('without --placeholders a missing build stops the assembly and names the build script', () => {
+    expect(() => release(inputs({ vm: true }))).toThrow(/acdev-vm.*build-target\.sh builds it/)
     expect(() => release(inputs({ platform: 'linux-arm64' }))).toThrow(/acdev-win-linux-arm64/)
   })
 

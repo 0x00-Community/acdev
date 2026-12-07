@@ -29,9 +29,9 @@ function pack(root: string, file: string, members: readonly string[], text: stri
   rmSync(stage, { recursive: true, force: true })
 }
 
-const TOOLS: Readonly<Record<string, { file: string; program: string }>> = {
-  'x86_64-unknown-linux-gnu': { file: 'acdevtools-x86_64-unknown-linux-gnu.tar.zst', program: 'acdevtool' },
-  'x86_64-pc-windows-msvc': { file: 'acdevtools-x86_64-pc-windows-msvc.tar.gz', program: 'acdevtool.exe' },
+const TOOLS: Readonly<Record<string, { file: string; programs: readonly string[] }>> = {
+  'x86_64-unknown-linux-gnu': { file: 'acdevtools-x86_64-unknown-linux-gnu.tar.zst', programs: ['acdevtool', 'acdev-vm'] },
+  'x86_64-pc-windows-msvc': { file: 'acdevtools-x86_64-pc-windows-msvc.tar.gz', programs: ['acdevtool.exe', 'acdev-vm.exe'] },
 }
 
 function release(plant: Plant[] = [], tamper = false, runtimeMember = ''): string {
@@ -46,10 +46,10 @@ function release(plant: Plant[] = [], tamper = false, runtimeMember = ''): strin
     pack(root, join(version, file), [runtimeMember || (windows ? 'acdev-win.exe' : 'acdev-win')], 'binary')
     lines.push(`${sha(join(version, file))}  ${file}`)
     const tool = TOOLS[target]!
-    pack(root, join(version, tool.file), [tool.program], 'binary')
+    pack(root, join(version, tool.file), tool.programs, 'binary')
     lines.push(`${sha(join(version, tool.file))}  ${tool.file}`)
   }
-  pack(root, join(version, `acdev-guest-${VERSION}.tar.gz`), ['acdevd-x86_64', 'acdevd-aarch64', 'acdev-agent-x86_64', 'acdev-agent-aarch64'], 'binary')
+  pack(root, join(version, `acdev-guest-${VERSION}.tar.gz`), ['acdev-vm-x86_64', 'acdev-vm-aarch64'], 'binary')
   pack(root, join(version, `acde-api-${VERSION}.tar.gz`), ['package/package.json'], '{}')
   for (const file of [`acdev-guest-${VERSION}.tar.gz`, `acde-api-${VERSION}.tar.gz`]) lines.push(`${sha(join(version, file))}  ${file}`)
   for (const triple of TRIPLES) {

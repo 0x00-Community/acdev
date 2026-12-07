@@ -63,12 +63,15 @@ jobs:
           cargo=$(awk '/^\[workspace.package\]/ { p = 1; next } /^\[/ { p = 0 }
             p && /^version *=/ { gsub(/[" ]/, ""); sub(/^version=/, ""); print }' Cargo.toml)
           npm=$(jq -r .version npm/package.json)
+          vm=$(awk '/^\[package\]/ { p = 1; next } /^\[/ { p = 0 }
+            p && /^version *=/ { gsub(/[" ]/, ""); sub(/^version=/, ""); print }' crates/acdev-vm/Cargo.toml)
           if [[ $VERIFY_ONLY == true ]]; then V=$cargo; fi
           [[ $V =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::invalid release version $V"; exit 1; }
           [ "$cargo" = "$V" ] || { echo "::error::$TAG, but Cargo.toml says $cargo"; exit 1; }
           [ "$npm" = "$V" ] || { echo "::error::$TAG, but npm/package.json says $npm"; exit 1; }
+          [ "$vm" = "$V" ] || { echo "::error::$TAG, but crates/acdev-vm/Cargo.toml says $vm"; exit 1; }
           printf 'sha=%s\nversion=%s\n' "$(git rev-parse HEAD)" "$V" >> "$GITHUB_OUTPUT"
-          echo "$TAG is $(git log --oneline -1); Cargo.toml and npm/package.json say $V" >> "$GITHUB_STEP_SUMMARY"
+          echo "$TAG is $(git log --oneline -1); Cargo.toml, crates/acdev-vm/Cargo.toml and npm/package.json say $V" >> "$GITHUB_STEP_SUMMARY"
 
   build:
     needs: plan
@@ -132,7 +135,7 @@ jobs:
         run: |
           bun install --frozen-lockfile --cwd vendor/libacde-next/js
           cargo generate-lockfile
-          for crate in acdevtool acdevd acdev-agent; do
+          for crate in acdevtool acdev-vm; do
             cargo generate-lockfile --manifest-path "crates/$crate/Cargo.toml"
           done
       - name: Build and verify the release binaries

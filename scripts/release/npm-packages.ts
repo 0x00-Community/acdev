@@ -232,7 +232,7 @@ export function assemble(options: AssembleOptions): Assembled[] {
           files.push({ path: `package/${program.file}`, data: placeholder(program, pkg.name), mode: 0o755 })
           placeholders.push(`${program.file} (no ${program.built} in --built)`)
         } else {
-          throw new Error(`${pkg.name}: no ${from}${pkg.kind === 'acdev-vm' ? ' (acdev-vm is built once crates/acdev-vm exists, #21)' : ''}`)
+          throw new Error(`${pkg.name}: no ${from} (scripts/release/build-target.sh builds it)`)
         }
       }
     }

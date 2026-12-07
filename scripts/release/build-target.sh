@@ -51,7 +51,7 @@ verify() {
     aarch64-apple-darwin) description='Mach-O 64-bit (executable arm64|arm64 executable)' ;;
     x86_64-apple-darwin) description='Mach-O 64-bit (executable x86_64|x86_64 executable)' ;;
   esac
-  for program in "built/$target/acdev-win$exe" "built/$target/acdevtool$exe"; do
+  for program in "built/$target/acdev-win$exe" "built/$target/acdevtool$exe" "built/$target/acdev-vm$exe"; do
     [[ -s $program ]] || return 1
     file -b "$program" | grep -E "$description" || return 1
     chmod +x "$program"
@@ -70,11 +70,11 @@ if minimum > (2, 39):
   done
   if [[ -n $guest ]]; then
     if [[ $guest == x86_64 ]]; then arch=x86-64; else arch='(ARM aarch64|AArch64)'; fi
-    for program in "built/vm/acdevd-$guest" "built/vm/acdev-agent-$guest"; do
-      [[ -s $program ]] || return 1
-      file -b "$program" | grep -E "ELF 64-bit.*$arch.*(statically linked|static-pie linked)" || return 1
-      chmod +x "$program"
-    done
+    program=built/vm/acdev-vm-$guest
+    [[ -s $program ]] || return 1
+    file -b "$program" | grep -E "ELF 64-bit.*$arch.*(statically linked|static-pie linked)" || return 1
+    LC_ALL=C grep -aoE "acdev-vm [0-9]+\.[0-9]+\.[0-9]+ \(contract level [0-9]+, min level [0-9]+, protocol [0-9]+, target $guest-unknown-linux-musl\)" "$program" || return 1
+    chmod +x "$program"
   fi
 }
 
@@ -142,16 +142,16 @@ esac
 
 "${cargo_build[@]}" --locked --profile dist -p acdev --bin acdev-win --target "$target"
 "${cargo_build[@]}" --locked --release --manifest-path crates/acdevtool/Cargo.toml --target "$target"
+"${cargo_build[@]}" --locked --release --manifest-path crates/acdev-vm/Cargo.toml --target "$target"
 mkdir -p "built/$target"
-cp "$CARGO_TARGET_DIR/$target/dist/acdev-win$exe" "$CARGO_TARGET_DIR/$target/release/acdevtool$exe" "built/$target/"
+cp "$CARGO_TARGET_DIR/$target/dist/acdev-win$exe" "$CARGO_TARGET_DIR/$target/release/acdevtool$exe" \
+  "$CARGO_TARGET_DIR/$target/release/acdev-vm$exe" "built/$target/"
 
 if [[ -n $guest ]]; then
   musl=$guest-unknown-linux-musl
   mkdir -p built/vm
-  for program in acdevd acdev-agent; do
-    (cd "crates/$program" && cargo build --locked --release --target "$musl")
-    cp "$CARGO_TARGET_DIR/$musl/release/$program" "built/vm/$program-$guest"
-  done
+  (cd crates/acdev-vm && cargo build --locked --release --target "$musl")
+  cp "$CARGO_TARGET_DIR/$musl/release/acdev-vm" "built/vm/acdev-vm-$guest"
 fi
 
 verify

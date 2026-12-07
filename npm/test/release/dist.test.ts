@@ -41,9 +41,9 @@ function runtimeFile(build: string): string {
   return `acdevrt-${build}${packing(build)}`
 }
 
-function toolFile(build: string): { file: string; program: string } {
-  const windows = build.endsWith('-windows-msvc')
-  return { file: `acdevtools-${build}${packing(build)}`, program: windows ? 'acdevtool.exe' : 'acdevtool' }
+function toolFile(build: string): { file: string; programs: readonly string[] } {
+  const exe = build.endsWith('-windows-msvc') ? '.exe' : ''
+  return { file: `acdevtools-${build}${packing(build)}`, programs: [`acdevtool${exe}`, `acdev-vm${exe}`] }
 }
 
 function packed(at: string, file: string, programs: Record<string, string>): void {
@@ -60,14 +60,14 @@ function packed(at: string, file: string, programs: Record<string, string>): voi
 
 function runtimeFiles(at: string, version: string, options: RuntimeOptions = {}): void {
   mkdirSync(at, { recursive: true })
-  const guest = (arch: string) => `#!/bin/sh\necho "acdevd ${version} (${arch})"\n`
-  packed(at, `acdev-guest-${version}.tar.gz`, { 'acdevd-x86_64': guest('x86_64'), 'acdevd-aarch64': guest('aarch64') })
+  const guest = (arch: string) => `acdev-vm ${version} (contract level 1, min level 1, protocol 1, target ${arch}-unknown-linux-musl)`
+  packed(at, `acdev-guest-${version}.tar.gz`, { 'acdev-vm-x86_64': guest('x86_64'), 'acdev-vm-aarch64': guest('aarch64') })
   for (const build of options.builds ?? BUILDS) {
     const windows = build.endsWith('-windows-msvc')
     const member = options.member ?? (windows ? 'acdev-win.exe' : 'acdev-win')
     packed(at, runtimeFile(build), { [member]: `#!/bin/sh\necho "acdev-win ${version} (${build})"\n` })
     const tool = toolFile(build)
-    packed(at, tool.file, { [tool.program]: `#!/bin/sh\necho "${tool.program} ${version}"\n` })
+    packed(at, tool.file, Object.fromEntries(tool.programs.map((program) => [program, `#!/bin/sh\necho "${program} ${version}"\n`])))
   }
 }
 
