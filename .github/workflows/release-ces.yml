@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.ref_type == 'tag' && 'release-ces' || 'recover-ces-3' }}
+  group: ${{ github.ref_type == 'tag' && 'release-ces' || format('recover-ces-3-{0}', github.event.before) }}
   cancel-in-progress: false
 
 defaults:
@@ -27,8 +27,11 @@ jobs:
     if: >-
       github.event.deleted == false &&
       (github.ref_type == 'tag' ||
-       (github.ref == 'refs/heads/ces' && github.event.before == '2ea76258969c69ef4e6028b901500ac8388e9272' &&
-        startsWith(github.event.head_commit.message, 'fix(ci): recover ces-3 from the verified build artifacts')))
+       (github.ref == 'refs/heads/ces' &&
+        ((github.event.before == '2ea76258969c69ef4e6028b901500ac8388e9272' &&
+          startsWith(github.event.head_commit.message, 'fix(ci): recover ces-3 from the verified build artifacts')) ||
+         (github.event.before == 'bc23dbbdd56994773bc9c9138f9aaf26bacd2241' &&
+          startsWith(github.event.head_commit.message, 'fix(ci): finish ces-3 with the missing Mac ARM build')))))
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -39,6 +42,7 @@ jobs:
       tag: ${{ steps.gate.outputs.tag }}
       recovery_run: ${{ steps.gate.outputs.recovery_run }}
       rebuild_linux: ${{ steps.gate.outputs.rebuild_linux }}
+      linux_run: ${{ steps.gate.outputs.linux_run }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -49,6 +53,7 @@ jobs:
         env:
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'ces-3' }}
           GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
         run: |
           bash scripts/release/check-ces-tag.sh "$TAG"
           if [[ $GITHUB_REF_TYPE == branch ]]; then
@@ -70,6 +75,13 @@ jobs:
               {target:$target, runner:(if ($target | startswith("aarch64")) then "ubuntu-24.04-arm" else "ubuntu-24.04" end),
                targets:($target + "," + ($target | sub("gnu$";"musl")))}]' <<< "$linux")
             printf 'recovery_run=%s\nrebuild_linux=%s\n' "$source_run" "$matrix" >> "$GITHUB_OUTPUT"
+            if [[ $BEFORE == bc23dbbdd56994773bc9c9138f9aaf26bacd2241 ]]; then
+              linux_run=47854287686
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$linux_run" | jq -e --arg repo "$GITHUB_REPOSITORY" \
+                '.head_sha == "bc23dbbdd56994773bc9c9138f9aaf26bacd2241" and .head_repository.full_name == $repo and
+                 .event == "push" and .head_branch == "ces" and .path == ".github/workflows/release-ces.yml"' >/dev/null
+              printf 'linux_run=%s\n' "$linux_run" >> "$GITHUB_OUTPUT"
+            fi
           fi
 
   build:
@@ -142,7 +154,7 @@ jobs:
 
   rebuild-linux:
     needs: plan
-    if: needs.plan.outputs.recovery_run != '' && needs.plan.outputs.rebuild_linux != '[]'
+    if: needs.plan.outputs.recovery_run != '' && needs.plan.outputs.rebuild_linux != '[]' && needs.plan.outputs.linux_run == ''
     strategy:
       fail-fast: false
       matrix:
@@ -185,6 +197,42 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
+  rebuild-mac-arm:
+    needs: plan
+    if: needs.plan.outputs.linux_run != ''
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      T: aarch64-apple-darwin
+      CARGO_BUILD_JOBS: '2'
+      CARGO_PROFILE_DIST_LTO: thin
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          submodules: true
+          persist-credentials: false
+      - run: echo "CARGO_TARGET_DIR=$RUNNER_TEMP/target-ces" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          targets: aarch64-apple-darwin
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Build the missing Mac ARM64 target from the exact tag
+        run: |
+          bash scripts/release/ces-locks.sh
+          bash scripts/release/build-ces-target.sh "$T"
+          bun scripts/release/ces-provenance.ts record "$T"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ces-build-recovery-aarch64-apple-darwin
+          path: built/
+          if-no-files-found: error
+          overwrite: true
+
   registry:
     needs: [plan, pack]
     if: always() && needs.plan.result == 'success' && needs.pack.result == 'success'
@@ -223,12 +271,13 @@ jobs:
         run: bash scripts/release/publish-ces-crates.sh
 
   pack:
-    needs: [plan, build, rebuild-linux]
+    needs: [plan, build, rebuild-linux, rebuild-mac-arm]
     if: >-
       always() && needs.plan.result == 'success' &&
       (needs.build.result == 'success' ||
        (needs.build.result == 'skipped' && needs.plan.outputs.recovery_run != '' &&
-        (needs.rebuild-linux.result == 'success' || needs.rebuild-linux.result == 'skipped')))
+        (needs.rebuild-linux.result == 'success' || needs.rebuild-linux.result == 'skipped') &&
+        (needs.rebuild-mac-arm.result == 'success' || needs.rebuild-mac-arm.result == 'skipped')))
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -259,6 +308,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SOURCE_RUN: ${{ needs.plan.outputs.recovery_run }}
           REBUILT: ${{ needs.plan.outputs.rebuild_linux }}
+          LINUX_RUN: ${{ needs.plan.outputs.linux_run }}
         run: |
           scratch=$(mktemp -d)
           trap 'rm -rf "$scratch"' EXIT
@@ -274,6 +324,10 @@ jobs:
             run_api=$api
             if jq -e --arg target "$target" 'any(.[]; .target == $target)' <<< "$REBUILT" >/dev/null; then
               label="rebuild-linux ($target,"
+              name="ces-build-recovery-$target"
+              run_api="repos/$GITHUB_REPOSITORY/actions/runs/${LINUX_RUN:-$GITHUB_RUN_ID}"
+            elif [[ $target == aarch64-apple-darwin && -n $LINUX_RUN ]]; then
+              label='rebuild-mac-arm'
               name="ces-build-recovery-$target"
               run_api="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
             fi
