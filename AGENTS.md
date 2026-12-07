@@ -2,28 +2,29 @@
 
 acdev 是 Dopame 的开发仓库, 方向是多平台模拟器: 内部用各平台的硬件虚拟化 (Linux KVM、Windows WHPX、macOS Hypervisor.framework) 跑装着 Dopame OS 的虚拟机, 开发者工具内置其中. 现在仓库里有:
 
-- 仓库根 `src/` 和 `crates/hostwin`: 跨平台调试运行时 `acdev runtime` (宿主窗口).
-- `npm/`: 开发者命令行 `acdev` (TypeScript), 跑在开发者已有的 bun ≥ 1.4 或 Node.js ≥ 22.3 上.
-- `crates/acdevd`、`crates/acdev-agent`、`crates/acdevtool` 与 `npm/src/vm/`: QEMU 客户机、客户机里的守护进程与代理、acdev 自己的客户机窗口.
+- `npm/`: 开发者命令行 `acde` (TypeScript, npm 包 `acde`), 跑在开发者已有的 bun ≥ 1.4 或 Node.js ≥ 22.3 上.
+- 仓库根 `src/` 和 `crates/hostwin`: 窗口模拟器 `acdev-win`, 跨平台调试运行时 (宿主窗口); `acde dev` 等命令起它.
+- `crates/acdevd`、`crates/acdev-agent`、`crates/acdevtool` 与 `npm/src/vm/`: QEMU 客户机、客户机里的守护进程与代理、acdev 自己的客户机窗口 (`acde vm`). 虚拟机模拟器 `acdev-vm` 还没有 (#21、#25).
 
 运行时库在 libacde, 是子模块 `vendor/libacde-next` (`0x00-Community/libacde`, 钉提交号; 检出用 `git clone --recurse-submodules`), 以 path 依赖链它 (代码里 `use acde::…`). 跨仓契约 (包清单与清单规则、SDK `@acde/api`、契约级别、`acde_*` 协议) 和运行时的文档都在 libacde. 开源, 许可证 AGPL-3.0-only. 给人看的介绍是 `README.md` / `README.zh-CN.md` 和 `docs/humans/`; 给 Agent 的说明在本文件和 `docs/agents/`, 子目录不放 AGENTS.md.
 
 第一原则同 libacde 的 AGENTS.md: 不许在任何层次上魔改 web 接口; 系统能力只经 `acde:` 内置模块, 进程内注入, 不是 RPC. acdev 自己的补充:
 
-- 开发者工具内置进 acdev, 不依赖 Chrome; 现在 `acdev devtools` 还借 Chrome / Edge 打开, 见 `docs/agents/devtools-driver-mcp.md`.
+- 开发者工具内置进 acdev, 不依赖 Chrome; 现在 `acde devtools` 还借 Chrome / Edge 打开, 见 `docs/agents/devtools-driver-mcp.md`.
 - SDK `@acde/api` 在 libacde 的 `acde-api/`, 命令行以 `file:../vendor/libacde-next/acde-api` 引用; 清单规则在 libacde 的 `manifest/`, `npm/src/manifest/` 只是转出它的薄壳; Vite 插件在 `npm/src/build/vite-plugin.ts`.
-- 宿主窗口运行时的 `acde:` 一致性用 acde-RFC 的 `runner/` 验 (`acdev dev` 跑这个应用).
+- 宿主窗口运行时的 `acde:` 一致性用 acde-RFC 的 `runner/` 验 (`acde dev` 跑这个应用).
 
 ## 文件放哪
 
 顶层目录各放什么:
 
-- `src/`: `acdev runtime` 本体 (Rust 根包, 产品二进制), 含 `build.rs` 和 macOS 的 `Info.plist`.
+- `src/`: `acdev-win` 本体 (Rust 根包, 产品二进制), 含 `build.rs` 和 macOS 的 `Info.plist`.
 - `crates/`: 其余 Rust crate, 目录名就是产物名: `hostwin` (宿主窗口, 根工作区成员)、`acdevd` (客户机守护进程)、`acdev-agent` (客户机代理)、
   `acdevtool` (主机侧的套接字转发与客户机窗口). 后三个编 musl 或各自的目标, 是各带 `.cargo/config.toml` 的独立工作区.
-- `npm/`: 开发者命令行 `acdev` 这个 JS 包: `src/` 源码 (较大的功能各占一个子目录, 如 `vm/`、`mcp/`、`driver/`, 构建在 `build/`, 会话与连接在 `session/`)、`test/` 测试 (按功能分子目录)、
-  `scripts/` 包自己的构建与打包脚本、`templates/` `acdev new` 的模板、`skills/acdev/` 随包发的 skill、`bin/` 入口、`create-acde/` `bun create acde`.
-- `scripts/`: 不随包发的脚本. `scripts/release/` 放发版用的安装器 (`install.sh`、`install.ps1`、`install.md`) 和发版检查 `release-guard.ts`;
+- `npm/`: 开发者命令行 `acde` 这个 JS 包: `src/` 源码 (较大的功能各占一个子目录, 如 `vm/`、`mcp/`、`driver/`, 构建在 `build/`, 会话与连接在 `session/`)、`test/` 测试 (按功能分子目录)、
+  `scripts/` 包自己的构建与打包脚本、`templates/` `acde new` 的模板、`skills/acdev/` 随包发的 skill、`bin/` 入口、`create-acde/` `bun create acde`.
+- `scripts/`: 不随包发的脚本. `scripts/release/` 放发版用的安装器 (`install.sh`、`install.ps1`、`install.md`)、打包与上传、发版检查 `release-guard.ts`
+  和 npm 包的组装、发布、弃用 (`npm-*.ts`);
   开发用的直接放 `scripts/` (`scripts/vm.sh`).
 - `vendor/`: 子模块 `libacde-next`, 不在这里改.
 - `docs/`: `docs/agents/` 给 Agent, `docs/humans/` 给人.
@@ -63,7 +64,8 @@ acdev 是 Dopame 的开发仓库, 方向是多平台模拟器: 内部用各平�
 - 仓库在 GitHub [0x00-Community/acdev](https://github.com/0x00-Community/acdev). 日常开发进 `main`, `ces` 只收修复. 不 force push, 不 amend / rebase 已推送的提交.
 - 提交信息英文 Conventional Commits, 每行不超过 72 字符, 正文写原因和验证情况 (性能数字注明负载), 不加 Co-Authored-By. 只提交自己改的路径, 推前 `git show --stat HEAD` 和 `git log origin/main..HEAD` 看一眼.
 - 提交前格式化自己改的文件; 改了 `npm/` 时在 `npm/` 跑 `bun run typecheck`. 测试: 命令行在 `npm/` 跑 `bun test`; 运行时见 libacde 的 `docs/agents/dev/testing.md`. 提交信息写清已验证 / 未验证.
-- acdev 目前只构建不发版, 仓库里没有 CI 工作流; 构建与打包见 `docs/agents/release-distribution.md`.
+- CI: 推到 `main` / `ces` 时 `.github/workflows/test.yaml` 跑 Rust 和命令行的测试; 打 `vX.Y.Z` 标签时 `release.yaml` 构建、打包、传到 `dl.0x00.community`
+  (npm 包的发布还没进工作流, #23). 构建与打包见 `docs/agents/release-distribution.md`.
 
 ## 文件路由
 

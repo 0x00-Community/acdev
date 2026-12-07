@@ -2,9 +2,9 @@
 
 acdev 是 Dopame 的开发仓库, 目标是多平台模拟器. 它由三块组成:
 
-1. 跨平台调试运行时 `acdev runtime` (宿主窗口).
-2. 在 QEMU 里跑 Dopame OS 的客户机工具.
-3. 开发者命令行 `acdev`.
+1. 开发者命令行 `acde` (`npm/`, npm 包 `acde`).
+2. 窗口模拟器 `acdev-win`: 跨平台调试运行时, 在宿主桌面上开窗口跑应用 (`src/`、`crates/hostwin`).
+3. 在 QEMU 里跑 Dopame OS 的虚拟机工具 (`npm/src/vm/`、`crates/acdevd`、`crates/acdev-agent`、`crates/acdevtool`).
 
 运行时库是 libacde, 以子模块 `vendor/libacde-next` 引入. 许可证 AGPL-3.0-only.
 
@@ -13,29 +13,30 @@ acdev 是 Dopame 的开发仓库, 目标是多平台模拟器. 它由三块组�
 ## 总体关系
 
 ```text
-                 ┌──────────── 开发者 ────────────┐
-                 │  acdev <cmd>  /  npm create acde │
-                 └───────────────┬─────────────────┘
-                                 │
-        bin/acdev (src/cli/launcher.rs) ──► libexec/acde cli
-                                 │
-              ┌──────────────────┼────────────────────────┐
-              ▼                  ▼                        ▼
-   原生命令 (src/cli/)     JS 脚本 (scripts/cli,    acdev vm (src/cli/vm/)
-   new/check/build/sdk/    scripts/pm, npm/src)     QEMU 客户机
-   pm/run/runtime                                     │
-              │                                       ▼
-              ▼                             Dopame OS 客户机
-   acdev runtime (src/main.rs)              ├─ acdevd   (crates/acdevd, vsock 守护进程)
-   ├─ crates/hostwin  宿主窗口/合成          ├─ acdev-agent (crates/acdev-agent)
-   └─ libacde (vendor/libacde-next)          └─ 主机侧 acdevtool (crates/acdevtool:
-      V8 · DOM/排版 (Blitz fork) ·               套接字转发、客户机窗口)
-      vello/wgpu · acde: 模块 · 存储
+                   ┌──────────── 开发者 ─────────────┐
+                   │  acde <cmd>  /  npm create acde  │
+                   └────────────────┬─────────────────┘
+                                    │
+         npm 包 acde: bin/acde-cli.js ──► launcher.mjs ──► src/cli.ts (Node.js 或 Bun)
+                                    │
+             ┌──────────────────────┼────────────────────────┐
+             ▼                      ▼                        ▼
+   new / check / build /   dev / test / mcp / eval …   acde vm (npm/src/vm/)
+   install (不起模拟器)     起 acdev-win serve          起 QEMU 客户机
+                                    │                        │
+                                    ▼                        ▼
+             acdev-win (src/main.rs, 只认 serve)       Dopame OS 客户机
+             ├─ crates/hostwin  宿主窗口/合成          ├─ acdevd      (crates/acdevd, 设备守护进程)
+             └─ libacde (vendor/libacde-next)         ├─ acdev-agent (crates/acdev-agent)
+                V8 · DOM/排版 (Blitz fork) ·           └─ 宿主侧 acdevtool (crates/acdevtool:
+                vello/wgpu · acde: 模块 · 存储              套接字转发、客户机窗口)
 ```
 
-- **两个二进制, 来自同一个根包** (计划: 命令行全部移到 JS 包 `acde`, Rust 只留窗口模拟 `acdev-win` 和虚拟机模拟 `acdev-vm` 两个二进制, 见 [acdev#17](https://github.com/0x00-Community/acdev/issues/17) 第 2、3 节; 2.0 的原生命令行、`acdev pm` 和 `acde_sys` 脚本整体废弃, 见第 4 节):
-  - `acde` (`src/main.rs`): 运行时. 它的 `cli` 子命令执行原生命令行.
-  - `acdev` (`src/cli/launcher.rs`): 启动器, 安装后在 `bin/` 下. 它调用 `libexec/acde cli`.
+- **一个命令行, 两个模拟器** (类似 wrangler 和 workerd, 见 [acdev#17](https://github.com/0x00-Community/acdev/issues/17) 第 2、3 节):
+  - `acde`: 纯 JS 的命令行, 跑在开发者已有的 Node.js ≥ 22.3 或 Bun ≥ 1.4 上. 新建、检查、构建、安装都在它自己里做, 只有要跑应用时才起模拟器.
+  - `acdev-win` (`src/main.rs`, 根包 `acdev` 唯一的二进制): 窗口模拟器, 只认 `serve` 和 `--version`, 设置全是参数. acde 经 `--acdev-win` 参数或平台包
+    `@dopame/acdev-win-<平台>` 找到它, 起之前先查 `--version` (见 [acde-binaries.md](docs/agents/acde-binaries.md)).
+  - `acdev-vm`: 虚拟机模拟器, 仓库里还没有这个 crate (#21、#25). 现在 `acde vm` 由 `npm/src/vm/` 直接起 QEMU, 再用下文的客户机程序.
 - **与 libacde 的分工**:
   - libacde 拥有所有跨仓契约: 包清单与清单规则 (`manifest/`)、SDK `@acde/api` (`acde-api/`)、契约级别、`acde_*` 协议.
   - 本仓只实现宿主侧的 `Platform` 和工具链.
@@ -45,19 +46,19 @@ acdev 是 Dopame 的开发仓库, 目标是多平台模拟器. 它由三块组�
 
 | 路径 | 内容 | 详细文档 |
 | --- | --- | --- |
-| `src/` | 根包 `acdev` (Rust): 运行时本体和原生命令行 | [architecture.md](docs/agents/architecture.md) |
+| `src/` | 根包 `acdev` (Rust): 窗口模拟器 `acdev-win` | [architecture.md](docs/agents/architecture.md) |
 | `crates/hostwin` | 宿主窗口、合成、出帧、输入、系统能力 (crate `acde-hostwin`, 根工作区成员) | [hostwin.md](docs/agents/hostwin.md) |
 | `crates/acdevd` | 客户机设备守护进程: vsock 协议, 推送、运行、停止 (独立工作区, musl) | [devd.md](docs/agents/devd.md) |
 | `crates/acdev-agent` | 客户机代理: 开发钩子、合成器驱动、时间线写进 journald (独立工作区, musl) | [agent.md](docs/agents/agent.md) |
-| `crates/acdevtool` | 主机侧的套接字转发和客户机窗口 `acdevtool view` (独立工作区) | [viewer.md](docs/agents/viewer.md) |
-| `npm/` | 2.0 启动器、模板、随包 skill、打包脚本、测试, 以及校验器引用的 TS 源码 | [cli-overview.md](docs/agents/cli-overview.md) |
-| `scripts/` | 不随包发的脚本: `cli/`、`pm/`、`release/`、`vm.sh` | [release-distribution.md](docs/agents/release-distribution.md) |
+| `crates/acdevtool` | 宿主侧的套接字转发和客户机窗口 `acdevtool view` (独立工作区) | [viewer.md](docs/agents/viewer.md) |
+| `npm/` | 命令行 `acde` (npm 包): 源码、模板、随包 skill、打包脚本、测试 | [cli-overview.md](docs/agents/cli-overview.md) |
+| `scripts/` | 不随包发的脚本: `release/` (安装器、打包、发版检查、npm 发布) 和 `vm.sh` | [release-distribution.md](docs/agents/release-distribution.md) |
 | `vendor/libacde-next` | 子模块 libacde, 钉提交号, 不在本仓改 | libacde 的 `AGENTS.md` |
 | `docs/` | `agents/` 给 Agent 看 (权威), `humans/` 给人看 | [writing-docs.md](docs/agents/writing-docs.md) |
 | `.github/workflows/` | `test.yaml` 跑 CI 测试, `release.yaml` 由标签触发发版 | [release-distribution.md](docs/agents/release-distribution.md) |
 | 根文件 | `Cargo.toml` (工作区和根包)、`rustfmt.toml`、`LICENSE`、README、`AGENTS.md`、`ARCH.md` | |
 
-## `src/`: 运行时与原生命令行
+## `src/`: 窗口模拟器 acdev-win
 
 | 文件 | 作用 |
 | --- | --- |
@@ -66,12 +67,9 @@ acdev 是 Dopame 的开发仓库, 目标是多平台模拟器. 它由三块组�
 | `platform.rs` | `Host`: libacde `Platform` 的宿主窗口实现, 负责 surface、导出、文件选择器 |
 | `hostnative.rs` | 宿主窗口的原生对象 `native.Shell` / Broker 表 (`acde::natives!`) |
 | `hostinput.rs` | 注入序列: 把移动、按键、滚轮等步骤喂给宿主窗口 (测试和 dev IPC 用) |
-| `chooser.rs` | 文件对话框: 先用 `acdev dev` 预设的答案, 再试 Linux portal, 最后用原生对话框 |
+| `chooser.rs` | 文件对话框: 先用 `acde dev` 预设的答案, 再试 Linux portal, 最后用原生对话框 |
 | `bundle.rs`、`Info.plist` | macOS 应用包: 不带参数起时等于 `serve <包里的 acdev-win.json>`, 加 places 目录、日志 |
-| `pm.rs`、`pm/` | `acdev pm` 包管理器: npm registry (`registry.rs`) 和锁文件 `acde.lock` (`lock.rs`) |
 | `build.rs` | 构建脚本: Windows 上把 libacde 的 N-API `.def` 传给链接器 |
-| `cli/` | 原生命令行: `dispatch.rs` 分命令 (`help` / `version` / `new` / `check` / `build` / `sdk` / `vm` / `pm` / `run` / `runtime`)、`launcher.rs` 是 `acdev` 启动器, 另有 `arguments.rs`、`assets.rs`、`new.rs`、`check.rs`、`build.rs`、`sdk.rs`. `assets.rs` / `check.rs` / `build.rs` 用 `include_bytes!` / `include_str!` 嵌入 `scripts/cli/` 的资源 |
-| `cli/vm/` | `acdev vm`: QEMU 启动 (`qemu.rs`、`start.rs`)、镜像取得与装出 (`fetch.rs`、`install.rs`、`provision.rs`)、与 acdevd 通信 (`devd.rs`)、文件、日志、USB、冒烟测试, 客户机资源在 `guest-assets/` |
 
 ## `crates/hostwin`: 宿主窗口
 
@@ -82,22 +80,25 @@ acdev 是 Dopame 的开发仓库, 目标是多平台模拟器. 它由三块组�
 - `system/`: 系统能力 (批准、文件关联、文件选择、文档、拖放).
 - `display.rs`、`keys.rs`、`clipimage.rs`、`dev.rs`: 显示、键位、剪贴板图像、开发接口.
 
-## `npm/`: 命令行资源
+## `npm/`: 命令行 acde
 
-- `bin/`: `acdev.sh` / `acdev.cmd` 启动脚本. `launcher.mjs` 负责找运行时 (`ACDEV_RUNTIME` → 安装目录的 `libexec/acde`).
-- `templates/`: `acdev new` 的模板: `app`、`desktop`、`backend`、`framework`, 以及 `config.schema.json`. 见 [acde-new.md](docs/agents/acde-new.md).
+- `bin/acde-cli.js`: npm 包的 `acde` 命令 (检出里的 `bun run acde` 也走它). 查过 `engines` 里的 Node.js / Bun 版本, 交给 `launcher.mjs` 的 `run`.
+- `launcher.mjs`: 选跑 CLI 的运行时、按 PATH 找程序 (`which`), 包外经 `acde/launcher` 导入.
+- `bin/acdev.sh`、`bin/acdev.cmd`: 命令行归档 (`scripts/dist.ts` 产出) 里的 `bin/acdev`, 不经 `launcher.mjs`, 见 [release-distribution.md](docs/agents/release-distribution.md).
+- `src/`: TS 源码. `cli.ts` 分命令; `build/` (构建)、`binaries/` (找 acdev-win / acdev-vm)、`session/` (开发会话)、`driver/`、`mcp/`、`electron/`、`vm/` (`acde vm`)、
+  `manifest/` (转出 libacde 的清单规则) 等.
+- `templates/`: `acde new` 的模板: `app`、`desktop`、`backend`、`framework`, 以及 `config.schema.json`. 见 [acde-new.md](docs/agents/acde-new.md).
 - `skills/acdev/`: 随包发的 skill, 只写对外用法. 见 [skills.md](docs/agents/skills.md).
-- `src/`: TS 源码, 包括 1.x 实现和校验器引用的部分: `build/`、`manifest/` (转出 libacde 的清单规则)、`driver/`、`mcp/`、`session/`、`vm/`、`electron/` 等.
-- `scripts/`: 打包用, `dist.ts` 产出发版归档.
-- `create-acde/`: npm 包 `create-acde`, 让 `npm create acde` 等命令转到 `acdev new`. 见 [acdev#17](https://github.com/0x00-Community/acdev/issues/17) 第 1 节.
-- `test/`: `run.sh` 是总入口. 子目录 `native/`、`commands/`、`release/`、`driver/`、`vm/`、`fixtures/`, 另有 Rust 集成测试 `native_cli.rs`. 见 [cli-tests.md](docs/agents/cli-tests.md).
-- `acde.lock`: 由 `acdev pm lock npm` 生成.
+- `scripts/`: `dist.ts` 产出命令行归档和 npm 包目录, `shipped.ts` 是发布前的检查, `skill.ts` 校验 skill, `startup.ts` 量启动时间.
+- `create-acde/`: npm 包 `create-acde`, 让 `npm create acde` 等命令转到 `acde new`. 见 [acdev#17](https://github.com/0x00-Community/acdev/issues/17) 第 1 节.
+- `test/`: `bun test` 的测试, 按主题分目录 (`binaries/`、`build/`、`commands/`、`dev/`、`session/`、`driver/`、`release/`、`vm/`、`host/` 等), 夹具在 `fixtures/`.
+  见 [cli-tests.md](docs/agents/cli-tests.md).
 
 ## `scripts/`
 
-- `cli/`: 原生命令行嵌入的 JS 资源: `build.mjs`、`check.ts` / `check.mjs.gz`、`assets.tar.gz`, 以及打包这些资源的脚本.
-- `pm/`: `install.mjs` 是 `acdev pm` 的安装逻辑, 离线端到端测试在 `test/`.
-- `release/`: 安装器 (`install.sh`、`install.ps1`、`install.md`), 打包、上传、发版守卫 (`pack.sh`、`publish.sh`、`release-guard.ts`、`guard-acde.mjs`), CI 辅助脚本, 锁定版本的 esbuild.
+- `release/`: 安装器 (`install.sh`、`install.ps1`、`install.md`, 都只装 npm 包 `acde`); 构建、打包、上传 (`build-target.sh`、`pack.sh`、`publish.sh`、`tarball.ts`);
+  发版检查 `release-guard.ts`; npm 包的组装、检查、发布和旧包的弃用 (`npm-packages.ts`、`npm-guard.ts`、`npm-publish.ts`、`npm-deprecate.ts`);
+  CI 辅助 `github-known-hosts.sh`.
 - `vm.sh`: 从检出管理客户机.
 
 ## `vendor/libacde-next`: 运行时库 (子模块)
@@ -118,19 +119,19 @@ acdev 是 Dopame 的开发仓库, 目标是多平台模拟器. 它由三块组�
 
 ### 做什么
 
-在开发者的电脑上跑一台**真正的 Dopame OS**. 窗口模拟 (`acdev runtime` / hostwin) 只是在普通桌面上开一个窗口, 用 libacde 跑一个应用. 下面这些它模拟不出来, 只能拿真系统跑:
+在开发者的电脑上跑一台**真正的 Dopame OS**. 窗口模拟 (`acdev-win` / hostwin) 只是在普通桌面上开一个窗口, 用 libacde 跑一个应用. 下面这些它模拟不出来, 只能拿真系统跑:
 
 - 系统态运行时 acdes: Wayland 合成器、DRM/KMS、会话、登录页.
 - 管家 (acdes 的 manager)、systemd、logind. 管家是 Dopame OS 的一部分, 由客户机开机时自己拉起, 不归 acdev 管.
 - 真实的硬件路径: 声音、U 盘、睡眠、多屏、Wi-Fi、蓝牙、电池.
 
-`acdev vm` 用 QEMU 和硬件虚拟化 (Linux KVM、macOS HVF、Windows WHPX; 都没有时退回 TCG) 起客户机, 再把开发流程接进去: 推送文件、在客户机里运行命令、截图、读日志、登录测试用户、`acdev test --vm`、`provision` 部署新编的 acdes. 用法见 [vm.md](docs/agents/vm.md).
+`acde vm` 用 QEMU 和硬件虚拟化 (Linux KVM、macOS HVF、Windows WHPX; 都没有时退回 TCG) 起客户机, 再把开发流程接进去: 推送文件、在客户机里运行命令、截图、读日志、登录测试用户、`acde test --vm`、`provision` 部署新编的 acdes. 用法见 [vm.md](docs/agents/vm.md).
 
 ### 四个程序
 
 | 程序 | 跑在哪 | 作用 | 文档 |
 | --- | --- | --- | --- |
-| `src/cli/vm/` (`acdev vm`) | 宿主 | 起停 QEMU、管覆盖盘、经 QMP / guest agent 控制虚拟机; Windows 上另起看守进程 `acdev vm keep` (`keeper.rs`), 客户机重启时由它重起 QEMU | [vm.md](docs/agents/vm.md) |
+| `npm/src/vm/` (`acde vm`) | 宿主 | 起停 QEMU、管覆盖盘、经 QMP / guest agent 控制虚拟机; Windows 上另起看守进程 `acde vm keep` (`host.ts` 的 `Keeper`), 客户机重启时由它重起 QEMU | [vm.md](docs/agents/vm.md) |
 | `acdevd` (`crates/acdevd`) | 客户机, root 身份, 系统服务 | 设备守护进程, 类似 adbd: 推送、运行、停止、隧道; 也用在宿主上做 `acdevd connect` (vsock 转接) | [devd.md](docs/agents/devd.md) |
 | `acdev-agent` (`crates/acdev-agent`) | 客户机, root 身份, 系统服务 | 开发代理: 管家的开发钩子、驱动合成器注入输入、时间线写进 journald | [agent.md](docs/agents/agent.md) |
 | `acdevtool` (`crates/acdevtool`) | 宿主 | `relay`: Windows 上转接 QMP / guest agent 套接字; `view`: 客户机窗口 | [viewer.md](docs/agents/viewer.md) |
@@ -150,14 +151,15 @@ acdev 是 Dopame 的开发仓库, 目标是多平台模拟器. 它由三块组�
    - acdev-agent 只用 libacde 的小包 `acde-wire`、`acde-scene`.
    - V8 和 GPU 驱动编不进 musl 静态程序.
 4. **发布方式不同**:
-   - hostwin 进宿主平台的归档 (`libexec/acde`).
-   - acdevd、acdev-agent 按客户机架构打进 `acdev-guest` 包 (`libexec/acdevd-<架构>`), 由 `acdev vm start` 装进客户机.
+   - acdev-win 进宿主平台的 `acdevrt` 归档和 npm 平台包 `@dopame/acdev-win-<平台>`.
+   - acdevd、acdev-agent 按客户机架构打进 `acdev-guest` 归档 (`acdevd-<架构>`、`acdev-agent-<架构>`). `acde vm start` 把它们装进客户机, 取的顺序见
+     [release-distribution.md](docs/agents/release-distribution.md)「分发」一节的「客户机程序」.
 5. **版本各自演进**: acdevd 有自己的版本号 (0.5.0). 宿主装它进客户机之前先比对版本.
 6. **该共用的已经共用**: acdevd 的库部分 (`src/guest/`: 读密钥的 `key`、问 logind 活动用户的 `seat`) 由 acdev-agent 以 path 依赖引用.
 
 ### 套接字: 由虚拟机本身负责
 
-**宿主这一侧连的每个套接字, 都由虚拟机本身 (QEMU 进程) 开、由它负责, 不是客户机里的程序开的.** 唯一的例外是 Linux 的 vsock. 客户机里的程序只在客户机内部监听, 宿主碰不到它们的套接字. 参数由 `src/cli/vm/start.rs` 给 QEMU.
+**宿主这一侧连的每个套接字, 都由虚拟机本身 (QEMU 进程) 开、由它负责, 不是客户机里的程序开的.** 唯一的例外是 Linux 的 vsock. 客户机里的程序只在客户机内部监听, 宿主碰不到它们的套接字. 参数由 `npm/src/vm/machine.ts` 给 QEMU.
 
 | 套接字 (宿主上) | 谁开 | 另一头 | 用途 |
 | --- | --- | --- | --- |
@@ -185,10 +187,11 @@ acdev 是 Dopame 的开发仓库, 目标是多平台模拟器. 它由三块组�
 
 ## 构建与发布
 
-- **Rust 工作区**: 根工作区包含根包和 `crates/hostwin`. `acdevd`、`acdev-agent`、`acdevtool` 各是独立工作区, 有自己的 `.cargo/config.toml`.
+- **Rust 工作区**: 根工作区包含根包和 `crates/hostwin`. `acdevd`、`acdev-agent`、`acdevtool` 各是独立工作区, 有自己的 `.cargo/config.toml`. `npm/` 不用 cargo.
 - **测试**: 在仓库根跑 `cargo nextest run --workspace`, 在 `npm/` 跑 `bun run typecheck` 和 `bun test` (CI 的 `test.yaml` 也是这几步); 宿主端到端
   测试要真的 acdev-win: `ACDEV_RUNTIME=<acdev-win> bun run test:host`.
-- **发版**: 打标签触发 `release.yaml`, 构建五个目标, 打包后传到 `dl.0x00.community`. 用户用 `scripts/release/install.sh` / `install.ps1` 安装. 见 [release-distribution.md](docs/agents/release-distribution.md).
+- **发版**: 打标签触发 `release.yaml`, 构建五个目标, 打包后传到 `dl.0x00.community`; npm 包的发布步骤还没进工作流 (#23). 用户用
+  `scripts/release/install.sh` / `install.ps1` 装 npm 包 `acde`. 见 [release-distribution.md](docs/agents/release-distribution.md).
 
 ## 环境变量
 
