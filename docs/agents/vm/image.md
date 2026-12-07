@@ -5,7 +5,7 @@
 ## 目录与镜像
 
 一切在 `--vm-dir` (`acde vm` 每个子命令都收; 默认 `$XDG_DATA_HOME/acdev/vm`, 即 `~/.local/share/acdev/vm`; Windows 上没设 `XDG_DATA_HOME` 时是 `%LOCALAPPDATA%\acdev\vm`): `images/` (镜像和指向最新的 `latest.qcow2`)、
-`disk.qcow2` (以基础镜像为底的覆盖盘) 和 `disk.base`、`vars.fd` (UEFI 变量)、`run/` (`qemu.pid`、`qmp.sock`、`qga.sock`、`share`)、
+`disk.qcow2` (以基础镜像为底的覆盖盘) 和 `disk.base`、`vars.fd` (UEFI 变量)、`arch` (上次 `start` 的客户机架构, 见 [host.md](host.md))、`run/` (`qemu.pid`、`qmp.sock`、`qga.sock`、`share`)、
 `logs/` (`serial.log` 串口、`qemu.log` QEMU 自己的输出、`qemu.cmd` 实际的命令行). 一个目录一台客户机, `start` 前看 `qemu.pid`,
 已有在跑的就报错. 同一目录同时只能有一台客户机, 起之前先 `acde vm status`.
 

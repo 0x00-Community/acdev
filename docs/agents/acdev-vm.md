@@ -133,6 +133,8 @@ cargo build --release --target x86_64-unknown-linux-musl
   macOS 上是版本行格式和看守进程的 (11 个), Windows 上只有版本行和配置解析. 看守进程的测试用进程内的 Unix 套接字当 QMP、`sh -c 'echo $$ > qemu.pid; exec sleep …'`
   当 QEMU: 收到 `guest-reset` 时再起一个分离的、写到日志里、pid 不同的「QEMU」, 第二次 `guest-shutdown` 时退出并删掉 `keeper.pid`;
   没有 `SHUTDOWN` 时不再起; 没有 QEMU 时、再起的起不来时报错; 活着的 `keeper.pid` 被拒、死了的被接手; 分离出来的进程父进程不是测试进程. 在 Mac 上跑 Linux 那部分: `cargo test --no-run --target aarch64-unknown-linux-musl` 交叉编出测试程序,
-  在 `docker run --rm --memory 1g alpine` 里跑.
+  在 `docker run --rm --init --memory 1g alpine` 里跑. 一定要 `--init`: 不加的话测试程序自己是容器里的 1 号进程, 分离出来的假 QEMU 成了它的孤儿,
+  父进程就是 1 号 (「父进程不是测试进程」那条失败), 退出后也没人收尸, 僵尸进程对 `kill(pid, 0)` 仍算活着, 看守进程等不到 QEMU 结束,
+  重启那条测试就一直挂着 (2026-12-07 遇到过). 在容器里跑这些测试的 CI 也要给容器一个 init (`--init` 或 `tini`).
 - `npm/test/binaries/binaries.test.ts`「the acdev-vm guest build」: 用夹着版本行的假文件测找、读版本行、各种拒绝;
   `npm/test/vm/qemu.test.ts`: 版本不同的客户机构建在起 QEMU 之前被拒, 宿主路径记进 `run/acdev-vm`; `npm/test/vm/guesttools.test.ts`: 包的内容和单元.
