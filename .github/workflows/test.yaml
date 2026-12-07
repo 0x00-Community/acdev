@@ -65,8 +65,8 @@ jobs:
           test "$RUNNER_NAME" = dopame-248-acdev
           test "$(rustc -vV | sed -n 's/^host: //p')" = x86_64-unknown-linux-gnu
           sha256sum --check <<'EOF'
-          693243e92e910bcc6a0556a5e63e0f88221c6273fe664d386059ec95a07695d3  Cargo.lock
-          7618fdbfa445ec9a8fe725611a811c7d0139b4fd4df709b7e2a425cd781dd19c  crates/cli/Cargo.lock
+          fcd73e27172730a6d26869f5f2161739246ad0a66433d27ba342ca77bbaf0b71  Cargo.lock
+          bd26410cad4a1c86fd63c46837e9df91da421d9f745654f0785986a5e1b2d145  crates/cli/Cargo.lock
           EOF
       - name: Clippy on Linux x86_64
         if: github.ref == 'refs/heads/new'

@@ -1,6 +1,6 @@
 [package]
 name = "acdev-agent"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 license = "AGPL-3.0-only"
 description = "acdev's agent in the guest: the dev socket's line protocol over the session manager's dev hooks and a dev-level acompositor connection"
@@ -10,7 +10,7 @@ include = ["/src/**"]
 
 [target.'cfg(target_os = "linux")'.dependencies]
 acdevd = { path = "../acdevd", version = "=0.5.0" }
-acde-wire = { version = "=1.2.0", features = ["acompositor"] }
+acde-wire = { version = "=1.2.1", features = ["acompositor"] }
 acde-scene = "=0.1.0-git.69e5dd9"
 log = "0.4"
 serde_json = "1"

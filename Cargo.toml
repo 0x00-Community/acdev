@@ -4,13 +4,13 @@ members = ["crates/*"]
 exclude = ["npm", "crates/cli"]
 
 [workspace.package]
-version = "2.1.0"
+version = "2.1.1"
 license = "AGPL-3.0-only"
 edition = "2024"
 repository = "https://github.com/0x00-Community/acdev"
 
 [workspace.dependencies]
-libacde = "=1.2.0"
+libacde = "=1.2.1"
 
 [package]
 name = "acdev"
@@ -37,7 +37,7 @@ name = "native_cli"
 path = "npm/test/native_cli.rs"
 
 [dependencies]
-acdev-cli = { path = "crates/cli", version = "=2.1.0", features = ["guest-tools", "host-tools"] }
+acdev-cli = { path = "crates/cli", version = "=2.1.1", features = ["guest-tools", "host-tools"] }
 clap = { version = "4", default-features = false, features = ["std", "help", "usage", "error-context", "string"] }
 flate2 = "1"
 getrandom = "0.4"
@@ -45,7 +45,7 @@ ctrlc = { version = "3", features = ["termination"] }
 sha2 = "0.11"
 tar = "0.4"
 libacde.workspace = true
-acde-hostwin = { path = "crates/hostwin", version = "=2.1.0" }
+acde-hostwin = { path = "crates/hostwin", version = "=2.1.1" }
 # doctor.rs: draws a test frame on the GPU
 log = "0"
 serde = { version = "1", features = ["derive"] }
@@ -66,7 +66,7 @@ tikv-jemallocator = "0"
 
 # bundle.rs: the bundle's Info.plist, its places folders and its log file
 [target.'cfg(target_os = "macos")'.dependencies]
-acde-dirs = "=1.2.0"
+acde-dirs = "=1.2.1"
 libc = "0.2"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSBundle", "NSString"] }
 

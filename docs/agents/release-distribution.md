@@ -117,14 +117,15 @@ LICENSE                           CLI 许可证
 
 ## crates.io
 
-2.1.0 的标签只对应 crates.io 发布，R2 工作流跳过该标签。先发布工具库 `acdevd`、`acdev-agent` 和 `acdevtool`（其中
+2.1.0 和 2.1.1 的标签只对应 crates.io 发布, R2 工作流跳过这两个标签. 首次发布时先发工具库 `acdevd`、`acdev-agent` 和 `acdevtool`（其中
 `acdev-agent` 依赖 `acdevd`），再发布独立工作区 `crates/cli/Cargo.toml` 的 `acdev-cli`。根工作区发布
-`acde-hostwin`、`acdev`，按这个顺序。运行时从 crates.io 解析精确版本的 libacde；本批使用 1.2.0。
+`acde-hostwin`、`acdev`，按这个顺序。2.1.1 先发布 `acdev-agent` 0.1.1, 让宿主和客户机都使用 crates.io 的 `acde-wire` 1.2.1.
+运行时从 crates.io 解析根清单固定的 libacde 版本. 后续版本复用未变的工具库.
 增加 CLI 模板或构建输入时同步检查 `cargo package -p acdev --list`。
 
-用空安装目录运行 `cargo install --locked --root "$prefix" --version '=2.1.0' acdev`，从仓库以外运行安装的程序，
-检查 `--version`、应用目录里的 `check` 和 `run` 执行的模块输出。v2 包图里的裸模块导入要检查结果文本：
-运行时可能在打印未处理异常之后以 0 退出。无 Node/Bun 的源码安装也要通过。
+用空安装目录运行 `cargo install --locked --root "$prefix" --version '=2.1.1' acdev`，从仓库以外运行安装的程序，
+检查 `--version`、应用目录里的 `check`、`run` 执行的模块输出和未捕获异常的退出码。
+无 Node/Bun 的源码安装也要通过。
 
 Cargo 安装两个程序到同一 `bin/`：`acdev` 调用旁边的 `acde cli`，`acde` 是运行时。
 两者都不需要安装源目录。模板、schema、SDK 和 check 校验器嵌在运行时里。SDK 清单取本次发布版本。

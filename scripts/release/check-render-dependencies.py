@@ -15,8 +15,8 @@ ROOT = Path(__file__).resolve().parents[2]
 MANIFESTS = [ROOT / "Cargo.toml", ROOT / "crates/cli/Cargo.toml"]
 CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index"
 RUNTIME_VERSIONS = {
-    "libacde": "1.2.0",
-    "acde-dirs": "1.2.0",
+    "libacde": "1.2.1",
+    "acde-dirs": "1.2.1",
     "j8": "0.6.2",
     "acss": "0.1.0",
     "acdom": "0.1.1",
@@ -74,7 +74,7 @@ def source_violations(graph, runtime):
     versions = RUNTIME_VERSIONS if runtime else {}
     if not runtime and any(package["name"] == "libacde" for package in packages):
         yield "The static guest workspace must not include the desktop runtime."
-    for name, version in {**versions, "acde-wire": "1.2.0"}.items():
+    for name, version in {**versions, "acde-wire": "1.2.1"}.items():
         resolved = [(package["version"], package["source"]) for package in packages if package["name"] == name]
         if resolved != [(version, CRATES_IO)]:
             yield f"The runtime workspace must resolve one {name} {version} from crates.io."
@@ -92,12 +92,12 @@ def main():
     if args.locked:
         lock = tomllib.loads((ROOT / "Cargo.lock").read_text())
         checksums = [package.get("checksum") for package in lock["package"] if package["name"] == "libacde"]
-        if checksums != ["13bedd0ed190dd0911a2436ceb7bd0d59d28fe67430cf94550bc49bf7ca76fd4"]:
-            failures.add("Unexpected libacde 1.2.0 crates.io checksum.")
+        if checksums != ["5b8f54ada2f77c02895dfbc684a67d0bb32d4d7be40e6e4a9189ddc27fbe79d1"]:
+            failures.add("Unexpected libacde 1.2.1 crates.io checksum.")
     if failures:
         print("\n".join(sorted(failures)), file=sys.stderr)
         return 1
-    print("The runtime uses crates.io libacde 1.2.0, j8 and the pinned renderer crates.")
+    print("The runtime uses crates.io libacde 1.2.1, j8 and the pinned renderer crates.")
     return 0
 
 
