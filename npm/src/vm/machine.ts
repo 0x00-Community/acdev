@@ -701,7 +701,8 @@ export class Machine {
     const sum = createHash('sha256').update(data).digest('hex')
     const agent = await GuestAgent.open(this.qga)
     try {
-      const nix = (await agent.exec('test -d /nix/store', 30_000)).code === 0
+      const nix = (await agent.exec('test -r /etc/os-release && . /etc/os-release && '
+        + 'case " ${ID:-} ${ID_LIKE:-} " in *" nixos "*) exit 0 ;; *) exit 1 ;; esac', 30_000)).code === 0
       const paths = nix ? [Machine.NIX_DEVD, Machine.NIX_PACKAGED, Machine.PACKAGED] : [Machine.DEVD, Machine.PACKAGED]
       const there = (await agent.exec(`sha256sum ${paths.join(' ')} 2>/dev/null`, 30_000)).stdout.toString().split('\n')
       const has = (path: string, same: boolean) => there.some((line) => line.endsWith(` ${path}`) && line.startsWith(sum) === same)

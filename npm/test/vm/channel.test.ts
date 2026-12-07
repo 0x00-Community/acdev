@@ -36,7 +36,7 @@ describe('the guest agent and QMP over their sockets', () => {
           prepared ||= command === (nix ? 'mkdir -p /run/acdev' : 'mkdir -p /usr/local/bin')
           return reply(socket, { pid: 1 })
         }
-        case 'guest-exec-status': return reply(socket, { exited: true, exitcode: command === 'test -d /nix/store' && !nix ? 1 : 0 })
+        case 'guest-exec-status': return reply(socket, { exited: true, exitcode: command.includes('/etc/os-release') && !nix ? 1 : 0 })
         case 'guest-file-open':
           if (!prepared) return socket.write('{"error":{"class":"GenericError","desc":"No such file or directory"}}\n')
           opened.push(args.path ?? '')
