@@ -12,11 +12,13 @@ acdev-vm (见 `docs/agents/acde-binaries.md`), 再把同版本的客户机构建
 | --- | --- | --- | --- |
 | `acdev-vm devd [--port PORT] [--allow-socket PATTERN]...` | 客户机, root, `acdevd.service` | 设备守护进程 acdevd: 推送、运行、停止、隧道 | [devd.md](devd.md) |
 | `acdev-vm agent [--socket PATH]`、`agent overlay mount\|reset`、`agent stuck` | 客户机, root, `acdev-agent.service` | 客户机代理: 管家的开发钩子、合成器驱动、时间线、push 的覆盖层、卡死取证 | [agent.md](agent.md) |
+| `acdev-vm keep CONFIG.json`、`keep --config-stdin` | 宿主, 分离进程 | 看守进程: 看着 QEMU, WHPX 下客户机重启时用同一条命令行再起 QEMU (下面「看守进程」) | [vm.md](vm.md) |
 | `acdev-vm connect CID [PORT]` | Linux 宿主 | 把标准输入输出接到客户机 `CID` 的 acdevd (vsock); 宿主的 bun 和 Node.js 开不了 vsock, `RelayTransport` 起它 | [devd.md](devd.md) |
 | `acdev-vm --version` | 都可以 | 打一行版本 (下面「版本行」) | |
 
 源码: `src/main.rs` (按第一个参数分派)、`src/version.rs`、`src/devd/` (原 acdevd)、`src/agent/` (原 acdev-agent; 原来的 `agent.rs` 现在是
-`agent/state.rs`)、`src/guest/` (`key` 读与比对密钥, `seat` 问 logind 的活动用户; 守护进程和代理共用)、`src/vsock.rs`、`src/connect.rs`.
+`agent/state.rs`)、`src/guest/` (`key` 读与比对密钥, `seat` 问 logind 的活动用户; 守护进程和代理共用)、`src/vsock.rs`、`src/connect.rs`、
+`src/keep/` (看守进程, 所有平台都编进去).
 `devd`、`agent`、`connect` 和它们的依赖只在 `cfg(target_os = "linux")` 下编进去; 别的平台的构建认得这几个名字, 但只说一句「这是客户机里的角色」
 (`connect`: 「vsock 要 Linux 宿主」) 并退出 2. 服务名和日志名不变: 单元仍叫 `acdevd.service` (`SyslogIdentifier=acdevd`) 和 `acdev-agent.service`,
 代理写 journald 的标识仍是 `acdev-agent`, 后台程序的输出仍在 `/var/log/acdevd/`, 协议里的报错原文也不变, 所以 `acde vm logs acdevd`、时间线的来源名照旧.
@@ -24,7 +26,8 @@ acdev-vm (见 `docs/agents/acde-binaries.md`), 再把同版本的客户机构建
 ## 依赖与版本
 
 - 独立的 Cargo 工作区 (根工作区 `exclude` 掉, 有自己的 `[workspace]`; `Cargo.lock` 同别的 crate 一样不入库, 见 `runtime-build.md`).
-- 所有平台: `serde_json`、`log`. 只在 Linux: libacde 的 `acde-wire` (path 依赖, feature `acompositor`)、`acde-scene` (git 依赖, `rev` 和根 `Cargo.toml` 对齐)、
+- 所有平台: `serde_json`、`log`; unix 上 `libc` (看守进程的 `kill(pid, 0)`、`setsid`、`fork`), Windows 上 `windows-sys` (`OpenProcess`、
+  `WaitForSingleObject`、`DETACHED_PROCESS`). 只在 Linux: libacde 的 `acde-wire` (path 依赖, feature `acompositor`)、`acde-scene` (git 依赖, `rev` 和根 `Cargo.toml` 对齐)、
   `wayland-client`、`wayland-protocols`、`png`、`rustix`. 都是纯 Rust, 没有 C 依赖.
 - **不链接 libacde 主库** (#17): 只用 libacde 里两个小包. 核对: `cargo tree -e normal,build --target <目标>` 里没有 `libacde` (2026-12-07,
   aarch64-apple-darwin、x86_64-pc-windows-msvc、Linux gnu、Linux musl 四个目标都是 0 处).
@@ -69,6 +72,32 @@ cargo build --release --target x86_64-unknown-linux-musl
 - 不在 `crates/acdev-vm` 里跑 (比如在仓库根用 `--manifest-path`) 时读不到这份配置, 会去找宿主的 `cc` 当链接器, 在 macOS 上链接失败.
 - 在 Apple 芯片的 Mac 上验过 (2026-12-07): 两个 musl 目标都链接成功, x86_64 是 static-pie (约 1.7 MB), aarch64 是静态链接 (约 1.6 MB), `opt-level = "s"`、`strip`.
 
+## 看守进程 (`src/keep/`)
+
+`acdev-vm keep CONFIG.json` (或 `--config-stdin`, 配置从标准输入读). 配置是 `acde vm start` 写的 `run/keep.json` (`npm/src/vm/keeper.ts` 的 `KeepConfig`):
+
+```json
+{"argv": ["qemu-system-x86_64", "..."], "env": {"GDK_BACKEND": "x11"}, "run": "<vm>/run", "log": "<vm>/logs/qemu.log",
+ "qmp": {"kind": "unix", "path": "<sockets>/keeper.sock"}}
+```
+
+`argv` 是 QEMU 的整条命令行 (含 `-pidfile run/qemu.pid`), `env` 是在看守进程自己的环境之上给 QEMU 加的变量, `qmp` 是 QEMU 给看守进程多开的
+那个 QMP (unix 套接字, Windows 上是 `{"kind": "tcp", "port": N}`, 都只在 127.0.0.1). 缺字段、类型不对时说缺什么并退出 2 (`Config::parse`).
+
+- 先占 `run/keeper.pid` (`Claim`): 用 `create_new` 建, 文件已在且里面的进程还活着就报「a keeper for this VM already runs (pid N, …)」退出 2;
+  死了就接手. 正常结束时删掉 (被杀时留下, acde 按进程是否还在认它).
+- `run/qemu.pid` 里没有活着的进程就报「no QEMU runs from …」退出 2: 看守进程不起 QEMU, 只看着已经在跑的.
+- 连 `qmp` (连不上而 QEMU 还在就每 200 ms 再试), 收到问候就发 `qmp_capabilities`, 之后只读事件: `SHUTDOWN`、`RESET`、`POWERDOWN`、`STOP`、
+  `RESUME`、`SUSPEND`、`WAKEUP` 各记一行到标准错误 (acde 把它接到 `logs/keeper.log`, 每行前面是 UTC 时间). 连接断了就等 QEMU 退出 (最多 10 s,
+  还在就重连接着看).
+- QEMU 退出前最后一个 `SHUTDOWN` 的 `reason` 是 `guest-reset` (WHPX 下 `-action reboot=shutdown` 让客户机重启变成 QEMU 退出) 时: 写
+  `run/restarting` (内容是看守进程自己的 pid), 删掉旧的 `run/qemu.pid`, 用 `argv` 和 `env` 再起 QEMU, 输出追加到 `log`; 等到 `run/qemu.pid`
+  里出现一个新的活进程 (最多 60 s) 再删 `run/restarting`, 接着看新的 QEMU. 等不到就删掉标记, 报「qemu did not start again in 60 s; see …」退出 2.
+  别的原因或者没有 `SHUTDOWN` (QEMU 被杀) 就说一句「the VM ended (…)」退出 0.
+- 再起的 QEMU 不是任何进程的子进程 (#17 第 2 节): unix 上 `pre_exec` 里先 `setsid` 再 `fork` 一次, 中间那个进程马上 `_exit`, QEMU 交给 init
+  (或子进程收养者), 看守进程只回收中间那个; Windows 上 `DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP`. 所以看守进程被杀、关掉都不影响 QEMU.
+- 判断进程在不在: unix `kill(pid, 0)` (`EPERM` 也算在), Windows `OpenProcess` 加 `WaitForSingleObject(…, 0)`.
+
 ## acde 怎样找、查客户机构建 (`npm/src/binaries/guest.ts`, `GuestBuilds`)
 
 - 找: `--guest PATH` (相对当前目录); 否则 `@dopame/acdev-vm-guest` 包 (和 acde 并排, 或在伞包 `@dopame/acdev-vm` 下面, 同 `Finder`) 的
@@ -97,8 +126,10 @@ cargo build --release --target x86_64-unknown-linux-musl
 
 ## 测试
 
-- `cargo test` (在 `crates/acdev-vm`): Linux 上跑守护进程、代理、版本行的测试 (2026-12-07: 47 个, 原 acdevd 20 + 原 acdev-agent 25 + 版本行 2);
-  macOS、Windows 上只编进版本行格式那一个. 在 Mac 上跑 Linux 那部分: `cargo test --no-run --target aarch64-unknown-linux-musl` 交叉编出测试程序,
+- `cargo test` (在 `crates/acdev-vm`): Linux 上跑守护进程、代理、版本行和看守进程的测试 (2026-12-07: 57 个),
+  macOS 上是版本行格式和看守进程的 (11 个), Windows 上只有版本行和配置解析. 看守进程的测试用进程内的 Unix 套接字当 QMP、`sh -c 'echo $$ > qemu.pid; exec sleep …'`
+  当 QEMU: 收到 `guest-reset` 时再起一个分离的、写到日志里、pid 不同的「QEMU」, 第二次 `guest-shutdown` 时退出并删掉 `keeper.pid`;
+  没有 `SHUTDOWN` 时不再起; 没有 QEMU 时、再起的起不来时报错; 活着的 `keeper.pid` 被拒、死了的被接手; 分离出来的进程父进程不是测试进程. 在 Mac 上跑 Linux 那部分: `cargo test --no-run --target aarch64-unknown-linux-musl` 交叉编出测试程序,
   在 `docker run --rm --memory 1g alpine` 里跑.
 - `npm/test/binaries/binaries.test.ts`「the acdev-vm guest build」: 用夹着版本行的假文件测找、读版本行、各种拒绝;
   `npm/test/vm/qemu.test.ts`: 版本不同的客户机构建在起 QEMU 之前被拒, 宿主路径记进 `run/acdev-vm`; `npm/test/vm/guesttools.test.ts`: 包的内容和单元.

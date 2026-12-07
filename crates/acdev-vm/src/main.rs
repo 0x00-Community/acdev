@@ -6,6 +6,7 @@ mod connect;
 mod devd;
 #[cfg(target_os = "linux")]
 mod guest;
+mod keep;
 mod version;
 #[cfg(target_os = "linux")]
 mod vsock;
@@ -17,12 +18,12 @@ const HOST: &str = "acdev-vm connect CID [PORT]
 
 #[cfg(target_os = "linux")]
 fn usage() -> String {
-    format!("usage: {HOST}\n       {}\n       {}", devd::USAGE, agent::USAGE)
+    format!("usage: {}\n       {HOST}\n       {}\n       {}", keep::USAGE, devd::USAGE, agent::USAGE)
 }
 
 #[cfg(not(target_os = "linux"))]
 fn usage() -> String {
-    format!("usage: {HOST}")
+    format!("usage: {}\n       {HOST}", keep::USAGE)
 }
 
 fn exit(done: Result<(), String>) -> ExitCode {
@@ -38,6 +39,7 @@ fn exit(done: Result<(), String>) -> ExitCode {
 #[cfg(target_os = "linux")]
 fn role(name: &str, args: &[String]) -> Option<ExitCode> {
     match name {
+        "keep" => Some(exit(keep::main(args))),
         "devd" => Some(exit(devd::main(args))),
         "agent" => Some(agent::main(args)),
         "connect" => Some(exit(connect::main(args))),
@@ -46,8 +48,9 @@ fn role(name: &str, args: &[String]) -> Option<ExitCode> {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn role(name: &str, _args: &[String]) -> Option<ExitCode> {
+fn role(name: &str, args: &[String]) -> Option<ExitCode> {
     match name {
+        "keep" => Some(exit(keep::main(args))),
         "devd" | "agent" => Some(exit(Err(format!("acdev-vm {name}: a guest role; it runs in the Linux guest build")))),
         "connect" => Some(exit(Err("acdev-vm connect: vsock needs a Linux host".to_owned()))),
         _ => None,
