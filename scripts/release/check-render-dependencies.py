@@ -71,6 +71,8 @@ def source_violations(graph, runtime):
             yield f"Use a registry release or prepared local sources for {package['id']}."
         if package["name"].replace("-", "_") in {"v8", "rusty_v8"}:
             yield f"V8 dependency in acdev's graph: {package['id']}"
+        if package["name"].startswith("j8") and package["version"] != RUNTIME_VERSIONS["j8"]:
+            yield f"Incompatible j8 package in acdev's graph: {package['id']}"
     versions = RUNTIME_VERSIONS if runtime else {}
     if not runtime and any(package["name"] == "libacde" for package in packages):
         yield "The static guest workspace must not include the desktop runtime."

@@ -30,8 +30,13 @@ def test(stage, archives):
                 for item in assets.getmembers() if item.isfile() and item.name.startswith("lib/acde-api/")
             }
             schema = assets.extractfile("lib/acdev/templates/config.schema.json").read()
+        # Resolve the archive overrides without refreshing its locked prerequisites.
         subprocess.run([
-            "cargo", "install", "--debug", "--root", prefix, "--path", app,
+            "cargo", "metadata", "--format-version", "1", "--manifest-path", app / "Cargo.toml",
+            *overrides,
+        ], cwd=src, stdout=subprocess.DEVNULL, check=True)
+        subprocess.run([
+            "cargo", "install", "--locked", "--debug", "--root", prefix, "--path", app,
             *overrides,
         ], cwd=src, check=True)
 

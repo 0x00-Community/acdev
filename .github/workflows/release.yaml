@@ -90,8 +90,7 @@ jobs:
             cp "$dir/crates/cli/Cargo.lock" crates/cli/Cargo.lock
             exit 0
           fi
-          cargo generate-lockfile
-          cargo generate-lockfile --manifest-path crates/cli/Cargo.toml
+          bash scripts/release/resolve-cargo-locks.sh
           mkdir -p "$dir/crates/cli"
           cp Cargo.lock "$dir/"
           cp crates/cli/Cargo.lock "$dir/crates/cli/"

@@ -50,9 +50,7 @@ jobs:
           tool=$(bash scripts/release/bootstrap-esbuild.sh)
           echo "ACDEV_ESBUILD=$tool" >> "$GITHUB_ENV"
       - name: Resolve Cargo locks
-        run: |
-          cargo generate-lockfile
-          cargo generate-lockfile --manifest-path crates/cli/Cargo.toml
+        run: bash scripts/release/resolve-cargo-locks.sh
       - name: Verify embedded resources and render dependencies
         run: |
           python3 scripts/cli/package-assets.py --check
@@ -65,7 +63,7 @@ jobs:
           test "$RUNNER_NAME" = dopame-248-acdev
           test "$(rustc -vV | sed -n 's/^host: //p')" = x86_64-unknown-linux-gnu
           sha256sum --check <<'EOF'
-          fcd73e27172730a6d26869f5f2161739246ad0a66433d27ba342ca77bbaf0b71  Cargo.lock
+          0d5304491dd23666d01db1e8bce12d97cdc9b8db64db7b948fdf484d76a8516b  Cargo.lock
           bd26410cad4a1c86fd63c46837e9df91da421d9f745654f0785986a5e1b2d145  crates/cli/Cargo.lock
           EOF
       - name: Clippy on Linux x86_64

@@ -6,7 +6,7 @@ acdev 是 Dopame 的开发仓库, 方向是多平台模拟器: 内部用各平�
 - `npm/`: 2.0 启动器、模板、技能与供校验器使用的 TypeScript 源码。2.0 的命令由原生 `acde cli` 执行。
 - `crates/acdevd`、`crates/acdev-agent`、`crates/acdevtool` 与 `src/cli/vm/`: QEMU 客户机、客户机里的守护进程与代理、acdev 自己的客户机窗口.
 
-运行时使用 crates.io 上锁定的 libacde, SDK 和清单规则取自同一份 Cargo 包. 在仓库根执行 `cargo generate-lockfile` 及 `python3 scripts/cli/libacde.py` 准备 SDK. Linux 来宾静态 CLI 使用 `crates/cli` 的独立 Cargo.lock. 宿主安装 `bin/acdev` 和 `bin/acde`, 来宾安装静态 `/usr/bin/acdev`. `daemon`, `agent`, `tool` 是 acdev 子命令.
+运行时使用 crates.io 上锁定的 libacde, SDK 和清单规则取自同一份 Cargo 包. 在仓库根执行 `bash scripts/release/resolve-cargo-locks.sh` 及 `python3 scripts/cli/libacde.py` 准备 SDK. Linux 来宾静态 CLI 使用 `crates/cli` 的独立 Cargo.lock. 宿主安装 `bin/acdev` 和 `bin/acde`, 来宾安装静态 `/usr/bin/acdev`. `daemon`, `agent`, `tool` 是 acdev 子命令.
 
 第一原则同 libacde 的 AGENTS.md: 不许在任何层次上魔改 web 接口; 系统能力只经 `acde:` 内置模块, 进程内注入, 不是 RPC. acdev 自己的补充:
 
