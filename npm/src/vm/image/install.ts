@@ -159,7 +159,7 @@ export class IsoInstall {
   }
 
   async #boot(extra: string[], accel?: Accel): Promise<Accel> {
-    const first = accel ?? preferredAccel(this.#machine.host, this.#kvm)
+    const first = accel ?? preferredAccel(this.#machine.host, this.#kvm, this.#machine.guest)
     if (await this.#start(extra, first)) return first
     if (first === 'tcg') throw new Error(`vm: the installer VM did not start; see ${join(this.#work.logs, 'qemu.log')}`)
     this.#say(`${first.toUpperCase()} did not start the installer VM: emulating (TCG), much slower`)

@@ -25,7 +25,7 @@ const vm = (...files: string[]): Allowed => ({ why: 'vm', files })
 const ALLOWED: Readonly<Record<string, Allowed>> = {
   ACDEVTOOL: vm('npm/src/vm/binary.ts'),
   ACDEV_QEMU_DIR: vm('npm/src/help.ts', 'npm/src/vm/host.ts'),
-  ACDEV_VM_ARCH: vm('npm/src/vm/host.ts', 'npm/src/vm/machine.ts'),
+  ACDEV_VM_ARCH: vm('npm/src/vm/host.ts'),
   ACDEV_VM_CPUS: vm('npm/src/vm/machine.ts'),
   ACDEV_VM_DIR: vm('npm/src/help.ts', 'npm/src/vm/machine.ts', 'scripts/vm.sh'),
   ACDEV_VM_DIST: vm('npm/src/vm/machine.ts'),

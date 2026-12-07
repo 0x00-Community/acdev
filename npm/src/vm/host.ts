@@ -16,13 +16,17 @@ export type Accel = 'kvm' | 'whpx' | 'hvf' | 'tcg'
 
 export type Guest = 'x86_64' | 'aarch64'
 
+export function nativeGuest(host: Host): Guest {
+  return host.arch === 'arm64' ? 'aarch64' : 'x86_64'
+}
+
 export function guestArch(host: Host, env: NodeJS.ProcessEnv = {}): Guest {
   const given = env['ACDEV_VM_ARCH']
   if (given !== undefined && given !== '') {
     if (given !== 'x86_64' && given !== 'aarch64') throw new Error(`vm: ACDEV_VM_ARCH=${given}: x86_64 or aarch64`)
     return given
   }
-  return host.arch === 'arm64' ? 'aarch64' : 'x86_64'
+  return nativeGuest(host)
 }
 
 export const SYSTEM_FIRMWARE: Readonly<Record<Guest, readonly (readonly [string, string])[]>> = {
@@ -62,11 +66,17 @@ export interface Qemu {
 
 export const X86_64_V3 = ['avx', 'avx2', 'bmi1', 'bmi2', 'f16c', 'fma', 'abm', 'movbe', 'xsave'] as const
 
-export function preferredAccel(host: Host, kvmOpens: boolean): Accel {
+export function preferredAccel(host: Host, kvmOpens: boolean, guest: Guest = nativeGuest(host)): Accel {
+  if (guest !== nativeGuest(host)) return 'tcg'
   if (host.platform === 'linux') return kvmOpens ? 'kvm' : 'tcg'
   if (host.platform === 'win32') return 'whpx'
   if (host.platform === 'darwin') return 'hvf'
   return 'tcg'
+}
+
+export function emulatedWhy(host: Host, guest: Guest): string {
+  if (guest !== nativeGuest(host)) return `an ${guest} guest on an ${host.arch} host`
+  return host.platform === 'linux' ? '/dev/kvm does not open' : 'no hardware acceleration'
 }
 
 export function accelArgs(accel: Accel, guest: Guest = 'x86_64', venus: Venus | null = null): string[] {

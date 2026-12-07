@@ -5,7 +5,7 @@ import { relayed } from '../../src/vm/channel.ts'
 import { Devd } from '../../src/vm/devd.ts'
 import { TOOL, crateBinary } from '../../src/vm/binary.ts'
 import {
-  accelArgs, bundledFirmware, clearSockets, findQemu, guestArch, guestDevices, Keeper, missingFeatures, preferredAccel, qemuDirs,
+  accelArgs, bundledFirmware, clearSockets, emulatedWhy, findQemu, guestArch, guestDevices, Keeper, missingFeatures, preferredAccel, qemuDirs,
 } from '../../src/vm/host.ts'
 import { defaultLink, Machine } from '../../src/vm/machine.ts'
 import { displayOf, FIT_SIZE, fitsWindow, interruptedLine, runVm } from '../../src/vm/command.ts'
@@ -277,6 +277,7 @@ describe('hosts other than Linux (only the parts that run here)', () => {
     expect(preferredAccel({ platform: 'linux', arch: 'x64' }, false)).toBe('tcg')
     expect(preferredAccel(windows, false)).toBe('whpx')
     expect(preferredAccel(mac, false)).toBe('hvf')
+    expect(emulatedWhy({ platform: 'linux', arch: 'x64' }, 'x86_64')).toBe('/dev/kvm does not open')
     expect(accelArgs('whpx')).toEqual(['-accel', 'whpx', '-cpu', 'max', '-action', 'reboot=shutdown'])
     expect(accelArgs('hvf')).toEqual(['-accel', 'hvf', '-cpu', 'host'])
     expect(accelArgs('tcg')).toEqual(['-accel', 'tcg,thread=multi', '-cpu', 'max'])
@@ -340,7 +341,7 @@ describe('hosts other than Linux (only the parts that run here)', () => {
     expect(error.message).toBe('acdevtool relay: /no/such.sock: connection refused')
   })
 
-  test('on an Intel Mac: HVF with the host CPU, QEMU\'s Cocoa window, a forwarded TCP port; Apple silicon refuses an x86_64 guest', async () => {
+  test('on an Intel Mac: HVF with the host CPU, QEMU\'s Cocoa window, a forwarded TCP port', () => {
     const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, mac)
     const args = machine.args({}, 'hvf', { kind: 'tcp', port: 4005 }).join(' ')
     expect(args).toContain('-machine q35 -accel hvf -cpu host')
@@ -348,8 +349,19 @@ describe('hosts other than Linux (only the parts that run here)', () => {
     expect(args).toContain('-qmp unix:')
     expect(args).not.toContain('vhost-vsock')
     expect(machine.linkKind()).toBe('tcp')
-    const silicon = new Machine({ ACDEV_VM_DIR: tmp(), ACDEV_VM_ARCH: 'x86_64' }, { platform: 'darwin', arch: 'arm64' })
-    await expect(silicon.start({}, () => undefined)).rejects.toThrow('runs only an aarch64 guest')
+  })
+
+  test('a guest of the other architecture is emulated (TCG) wherever it runs, and says why', () => {
+    const silicon = { platform: 'darwin', arch: 'arm64' } as const
+    expect(preferredAccel(silicon, false, 'x86_64')).toBe('tcg')
+    expect(preferredAccel(silicon, false, 'aarch64')).toBe('hvf')
+    expect(preferredAccel({ platform: 'linux', arch: 'x64' }, true, 'aarch64')).toBe('tcg')
+    expect(preferredAccel(windows, false, 'aarch64')).toBe('tcg')
+    expect(emulatedWhy(silicon, 'x86_64')).toBe('an x86_64 guest on an arm64 host')
+    const emulated = new Machine({ ACDEV_VM_DIR: tmp(), ACDEV_VM_ARCH: 'x86_64', OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, silicon)
+    expect(() => emulated.refuse({})).not.toThrow()
+    expect(emulated.accelerator()).toBe('TCG (an x86_64 guest on an arm64 host)')
+    expect(emulated.args({}, 'tcg', { kind: 'tcp', port: 4005 }).join(' ')).toContain('-machine q35 -accel tcg,thread=multi -cpu max')
   })
 
   test('aarch64 guests: on arm64 hosts or ACDEV_VM_ARCH; virt, the GIC, virtio-gpu-pci, PL011', () => {

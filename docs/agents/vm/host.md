@@ -16,6 +16,9 @@
 - 硬件加速 (`src/vm/host.ts` `preferredAccel`): Linux 上 `/dev/kvm` 能读写就 KVM (`-cpu host`), 打不开就 TCG 软件模拟; Windows 上 WHPX
   (`-accel whpx -cpu max`), macOS 上 HVF (`-accel hvf -cpu host`). WHPX / HVF 起不来 (QEMU 马上退出, 输出里提到它) 时说一句原因,
   退回 TCG 重起一次; 慢得多. `start` 和 `status` 会说.
+  客户机和宿主架构不同时 (Apple 芯片上的 x86_64 客户机, `ACDEV_VM_ARCH` 选的另一种) 没有硬件加速可用, 直接 TCG (`preferredAccel` 的
+  第三个参数 `guest`, `nativeGuest`); `start` 和 `status` 说原因 (`emulatedWhy`: `an x86_64 guest on an arm64 host`). 以前 Apple 芯片上
+  拒绝 x86_64 客户机, 现在照样起, 只是慢.
 - WHPX 下客户机重启 (`systemctl reboot`、QMP `system_reset`) 会让 QEMU 卡住: 串口停在 `reboot: Restarting system`, QEMU 还在但不再占
   CPU (Windows 实测, #13). 上游修复 ("target/i386/whpx: handle processor reset") 2026-08 发到 qemu-devel, 还没合入, 而且要用
   Windows 10 没有的 `WHvResetPartition`, 所以不等新版 QEMU: WHPX 的参数多一个 `-action reboot=shutdown` (`accelArgs`), 重启时 QEMU

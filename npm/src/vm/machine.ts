@@ -11,7 +11,7 @@ import { Pkgs } from '../pkgs.ts'
 import { GuestAgent, monitor, type ExecResult } from './channel.ts'
 import { stopDiagnostics } from './logs.ts'
 import {
-  accelArgs, bundledFirmware, clearSockets, findQemu, guestArch, guestDevices, HOST, Keeper, missingFeatures, preferredAccel, spawnDetached,
+  accelArgs, bundledFirmware, clearSockets, emulatedWhy, findQemu, guestArch, guestDevices, HOST, Keeper, missingFeatures, preferredAccel, spawnDetached,
   SYSTEM_FIRMWARE, type Accel, type Guest, type Host, type Kept, type Qemu,
 } from './host.ts'
 import { CHECKOUT, TOOL, crateBinary } from './binary.ts'
@@ -363,9 +363,6 @@ export class Machine {
     }
     if (options.display === 'sdl' && this.host.platform !== 'linux') throw new Error('vm: --sdl (QEMU\'s SDL window) is Linux only')
     if (options.display === 'gtk' && this.host.platform !== 'linux') throw new Error('vm: --gtk is for Linux, where SDL is the default window')
-    if (this.host.platform === 'darwin' && this.host.arch === 'arm64' && this.guest !== 'aarch64') {
-      throw new Error('vm: Apple silicon runs only an aarch64 guest (unset ACDEV_VM_ARCH)')
-    }
     if (this.host.platform === 'win32' && options.share) throw new Error('vm: --share needs 9p, which QEMU on Windows does not have; use acde vm push')
     const viewer = options.display === 'viewer' || (options.display === 'none' && (options.outputs ?? 1) > 1)
     if (this.host.platform !== 'linux' && viewer) throw new Error('vm: acdevtool view (--viewer, or --headless with --outputs) is Linux only for now')
@@ -424,8 +421,8 @@ export class Machine {
     writeFileSync(join(this.run, 'display'), `${options.display ?? 'window'}\n`)
     writeFileSync(join(this.run, 'outputs'), `${options.outputs ?? 1}\n`)
     noteGraphics(this.run, options, graphics.status)
-    const preferred = preferredAccel(this.host, Machine.kvm())
-    if (preferred === 'tcg') say('no hardware acceleration (/dev/kvm does not open): emulating (TCG), much slower')
+    const preferred = preferredAccel(this.host, Machine.kvm(), this.guest)
+    if (preferred === 'tcg') say(`${emulatedWhy(this.host, this.guest)}: emulating (TCG), much slower`)
     let tried = await this.#boot(qemu, options, preferred)
     const lesser = lesserGraphics(asked, options, tried.log)
     if (lesser) {
@@ -762,9 +759,9 @@ export class Machine {
   accelerator(): string {
     const used = join(this.run, 'accel')
     if (this.pid() !== null && existsSync(used)) return `${readFileSync(used, 'utf8').trim().toUpperCase()} (this guest)`
-    const preferred = preferredAccel(this.host, Machine.kvm())
+    const preferred = preferredAccel(this.host, Machine.kvm(), this.guest)
     if (preferred === 'kvm') return 'KVM'
-    if (preferred === 'tcg') return this.host.platform === 'linux' ? 'TCG (/dev/kvm does not open)' : 'TCG'
+    if (preferred === 'tcg') return `TCG (${emulatedWhy(this.host, this.guest)})`
     const name = preferred === 'whpx' ? 'WHPX (the Windows Hypervisor Platform feature)' : 'HVF (Hypervisor.framework)'
     return `${name}; TCG if it does not start`
   }
