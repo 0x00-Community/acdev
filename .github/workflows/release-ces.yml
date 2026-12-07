@@ -24,7 +24,7 @@ env:
 jobs:
   plan:
     if: github.event.deleted == false
-    runs-on: [self-hosted, Linux, X64, dopame-linux-x64]
+    runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.gate.outputs.version }}
       sha: ${{ steps.gate.outputs.sha }}
@@ -47,24 +47,25 @@ jobs:
       matrix:
         include:
           - target: x86_64-unknown-linux-gnu
-            runner: '["self-hosted","Linux","X64","dopame-linux-x64"]'
+            runner: ubuntu-24.04
             targets: x86_64-unknown-linux-gnu,x86_64-unknown-linux-musl
           - target: aarch64-unknown-linux-gnu
-            runner: '["self-hosted","macOS","ARM64","dopame-mac-arm64"]'
+            runner: ubuntu-24.04-arm
             targets: aarch64-unknown-linux-gnu,aarch64-unknown-linux-musl
           - target: x86_64-pc-windows-msvc
-            runner: '["self-hosted","Linux","X64","dopame-linux-x64"]'
+            runner: windows-2025
             targets: x86_64-pc-windows-msvc
           - target: aarch64-apple-darwin
-            runner: '["self-hosted","macOS","ARM64","dopame-mac-arm64"]'
+            runner: macos-15
             targets: aarch64-apple-darwin
           - target: x86_64-apple-darwin
-            runner: '["self-hosted","Linux","X64","dopame-linux-x64"]'
+            runner: macos-15-intel
             targets: x86_64-apple-darwin
-    runs-on: ${{ fromJSON(matrix.runner) }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 180
     env:
       T: ${{ matrix.target }}
+      CARGO_BUILD_JOBS: '2'
       CARGO_PROFILE_DIST_LTO: thin
       MACOSX_DEPLOYMENT_TARGET: '11.0'
     steps:
@@ -73,8 +74,14 @@ jobs:
           ref: ${{ needs.plan.outputs.sha }}
           submodules: true
           persist-credentials: false
-      - name: Configure the local release runner
-        run: bash scripts/release/ces-runner.sh
+      - name: Configure the release target directory
+        run: |
+          target_dir="$RUNNER_TEMP/target-ces"
+          if [[ $RUNNER_OS == Windows ]]; then target_dir=$(cygpath -am "$target_dir"); fi
+          echo "CARGO_TARGET_DIR=$target_dir" >> "$GITHUB_ENV"
+      - name: Install Linux release dependencies
+        if: runner.os == 'Linux'
+        run: bash scripts/release/ces-linux-deps.sh
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: ${{ env.RUST_VERSION }}
@@ -97,7 +104,7 @@ jobs:
 
   registry:
     needs: [plan, build]
-    runs-on: [self-hosted, Linux, X64, dopame-linux-x64]
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       id-token: write
@@ -108,7 +115,9 @@ jobs:
         with:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
-      - run: bash scripts/release/ces-runner.sh
+      - name: Install Linux registry verification dependencies
+        run: bash scripts/release/ces-linux-deps.sh
+      - run: echo "CARGO_TARGET_DIR=$RUNNER_TEMP/target-ces-registry" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: ${{ env.RUST_VERSION }}
@@ -127,7 +136,7 @@ jobs:
 
   r2:
     needs: [plan, build, registry]
-    runs-on: [self-hosted, Linux, X64, dopame-linux-x64]
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       V: ${{ needs.plan.outputs.version }}

@@ -10,11 +10,17 @@ digest() {
 }
 
 for crate in acde-hostwin acdev; do
+  cargo package --no-verify --list -p "$crate" > "$scratch/$crate.files"
+  if grep -Ei '(^|/)(\.env|[^/]+\.(pem|key)|target|node_modules)(/|$)' "$scratch/$crate.files"; then
+    echo "Unexpected files in $crate" >&2
+    exit 1
+  fi
   cargo package --no-verify -p "$crate"
   package="$CARGO_TARGET_DIR/package/$crate-$V.crate"
   expected=$(sha256sum "$package" | cut -d' ' -f1)
   registered=$(digest "$crate")
   if [[ -z $registered ]]; then
+    cargo publish --dry-run -p "$crate"
     cargo publish -p "$crate"
     registered=$(digest "$crate")
   fi

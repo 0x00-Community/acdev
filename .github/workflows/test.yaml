@@ -24,7 +24,7 @@ jobs:
             runner: [self-hosted, Linux, X64, dopame-linux-x64]
           - name: macOS ARM64
             runner: [self-hosted, macOS, ARM64, dopame-mac-arm64]
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ github.ref == 'refs/heads/ces' && matrix.name == 'macOS ARM64' && fromJSON('["macos-15"]') || matrix.runner }}
     timeout-minutes: 90
     env:
       CARGO_BUILD_JOBS: '2'
@@ -53,10 +53,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: '1.100.1'
+          components: ${{ github.ref == 'refs/heads/ces' && 'clippy' || '' }}
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: '1.4.5'
       - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        if: github.ref == 'refs/heads/main'
         with:
           tool: cargo-nextest@0.9.152
       - name: Install runtime JavaScript dependencies
@@ -66,11 +68,28 @@ jobs:
         if: github.ref == 'refs/heads/ces'
         run: V=$(jq -r .version npm/package.json) bash scripts/release/check-ces-registry.sh
       - name: Build the workspace
+        if: github.ref == 'refs/heads/main'
         run: cargo build --workspace
       - name: Test the Rust workspace
+        if: github.ref == 'refs/heads/main'
         env:
           ACDE_GPU_ALLOW_CPU: '1'
         run: cargo nextest run --workspace --test-threads 2
+      - name: Lint and run native CES unit tests
+        if: github.ref == 'refs/heads/ces' && runner.os == 'Linux'
+        run: |
+          test "$RUNNER_NAME" = dopame-248-acdev
+          test "$(rustc -vV | sed -n 's/^host: //p')" = x86_64-unknown-linux-gnu
+          cargo generate-lockfile
+          cargo clippy --locked --workspace --all-targets --all-features -j2
+          cargo test --locked --workspace --lib --bins --all-features -j2
+      - name: Test the CES CLI
+        if: github.ref == 'refs/heads/ces' && runner.os == 'macOS'
+        working-directory: npm
+        run: |
+          bun install --frozen-lockfile
+          bun run typecheck
+          bun test test/vm/fetch.test.ts test/vm/install.test.ts test/vm/channel.test.ts test/release
       - name: Test the main CLI
         if: github.ref == 'refs/heads/main'
         working-directory: npm

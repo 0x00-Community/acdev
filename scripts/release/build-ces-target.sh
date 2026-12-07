@@ -15,20 +15,23 @@ case $target in
     guest=x86_64
     ;;
   aarch64-unknown-linux-gnu)
-    [[ $host == Darwin/arm64 ]]
+    [[ $host == Darwin/arm64 || $host == Linux/aarch64 ]]
     guest=aarch64
     ;;
   x86_64-pc-windows-msvc)
-    [[ $host == Linux/x86_64 ]]
-    cargo_build=(cargo xwin build --xwin-arch x86_64 --xwin-include-atl)
+    case $host in
+      Linux/x86_64) cargo_build=(cargo xwin build --xwin-arch x86_64 --xwin-include-atl) ;;
+      MINGW*/x86_64 | MSYS*/x86_64) ;;
+      *) exit 1 ;;
+    esac
     exe=.exe
     ;;
   aarch64-apple-darwin)
     [[ $host == Darwin/arm64 ]]
     ;;
   x86_64-apple-darwin)
-    [[ $host == Linux/x86_64 ]]
-    cargo_build=(cargo zigbuild)
+    [[ $host == Linux/x86_64 || $host == Darwin/x86_64 ]]
+    if [[ $host == Linux/x86_64 ]]; then cargo_build=(cargo zigbuild); fi
     ;;
   *) echo "Unsupported release target: $target" >&2; exit 2 ;;
 esac
@@ -75,8 +78,8 @@ if [[ $mode == verify ]]; then
 fi
 [[ $mode == build ]]
 
-case $target in
-  *-unknown-linux-gnu)
+case "$host:$target" in
+  Darwin/arm64:aarch64-unknown-linux-gnu)
     sysroot=$toolchains/noble-$guest
     multiarch=$guest-linux-gnu
     libdir=$sysroot/usr/lib/$multiarch
@@ -115,13 +118,13 @@ case $target in
       export LIBCLANG_PATH
     fi
     ;;
-  x86_64-pc-windows-msvc)
+  Linux/x86_64:x86_64-pc-windows-msvc)
     command -v clang-cl >/dev/null
     command -v llvm-lib >/dev/null
     command -v cargo-xwin >/dev/null
     export XWIN_CACHE_DIR=$toolchains/xwin
     ;;
-  x86_64-apple-darwin)
+  Linux/x86_64:x86_64-apple-darwin)
     export SDKROOT=$toolchains/MacOSX26.5.sdk
     [[ -f $SDKROOT/usr/lib/libSystem.tbd ]] ||
       { echo "macOS SDK missing: $SDKROOT" >&2; exit 1; }
