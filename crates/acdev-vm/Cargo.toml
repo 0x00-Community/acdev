@@ -27,6 +27,7 @@ rustix = { version = "1", features = ["event", "fs", "mount", "net"] }
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
+uds_windows = "1"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
 
 [profile.release]

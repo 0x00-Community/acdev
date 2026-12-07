@@ -1,8 +1,10 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
+import { createServer as createTlsServer } from 'node:tls'
 import { join } from 'node:path'
-import { Channel, GuestAgent, monitor } from '../../src/vm/channel.ts'
+import { Channel, GuestAgent, monitor, NotThisVm } from '../../src/vm/channel.ts'
+import { makeCredentials } from '../../src/vm/tls.ts'
 import { Devd, encode, Frames, Kind, SocketTransport } from '../../src/vm/devd.ts'
 import { DEVD_LOGS, LineFilter, logCommand } from '../../src/vm/logs.ts'
 import { BIN, executables, profileFor, snapshot, startCommand } from '../../src/vm/loop.ts'
@@ -49,8 +51,13 @@ describe('the guest agent and QMP over their sockets', () => {
     }
   })
 
-  test('QMP over loopback TCP, as on Windows: the same exchange, no helper process', async () => {
-    const server = createServer((socket) => {
+  test('QMP over loopback TLS, as on Windows: only a server with acde\'s certificate answers, and only to acde\'s client', async () => {
+    const dir = join(tmp(), 'tls')
+    makeCredentials(dir)
+    const files = (name: string) => readFileSync(join(dir, name), 'utf8')
+    const seen: (string | undefined)[] = []
+    const server = createTlsServer({ key: files('server-key.pem'), cert: files('server-cert.pem'), ca: files('ca-cert.pem'), requestCert: true, rejectUnauthorized: true }, (socket) => {
+      seen.push(socket.getPeerCertificate().subject?.CN as string | undefined)
       socket.write('{"QMP": {"version": {}}}\n')
       let buffer = ''
       socket.on('data', (chunk) => {
@@ -64,8 +71,12 @@ describe('the guest agent and QMP over their sockets', () => {
     })
     await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
     const port = (server.address() as { port: number }).port
+    const other = join(tmp(), 'tls')
+    makeCredentials(other)
     try {
-      expect(await monitor({ kind: 'tcp', port }, 'query-status')).toEqual({ got: 'query-status' })
+      expect(await monitor({ kind: 'tls', port, dir }, 'query-status')).toEqual({ got: 'query-status' })
+      expect(seen).toEqual(['acde'])
+      await expect(monitor({ kind: 'tls', port, dir: other }, 'query-status')).rejects.toThrow(NotThisVm)
     } finally {
       server.close()
     }

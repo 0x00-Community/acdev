@@ -1,13 +1,23 @@
 import { connect, type Socket } from 'node:net'
+import { connect as connectTls } from 'node:tls'
+import { clientCredentials } from './tls.ts'
 
 type Reply = { return?: unknown; error?: { class?: string; desc?: string }; event?: string; data?: Record<string, unknown> }
 
 const A_DAY_MS = 86_400_000
 
-export type Endpoint = { readonly kind: 'unix'; readonly path: string } | { readonly kind: 'tcp'; readonly port: number }
+export type Endpoint =
+  | { readonly kind: 'unix'; readonly path: string }
+  | { readonly kind: 'tls'; readonly port: number; readonly dir: string }
 
 export function describeEndpoint(endpoint: Endpoint): string {
-  return endpoint.kind === 'unix' ? endpoint.path : `127.0.0.1:${endpoint.port}`
+  return endpoint.kind === 'unix' ? endpoint.path : `127.0.0.1:${endpoint.port} (TLS, ${endpoint.dir})`
+}
+
+export class NotThisVm extends Error {}
+
+function tlsFailure(error: NodeJS.ErrnoException): boolean {
+  return typeof error.code === 'string' && !/^E[A-Z]+$/.test(error.code)
 }
 
 export const WAIT_EVERY = 15
@@ -35,7 +45,16 @@ export class Channel {
 
   static open(endpoint: Endpoint): Promise<Channel> {
     return new Promise((resolve, reject) => {
-      const socket = endpoint.kind === 'unix' ? connect(endpoint.path) : connect({ host: '127.0.0.1', port: endpoint.port })
+      if (endpoint.kind === 'tls') {
+        const socket = connectTls({ host: '127.0.0.1', port: endpoint.port, ...clientCredentials(endpoint.dir) })
+        socket.once('secureConnect', () => resolve(new Channel(socket)))
+        socket.once('error', (error: NodeJS.ErrnoException) => reject(tlsFailure(error)
+          ? new NotThisVm(`vm: ${describeEndpoint(endpoint)} is not this VM's QEMU: it did not prove the key acde made for it `
+            + `(${error.code}); another program may hold the port: acde vm stop, then acde vm start`)
+          : error))
+        return
+      }
+      const socket = connect(endpoint.path)
       socket.once('connect', () => resolve(new Channel(socket)))
       socket.once('error', reject)
     })
@@ -183,6 +202,7 @@ export class GuestAgent {
         agent.close()
         return true
       } catch (error) {
+        if (error instanceof NotThisVm) throw error
         const said = (error as Error).message
         const gone = waiting.gone?.() ?? null
         if (gone !== null) throw new Error(gone)

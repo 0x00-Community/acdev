@@ -11,10 +11,12 @@ import { Pkgs } from '../pkgs.ts'
 import { describeEndpoint, GuestAgent, monitor, type Endpoint, type ExecResult } from './channel.ts'
 import { stopDiagnostics } from './logs.ts'
 import {
-  accelArgs, bundledFirmware, chardevServer, clearSockets, emulatedWhy, findQemu, guestArch, guestDevices, HOST, missingFeatures, preferredAccel, qmpServer, spawnDetached,
+  accelArgs, bundledFirmware, chardevServer, clearSockets, emulatedWhy, findQemu, guestArch, guestDevices, HOST, missingFeatures, portTaken, preferredAccel, qmpServer,
+  spawnDetached, tlsArgs,
   SYSTEM_FIRMWARE, type Accel, type Guest, type Host, type Qemu,
 } from './host.ts'
 import { Keeper } from './keeper.ts'
+import { makeCredentials, userOnly } from './tls.ts'
 import { CHECKOUT, TOOL, crateBinary } from './binary.ts'
 import { Devd, PORT, RelayTransport, SocketTransport, type Transport } from './devd.ts'
 import { GUEST_BINARY, devdUnit } from './guesttools/index.ts'
@@ -53,7 +55,10 @@ export interface StopWays {
   readonly askSeconds?: number
 }
 
-export type Link = { readonly kind: 'vsock' } | Endpoint
+export type Link =
+  | { readonly kind: 'vsock' }
+  | { readonly kind: 'unix'; readonly path: string }
+  | { readonly kind: 'tcp'; readonly port: number }
 
 export interface Endpoints {
   readonly qmp: Endpoint
@@ -139,15 +144,20 @@ export class Machine {
     return { qmp: at('qmp.sock'), qga: at('qga.sock'), keeper: at('keeper.sock') }
   }
 
+  get tls(): string {
+    return join(this.run, 'tls')
+  }
+
   async newEndpoints(): Promise<Endpoints> {
     let endpoints = this.#socketEndpoints()
-    if (this.host.platform === 'win32') {
-      const ports = new Set<number>()
-      while (ports.size < 3) ports.add(await Machine.#freePort())
-      const [qmp, qga, keeper] = [...ports].map((port): Endpoint => ({ kind: 'tcp', port }))
-      endpoints = { qmp: qmp!, qga: qga!, keeper: keeper! }
-    }
     mkdirSync(this.run, { recursive: true })
+    if (this.host.platform === 'win32') {
+      makeCredentials(this.tls, new Date(), HOST.platform === 'win32' ? userOnly : undefined)
+      const ports = new Set<number>()
+      while (ports.size < 2) ports.add(await Machine.#freePort())
+      const [qmp, qga] = [...ports].map((port): Endpoint => ({ kind: 'tls', port, dir: this.tls }))
+      endpoints = { ...endpoints, qmp: qmp!, qga: qga! }
+    }
     writeFileSync(this.#endpointsFile, `${JSON.stringify(endpoints)}\n`)
     return endpoints
   }
@@ -381,6 +391,7 @@ export class Machine {
       '-device', 'virtio-keyboard-pci', '-device', 'virtio-tablet-pci',
       '-nic', `user,model=virtio-net-pci${Machine.#forward(link)}`,
       '-fw_cfg', `name=opt/acdev/key,file=${this.key}`,
+      ...tlsArgs([endpoints.qmp, endpoints.qga]),
       '-chardev', chardevServer(endpoints.qga, 'qga0'),
       '-device', 'virtio-serial', '-device', 'virtserialport,chardev=qga0,name=org.qemu.guest_agent.0',
       '-qmp', qmpServer(endpoints.qmp),
@@ -413,13 +424,11 @@ export class Machine {
   async #freshRun(): Promise<{ link: Link; endpoints: Endpoints }> {
     for (const name of ['qemu.pid', 'keeper.pid', 'restarting', 'keep.json', 'key', 'accel', 'usb.json', 'endpoints.json']) rmSync(join(this.run, name), { force: true })
     rmSync(this.#chosenSockets, { force: true })
-    if (this.host.platform !== 'win32') {
-      mkdirSync(this.sockets, { recursive: true })
-      if (!clearSockets(this.sockets, ['qga.sock', 'qmp.sock', 'keeper.sock', 'devd.sock'])) {
-        const fresh = `${this.sockets}-${randomBytes(3).toString('hex')}`
-        mkdirSync(fresh, { recursive: true })
-        writeFileSync(this.#chosenSockets, fresh)
-      }
+    mkdirSync(this.sockets, { recursive: true })
+    if (!clearSockets(this.sockets, ['qga.sock', 'qmp.sock', 'keeper.sock', 'devd.sock'])) {
+      const fresh = `${this.sockets}-${randomBytes(3).toString('hex')}`
+      mkdirSync(fresh, { recursive: true })
+      writeFileSync(this.#chosenSockets, fresh)
     }
     const link = await this.newLink()
     writeFileSync(this.linkFile, `${JSON.stringify(link)}\n`)
@@ -438,7 +447,7 @@ export class Machine {
     if (this.host.platform !== 'linux' && viewer) throw new Error('vm: acdevtool view (--viewer, or --headless with --outputs) is Linux only for now')
   }
 
-  static listed(system: string, option: '-display' | '-audiodev'): string[] {
+  static listed(system: string, option: '-display' | '-audiodev' | '-object'): string[] {
     const listed = spawnSync(system, [option, 'help'], { encoding: 'utf8', timeout: 30_000 })
     return (listed.stdout ?? '').split('\n').map((line) => line.trim()).filter((line) => /^[a-z][a-z0-9-]*$/.test(line))
   }
@@ -476,6 +485,10 @@ export class Machine {
     }
     this.refuse(given)
     const qemu = this.qemu()
+    if (this.host.platform === 'win32' && !Machine.listed(qemu.system, '-object').includes('tls-creds-x509')) {
+      throw new Error(`vm: ${qemu.system} has no TLS (tls-creds-x509 is not in -object help); on Windows QMP and the guest agent `
+        + 'are loopback TCP that only acde\'s certificate opens, so this QEMU cannot run the guest: install a QEMU built with GnuTLS')
+    }
     const displays = Machine.listed(qemu.system, '-display')
     const display = this.window(given.display ?? 'window', displays, say, given.outputs ?? 1)
     const devices = guestDevices(this.guest, 'kvm')
@@ -528,7 +541,16 @@ export class Machine {
     return display !== 'none' && display !== 'vnc' && display !== 'viewer'
   }
 
+  static readonly BIND_TRIES = 3
+
   async #boot(qemu: Qemu, options: StartOptions, accel: Accel): Promise<{ pid: number | null; log: string }> {
+    for (let attempt = 1; ; attempt++) {
+      const tried = await this.#bootOnce(qemu, options, accel)
+      if (tried.pid !== null || attempt === Machine.BIND_TRIES || !portTaken(tried.log)) return tried
+    }
+  }
+
+  async #bootOnce(qemu: Qemu, options: StartOptions, accel: Accel): Promise<{ pid: number | null; log: string }> {
     const { link, endpoints } = await this.#freshRun()
     const args = this.args(options, accel, link, endpoints)
     const argv = [qemu.system, ...args]

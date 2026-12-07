@@ -162,15 +162,16 @@ acdev 是 Dopame 的开发仓库, 目标是多平台模拟器. 它由三块组�
 
 | 套接字 (宿主上) | 谁开 | 另一头 | 用途 |
 | --- | --- | --- | --- |
-| `qmp.sock` (Windows 上是 `127.0.0.1:<端口>`) | QEMU (`-qmp`) | QEMU 自己 | 控制虚拟机: 截图、唤醒、查状态、给窗口交出描述符 |
-| `keeper.sock` (每台客户机都有; Windows 上是 `127.0.0.1:<端口>`) | QEMU, 为看守进程多开的第二个 QMP | QEMU 自己 | `acdev-vm keep` 等 `SHUTDOWN` 事件 |
-| `qga.sock` (Windows 上是 `127.0.0.1:<端口>`) | QEMU (`-chardev`) | 客户机里的 qemu-guest-agent, 经 virtio-serial 接进去 | 探测客户机是否就绪、写入认证文件 |
+| `qmp.sock` (Windows 上是带 TLS 的 `127.0.0.1:<端口>`) | QEMU (`-qmp`) | QEMU 自己 | 控制虚拟机: 截图、唤醒、查状态、给窗口交出描述符 |
+| `keeper.sock` (每台客户机都有; Windows 上也是 AF_UNIX, 在 `%TEMP%` 下) | QEMU, 为看守进程多开的第二个 QMP | QEMU 自己 | `acdev-vm keep` 等 `SHUTDOWN` 事件 |
+| `qga.sock` (Windows 上是带 TLS 的 `127.0.0.1:<端口>`) | QEMU (`-chardev`) | 客户机里的 qemu-guest-agent, 经 virtio-serial 接进去 | 探测客户机是否就绪、写入认证文件 |
 | `127.0.0.1:<端口>` (`tcp`, macOS / Windows 默认) | QEMU 用户态网络 (`hostfwd=tcp:…-:5252`) | 客户机里 acdevd 监听的 TCP 5252 | 开发通道 |
 | `devd.sock` (`unix`, 显式设置才用) | QEMU (`hostfwd=unix:…-:5252`) | 同上 | 开发通道 |
 
-- **端点记在 `run/endpoints.json`** (`Machine.newEndpoints`): unix 上是套接字路径, Windows 上是 `start` 选的三个空闲 `127.0.0.1` 端口
-  (Node 在 Windows 上连不了 AF_UNIX, 以前靠 `acdevtool relay` 转接, 现在 acde 直接连, #17). 代价: 本机任何进程都能连上这几个端口, 而 guest agent
-  能以 root 在客户机里跑命令; unix 上靠套接字文件的权限挡住别的用户.
+- **端点记在 `run/endpoints.json`** (`Machine.newEndpoints`): unix 上是套接字路径. Windows 上 QMP 和 guest agent 是 `start` 选的两个空闲
+  `127.0.0.1` 端口 (Node 在 Windows 上连不了 AF_UNIX, 以前靠 `acdevtool relay` 转接, 现在 acde 直接连, #17), QEMU 只接受带 `run\tls\` 里
+  客户端证书的连接 (这台客户机专用的 CA, 私钥目录只给当前用户), 否则本机任何进程都能经 guest agent 以 root 在客户机里跑命令; 看守进程的 QMP
+  仍是 AF_UNIX 套接字. 细节和代价见 [vm/host.md](docs/agents/vm/host.md) Windows 一节.
 - **生命周期**: 宿主上能看到的套接字文件和端口都和 QEMU 一致: QEMU 起来它们才在, QEMU 退出它们就失效.
 - **另一头**: QMP 的另一头是 QEMU 自己. qga 和开发通道的另一头是客户机里的程序, 但宿主面对的端点仍是 QEMU 的, QEMU 只是把数据转进去.
 - **客户机内部**: acdevd 只在客户机内部监听 TCP 5252 或 vsock 端口 5252, 不在宿主上开任何东西.

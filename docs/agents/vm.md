@@ -107,10 +107,12 @@ acde vm stop                                   # 让客户机自己关机 (acdev
   `keeper.pid`. `start` 时上一台的看守进程还活着就拒绝 (只在 QEMU 刚退的一瞬间可能), 然后清掉 `keeper.pid`、`restarting`、`keep.json`.
   `status` 多一行 `keeper:` (开着时的 pid 和日志; WHPX 下没开时说重启会结束 QEMU).
 - QMP、guest agent、看守进程的 QMP 三个端点每次 `start` 选好记在 `run/endpoints.json` (`Machine.newEndpoints`、`endpoints()`), 之后的命令照它连 (`Channel.open`
-  接受 `{kind: 'unix', path}` 或 `{kind: 'tcp', port}`): unix 上是套接字目录 (`Machine.sockets`) 里的 `qmp.sock`、`qga.sock`、`keeper.sock`,
-  Windows 上是三个空闲的 `127.0.0.1` 端口. 文件不在时 unix 上按默认套接字路径, Windows 上报「no guest was started from …」.
-- 上次留下的套接字 (unix): 逐个 `unlink` (`host.ts` `clearSockets`), 删不掉就换一个新的套接字目录 `acdev-<哈希>-<随机>` 并记在 `run/sockets`,
-  这次启动和之后的命令都从那里找; 下次 `start` 先忘掉这条记录, 再试默认目录. Windows 上不建套接字目录.
+  接受 `{kind: 'unix', path}` 或 `{kind: 'tls', port, dir}`): unix 上是套接字目录 (`Machine.sockets`) 里的 `qmp.sock`、`qga.sock`、`keeper.sock`;
+  Windows 上 QMP 和 guest agent 是两个空闲的 `127.0.0.1` 端口, 带双向验证的 TLS (证书在 `run/tls/`, `tls.ts`), 看守进程的 QMP 仍是
+  套接字目录里的 `keeper.sock`. 文件不在时 unix 上按默认套接字路径, Windows 上报「no guest was started from …」. TLS 握手不过 (对面不是这台
+  客户机的 QEMU) 报 `NotThisVm`, 不再重试; QEMU 因端口被占起不来就换一组端口重起 (最多 3 次). 为什么见 [vm/host.md](vm/host.md) Windows 一节.
+- 上次留下的套接字: 逐个 `unlink` (`host.ts` `clearSockets`), 删不掉就换一个新的套接字目录 `acdev-<哈希>-<随机>` 并记在 `run/sockets`,
+  这次启动和之后的命令都从那里找; 下次 `start` 先忘掉这条记录, 再试默认目录. Windows 上套接字目录在 `%TEMP%` 下, 只放 `keeper.sock`.
 - 串口里默认只有固件和 systemd-boot 的输出: 装好的系统是静默启动 (`quiet loglevel=3`, 没有 `console=ttyS0`). `console` 在客户机启动项命令行
   末尾加 `console=tty0 console=ttyS0,115200 loglevel=6` (写在覆盖盘里, 重复跑不叠加).
 - 调试通道: `start` 按平台选传输, 记在 `run/link.json`, 之后的命令照它连. Linux 用 vsock (`vhost-vsock-pci`);
@@ -176,6 +178,9 @@ acde vm stop                                   # 让客户机自己关机 (acdev
   宿主一侧对着按脚本回答的假连接测 (分帧、run 的输出与退出码、push 的帧序列与权限位、错误、先发密钥), 套接字传输对着进程内的 Unix 套接字服务端测;
   `vm logs`、`vm dev`.
 - `test/vm/qemu.test.ts`: QEMU 命令行的组成 (vsock 设备、端口转发、`-fw_cfg` 密钥、显示、`--viewer`); 不是 Linux 的宿主 (只测能在这里跑的部分); 模拟硬件.
+- `test/vm/tls.test.ts`: 证书 (CA、服务端 SAN 127.0.0.1、用途、有效期, 换一台客户机的 CA 验不过)、`userOnly` 调 `whoami` / `icacls` 的参数、
+  QEMU 参数、`portTaken`; 有 `qemu-system-x86_64` 时起一个 `-machine none` 的 QEMU 开两个 TLS 端点: acde 的客户端拿到 QMP,
+  别的客户机的证书和明文的冒充者都马上报 `NotThisVm` (Bun 下跑, Node 下同一套也实测过). `test/vm/channel.test.ts` 另有一个进程内的 TLS 服务端.
 - `test/vm/keeper.test.ts`: 真的 `acdev-vm keep` (先 `cargo build --release`, 没有就跳过; 只在 unix) 对着 `test/fixtures/vm/fake-qemu.ts`
   (认 `-pidfile`、`-qmp unix:`, 按 `-plan reset,stay` 第一次在看守进程连上时发 `SHUTDOWN guest-reset` 退出, 第二次起来前等 `-delay` 毫秒):
   间隙里 `run/restarting`、`running()` 的说法, 新 QEMU 的 pid 不同、旧的已被收走, 杀掉看守进程后 QEMU 还在, 再开一个, 第二个被拒,

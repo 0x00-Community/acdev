@@ -240,7 +240,7 @@ mod tests {
         }
 
         fn config(&self, argv: Vec<String>) -> Config {
-            Config { argv, env: Vec::new(), run: self.dir.clone(), log: self.dir.join("qemu.log"), qmp: Endpoint::Unix(self.qmp.clone()) }
+            Config { argv, env: Vec::new(), run: self.dir.clone(), log: self.dir.join("qemu.log"), qmp: Endpoint(self.qmp.clone()) }
         }
 
         fn first(&self, seconds: &str) -> thread::JoinHandle<()> {

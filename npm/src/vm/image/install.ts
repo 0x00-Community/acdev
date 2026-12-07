@@ -3,7 +3,7 @@ import { appendFileSync, copyFileSync, mkdirSync, openSync, renameSync, rmSync }
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { GuestAgent } from '../channel.ts'
-import { accelArgs, chardevServer, preferredAccel, qmpServer, spawnDetached, type Accel } from '../host.ts'
+import { accelArgs, chardevServer, preferredAccel, qmpServer, spawnDetached, tlsArgs, type Accel } from '../host.ts'
 import type { Machine } from '../machine.ts'
 
 export const ACINSTALL = {
@@ -170,7 +170,7 @@ export class IsoInstall {
   async #start(extra: string[], accel: Accel): Promise<boolean> {
     const work = this.#work
     const [code] = this.#machine.firmware()
-    if (work.host.platform !== 'win32') mkdirSync(work.sockets, { recursive: true })
+    mkdirSync(work.sockets, { recursive: true })
     const endpoints = await work.newEndpoints()
     const args = [
       '-name', 'acdev-install', '-machine', 'q35', ...accelArgs(accel),
@@ -180,6 +180,7 @@ export class IsoInstall {
       '-drive', `file=${join(work.dir, 'disk.qcow2')},format=qcow2,if=none,id=hd0`, '-device', 'virtio-blk-pci,drive=hd0,bootindex=1',
       ...extra,
       '-vga', 'std', '-display', 'none', '-nic', 'user,model=virtio-net-pci',
+      ...tlsArgs([endpoints.qmp, endpoints.qga]),
       '-chardev', chardevServer(endpoints.qga, 'qga0'),
       '-device', 'virtio-serial', '-device', 'virtserialport,chardev=qga0,name=org.qemu.guest_agent.0',
       '-qmp', qmpServer(endpoints.qmp),

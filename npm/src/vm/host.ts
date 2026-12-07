@@ -2,6 +2,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, unlinkSync } from 'node:fs'
 import { join, posix, win32 } from 'node:path'
 import type { Endpoint } from './channel.ts'
+import { TLS_ID, tlsObject } from './tls.ts'
 import type { Venus } from './gl.ts'
 
 export interface Host {
@@ -86,12 +87,23 @@ export function accelArgs(accel: Accel, guest: Guest = 'x86_64', venus: Venus | 
 }
 
 export function qmpServer(endpoint: Endpoint): string {
-  return endpoint.kind === 'unix' ? `unix:${endpoint.path},server=on,wait=off` : `tcp:127.0.0.1:${endpoint.port},server=on,wait=off`
+  if (endpoint.kind === 'unix') return `unix:${endpoint.path},server=on,wait=off`
+  return `tcp:127.0.0.1:${endpoint.port},server=on,wait=off,tls-creds=${TLS_ID}`
 }
 
 export function chardevServer(endpoint: Endpoint, id: string): string {
-  const at = endpoint.kind === 'unix' ? `path=${endpoint.path}` : `host=127.0.0.1,port=${endpoint.port}`
+  const at = endpoint.kind === 'unix' ? `path=${endpoint.path}` : `host=127.0.0.1,port=${endpoint.port},tls-creds=${TLS_ID}`
   return `socket,${at},server=on,wait=off,id=${id}`
+}
+
+export function tlsArgs(endpoints: readonly Endpoint[]): string[] {
+  const dirs = [...new Set(endpoints.flatMap((endpoint) => (endpoint.kind === 'tls' ? [endpoint.dir] : [])))]
+  if (dirs.length > 1) throw new Error(`vm: the TLS endpoints name ${dirs.length} credential directories (${dirs.join(', ')}); QEMU gets one`)
+  return dirs.length ? ['-object', tlsObject(dirs[0]!)] : []
+}
+
+export function portTaken(log: string): boolean {
+  return /Failed to (bind socket|find an available port)|Address already in use/i.test(log)
 }
 
 export function exe(host: Host, name: string): string {

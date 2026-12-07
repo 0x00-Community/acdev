@@ -26,7 +26,7 @@ acdev-vm (见 `docs/agents/acde-binaries.md`), 再把同版本的客户机构建
 ## 依赖与版本
 
 - 独立的 Cargo 工作区 (根工作区 `exclude` 掉, 有自己的 `[workspace]`; `Cargo.lock` 同别的 crate 一样不入库, 见 `runtime-build.md`).
-- 所有平台: `serde_json`、`log`; unix 上 `libc` (看守进程的 `kill(pid, 0)`、`setsid`、`fork`), Windows 上 `windows-sys` (`OpenProcess`、
+- 所有平台: `serde_json`、`log`; unix 上 `libc` (看守进程的 `kill(pid, 0)`、`setsid`、`fork`), Windows 上 `uds_windows` (看守进程连 AF_UNIX 套接字) 和 `windows-sys` (`OpenProcess`、
   `WaitForSingleObject`、`DETACHED_PROCESS`). 只在 Linux: libacde 的 `acde-wire` (path 依赖, feature `acompositor`)、`acde-scene` (git 依赖, `rev` 和根 `Cargo.toml` 对齐)、
   `wayland-client`、`wayland-protocols`、`png`、`rustix`. 都是纯 Rust, 没有 C 依赖.
 - **不链接 libacde 主库** (#17): 只用 libacde 里两个小包. 核对: `cargo tree -e normal,build --target <目标>` 里没有 `libacde` (2026-12-07,
@@ -82,7 +82,8 @@ cargo build --release --target x86_64-unknown-linux-musl
 ```
 
 `argv` 是 QEMU 的整条命令行 (含 `-pidfile run/qemu.pid`), `env` 是在看守进程自己的环境之上给 QEMU 加的变量, `qmp` 是 QEMU 给看守进程多开的
-那个 QMP (unix 套接字, Windows 上是 `{"kind": "tcp", "port": N}`, 都只在 127.0.0.1). 缺字段、类型不对时说缺什么并退出 2 (`Config::parse`).
+那个 QMP, 只能是 AF_UNIX 套接字 (`{"kind": "unix", "path": …}`): Windows 上也是 (`%TEMP%\acdev-<哈希>\keeper.sock`, 用 `uds_windows` 连),
+不在 TCP 上, 本机别的用户连不上它. 缺字段、类型不对时说缺什么并退出 2 (`Config::parse`).
 
 - 先占 `run/keeper.pid` (`Claim`): 用 `create_new` 建, 文件已在且里面的进程还活着就报「a keeper for this VM already runs (pid N, …)」退出 2;
   死了就接手. 正常结束时删掉 (被杀时留下, acde 按进程是否还在认它).

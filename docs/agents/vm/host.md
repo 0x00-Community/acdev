@@ -110,14 +110,33 @@
 - 套接字路径的长度 (所有平台): AF_UNIX 的路径上限是 107 字节 (macOS 103), `run/` 下的 `devd.sock` 超过 100 字节时 (目录放得深, 如 `vm fetch` 装 ISO 用的
   `images/.install-<ISO 名>/`, 在默认目录下正好 108 字节, QEMU 起不来), 套接字改放 `$XDG_RUNTIME_DIR` (没有就是系统临时目录) 下的
   `acdev-<目录哈希 12 位>/` (`Machine.sockets`, `SOCKET_PATH_MOST`).
-- QMP、guest agent 和看守进程的 QMP 在 Windows 上是 QEMU 开在 `127.0.0.1` 上的 TCP 端口 (`-qmp tcp:127.0.0.1:N,server=on,wait=off`、
-  `-chardev socket,host=127.0.0.1,port=N,…`), 每次 `start` 选三个空闲端口记在 `run/endpoints.json`, acde 直接连 (#17). 以前它们和别的平台一样是
-  Unix 套接字 (放在 `%TEMP%\acdev-<哈希>\`, 因为 `%LOCALAPPDATA%` 下 connect 报 10022 WSAEINVAL), 而 Node 在 Windows 上把 `connect(path)` 当命名管道、
-  连不了 AF_UNIX, 只好每次连接起一个 `acdevtool relay` 转接; 端口去掉了这个转接进程, `relay` 也删了.
-  - 代价: 本机任何进程 (包括别的用户的) 都能连上这几个端口, 而 QMP 能关机、截屏、注入按键, guest agent 能以 root 在客户机里跑任何命令; 以前
-    靠 `%TEMP%` 的访问控制挡住别的用户. 调试通道有密钥挡着, 这三个没有. QEMU 的命名管道 (`-chardev pipe`) 不行: 8.2.2 的 `chardev/char-pipe.c`
-    只开一个实例, 初始化时阻塞到第一个客户端连上, 断开后不再接新连接; TLS 预共享密钥也不行: Bun 1.4.4 的 `tls.connect` 不支持 `pskCallback`.
-  - 〔未核实〕看守进程重起 QEMU 时同一端口能否马上再监听 (Windows 上 QEMU 不设 `SO_REUSEADDR`, 端口有 `TIME_WAIT` 连接时).
+- QMP 和 guest agent 在 Windows 上是 QEMU 开在 `127.0.0.1` 上的 TCP 端口, 带双向验证的 TLS (#17 去掉 `acdevtool relay` 之后 acde 直接连):
+  `-object tls-creds-x509,id=acde-tls,endpoint=server,dir=run\tls,verify-peer=on`, `-qmp tcp:127.0.0.1:N,server=on,wait=off,tls-creds=acde-tls`,
+  `-chardev socket,host=127.0.0.1,port=N,tls-creds=acde-tls,…` (`host.ts` `qmpServer`、`chardevServer`、`tlsArgs`). 每次 `start` (和 ISO 安装机)
+  在 `run\tls\` 现做一套证书 (`npm/src/vm/tls.ts` `makeCredentials`, `node:crypto` 生成 P-256 密钥, 证书的 DER 自己拼): 一个这台客户机专用的 CA,
+  它签的服务端证书 (SAN `IP:127.0.0.1`, serverAuth) 和客户端证书 (clientAuth); CA 的私钥不落盘, 签完就丢, 所以谁也签不出新的证书.
+  QEMU 只认这个 CA 签的客户端证书, acde 只认这个 CA 签的服务端证书 (`Channel.open` 的 `tls.connect` 带 `ca`、`cert`、`key`).
+  - 为什么这样: 不带验证的 loopback 端口, 本机任何进程 (包括别的用户的, 以及能往 127.0.0.1 发请求的网页) 都能连, 而 QMP 能关机、截屏、注入按键,
+    guest agent 能以 root 在客户机里跑任何命令 (`guest-exec`). 现在没有 `run\tls` 里客户端私钥的进程连不上.
+  - 私钥只给这个用户: 写密钥之前 `icacls run\tls /inheritance:r /grant:r *<SID>:(OI)(CI)F` (`userOnly`, SID 来自 `whoami /user`), 去掉继承的
+    权限, 只留当前用户; `--vm-dir` 放在别人能读的地方也一样. 管理员和 SYSTEM 本来就能拿到任何文件, 挡不住也不必挡.
+  - 抢端口: 端口是 acde 先探一个空闲的再交给 QEMU, 中间别的程序可能先占上. 占了冒充不了 QEMU (它拿不出这个 CA 签的服务端证书, acde 马上报
+    `NotThisVm`「… is not this VM's QEMU: it did not prove the key acde made for it」, `GuestAgent.ping` 不再等到超时); QEMU 自己则监听失败退出,
+    `#boot` 看到 `Failed to find an available port` / `Address already in use` 就换一组端口重来 (`portTaken`, 最多 3 次). 没让 QEMU 自己挑端口
+    (`port=0`) 再读回来: JS 在 Windows 上没有别的通道问 QEMU 它挑了哪个 (QMP 本身就在这些端口上).
+  - 剩下的: QEMU 的 socket chardev 一次只服务一个客户端, 别的进程连上不说话 (TLS 握手前) 就一直占着, 后来的连接排队: 能让 acde 连不上 (拒绝服务),
+    但拿不到 QMP. unix 上的套接字也是一样, 只是那边有文件权限挡着别的用户.
+  - 看守进程的 QMP 不走 TCP: QEMU 在 Windows 上也能开 AF_UNIX 套接字 (`util/qemu-sockets.c` 的 `unix_listen_saddr` 不分平台, `os-win32.h` 带
+    `sockaddr_un`; Windows 10 1803 起系统支持), 看守进程是 Rust, 用 `uds_windows` 连. 套接字放在 `%TEMP%\acdev-<哈希>\keeper.sock`
+    (`Machine.sockets`; 放 `%LOCALAPPDATA%` 下 connect 报 10022 WSAEINVAL), `%TEMP%` 只有这个用户能进. Node 在 Windows 上把 `connect(path)`
+    当命名管道, 连不了 AF_UNIX, 所以 JS 用的两个端点只能是 TCP.
+  - 没选的两条路: QEMU 的命名管道 (`-chardev pipe`): `chardev/char-pipe.c` 的 `win_chr_pipe_init` 用 `CreateNamedPipe(…, MAXCONNECT=1, …, NULL)`
+    只开一个实例、不设访问控制, 初始化时 `GetOverlappedResult(…, TRUE)` 阻塞到第一个客户端连上才往下走, 断开后不再 `ConnectNamedPipe`,
+    acde 每条命令都要新连一次, 用不了. TLS 预共享密钥 (`tls-creds-psk`): Node 能连, 但 Bun 1.4.4 的 `tls.connect` 不认 `pskCallback`
+    (TLS 1.2 报 `NO_CIPHERS_AVAILABLE`), 而 acde 也跑在 Bun 上. 客户端证书两边都支持 (实测 Node 26、Bun 1.4.4 对 QEMU 11.1.4).
+  - QEMU 要带 GnuTLS: Windows 上 `start` 先看 `qemu-system -object help` 里有没有 `tls-creds-x509`, 没有就说明原因退出.
+  - 〔未核实〕Windows 上的 QEMU 构建 (weilnetz、MSYS2) 是否都带 GnuTLS; `icacls` / `whoami` 的实际输出; 看守进程重起 QEMU 时同一端口能否马上
+    再监听 (QEMU 在 Windows 上不设 `SO_REUSEADDR`, 端口有 `TIME_WAIT` 连接时); `uds_windows` 连 QEMU 的 AF_UNIX 套接字.
 - 装进客户机的 acdevd 是 acdev-vm 的客户机构建 (静态 musl), 任何宿主都能交叉编出、但跑不了它; acde 从文件里读它的版本行核对 (和宿主 acdev-vm
   同版本), 装进客户机后再问一次 acdevd 的版本 (所有平台), 见 `docs/agents/acdev-vm.md`.
 - `push` 的权限位: 别的平台按宿主文件有没有执行位定 755 或 644; Windows 的文件没有执行位 (Node 22.20 在 Windows 上 `stat` 出的 `mode` 连 `.exe` 都是 666),
