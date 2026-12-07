@@ -1,4 +1,5 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, spyOn, test } from 'bun:test'
+import * as fs from 'node:fs'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { relayed } from '../../src/vm/channel.ts'
@@ -42,6 +43,28 @@ describe('the QEMU command line', () => {
     }
     expect(Keeper.restarts({})).toBe(false)
     expect(Keeper.restarts(null)).toBe(false)
+  })
+
+  test('QEMU can remove its pid file as it exits, but other file errors are reported', () => {
+    const machine = new Machine({ ACDEV_VM_DIR: tmp() })
+    const file = join(machine.run, 'qemu.pid')
+    mkdirSync(machine.run, { recursive: true })
+    writeFileSync(file, `${process.pid}\n`)
+    expect(machine.pid()).toBe(process.pid)
+
+    const read = fs.readFileSync
+    const fault = spyOn(fs, 'readFileSync').mockImplementation((path, options) => {
+      if (path === file) rmSync(file)
+      return read(path, options)
+    })
+    try {
+      expect(machine.pid()).toBeNull()
+      expect(fault).toHaveBeenCalledWith(file, 'utf8')
+      fault.mockImplementation(() => { throw Object.assign(new Error('permission denied'), { code: 'EACCES' }) })
+      expect(() => machine.pid()).toThrow('permission denied')
+    } finally {
+      fault.mockRestore()
+    }
   })
 
   test('vm screenshot under --gl says why it cannot and what to use instead', async () => {
