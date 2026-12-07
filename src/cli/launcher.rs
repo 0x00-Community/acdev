@@ -1,13 +1,18 @@
 use std::env;
+use std::path::PathBuf;
 use std::process::{Command, ExitCode};
+
+fn launcher_path() -> std::io::Result<PathBuf> {
+    env::current_exe().map(|path| path.canonicalize().unwrap_or(path))
+}
 
 fn launch() -> std::io::Result<ExitCode> {
     let runtime = match env::var_os("ACDEV_RUNTIME") {
         Some(path) => path.into(),
-        None => env::current_exe()?.with_file_name(format!("acde{}", env::consts::EXE_SUFFIX)),
+        None => launcher_path()?.with_file_name(format!("acde{}", env::consts::EXE_SUFFIX)),
     };
     let mut command = Command::new(runtime);
-    if let Ok(path) = env::current_exe() {
+    if let Ok(path) = launcher_path() {
         command.env("ACDEV_CLI_BIN", path);
     }
     command.arg("cli").args(env::args_os().skip(1));
