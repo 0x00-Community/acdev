@@ -91,8 +91,10 @@ cargo build --release --target x86_64-unknown-linux-musl
 - 连 `qmp` (连不上而 QEMU 还在就每 200 ms 再试), 收到问候就发 `qmp_capabilities`, 之后只读事件: `SHUTDOWN`、`RESET`、`POWERDOWN`、`STOP`、
   `RESUME`、`SUSPEND`、`WAKEUP` 各记一行到标准错误 (acde 把它接到 `logs/keeper.log`, 每行前面是 UTC 时间). 连接断了就等 QEMU 退出 (最多 10 s,
   还在就重连接着看).
-- QEMU 退出前最后一个 `SHUTDOWN` 的 `reason` 是 `guest-reset` (WHPX 下 `-action reboot=shutdown` 让客户机重启变成 QEMU 退出) 时: 写
-  `run/restarting` (内容是看守进程自己的 pid), 删掉旧的 `run/qemu.pid`, 用 `argv` 和 `env` 再起 QEMU, 输出追加到 `log`; 等到 `run/qemu.pid`
+- 收到 `reason` 为 `guest-reset` 的 `SHUTDOWN` (WHPX 下 `-action reboot=shutdown` 让客户机重启变成 QEMU 退出) 时马上写 `run/restarting`
+  (内容是看守进程自己的 pid), 这时 QEMU 还没退、还没删它的 `-pidfile`, 所以 acde 在任何时刻都看得到 `qemu.pid` 或这个标记, 不会在中间报
+  「没在跑」(实测: 等 QEMU 退出后再写时, 有约 0.2 s 两样都不在). 之后又来别的 `SHUTDOWN` 就删掉标记. QEMU 退出前最后一个 `SHUTDOWN` 是
+  `guest-reset` 时: 删掉旧的 `run/qemu.pid`, 用 `argv` 和 `env` 再起 QEMU, 输出追加到 `log`; 等到 `run/qemu.pid`
   里出现一个新的活进程 (最多 60 s) 再删 `run/restarting`, 接着看新的 QEMU. 等不到就删掉标记, 报「qemu did not start again in 60 s; see …」退出 2.
   别的原因或者没有 `SHUTDOWN` (QEMU 被杀) 就说一句「the VM ended (…)」退出 0.
 - 再起的 QEMU 不是任何进程的子进程 (#17 第 2 节): unix 上 `pre_exec` 里先 `setsid` 再 `fork` 一次, 中间那个进程马上 `_exit`, QEMU 交给 init

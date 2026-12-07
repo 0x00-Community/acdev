@@ -97,8 +97,8 @@ acde vm stop                                   # 让客户机自己关机 (acdev
   只有 WHPX 需要它 (`Keeper.needed`): QEMU 写出 pid 后 `Keeper.open` 分离地起 `acdev-vm keep run/keep.json`, 输出追加到
   `logs/keeper.log`, 等它自己写出 `run/keeper.pid` (10 s, 起不来就收掉 QEMU 并报 keeper.log 的最后几行). KVM / HVF / TCG 下
   QEMU 自己处理重启, 不起看守进程.
-- 重启: WHPX 带 `-action reboot=shutdown`, 客户机重启时 QEMU 发 `SHUTDOWN guest-reset` 后退出, 看守进程先写 `run/restarting`
-  (内容是它的 pid), 再用同一条命令行分离地起 QEMU, 新 QEMU 写出 pid 后删掉标记. 间隙里 `Keeper.restarting()` 给出看守进程的 pid
+- 重启: WHPX 带 `-action reboot=shutdown`, 客户机重启时 QEMU 发 `SHUTDOWN guest-reset` 后退出, 看守进程收到这个事件就写 `run/restarting`
+  (内容是它的 pid; 赶在 QEMU 删掉 `qemu.pid` 之前), QEMU 退出后用同一条命令行分离地起 QEMU, 新 QEMU 写出 pid 后删掉标记. 间隙里 `Keeper.restarting()` 给出看守进程的 pid
   (标记里的进程死了就当没有), `running()` 报「is restarting … the keeper (pid N) starts QEMU again」而不是「没在跑」, `status` 写
   `guest: restarting`, `ready` / `wait` 接着等 (QEMU 没了且不在重启才算结束), `stop` 先等新 QEMU (`RESTART_SECONDS`, 60 s) 再照常关,
   `start` 拒绝. 串口的 chardev 带 `append=on`, 重启后接着写 `serial.log` (`#boot` 每次启动前清空它). 为什么要看守进程见

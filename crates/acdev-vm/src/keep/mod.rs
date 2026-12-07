@@ -66,6 +66,7 @@ impl<'a> Keeper<'a> {
         loop {
             let shutdown = self.watch(qemu);
             if !restarts(shutdown.as_ref()) {
+                self.unmark();
                 (self.say)(&ended(shutdown.as_ref()));
                 return Ok(());
             }
@@ -113,6 +114,13 @@ impl<'a> Keeper<'a> {
             }
             let Some(event) = message.get("event").and_then(Value::as_str) else { continue };
             let data = message.get("data").cloned().unwrap_or(Value::Null);
+            if event == "SHUTDOWN" {
+                if restarts(Some(&data)) {
+                    self.mark()?;
+                } else {
+                    self.unmark();
+                }
+            }
             if NOTED.contains(&event) {
                 (self.say)(&if data.is_null() { event.to_owned() } else { format!("{event} {data}") });
             }
@@ -133,11 +141,19 @@ impl<'a> Keeper<'a> {
         true
     }
 
-    fn restart(&mut self, old: u32) -> Result<u32, String> {
+    fn mark(&self) -> io::Result<()> {
         let marker = self.file("restarting");
-        fs::write(&marker, format!("{}\n", std::process::id())).map_err(|e| format!("acdev-vm keep: {}: {e}", marker.display()))?;
+        fs::write(&marker, format!("{}\n", std::process::id())).map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", marker.display())))
+    }
+
+    fn unmark(&self) {
+        let _ = fs::remove_file(self.file("restarting"));
+    }
+
+    fn restart(&mut self, old: u32) -> Result<u32, String> {
+        self.mark().map_err(|e| format!("acdev-vm keep: {e}"))?;
         let started = self.start_again(old);
-        let _ = fs::remove_file(&marker);
+        self.unmark();
         started
     }
 
@@ -278,7 +294,13 @@ mod tests {
         fn said(&self, config: Config) -> (Result<(), String>, Vec<String>) {
             let lines = Arc::new(Mutex::new(Vec::new()));
             let keeper_lines = lines.clone();
-            let kept = Keeper::new(config, QUICK, move |line| keeper_lines.lock().unwrap().push(line.to_owned())).keep();
+            let marker = self.dir.join("restarting");
+            let pid = self.dir.join("qemu.pid");
+            let kept = Keeper::new(config, QUICK, move |line| {
+                let state = format!("[restarting {}, qemu.pid {}]", marker.exists(), read_pid(&pid).is_some_and(alive));
+                keeper_lines.lock().unwrap().push(if line.starts_with("SHUTDOWN") { format!("{line} {state}") } else { line.to_owned() });
+            })
+            .keep();
             let said = lines.lock().unwrap().clone();
             (kept, said)
         }
@@ -309,7 +331,8 @@ mod tests {
         assert_ne!(again.trim_end_matches(')'), old.to_string());
         assert_eq!(said.first().unwrap(), &format!("keeping qemu (pid {old}) over QMP {}", vm.qmp.display()));
         assert_eq!(said.last().unwrap(), "the VM ended (SHUTDOWN guest-shutdown); nothing more to keep");
-        assert!(said.iter().any(|line| line == "SHUTDOWN {\"guest\":true,\"reason\":\"guest-reset\"}"));
+        assert!(said.iter().any(|line| line == "SHUTDOWN {\"guest\":true,\"reason\":\"guest-reset\"} [restarting true, qemu.pid true]"));
+        assert!(said.iter().any(|line| line == "SHUTDOWN {\"guest\":true,\"reason\":\"guest-shutdown\"} [restarting false, qemu.pid true]"));
         assert_eq!(fs::read_to_string(vm.dir.join("qemu.log")).unwrap(), "qemu 0.3\n");
         assert!(!vm.dir.join("restarting").exists());
         assert!(!vm.dir.join("keeper.pid").exists());
