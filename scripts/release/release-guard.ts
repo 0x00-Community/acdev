@@ -172,7 +172,7 @@ if (problems.length === 0) {
   }
 }
 
-passed.push('the CLI archive, the acdev runtime builds, the guest daemons, acdevtool, the SDK, SHA256SUMS, '
+passed.push('the CLI archive, the acdev-win builds, the guest daemons, acdevtool, the SDK, SHA256SUMS, '
   + 'latest, latest.json, '
   + 'the installers and install.md are listed')
 finish()

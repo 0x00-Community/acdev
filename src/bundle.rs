@@ -102,13 +102,13 @@ fn set_up(bundle: &Bundle, home: &Path) -> Option<PathBuf> {
 }
 
 /// `~/<name>` with Desktop, Documents, Downloads, Music, Pictures and Videos in it: the bundle's
-/// pages keep their files there, as `acdev dev`'s pages keep theirs in its places folder, and see
+/// pages keep their files there, as `acde dev`'s pages keep theirs in its places folder, and see
 /// none of the user's own folders.
 fn places(home: &Path, name: &str) -> Option<PathBuf> {
     let dir = home.join(name);
     let made = DirBuilder::new().recursive(true).mode(0o700).create(&dir);
     if let Err(error) = made {
-        eprintln!("acdev: no places folder {}: {error}", dir.display());
+        eprintln!("acdev-win: no places folder {}: {error}", dir.display());
         return None;
     }
     for place in acde_dirs::Place::ALL {

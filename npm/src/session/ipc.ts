@@ -62,7 +62,7 @@ export class DevClient {
   #next = 1
   #closed: Error | null = null
   #ended = false
-  /** Events acdert sends on its own (`{ type: 'event', event, ... }`), only to the connection that said hello as acde dev. */
+  /** Events acdev-win sends on its own (`{ type: 'event', event, ... }`), only to the connection that said hello as acde dev. */
   onEvent: (message: Message) => void = () => undefined
 
   private constructor(socket: Duplex, timeoutMs: number) {

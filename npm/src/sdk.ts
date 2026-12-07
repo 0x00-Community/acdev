@@ -107,7 +107,7 @@ export class Sdk {
     }
     const spec = self.dependencies[Sdk.NAME] ?? ''
     if (!spec.startsWith('file:'))
-      throw new Error(`acdev's package.json: ${Sdk.NAME} is not a file: dependency (${spec})`)
+      throw new Error(`acde's package.json: ${Sdk.NAME} is not a file: dependency (${spec})`)
     return realpathSync(resolve(Sdk.ROOT, spec.slice('file:'.length)))
   }
 

@@ -43,7 +43,7 @@ fn quit(proxy: &Proxy) {
     let later = proxy.clone();
     let spawned = std::thread::Builder::new().name("acde-dev-quit".into()).spawn(move || {
         std::thread::sleep(QUIT_WAIT);
-        log::warn!("acdev dev: the session did not end within {} s of quit, exiting", QUIT_WAIT.as_secs());
+        log::warn!("acde dev: the session did not end within {} s of quit, exiting", QUIT_WAIT.as_secs());
         later.send(Cmd::Exit(0));
     });
     if spawned.is_err() {
@@ -53,15 +53,15 @@ fn quit(proxy: &Proxy) {
 
 pub(crate) fn listen(proxy: Proxy) -> Result<Option<String>, String> {
     let Some(endpoint) = crate::settings::dev() else { return Ok(None) };
-    let listener = bind(&endpoint).map_err(|e| format!("acdev dev: cannot listen on {endpoint}: {e}"))?;
-    log::info!("acdev dev: listening on {endpoint}");
+    let listener = bind(&endpoint).map_err(|e| format!("acde dev: cannot listen on {endpoint}: {e}"))?;
+    log::info!("acde dev: listening on {endpoint}");
     let name = endpoint.clone();
     let spawned = std::thread::Builder::new().name("acde-dev".into()).spawn(move || {
         if let Err(e) = accept(listener, &proxy) {
-            log::error!("acdev dev: {name}: {e}");
+            log::error!("acde dev: {name}: {e}");
         }
     });
-    spawned.map_err(|e| format!("acdev dev thread: {e}"))?;
+    spawned.map_err(|e| format!("acde dev thread: {e}"))?;
     Ok(Some(endpoint))
 }
 
@@ -80,12 +80,12 @@ fn serve<S: io::Read + Send + 'static>(reader: S, writer: Box<dyn Write + Send>,
             r.devs.retain(|w| !Arc::ptr_eq(w, &writer));
         });
         if dev {
-            log::info!("acdev dev disconnected, exiting");
+            log::info!("acde dev disconnected, exiting");
             quit(&proxy);
         }
     });
     if let Err(e) = spawned {
-        log::error!("acdev dev connection thread: {e}");
+        log::error!("acde dev connection thread: {e}");
     }
 }
 
@@ -102,7 +102,7 @@ fn accept(listener: std::os::unix::net::UnixListener, proxy: &Proxy) -> io::Resu
     for stream in listener.incoming() {
         match stream.and_then(|s| Ok((s.try_clone()?, s))) {
             Ok((writer, reader)) => serve(reader, Box::new(writer), proxy.clone()),
-            Err(e) => log::warn!("acdev dev: accept: {e}"),
+            Err(e) => log::warn!("acde dev: accept: {e}"),
         }
     }
     Ok(())
@@ -188,13 +188,13 @@ fn accept(mut listener: Listener, proxy: &Proxy) -> io::Result<()> {
         };
         let connected = unsafe { ConnectNamedPipe(owned.as_raw_handle(), std::ptr::null_mut()) } != 0 || unsafe { GetLastError() } == ERROR_PIPE_CONNECTED;
         if !connected {
-            log::warn!("acdev dev: connect: {}", io::Error::last_os_error());
+            log::warn!("acde dev: connect: {}", io::Error::last_os_error());
             continue;
         }
         let file = std::fs::File::from(owned);
         match file.try_clone() {
             Ok(writer) => serve(Polled(file), Box::new(writer), proxy.clone()),
-            Err(e) => log::warn!("acdev dev: {e}"),
+            Err(e) => log::warn!("acde dev: {e}"),
         }
     }
 }
@@ -234,20 +234,20 @@ fn reply(writer: &Writer, id: &serde_json::Value, result: Result<&str, &str>) ->
         }
     };
     if line.contains('\n') {
-        return Err("acdev dev: a response is one line of JSON".into());
+        return Err("acde dev: a response is one line of JSON".into());
     }
-    send(writer, &line).map_err(|e| format!("acdev dev: {e}"))
+    send(writer, &line).map_err(|e| format!("acde dev: {e}"))
 }
 
 pub fn respond(id: i64, result: Result<&str, &str>) -> Result<(), String> {
     let Some(waiting) = with_requests(|r| r.waiting.remove(&id)) else {
-        return Err(format!("acdev dev: request {id} is not waiting for a response"));
+        return Err(format!("acde dev: request {id} is not waiting for a response"));
     };
     reply(&waiting.writer, &waiting.id, result)
 }
 
 pub fn update(id: i64, json: &str) -> Result<bool, String> {
-    let update = serde_json::from_str::<serde_json::Value>(json).map_err(|e| format!("acdev dev: an update is JSON: {e}"))?;
+    let update = serde_json::from_str::<serde_json::Value>(json).map_err(|e| format!("acde dev: an update is JSON: {e}"))?;
     let Some((writer, asked)) = with_requests(|r| r.waiting.get(&id).map(|w| (w.writer.clone(), w.id.clone()))) else {
         return Ok(false);
     };
@@ -258,9 +258,9 @@ pub fn update(id: i64, json: &str) -> Result<bool, String> {
 /// Sends an event to every connection that said hello as acde dev (the dev channel's `{"type":"event"}` line).
 /// Returns how many connections it reached.
 pub fn event(message: &str) -> Result<usize, String> {
-    let value = serde_json::from_str::<serde_json::Value>(message).map_err(|e| format!("acdev dev: an event is JSON: {e}"))?;
+    let value = serde_json::from_str::<serde_json::Value>(message).map_err(|e| format!("acde dev: an event is JSON: {e}"))?;
     if value.get("type").and_then(serde_json::Value::as_str) != Some("event") || value.get("event").and_then(serde_json::Value::as_str).is_none() {
-        return Err("acdev dev: an event is an object with type \"event\" and an event name".into());
+        return Err("acde dev: an event is an object with type \"event\" and an event name".into());
     }
     let line = value.to_string();
     let devs = with_requests(|r| r.devs.clone());
@@ -268,7 +268,7 @@ pub fn event(message: &str) -> Result<usize, String> {
     for writer in &devs {
         match send(writer, &line) {
             Ok(()) => reached += 1,
-            Err(e) => log::warn!("acdev dev: event: {e}"),
+            Err(e) => log::warn!("acde dev: event: {e}"),
         }
     }
     Ok(reached)
@@ -325,7 +325,7 @@ impl DevtoolsKey {
 
 fn request(mut message: serde_json::Value, writer: &Arc<Writer>) {
     let Some(id) = message.get("id").filter(|id| id.is_number() || id.is_string()).cloned() else {
-        log::warn!("acdev dev: request without an id: {message}");
+        log::warn!("acde dev: request without an id: {message}");
         return;
     };
     if message.get("op").and_then(serde_json::Value::as_str).is_none() {
@@ -350,7 +350,7 @@ fn build(message: &serde_json::Value) {
     let ok = message.get("ok").and_then(serde_json::Value::as_bool).unwrap_or(false);
     let error = (!ok).then(|| message.get("error").and_then(serde_json::Value::as_str).unwrap_or("the build failed").to_owned());
     let what = app.as_deref().unwrap_or("desktop");
-    log::info!("acdev dev: {what} {}", if ok { "built again" } else { "failed to build" });
+    log::info!("acde dev: {what} {}", if ok { "built again" } else { "failed to build" });
     let Some(server) = server() else { return };
     if crate::output::banner::set(app.clone(), error.clone())
         && let Some(compositor) = server.compositor()
@@ -363,7 +363,7 @@ fn build(message: &serde_json::Value) {
 
 fn handle(line: &str, writer: &Arc<Writer>, dev: &mut bool, proxy: &Proxy) {
     let Ok(message) = serde_json::from_str::<serde_json::Value>(line) else {
-        log::warn!("acdev dev: unreadable message {line}");
+        log::warn!("acde dev: unreadable message {line}");
         return;
     };
     match message.get("type").and_then(|t| t.as_str()) {
@@ -377,7 +377,7 @@ fn handle(line: &str, writer: &Arc<Writer>, dev: &mut bool, proxy: &Proxy) {
             let app = message.get("app").and_then(|a| a.as_str()).map(str::to_owned);
             let hot = message.get("hot").and_then(|s| s.as_bool()).unwrap_or(false);
             let backend = message.get("backend").and_then(|s| s.as_bool()).unwrap_or(true);
-            log::info!("acdev dev: {} {}", if hot { "hot swap" } else { "reload" }, app.as_deref().unwrap_or("desktop"));
+            log::info!("acde dev: {} {}", if hot { "hot swap" } else { "reload" }, app.as_deref().unwrap_or("desktop"));
             if let Some(server) = server() {
                 let data = (!backend).then(|| std::collections::HashMap::from([("backend".to_owned(), "same".to_owned())]));
                 server.broker.push(Event { kind: "devreload".into(), key: app, title: hot.then(|| "hot".into()), data, ..Default::default() });
@@ -386,7 +386,7 @@ fn handle(line: &str, writer: &Arc<Writer>, dev: &mut bool, proxy: &Proxy) {
         Some("build") => build(&message),
         Some("request") => request(message, writer),
         Some("quit") => quit(proxy),
-        other => log::warn!("acdev dev: unknown message type {other:?}"),
+        other => log::warn!("acde dev: unknown message type {other:?}"),
     }
 }
 

@@ -519,7 +519,7 @@ export class DevSession {
   }
 
   /**
-   * F12 in a host window: open DevTools on the page acdert names, as acde devtools <page> does. Presses run one after
+   * F12 in a host window: open DevTools on the page acdev-win names, as acde devtools <page> does. Presses run one after
    * another, so a second press finds the window the first opened and brings it to the front.
    */
   async #devtools(message: Message): Promise<void> {

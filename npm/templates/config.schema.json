@@ -59,7 +59,7 @@
             "cra",
             "script"
           ],
-          "description": "How to build: auto (default) recognizes the framework from the dependencies (Next.js, Nuxt, SvelteKit, Astro, React Router, Remix, Angular, Vite, Create React App, or package.json's build script) and uses its own build; none uses acdev's bundler (Bun.build, the entry is HTML or a module)"
+          "description": "How to build: auto (default) recognizes the framework from the dependencies (Next.js, Nuxt, SvelteKit, Astro, React Router, Remix, Angular, Vite, Create React App, or package.json's build script) and uses its own build; none uses acde's bundler (Bun.build, the entry is HTML or a module)"
         },
         "capabilities": {
           "type": "object",
