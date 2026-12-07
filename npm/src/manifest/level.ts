@@ -1,1 +1,1 @@
-export * from '../../../../libacde/manifest/level.ts'
+export * from '../../.acde-pm/libacde/manifest/level.ts'

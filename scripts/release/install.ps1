@@ -241,7 +241,7 @@ function Install-Acde {
         Save-Remote "$dist/$Version/$binary" $binaryFile -Shown
         Confirm-Download $sums $binary $binaryFile
         $extras = @()
-        foreach ($extra in "acdev-guest-$Version.tar.gz", "acdevtools-$triple.tar.gz", "acde-host-$Version.tar.gz") {
+        foreach ($extra in "acdev-guest-$Version.tar.gz", "acde-host-$Version.tar.gz") {
             if (-not (Get-Listed $sums $extra)) { continue }
             $extraFile = Join-Path -Path $work -ChildPath $extra
             Save-Remote "$dist/$Version/$extra" $extraFile -Shown
@@ -263,14 +263,16 @@ function Install-Acde {
         if ($LASTEXITCODE -ne 0) {
             throw "acdev: could not unpack $binary (tar exit $LASTEXITCODE)"
         }
-        $runtimeExe = Join-Path -Path $runtimeDir -ChildPath 'acde.exe'
-        if (-not (Test-Path -LiteralPath $runtimeExe -PathType Leaf)) {
-            throw "acdev: $binary does not hold acde.exe"
+        foreach ($folder in 'bin', 'libexec') {
+            New-Item -ItemType Directory -Force -Path (Join-Path -Path $staged -ChildPath $folder) | Out-Null
         }
-        New-Item -ItemType Directory -Force -Path (Join-Path -Path $staged -ChildPath 'libexec') | Out-Null
-        $runtimeTarget = Join-Path -Path $staged -ChildPath 'libexec\acde.exe'
-        Move-Item -LiteralPath $runtimeExe -Destination $runtimeTarget
-        New-Item -ItemType HardLink -Path (Join-Path -Path $staged -ChildPath 'bin\acde.exe') -Target $runtimeTarget -ErrorAction Stop | Out-Null
+        foreach ($nameInBin in 'acde.exe', 'acdev.exe') {
+            $from = Join-Path -Path $runtimeDir -ChildPath $nameInBin
+            if (-not (Test-Path -LiteralPath $from -PathType Leaf)) {
+                throw "acdev: $binary does not hold $nameInBin"
+            }
+            Move-Item -LiteralPath $from -Destination (Join-Path -Path $staged -ChildPath "bin\$nameInBin")
+        }
         foreach ($extra in $extras) {
             $extraDir = Join-Path -Path $work -ChildPath "extra-$extra"
             New-Item -ItemType Directory -Path $extraDir | Out-Null
@@ -286,11 +288,14 @@ function Install-Acde {
                 Move-Item -LiteralPath (Join-Path -Path $extraDir -ChildPath 'app') -Destination (Join-Path -Path $staged -ChildPath 'libexec\app')
                 continue
             }
-            foreach ($program in Get-ChildItem -LiteralPath $extraDir -Force) {
-                if ($program.PSIsContainer) {
-                    throw "acdev: $extra holds something other than programs ($($program.Name))"
+            foreach ($arch in 'x86_64', 'aarch64') {
+                $from = Join-Path -Path $extraDir -ChildPath "guest\$arch\acdev"
+                if (-not (Test-Path -LiteralPath $from -PathType Leaf)) {
+                    throw "acdev: $extra does not hold guest/$arch/acdev"
                 }
-                Move-Item -LiteralPath $program.FullName -Destination (Join-Path -Path $staged -ChildPath "libexec\$($program.Name)")
+                $destination = Join-Path -Path $staged -ChildPath "libexec\guest\$arch"
+                New-Item -ItemType Directory -Force -Path $destination | Out-Null
+                Move-Item -LiteralPath $from -Destination (Join-Path -Path $destination -ChildPath 'acdev')
             }
         }
 
@@ -391,7 +396,7 @@ function Install-Acde {
     }
 
     Write-Host "acdev: installed acdev $Version with acde runtime $Version into $install"
-    Write-Host "  acdev     $(Join-Path -Path $bin -ChildPath 'acdev.cmd')"
+    Write-Host "  acdev     $(Join-Path -Path $bin -ChildPath 'acdev.exe')"
     Write-Host "  acde      $(Join-Path -Path $bin -ChildPath 'acde.exe')"
     Write-Host '  acdev new my-app    starts a project'
 

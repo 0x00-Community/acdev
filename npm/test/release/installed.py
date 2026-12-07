@@ -14,7 +14,7 @@ import tempfile
 from threading import Thread
 
 ROOT = Path(__file__).resolve().parents[3]
-SDK = ROOT.parent / "libacde/acde-api"
+SDK = Path(os.environ["ACDEV_LIBACDE_SDK"])
 
 
 def verify_sdk(installed, version):
@@ -44,7 +44,9 @@ def host_archive(binary, directory):
     plain = dest.with_suffix("") if mode == "w" else dest
     options = {"preset": 0} if mode == "w:xz" else {"compresslevel": 1} if mode == "w:gz" else {}
     with tarfile.open(plain, mode, **options) as archive:
-        archive.add(binary, arcname="acde.exe" if system == "Windows" else "acde")
+        exe = ".exe" if system == "Windows" else ""
+        archive.add(binary, arcname=f"acde{exe}")
+        archive.add(binary.with_name(f"acdev{exe}"), arcname=f"acdev{exe}")
     if mode == "w":
         subprocess.run(["zstd", "-q", "-1", "--rm", plain, "-o", dest], check=True)
     return dest.name
@@ -98,7 +100,7 @@ def exercise(stage, binary):
         current = prefix / "current"
         assert current.resolve() == (prefix / "versions" / first).resolve()
         verify_sdk(current / "lib/acde-api", first)
-        cli = current / "bin" / ("acdev.cmd" if os.name == "nt" else "acdev")
+        cli = current / "bin" / ("acdev.exe" if os.name == "nt" else "acdev")
         subprocess.run([str(cli), "new", "sample", "--yes", "--no-install"], cwd=stage, env=env, check=True)
         sample = stage / "sample"
         verify_sdk(sample / ".acde-sdk", first)
@@ -127,7 +129,8 @@ def exercise(stage, binary):
         assert not (prefix / "versions" / first).exists()
         if os.name != "nt":
             assert (home / ".profile").read_text().count("# acdev") == 1
-            assert (current / "bin/acde").samefile(current / "libexec/acde")
+            assert not (current / "libexec/acde").exists()
+            assert all(path.is_file() and not path.is_symlink() for path in (current / "bin").iterdir())
 
 
 if __name__ == "__main__":

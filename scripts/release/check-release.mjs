@@ -26,9 +26,8 @@ export async function checkRelease(values, io) {
   const exe = (name, target) => (windows(target) ? `${name}.exe` : name)
   const runtimes = targets.map((target) => archive('acdevrt', target))
   const guest = `acdev-guest-${version}.tar.gz`
-  const tools = targets.map((target) => ({ file: archive('acdevtools', target), programs: [exe('acdevtool', target)] }))
   const sdk = `acde-api-${version}.tar.gz`
-  const checked = [...archives, ...runtimes, guest, ...tools.map((tool) => tool.file), sdk]
+  const checked = [...archives, ...runtimes, guest, sdk]
   const allowed = new Set([
     'latest',
     'latest.json',
@@ -87,9 +86,8 @@ export async function checkRelease(values, io) {
         problems.push(`${archive}: not exactly the files ${wanted.join(', ')}`)
       }
     }
-    for (const [index, runtime] of runtimes.entries()) programs(runtime, [exe('acde', targets[index])])
-    programs(guest, ['acdevd-x86_64', 'acdevd-aarch64', 'acdev-agent-x86_64', 'acdev-agent-aarch64'])
-    for (const tool of tools) programs(tool.file, tool.programs)
+    for (const [index, runtime] of runtimes.entries()) programs(runtime, [exe('acde', targets[index]), exe('acdev', targets[index])])
+    programs(guest, ['guest/x86_64/acdev', 'guest/aarch64/acdev'])
     const sdkNames = systemTar(['-tzf', join(dir, version, sdk)])
     const sdkList = sdkNames.status === 0 ? sdkNames.stdout.split('\n').filter(Boolean) : []
     if (!sdkList.includes('package/package.json')) problems.push(`${sdk}: no package/package.json`)
@@ -137,7 +135,7 @@ export async function checkRelease(values, io) {
   if (problems.length > 0) {
     fail([`${problems.length} problem${problems.length === 1 ? '' : 's'}`, ...problems.map(problem => `  ${problem}`)].join('\n'))
   }
-  return 'release guard: the CLI archive, the acde runtime builds, the guest daemons, acdevtool, the SDK, SHA256SUMS, '
+  return 'release guard: the CLI archive, the acde runtime builds, the static guest CLI, the SDK, SHA256SUMS, '
     + 'latest, latest.json, '
     + 'the installers and install.md are listed'
 }

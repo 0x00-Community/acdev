@@ -35,7 +35,7 @@ class NativeRelease(unittest.TestCase):
         project = self.tmp / "acdev/npm"
         project.mkdir(parents=True)
         (project / "package.json").write_bytes((NPM / "package.json").read_bytes())
-        sdk = self.tmp / "libacde/acde-api"
+        sdk = project / ".acde-pm/libacde/acde-api"
         sdk.mkdir(parents=True)
         (sdk / "package.json").write_bytes((SDK / "package.json").read_bytes())
         expected = json.loads((NPM / "acde.lock").read_text())
@@ -45,10 +45,9 @@ class NativeRelease(unittest.TestCase):
     def test_pack_guard_and_tampering(self):
         built = self.tmp / "built"
         built.mkdir()
-        archive(built / f"acdevrt-{TARGET}.tar.gz", ["acde.exe"])
-        archive(built / f"acdevtools-{TARGET}.tar.gz", ["acdevtool.exe"])
+        archive(built / f"acdevrt-{TARGET}.tar.gz", ["acde.exe", "acdev.exe"])
         archive(built / f"acdev-guest-{VERSION}.tar.gz", [
-            f"{name}-{arch}" for name in ["acdevd", "acdev-agent"] for arch in ["x86_64", "aarch64"]
+            f"guest/{arch}/acdev" for arch in ["x86_64", "aarch64"]
         ])
         out = self.tmp / "release"
         subprocess.run([ACDE, "run", ROOT / "npm/scripts/dist.ts", "--sdk", VERSION,
@@ -60,7 +59,7 @@ class NativeRelease(unittest.TestCase):
         with tarfile.open(cli) as tar:
             files = set(tar.getnames())
             prefix = f"acdev-{VERSION}/"
-            self.assertIn(prefix + "bin/acdev", files)
+            self.assertFalse(any(name.startswith(prefix + "bin/") for name in files))
             self.assertIn(prefix + "lib/acde-api/src/index.d.ts", files)
             self.assertFalse(any(Path(name).name in {"bun.lock", "bunfig.toml"} for name in files))
         with tempfile.TemporaryDirectory(dir=self.tmp) as extracted:

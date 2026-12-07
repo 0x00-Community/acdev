@@ -1,4 +1,4 @@
-"""Exercise the installed launcher. Run with python3 native-sdk.py <libexec/acde>."""
+"""Exercise the installed launcher. Run with python3 native-sdk.py <bin/acde>."""
 
 import json
 import os
@@ -16,18 +16,16 @@ def package(directory, **fields):
 
 def exercise(stage, binary):
     windows = os.name == "nt"
-    npm = Path(__file__).resolve().parents[2]
     install = stage / "installation with spaces"
     root = install / "versions" / "1.0.0"
     (root / "bin").mkdir(parents=True)
-    (root / "libexec").mkdir()
     (root / "lib/acdev").mkdir(parents=True)
     sdk = root / "lib/acde-api"
     package(sdk, version="1.0.0")
-    exe = root / "libexec" / ("acde.exe" if windows else "acde")
+    exe = root / "bin" / ("acde.exe" if windows else "acde")
     shutil.copy2(binary, exe)
-    launcher = root / "bin" / ("acdev.cmd" if windows else "acdev")
-    shutil.copy2(npm / "bin" / ("acdev.cmd" if windows else "acdev.sh"), launcher)
+    launcher = root / "bin" / ("acdev.exe" if windows else "acdev")
+    shutil.copy2(binary.with_name(launcher.name), launcher)
     launcher.chmod(0o755)
     if not windows:
         (install / "current").symlink_to(root, target_is_directory=True)

@@ -1,5 +1,3 @@
-use std::process::ExitCode;
-
 use windows_sys::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GW_OWNER, GetClientRect, GetWindow, GetWindowRect, GetWindowThreadProcessId, IsWindowVisible, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER,
@@ -12,18 +10,18 @@ struct Search {
     found: Option<(HWND, i64)>,
 }
 
-pub fn main(args: &[String]) -> ExitCode {
+pub fn main(args: &[String]) -> u8 {
     let parsed = match args {
         [pid, size] => pid.parse::<u32>().ok().zip(size.split_once('x').and_then(|(w, h)| Some((w.parse::<i32>().ok()?, h.parse::<i32>().ok()?)))),
         _ => None,
     };
     let Some((pid, (width, height))) = parsed else {
         eprintln!("usage: acdevtool fit PID WIDTHxHEIGHT");
-        return ExitCode::from(2);
+        return 2;
     };
     let Some(window) = window_of(pid) else {
         eprintln!("acdevtool fit: process {pid} has no visible window");
-        return ExitCode::from(1);
+        return 1;
     };
     let (client, outer) = (rect(window, GetClientRect), rect(window, GetWindowRect));
     let (cw, ch) = (client.right - client.left, client.bottom - client.top);
@@ -32,7 +30,7 @@ pub fn main(args: &[String]) -> ExitCode {
     resize(window, w + frame_w + 1, h + frame_h);
     resize(window, w + frame_w, h + frame_h);
     println!("{w}x{h}");
-    ExitCode::SUCCESS
+    0
 }
 
 fn window_of(pid: u32) -> Option<HWND> {

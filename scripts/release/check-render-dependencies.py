@@ -7,20 +7,16 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tomllib
 
 
 RENDER = re.compile(r"^(?:(?:acde[-_])?(?:parley|taffy)|acss|acdom|acrender)(?:$|[-_])")
 ROOT = Path(__file__).resolve().parents[2]
-MANIFESTS = [ROOT / "Cargo.toml", *sorted(ROOT.glob("crates/*/Cargo.toml"))]
-LIBACDE_DIR = ROOT.parent / "libacde"
-LIBACDE_MANIFESTS = {
-    "libacde": LIBACDE_DIR / "Cargo.toml",
-    "acde-dirs": LIBACDE_DIR / "dirs/Cargo.toml",
-    "acde-scene": LIBACDE_DIR / "scene/Cargo.toml",
-    "acde-wire": LIBACDE_DIR / "wire/Cargo.toml",
-}
+MANIFESTS = [ROOT / "Cargo.toml", ROOT / "crates/cli/Cargo.toml"]
 CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index"
 RUNTIME_VERSIONS = {
+    "libacde": "1.2.0",
+    "acde-dirs": "1.2.0",
     "j8": "0.6.2",
     "acss": "0.1.0",
     "acdom": "0.1.1",
@@ -75,16 +71,10 @@ def source_violations(graph, runtime):
             yield f"Use a registry release or prepared local sources for {package['id']}."
         if package["name"].replace("-", "_") in {"v8", "rusty_v8"}:
             yield f"V8 dependency in acdev's graph: {package['id']}"
-        expected = LIBACDE_MANIFESTS.get(package["name"])
-        if runtime and package["name"] == "acde-scene":
-            continue
-        if expected and (source is not None or Path(package["manifest_path"]).resolve() != expected.resolve()):
-            yield f"{package['id']} must come from {expected}."
-    if not runtime:
-        return
-    if not any(package["name"] == "libacde" for package in packages):
-        yield "The runtime workspace must resolve libacde from ../libacde."
-    for name, version in RUNTIME_VERSIONS.items():
+    versions = RUNTIME_VERSIONS if runtime else {}
+    if not runtime and any(package["name"] == "libacde" for package in packages):
+        yield "The static guest workspace must not include the desktop runtime."
+    for name, version in {**versions, "acde-wire": "1.2.0"}.items():
         resolved = [(package["version"], package["source"]) for package in packages if package["name"] == name]
         if resolved != [(version, CRATES_IO)]:
             yield f"The runtime workspace must resolve one {name} {version} from crates.io."
@@ -99,10 +89,15 @@ def main():
         graph = metadata(manifest, args.locked)
         failures.update(violations(graph))
         failures.update(source_violations(graph, Path(graph["workspace_root"]).resolve() == ROOT))
+    if args.locked:
+        lock = tomllib.loads((ROOT / "Cargo.lock").read_text())
+        checksums = [package.get("checksum") for package in lock["package"] if package["name"] == "libacde"]
+        if checksums != ["13bedd0ed190dd0911a2436ceb7bd0d59d28fe67430cf94550bc49bf7ca76fd4"]:
+            failures.add("Unexpected libacde 1.2.0 crates.io checksum.")
     if failures:
         print("\n".join(sorted(failures)), file=sys.stderr)
         return 1
-    print("The runtime uses the adjacent libacde, crates.io j8, and the pinned renderer crates.")
+    print("The runtime uses crates.io libacde 1.2.0, j8 and the pinned renderer crates.")
     return 0
 
 

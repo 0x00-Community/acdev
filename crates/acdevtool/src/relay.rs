@@ -1,6 +1,5 @@
 use std::io::{self, Read, Write};
 use std::net::Shutdown;
-use std::process::ExitCode;
 use std::thread;
 
 #[cfg(unix)]
@@ -32,17 +31,17 @@ fn pump(stream: UnixStream, input: impl Read + Send + 'static, output: impl Writ
     done
 }
 
-pub fn main(args: &[String]) -> ExitCode {
+pub fn main(args: &[String]) -> u8 {
     let [path] = args else {
         eprintln!("{}", crate::USAGE);
-        return ExitCode::from(2);
+        return 2;
     };
     let done = UnixStream::connect(path).and_then(|stream| pump(stream, io::stdin(), io::stdout()));
     match done {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(()) => 0,
         Err(e) => {
             eprintln!("acdevtool relay: {path}: {e}");
-            ExitCode::from(1)
+            1
         }
     }
 }

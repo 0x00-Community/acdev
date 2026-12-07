@@ -13,12 +13,11 @@ def check(stage, binary, sdk):
     npm = Path(__file__).resolve().parents[2]
     windows = os.name == "nt"
     root = stage / "install prefix"
-    runtime = root / "libexec" / ("acde.exe" if windows else "acde")
-    cli = root / "bin" / ("acdev.cmd" if windows else "acdev")
+    runtime = root / "bin" / ("acde.exe" if windows else "acde")
+    cli = root / "bin" / ("acdev.exe" if windows else "acdev")
     runtime.parent.mkdir(parents=True)
-    cli.parent.mkdir()
     shutil.copy2(binary, runtime)
-    shutil.copy2(npm / "bin" / ("acdev.cmd" if windows else "acdev.sh"), cli)
+    shutil.copy2(binary.with_name(cli.name), cli)
     cli.chmod(0o755)
     shutil.copytree(npm / "templates", root / "lib/acdev/templates")
     shutil.copytree(sdk, root / "lib/acde-api")

@@ -42,7 +42,7 @@ verify() {
     aarch64-apple-darwin) description='Mach-O 64-bit (executable arm64|arm64 executable)' ;;
     x86_64-apple-darwin) description='Mach-O 64-bit (executable x86_64|x86_64 executable)' ;;
   esac
-  for program in "built/$target/acde$exe" "built/$target/acdevtool$exe"; do
+  for program in "built/$target/acde$exe" "built/$target/acdev$exe"; do
     [[ -s $program ]] || return 1
     file -b "$program" | grep -E "$description" || return 1
     chmod +x "$program"
@@ -61,7 +61,7 @@ if minimum > (2, 39):
   done
   if [[ -n $guest ]]; then
     if [[ $guest == x86_64 ]]; then arch=x86-64; else arch='(ARM aarch64|AArch64)'; fi
-    for program in "built/vm/acdevd-$guest" "built/vm/acdev-agent-$guest"; do
+    for program in "built/vm/guest/$guest/acdev"; do
       [[ -s $program ]] || return 1
       file -b "$program" | grep -E "ELF 64-bit.*$arch.*(statically linked|static-pie linked)" || return 1
       chmod +x "$program"
@@ -133,18 +133,15 @@ esac
 
 export ACDEV_ESBUILD
 ACDEV_ESBUILD=$(bash scripts/release/bootstrap-esbuild.sh)
-"${cargo_build[@]}" --locked --profile dist -p acdev --bin acde --target "$target"
-"${cargo_build[@]}" --locked --release --manifest-path crates/acdevtool/Cargo.toml --target "$target"
+"${cargo_build[@]}" --locked --profile dist -p acdev --bin acde --bin acdev --target "$target" -j2
 mkdir -p "built/$target"
-cp "$CARGO_TARGET_DIR/$target/dist/acde$exe" "$CARGO_TARGET_DIR/$target/release/acdevtool$exe" "built/$target/"
+cp "$CARGO_TARGET_DIR/$target/dist/acde$exe" "$CARGO_TARGET_DIR/$target/dist/acdev$exe" "built/$target/"
 
 if [[ -n $guest ]]; then
   musl=$guest-unknown-linux-musl
-  mkdir -p built/vm
-  for program in acdevd acdev-agent; do
-    (cd "crates/$program" && cargo build --locked --release --target "$musl")
-    cp "$CARGO_TARGET_DIR/$musl/release/$program" "built/vm/$program-$guest"
-  done
+  mkdir -p "built/vm/guest/$guest"
+  (cd crates/cli && cargo build --locked --release --features guest-tools --target "$musl" -j2)
+  cp "$CARGO_TARGET_DIR/$musl/release/acdev" "built/vm/guest/$guest/acdev"
 fi
 
 verify

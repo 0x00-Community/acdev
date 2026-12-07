@@ -97,15 +97,23 @@ impl Machine {
         3 + u32::from_le_bytes([hash[0], hash[1], hash[2], hash[3]]) % 0xffff0
     }
 
-    fn tool(&self, name: &str) -> io::Result<PathBuf> {
-        if name == "acdevtool"
-            && let Some(path) = env::var_os("ACDEV_TOOL")
-        {
+    fn cli(&self) -> io::Result<PathBuf> {
+        if let Some(path) = env::var_os("ACDEV_CLI_BIN") {
             return Ok(path.into());
         }
-        let name = if cfg!(windows) { format!("{name}.exe") } else { name.into() };
+        let name = format!("acdev{}", env::consts::EXE_SUFFIX);
         let sibling = env::current_exe()?.with_file_name(&name);
         Ok(if sibling.is_file() { sibling } else { PathBuf::from(name) })
+    }
+
+    fn guest_cli(&self) -> io::Result<Option<PathBuf>> {
+        if let Some(path) = env::var_os("ACDEV_GUEST_BIN") {
+            return Ok(Some(path.into()));
+        }
+        let exe = env::current_exe()?;
+        let Some(bin) = exe.parent() else { return Ok(None) };
+        let shipped = bin.join("../libexec/guest").join(&self.arch).join("acdev");
+        Ok(shipped.is_file().then_some(shipped))
     }
 
     fn pid(&self) -> Option<u32> {
@@ -229,18 +237,18 @@ impl Machine {
 
     fn view(&self) -> io::Result<i32> {
         self.running()?;
-        let program = self.tool("acdevtool")?;
+        let program = self.cli()?;
         let log = self.dir.join("logs/viewer.log");
         let stdout = fs::OpenOptions::new().create(true).append(true).open(&log)?;
         let stderr = stdout.try_clone()?;
         let child = Command::new(program)
-            .args(["view", "--qmp"])
+            .args(["tool", "view", "--qmp"])
             .arg(self.socket("qmp.sock"))
             .stdin(std::process::Stdio::null())
             .stdout(stdout)
             .stderr(stderr)
             .spawn()?;
-        eprintln!("acdev vm: acdevtool view shows the guest (pid {}; log {})", child.id(), log.display());
+        eprintln!("acdev vm: acdev tool view shows the guest (pid {}; log {})", child.id(), log.display());
         Ok(0)
     }
 }

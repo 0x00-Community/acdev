@@ -1,15 +1,15 @@
 import { spawn } from 'node:child_process'
 import { connect } from 'node:net'
 import { Duplex } from 'node:stream'
-import { CHECKOUT, TOOL, crateBinary } from './binary.ts'
+import { hostCli } from './binary.ts'
 
 type Reply = { return?: unknown; error?: { class?: string; desc?: string }; event?: string; data?: Record<string, unknown> }
 
 const A_DAY_MS = 86_400_000
 
 export function relayed(path: string, env: NodeJS.ProcessEnv = process.env): Duplex {
-  const binary = crateBinary(CHECKOUT, TOOL, env)
-  const child = spawn(binary, ['relay', path], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: true })
+  const binary = hostCli(env)
+  const child = spawn(binary, ['tool', 'relay', path], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: true })
   let failed = ''
   const stream = new Duplex({
     read() {},
@@ -33,7 +33,7 @@ export function relayed(path: string, env: NodeJS.ProcessEnv = process.env): Dup
   child.stdin.on('error', () => {})
   child.on('error', (error) => stream.destroy(error))
   child.on('exit', (code) => {
-    if (code !== 0) stream.destroy(new Error(failed.trim() || `acdevtool relay exited with ${code}`))
+    if (code !== 0) stream.destroy(new Error(failed.trim() || `acdev tool relay exited with ${code}`))
   })
   return stream
 }

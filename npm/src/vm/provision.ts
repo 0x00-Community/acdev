@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { GUEST_PASSWORD, GUEST_PASSWORD_ENV } from './guest.ts'
 import { GUEST_HARDWARE, HW_DIR, hardwareFiles, type GuestHardware } from './guesthw.ts'
-import { SUDO_SCRIPT, TOOLS_SCRIPT, stageTools, type ToolBinaries, type ToolsBuild } from './guesttools/index.ts'
+import { SUDO_SCRIPT, TOOLS_SCRIPT, stageTools, type ToolsBuild } from './guesttools/index.ts'
 import { KERNEL_SCRIPT, PKGS_SCRIPT, stageKernel, stagePkgs } from './kernelpkgs.ts'
 
 export interface ProvisionSources {
@@ -67,9 +67,9 @@ export const PROVISION_SCRIPT = [
   'done',
   'pacman -Q greetd >/dev/null 2>&1 || { echo "acdev provision: greetd is not installed" >&2; exit 3; }',
   '',
-  'if [ -x /usr/bin/acdev-agent ]; then',
+  'if [ -x /usr/bin/acdev ]; then',
   '  step "taking away what acdev push put over the packages"',
-  '  /usr/bin/acdev-agent overlay reset >/dev/null || warn "acdev-agent overlay reset failed: pushed files may cover the new packages"',
+  '  /usr/bin/acdev agent overlay reset >/dev/null || warn "acdev-agent overlay reset failed: pushed files may cover the new packages"',
   'fi',
   ...KERNEL_SCRIPT,
   ...PKGS_SCRIPT,
@@ -274,7 +274,7 @@ function stageHardware(stage: string, { on, off, btvirt }: HardwareChoice): void
 }
 
 export interface GuestTools {
-  readonly binaries: ToolBinaries
+  readonly binary: string
   readonly build: ToolsBuild
 }
 
@@ -286,7 +286,7 @@ export function stageProvision(
     stageAcdes(stage, sources)
     stageHarness(stage, sources)
     stageHardware(stage, hardware)
-    if (tools) stageTools(stage, tools.binaries, tools.build)
+    if (tools) stageTools(stage, tools.binary, tools.build)
     if (sources.kernelPkgs) stageKernel(stage, sources.kernelPkgs)
     if (sources.pkgs) stagePkgs(stage, sources.pkgs)
     writeFileSync(join(stage, 'provision.sh'), PROVISION_SCRIPT, { mode: 0o755 })

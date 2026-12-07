@@ -86,15 +86,8 @@ impl Devd {
             Link::Unix { path } => Box::new(UnixStream::connect(path)?),
             Link::Vsock => {
                 let cid = machine.cid();
-                let binary = std::env::var_os("ACDEV_DEVD").map(std::path::PathBuf::from).or_else(|| {
-                    let path = std::env::current_exe().ok()?.with_file_name(format!("acdevd-{}", machine.arch));
-                    path.is_file().then_some(path)
-                });
-                let mut child = Command::new(binary.unwrap_or_else(|| "acdevd".into()))
-                    .args(["connect", &cid.to_string()])
-                    .stdin(Stdio::piped())
-                    .stdout(Stdio::piped())
-                    .spawn()?;
+                let mut child =
+                    Command::new(machine.cli()?).args(["daemon", "connect", &cid.to_string()]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
                 let input = child.stdin.take().expect("piped acdevd stdin");
                 let output = child.stdout.take().expect("piped acdevd stdout");
                 Box::new(Relay { child, input: Some(input), output })

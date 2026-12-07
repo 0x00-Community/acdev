@@ -5,7 +5,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::thread;
 
-use acdevd::seat::active_uid;
+use crate::seat::active_uid;
 
 use crate::frame;
 

@@ -1,10 +1,7 @@
 [workspace]
 resolver = "3"
-# crates/*: the host window. Runtime library sources must be prepared at ../libacde.
 members = ["crates/*"]
-# npm/: the acdev CLI, not built as a member; crates/acdevd, crates/acdev-agent
-# (the guest's, built for musl) and crates/acdevtool: workspaces of their own
-exclude = ["npm", "crates/acdevd", "crates/acdev-agent", "crates/acdevtool"]
+exclude = ["npm", "crates/cli"]
 
 [workspace.package]
 version = "2.0.7"
@@ -14,7 +11,7 @@ repository = "https://github.com/0x00-Community/acdev"
 publish = false
 
 [workspace.dependencies]
-libacde = { path = "../libacde" }
+libacde = "=1.2.0"
 
 [package]
 name = "acdev"
@@ -41,6 +38,7 @@ name = "native_cli"
 path = "npm/test/native_cli.rs"
 
 [dependencies]
+acdev-cli = { path = "crates/cli", features = ["guest-tools", "host-tools"] }
 clap = { version = "4", default-features = false, features = ["std", "help", "usage", "error-context", "string"] }
 flate2 = "1"
 getrandom = "0.4"
@@ -69,7 +67,7 @@ tikv-jemallocator = "0"
 
 # bundle.rs: the bundle's Info.plist, its places folders and its log file
 [target.'cfg(target_os = "macos")'.dependencies]
-acde-dirs = { path = "../libacde/dirs" }
+acde-dirs = "=1.2.0"
 libc = "0.2"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSBundle", "NSString"] }
 
@@ -116,7 +114,3 @@ split-debuginfo = "packed"
 strip = "symbols"
 lto = "fat"
 codegen-units = 1
-
-[patch.crates-io]
-wgpu-hal = { path = "../libacde/vendor/wgpu-hal" }
-fontique = { path = "../libacde/vendor/fontique" }

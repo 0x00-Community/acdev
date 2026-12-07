@@ -6,12 +6,12 @@ acdev 是 Dopame 的开发仓库, 方向是多平台模拟器: 内部用各平�
 - `npm/`: 2.0 启动器、模板、技能与供校验器使用的 TypeScript 源码。2.0 的命令由原生 `acde cli` 执行。
 - `crates/acdevd`、`crates/acdev-agent`、`crates/acdevtool` 与 `src/cli/vm/`: QEMU 客户机、客户机里的守护进程与代理、acdev 自己的客户机窗口.
 
-开发构建需要预先准备相邻的 `../libacde` 源码目录. 运行时、`acde-dirs`、`acde-scene`、`acde-wire`、SDK、清单和渲染补丁都来自这个目录, 构建不会下载源码检出. CI 可通过 `ACDEV_LIBACDE_SOURCE` 指定运行器预先准备的绝对路径. 跨仓契约和运行时文档位于同一份 libacde 源码. 正式发布需要 crates.io 上已发布的 j8 版 libacde 和配套 SDK.
+运行时使用 crates.io 上锁定的 libacde, SDK 和清单规则取自同一份 Cargo 包. 在仓库根执行 `cargo generate-lockfile` 及 `python3 scripts/cli/libacde.py` 准备 SDK. Linux 来宾静态 CLI 使用 `crates/cli` 的独立 Cargo.lock. 宿主安装 `bin/acdev` 和 `bin/acde`, 来宾安装静态 `/usr/bin/acdev`. `daemon`, `agent`, `tool` 是 acdev 子命令.
 
 第一原则同 libacde 的 AGENTS.md: 不许在任何层次上魔改 web 接口; 系统能力只经 `acde:` 内置模块, 进程内注入, 不是 RPC. acdev 自己的补充:
 
 - 开发者工具内置进 acdev, 不依赖 Chrome; 现在 `acdev devtools` 还借 Chrome / Edge 打开, 见 `docs/agents/devtools-driver-mcp.md`.
-- SDK `@acde/api` 在 libacde 的 `acde-api/`, 命令行以 `file:../../libacde/acde-api` 引用; 清单规则在 libacde 的 `manifest/`, `npm/src/manifest/` 只是转出它的薄壳; Vite 插件在 `npm/src/build/vite-plugin.ts`.
+- SDK `@acde/api` 在 libacde 的 `acde-api/`, 命令行以 `file:.acde-pm/libacde/acde-api` 引用; 清单规则在 libacde 的 `manifest/`, `npm/src/manifest/` 只是转出它的薄壳; Vite 插件在 `npm/src/build/vite-plugin.ts`.
 - 宿主窗口运行时的 `acde:` 一致性用 acde-RFC 的 `runner/` 验 (`acdev dev` 跑这个应用).
 
 ## 文件放哪
@@ -51,9 +51,9 @@ acdev 是 Dopame 的开发仓库, 方向是多平台模拟器: 内部用各平�
 - 命令、参数、配置字段、清单、`acde:` 模块、测试 API、MCP 工具、对外可见的行为变了, 同一个提交里改 skill (`npm/skills/acdev/`, 见 `docs/agents/skills.md`); skill 只写对外的用法, 实现和取舍写在 `docs/agents/`.
 - 系统调用走 rustix, 不直接依赖 libc; rustix 没有的用专门的 crate (signal-hook、jiff). 按平台的代码用 `#[cfg]` / `cfg_select!`, 先用 std.
 - 依赖版本 1.0 及以上只写主版本号 (`wgpu = "30"`), 0.x 写到次版本 (`log = "0.4"`), 用最新的. 0.x 只写 `"0"` 时, workspace 版本号一变 cargo 会把它们解到旧锁里的老版本上.
-- `Cargo.lock` 不入库, 按相邻的 libacde 源码目录解析. 更新依赖见 `docs/agents/runtime-build.md`「依赖与 Cargo.lock」. 用 `acdev pm lock npm` 更新 `npm/acde.lock`，与清单一同提交。
+- `Cargo.lock` 不入库, CI 和发行构建归档根锁和 `crates/cli/Cargo.lock`. 更新依赖见 `docs/agents/runtime-build.md`「依赖与 Cargo.lock」. 用 `acdev pm lock npm` 更新 `npm/acde.lock`，与清单一同提交。
 - 诊断用 `log` 的宏, 不用 `eprintln!` (测试、命令行输出除外).
-- 格式化: Rust 只格式化自己改的文件: `rustfmt --edition 2024 --config-path rustfmt.toml <文件...>` (宽 160). 不跑不带参数的 `cargo fmt` / `cargo fmt --all`: 路径依赖 (`../libacde` 和它的 `vendor/blitz`) 会被一起改写.
+- 格式化: Rust 只格式化自己改的文件: `rustfmt --edition 2024 --config-path rustfmt.toml <文件...>` (宽 160). 不跑不带参数的 `cargo fmt` / `cargo fmt --all`: 只格式化修改的文件.
 - Cargo.toml / package.json 里的仓库地址写 `https://github.com/0x00-Community/acdev`.
 
 ## 提交与推送

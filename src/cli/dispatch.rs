@@ -15,6 +15,9 @@ Usage: acdev <command> [options]
   pm <lock|install|fetch|cache>  Manage project dependencies
   run <file> [args...]           Run a script in acde
   vm <command>                   Manage a Dopame OS guest
+  daemon <command>               Serve the guest transport or connect by vsock
+  agent <command>                Serve guest desktop development requests
+  tool <command>                 Run a host VM display or socket tool
   runtime [args...]              Call the acde runtime directly
   help [command]                 Print help
   --version                      Print the acdev version
@@ -67,6 +70,11 @@ fn sdk_path_argument(args: &[OsString]) -> Option<Vec<OsString>> {
 }
 
 pub(crate) fn run(args: &[OsString], platform: acde::Shared) -> i32 {
+    if let [name, rest @ ..] = args
+        && let Some(code) = name.to_str().and_then(|name| acdev_cli::builtin(name, rest))
+    {
+        return code.into();
+    }
     let mut command = arguments::command("acdev", USAGE)
         .disable_version_flag(true)
         .arg(Arg::new("version").short('V').short_alias('v').long("version").action(ArgAction::Version))

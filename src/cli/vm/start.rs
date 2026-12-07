@@ -466,13 +466,10 @@ pub(super) fn boot(machine: &Machine, args: &[String], installer: Option<&Path>)
                     machine.view()?;
                 }
                 if options.display == "headless" && options.outputs > 1 {
-                    let status = Command::new(machine.tool("acdevtool")?)
-                        .args(["view", "--qmp"])
-                        .arg(&qmp)
-                        .args(["--outputs", &options.outputs.to_string()])
-                        .status()?;
+                    let status =
+                        Command::new(machine.cli()?).args(["tool", "view", "--qmp"]).arg(&qmp).args(["--outputs", &options.outputs.to_string()]).status()?;
                     if !status.success() {
-                        return Err(io::Error::other("acdevtool could not switch on the additional VM displays"));
+                        return Err(io::Error::other("acdev tool view could not switch on the additional VM displays"));
                     }
                 }
                 if options.wait != 0 {

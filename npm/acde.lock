@@ -2,7 +2,7 @@
   "version": 2,
   "registry": "https://registry.npmjs.org",
   "specifiers": {
-    "@acde/api": "file:../../libacde/acde-api"
+    "@acde/api": "file:.acde-pm/libacde/acde-api"
   },
   "dependencies": {
     "@acde/api": "p0"
@@ -10,8 +10,8 @@
   "packages": {
     "p0": {
       "name": "@acde/api",
-      "version": "1.1.10",
-      "local": "../../libacde/acde-api",
+      "version": "1.2.0",
+      "local": ".acde-pm/libacde/acde-api",
       "dependencies": {}
     }
   },

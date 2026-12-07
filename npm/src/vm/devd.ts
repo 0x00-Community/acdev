@@ -1,9 +1,8 @@
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { chmodSync, closeSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, writeSync } from 'node:fs'
 import { connect } from 'node:net'
 import { Duplex } from 'node:stream'
 import { dirname, isAbsolute, join, normalize, posix, relative, sep } from 'node:path'
-import { crateBinary, crateDir, crateVersion } from './binary.ts'
 import type { Guest } from './host.ts'
 
 export const PORT = 5252
@@ -165,7 +164,7 @@ export class RelayTransport implements Transport {
   }
 
   open() {
-    const child: ChildProcess = spawn(this.binary, ['connect', String(this.cid), String(this.port)], { stdio: ['pipe', 'pipe', 'pipe'], detached: true })
+    const child: ChildProcess = spawn(this.binary, ['daemon', 'connect', String(this.cid), String(this.port)], { stdio: ['pipe', 'pipe', 'pipe'], detached: true })
     child.stdin!.on('error', () => {})
     let failed = ''
     child.stderr!.on('data', (chunk: Buffer) => {
@@ -455,29 +454,5 @@ export class Devd {
     }
     walk(local)
     return out
-  }
-
-  static binary(root: string, env: NodeJS.ProcessEnv = process.env, guest: Guest = 'x86_64'): string {
-    const wanted = { crate: 'acdevd', name: 'acdevd', variable: 'ACDEV_DEVD', shared: 'acdev-devd', installed: Devd.shipped(guest) }
-    return crateBinary(root, wanted, env)
-  }
-
-  static shipped(guest: Guest): string {
-    return `acdevd-${guest}`
-  }
-
-  static checkVersion(binary: string, root: string): void {
-    const want = crateVersion(root, 'acdevd')
-    if (want === null) return
-    const ran = spawnSync(binary, ['--version'], { encoding: 'utf8' })
-    const got = /^acdevd (\S+)/.exec(ran.stdout ?? '')?.[1] ?? `unknown (${(ran.stderr || ran.error?.message || 'no answer').trim()})`
-    if (got === want) return
-    throw new Error(`vm: ${binary} is acdevd ${got}, this acdev needs ${want}. ${Devd.rebuild(root, want)}`)
-  }
-
-  static rebuild(root: string, want: string): string {
-    const crate = crateDir(root, 'acdevd')
-    return `Rebuild it: cd ${crate} && cargo build --release (the build lands in CARGO_TARGET_DIR if set, which acdev looks in `
-      + `first, so point it at the shared logs/cargo-target/acdev-devd or unset it), or set ACDEV_DEVD to an acdevd ${want} binary`
   }
 }

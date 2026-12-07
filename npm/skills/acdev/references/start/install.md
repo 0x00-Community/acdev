@@ -99,15 +99,14 @@ Use this only when the installer cannot set up the runtime, for example without 
 | `acdevrt-x86_64-unknown-linux-gnu.tar.zst` | The runtime for Linux x86_64 |
 | `acdevrt-aarch64-unknown-linux-gnu.tar.zst` | The runtime for Linux ARM64 |
 | `acdevrt-x86_64-pc-windows-msvc.tar.gz` | The runtime for Windows x64 |
-| `acdevtools-<triple>.tar.zst` on Linux (`.tar.xz` on macOS, `.tar.gz` on Windows) | `acdevtool`, a helper of `acdev vm` |
-| `acdev-guest-<version>.tar.gz` | acdevd, the device daemon `acdev vm` puts in the guest, for x86_64 and aarch64 |
-| `acdev-<version>.tar.gz` | acdev itself (what the installer puts in `~/.acdev`) |
+| `acdev-guest-<version>.tar.gz` | Static guest `acdev` builds for x86_64 and aarch64, with `daemon` and `agent` |
+| `acdev-<version>.tar.gz` | CLI resources and SDK (the installer adds the native programs from the platform archive) |
 | `acde-api-<version>.tar.gz` | The SDK, `@acde/api`, that projects install as a dev dependency (see [Project layout](project.md#sdk)); not needed to run the runtime |
 | `SHA256SUMS` | Checksums of the files above |
 
 The installer also puts `acde` on PATH alongside `acdev`. Run a script with `acde run <file> [args...]`.
 
-Each runtime archive holds only the runtime binary, `acde` (`acde.exe` on Windows).
+Each runtime archive holds the CLI and runtime, `acdev` and `acde` (both `.exe` on Windows). Keep the two files in the same directory.
 
 Download the archive for your platform and `SHA256SUMS`, check it and extract it. On Linux, extracting the `.tar.zst` needs `zstd` (the `zstd` package).
 

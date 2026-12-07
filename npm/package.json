@@ -15,6 +15,6 @@
     "dist": "acdev run scripts/dist.ts"
   },
   "dependencies": {
-    "@acde/api": "file:../../libacde/acde-api"
+    "@acde/api": "file:.acde-pm/libacde/acde-api"
   }
 }

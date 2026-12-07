@@ -5,7 +5,7 @@ After=systemd-logind.service acdevd.service
 
 [Service]
 ExecStartPre=-/usr/bin/modprobe qemu_fw_cfg
-ExecStart=/usr/bin/acdev-agent serve
+ExecStart=/usr/bin/acdev agent serve
 Restart=always
 RestartSec=1
 SyslogIdentifier=acdev-agent

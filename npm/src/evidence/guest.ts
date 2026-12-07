@@ -23,10 +23,10 @@ export interface StuckReport {
   readonly targets: readonly StuckTarget[]
 }
 
-export const AGENT = '/usr/bin/acdev-agent'
+export const AGENT = '/usr/bin/acdev'
 
 export function stuckArgs(wanted: readonly string[], seconds: number): string[] {
-  return [AGENT, 'stuck', '--stalled', '--within', String(Math.max(1, Math.floor(seconds))), ...wanted]
+  return [AGENT, 'agent', 'stuck', '--stalled', '--within', String(Math.max(1, Math.floor(seconds))), ...wanted]
 }
 
 export function stuckReport(stdout: string): StuckReport {
@@ -45,6 +45,6 @@ export async function guestStuck(wanted: readonly string[], seconds: number): Pr
   })
   const said = Buffer.concat(err).toString().trim()
   const hint = ' (a guest without acdev-guest-tools has no acdev-agent: acdev vm provision)'
-  if (code !== 0) throw new Error(`${AGENT} stuck exited with ${code}${said ? `: ${said}` : hint}`)
+  if (code !== 0) throw new Error(`${AGENT} agent stuck exited with ${code}${said ? `: ${said}` : hint}`)
   return stuckReport(Buffer.concat(out).toString())
 }

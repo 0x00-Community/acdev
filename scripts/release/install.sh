@@ -266,7 +266,7 @@ main() {
   download "$ACDEV_DIST/$version/$binary" "$tmp/$binary" "$binary" || die "could not download $ACDEV_DIST/$version/$binary"
   got "$tmp/SHA256SUMS" "$binary" "$tmp/$binary"
   extras=
-  for extra in "acdev-guest-$version.tar.gz" "acdevtools-$triple.tar.zst" "acdevtools-$triple.tar.xz" "acde-host-$version.tar.gz"; do
+  for extra in "acdev-guest-$version.tar.gz" "acde-host-$version.tar.gz"; do
     [ -n "$(listed "$tmp/SHA256SUMS" "$extra")" ] || continue
     download "$ACDEV_DIST/$version/$extra" "$tmp/$extra" "$extra" || die "could not download $ACDEV_DIST/$version/$extra"
     got "$tmp/SHA256SUMS" "$extra" "$tmp/$extra"
@@ -284,12 +284,14 @@ main() {
   trap 'rm -rf "$tmp" "$stage"' EXIT
   tar -xzf "$tmp/$file" -C "$stage" || die "could not unpack $file"
   unpacked=$stage/acdev-$version
-  [ -x "$unpacked/bin/acdev" ] || die "$file does not hold bin/acdev"
+  [ -d "$unpacked" ] || die "$file does not hold acdev-$version"
   mkdir "$stage/runtime" && untar "$tmp/$binary" "$stage/runtime" || die "could not unpack $binary"
-  [ -f "$stage/runtime/acde" ] && [ ! -h "$stage/runtime/acde" ] || die "$binary does not hold the runtime acde"
-  mkdir -p "$unpacked/libexec" && mv "$stage/runtime/acde" "$unpacked/libexec/acde" && chmod 755 "$unpacked/libexec/acde" ||
-    die "could not place acde runtime"
-  ln -s ../libexec/acde "$unpacked/bin/acde" || die "could not link bin/acde to the runtime"
+  mkdir -p "$unpacked/bin" "$unpacked/libexec" || die "could not create executable directories"
+  for program in acde acdev; do
+    [ -f "$stage/runtime/$program" ] && [ ! -h "$stage/runtime/$program" ] || die "$binary does not hold $program"
+    mv "$stage/runtime/$program" "$unpacked/bin/$program" && chmod 755 "$unpacked/bin/$program" ||
+      die "could not place bin/$program"
+  done
   for extra in $extras; do
     rm -rf "$stage/extra" && mkdir "$stage/extra" || die "cannot unpack $extra"
     untar "$tmp/$extra" "$stage/extra" || die "could not unpack $extra"
@@ -298,10 +300,13 @@ main() {
         [ -f "$stage/extra/app/dist/broker.js" ] || die "$extra does not hold app/dist/broker.js"
         mv "$stage/extra/app" "$unpacked/libexec/app" || die "could not place the host files (app/)"
         ;;
-      *)
-        for program in "$stage/extra"/*; do
-          [ -f "$program" ] && [ ! -h "$program" ] || die "$extra holds something other than programs"
-          mv "$program" "$unpacked/libexec/" && chmod 755 "$unpacked/libexec/${program##*/}" || die "could not place ${program##*/}"
+      acdev-guest-*)
+        for arch in x86_64 aarch64; do
+          program=$stage/extra/guest/$arch/acdev
+          [ -f "$program" ] && [ ! -h "$program" ] || die "$extra does not hold guest/$arch/acdev"
+          mkdir -p "$unpacked/libexec/guest/$arch" &&
+            mv "$program" "$unpacked/libexec/guest/$arch/acdev" &&
+            chmod 755 "$unpacked/libexec/guest/$arch/acdev" || die "could not place guest/$arch/acdev"
         done
         ;;
     esac

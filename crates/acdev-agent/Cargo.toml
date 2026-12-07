@@ -6,19 +6,13 @@ license = "AGPL-3.0-only"
 description = "acdev's agent in the guest: the dev socket's line protocol over the session manager's dev hooks and a dev-level acompositor connection"
 publish = false
 
-[workspace]
-
-[dependencies]
+[target.'cfg(target_os = "linux")'.dependencies]
 acdevd = { path = "../acdevd" }
-acde-wire = { path = "../../../libacde/wire", features = ["acompositor"] }
-acde-scene = { path = "../../../libacde/scene" }
+acde-wire = { version = "=1.2.0", features = ["acompositor"] }
+acde-scene = "=0.1.0-git.69e5dd9"
 log = "0.4"
 serde_json = "1"
 rustix = { version = "1", features = ["event", "fs", "mount", "net"] }
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 png = "0.18"
-
-[profile.release]
-opt-level = "s"
-strip = true

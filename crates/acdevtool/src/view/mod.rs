@@ -4,7 +4,6 @@ mod qmp;
 mod window;
 
 use std::path::PathBuf;
-use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 
 use winit::event_loop::EventLoop;
@@ -88,13 +87,13 @@ fn run(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-pub fn main(args: &[String]) -> ExitCode {
+pub fn main(args: &[String]) -> u8 {
     start_logging();
     match run(args) {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(()) => 0,
         Err(message) => {
             eprintln!("{message}");
-            ExitCode::from(2)
+            2
         }
     }
 }

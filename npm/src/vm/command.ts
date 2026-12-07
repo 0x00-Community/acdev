@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { rmSync } from 'node:fs'
-import { CHECKOUT, TOOL, crateBinary } from './binary.ts'
+import { hostCli } from './binary.ts'
 import { LineFilter, logCommand } from './logs.ts'
 import { DevLoop } from './loop.ts'
 import { audioOf, resolutionOf, vgaOf, type Resolution } from './hardware.ts'
@@ -81,7 +81,7 @@ async function start(machine: Machine, rest: readonly string[], flags: Flags): P
     resolution: resolutionOf(flags.get('resolution')),
   }
   const wait = seconds(flags.get('wait'))
-  if (wait !== 0) machine.devdBinary()
+  if (wait !== 0) machine.guestBinary()
   const pid = await machine.start(options, say)
   say(`qemu is running (pid ${pid}); serial log ${machine.serial}`)
   const interrupted = () => {
@@ -110,7 +110,7 @@ async function afterStart(machine: Machine, options: StartOptions, wait: number)
     await machine.switchOnOutputs()
     say(`displays 1 to ${outputs - 1} are switched on (QEMU's D-Bus display, no window)`)
   }
-  if (options.display === 'viewer') say(`acdevtool view shows the guest (pid ${machine.view()}; log ${machine.logs}/viewer.log)`)
+  if (options.display === 'viewer') say(`acdev tool view shows the guest (pid ${machine.view()}; log ${machine.logs}/viewer.log)`)
   if (wait === 0) return 0
   say(`waiting up to ${wait} s for the guest agent (${machine.qga}); a line every ${WAIT_EVERY} s`)
   if (await machine.ready(wait, say)) {
@@ -133,10 +133,10 @@ function fitWindow(machine: Machine, options: StartOptions): void {
   const pid = machine.pid()
   if (pid === null || !fitsWindow(machine.host.platform, options.display)) return
   const [width, height] = options.resolution ?? FIT_SIZE
-  const tool = crateBinary(CHECKOUT, TOOL, machine.env)
-  const fitted = spawnSync(tool, ['fit', String(pid), `${width}x${height}`], { encoding: 'utf8', timeout: 10_000 })
+  const tool = hostCli(machine.env)
+  const fitted = spawnSync(tool, ['tool', 'fit', String(pid), `${width}x${height}`], { encoding: 'utf8', timeout: 10_000 })
   if (fitted.status === 0) say(`the guest display follows QEMU's window (${fitted.stdout.trim()})`)
-  else say(`acdevtool fit: ${(fitted.stderr || fitted.error?.message || 'failed').trim()}; drag QEMU's window once and the guest follows it`)
+  else say(`acdev tool fit: ${(fitted.stderr || fitted.error?.message || 'failed').trim()}; drag QEMU's window once and the guest follows it`)
 }
 
 async function status(machine: Machine, rest: readonly string[]): Promise<number> {
@@ -319,10 +319,9 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
     const sources = provisionSources(flags)
     machine.running()
     const options = provisionOptions(flags)
-    const binaries = { devd: machine.devdBinary(), agent: machine.agentBinary() }
-    if (!binaries.agent) say("vm provision: no acdev-agent for this guest (ACDEV_AGENT, or the install's libexec): the package goes in without it")
+    const binary = machine.guestBinary()
     const build = { version: Versions.acde(), arch: machine.guest, builddate: Math.floor(Date.now() / 1000) }
-    const stage = stageProvision(sources, guestHardware(flags), { binaries, build })
+    const stage = stageProvision(sources, guestHardware(flags), { binary, build })
     try {
       const devd = machine.devd()
       await devd.run(['/bin/rm', '-rf', PROVISION_DIR])
@@ -341,7 +340,7 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
   },
   async view(machine, rest) {
     count('view', rest, 0, 0, 'no arguments')
-    say(`acdevtool view shows the guest (pid ${machine.view()}; log ${machine.logs}/viewer.log)`)
+    say(`acdev tool view shows the guest (pid ${machine.view()}; log ${machine.logs}/viewer.log)`)
     return 0
   },
   async mount(machine, rest) {

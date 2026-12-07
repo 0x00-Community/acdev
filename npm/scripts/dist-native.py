@@ -3,6 +3,7 @@ import argparse
 import gzip
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -12,7 +13,7 @@ import tarfile
 import tempfile
 
 NPM = Path(__file__).resolve().parents[1]
-LIBACDE = NPM.parent.parent / "libacde"
+LIBACDE_SOURCE = NPM.parent / "scripts/cli/libacde.py"
 INSTALLERS = NPM.parent / "scripts/release"
 
 
@@ -32,7 +33,11 @@ def prepare(work, argv):
         parser.add_argument("--" + opt)
     args = parser.parse_args(argv)
     info = read(NPM / "package.json")
-    api = (args.api or LIBACDE / "acde-api").resolve()
+    api = args.api
+    if api is None:
+        configured = os.environ.get("ACDEV_LIBACDE_SDK")
+        api = Path(configured) if configured else Path(subprocess.check_output([sys.executable, LIBACDE_SOURCE], text=True).strip()) / "acde-api"
+    api = api.resolve()
     if not (api / "package.json").is_file() or not (api / "src/index.d.ts").is_file():
         raise ValueError(f"--api {api}: not the @acde/api package (package.json and src/index.d.ts)")
     sdk = read(api / "package.json")
@@ -48,10 +53,6 @@ def prepare(work, argv):
         raise ValueError("expected a full commit SHA")
     top = work / f"acdev-{version}"
     lib = top / "lib/acdev"
-    (top / "bin").mkdir(parents=True)
-    shutil.copy(NPM / "bin/acdev.sh", top / "bin/acdev")
-    (top / "bin/acdev").chmod(0o755)
-    (top / "bin/acdev.cmd").write_bytes((NPM / "bin/acdev.cmd").read_text().replace("\n", "\r\n").encode())
     for path in ("templates", "skills"):
         shutil.copytree(NPM / path, lib / path, symlinks=True)
     shutil.copy(NPM / "LICENSE", top / "LICENSE")

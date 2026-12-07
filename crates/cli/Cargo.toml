@@ -1,0 +1,29 @@
+[package]
+name = "acdev-cli"
+version = "2.0.7"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+autobins = false
+
+[workspace]
+
+[features]
+guest-tools = ["dep:acdevd", "dep:acdev-agent"]
+host-tools = ["dep:acdevtool"]
+
+[[bin]]
+name = "acdev"
+path = "src/main.rs"
+required-features = ["guest-tools"]
+
+[dependencies]
+acdevtool = { path = "../acdevtool", optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+acdevd = { path = "../acdevd", optional = true }
+acdev-agent = { path = "../acdev-agent", optional = true }
+
+[profile.release]
+opt-level = "s"
+strip = true

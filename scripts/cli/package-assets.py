@@ -9,6 +9,8 @@ import subprocess
 import tarfile
 import tempfile
 
+from libacde import prepare
+
 ROOT = Path(__file__).resolve().parents[2]
 CLI = ROOT / "scripts/cli"
 
@@ -26,8 +28,7 @@ def add(archive, path, name):
     archive.addfile(entry, io.BytesIO(data))
 
 
-def resources():
-    sdk = ROOT.parent / "libacde/acde-api"
+def resources(sdk):
     output = io.BytesIO()
     with tarfile.open(fileobj=output, mode="w", format=tarfile.USTAR_FORMAT) as archive:
         add(archive, ROOT / "npm/templates", "lib/acdev/templates")
@@ -56,7 +57,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
+    sdk = prepare() / "acde-api"
     with tempfile.TemporaryDirectory() as temp:
-        subprocess.run(["bash", CLI / "check-bundle.sh", temp], check=True)
+        subprocess.run(["bash", CLI / "check-bundle.sh", temp, sdk], check=True)
         write(CLI / "check.mjs.gz", (Path(temp) / "check.mjs").read_bytes(), args.check)
-    write(CLI / "assets.tar.gz", resources(), args.check)
+    write(CLI / "assets.tar.gz", resources(sdk), args.check)

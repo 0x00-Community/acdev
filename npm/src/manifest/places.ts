@@ -1,1 +1,1 @@
-export * from '../../../../libacde/manifest/places.ts'
+export * from '../../.acde-pm/libacde/manifest/places.ts'

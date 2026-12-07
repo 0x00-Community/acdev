@@ -179,38 +179,21 @@ const TOOL_FILES: &[(&str, &str, u32)] = &[
     ("usr/lib/systemd/system/acdev-wifi.service", include_str!("guest-assets/acdev-wifi.service"), 0o644),
 ];
 
-fn guest_binary(machine: &Machine, name: &str, variable: &str) -> Option<std::path::PathBuf> {
-    if let Some(explicit) = env::var_os(variable) {
-        return Some(explicit.into());
-    }
-    let candidate = env::current_exe().ok()?.with_file_name(format!("{name}-{}", machine.arch));
-    candidate.is_file().then_some(candidate)
-}
-
 fn stage_tools(machine: &Machine, stage: &Path) -> io::Result<()> {
-    let devd = guest_binary(machine, "acdevd", "ACDEV_DEVD")
-        .ok_or_else(|| io::Error::other(format!("provide ACDEV_DEVD with an acdevd binary for Linux {}", machine.arch)))?;
-    let agent = guest_binary(machine, "acdev-agent", "ACDEV_AGENT");
+    let binary = machine.guest_cli()?.ok_or_else(|| io::Error::other(format!("provide ACDEV_GUEST_BIN with an acdev binary for Linux {}", machine.arch)))?;
     let root = stage.join("tools/root");
     let mut size = 0;
     for (name, text, mode) in TOOL_FILES {
-        if name.ends_with("/acdev-agent.service") && agent.is_none() {
-            continue;
-        }
         let dest = root.join(name);
         fs::create_dir_all(dest.parent().expect("tool parent"))?;
         fs::write(&dest, text)?;
         size += text.len() as u64;
         permissions(&dest, *mode)?;
     }
-    for (name, path) in [("acdevd", Some(devd)), ("acdev-agent", agent)] {
-        if let Some(path) = path {
-            let dest = root.join("usr/bin").join(name);
-            copy(&path, &dest)?;
-            size += dest.metadata()?.len();
-            permissions(&dest, 0o755)?;
-        }
-    }
+    let dest = root.join("usr/bin/acdev");
+    copy(&binary, &dest)?;
+    size += dest.metadata()?.len();
+    permissions(&dest, 0o755)?;
     let version = env!("CARGO_PKG_VERSION");
     let date = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
     let info = format!(

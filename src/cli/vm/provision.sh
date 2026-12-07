@@ -20,9 +20,9 @@ for pkg in greetd xdg-user-dirs fcitx5 fcitx5-rime rime-pinyin-simp foot xdg-des
 done
 pacman -Q greetd >/dev/null 2>&1 || { echo "acdev provision: greetd is not installed" >&2; exit 3; }
 
-if [ -x /usr/bin/acdev-agent ]; then
+if [ -x "$here/tools/root/usr/bin/acdev" ]; then
   step "taking away what acdev push put over the packages"
-  /usr/bin/acdev-agent overlay reset >/dev/null || warn "acdev-agent overlay reset failed: pushed files may cover the new packages"
+  "$here/tools/root/usr/bin/acdev" agent overlay reset >/dev/null || warn "acdev agent overlay reset failed: pushed files may cover the new packages"
 fi
 if [ -d "$here/kernel" ]; then
   want=$(cat "$here/kernel/version")
@@ -133,26 +133,22 @@ faillock --user "$user" --reset 2>/dev/null || true
 su - "$user" -c 'LC_ALL=C.UTF-8 xdg-user-dirs-update --force' >/dev/null 2>&1 || true
 
 if [ -d "$here/tools" ]; then
-  step "acdev-guest-tools $(cat "$here/tools/version"): acdevd, acdev-agent, the simulated hardware, the test sudo rules"
+  step "acdev-guest-tools $(cat "$here/tools/version"): acdev, the simulated hardware, the test sudo rules"
   for pkg in gdb; do
     pacman -Q "$pkg" >/dev/null 2>&1 || pacman -S --noconfirm --needed "$pkg" >/dev/null \
       || warn "could not install $pkg (acdev evidence --stuck then has no user stacks)"
   done
   had=$(pacman -Q acdev-guest-tools 2>/dev/null | cut -d" " -f2 || true)
   if [ -n "$had" ] && [ "$had" != "$(cat "$here/tools/version")-1" ]; then step "it replaces $had"; fi
-  for old in /usr/local/bin/acdevd /etc/systemd/system/acdevd.service /usr/local/bin/acdev-wifi /usr/local/bin/acdev-bt /usr/local/bin/acdev-btvirt-build /usr/local/bin/acdev-battery /etc/systemd/system/acdev-wifi.service /etc/systemd/system/acdev-bt.service /etc/systemd/system/acdev-battery.service; do
-    if [ -e "$old" ]; then rm -f "$old"; step "$old (laid out before the package) is gone"; fi
-  done
   (cd "$here/tools/root" && bsdtar -cf "$here/tools/acdev-guest-tools.pkg.tar" .PKGINFO usr)
   if pacman -U --noconfirm --overwrite '*' "$here/tools/acdev-guest-tools.pkg.tar" >/dev/null; then
+    for old in /usr/local/bin/acdev /usr/local/bin/acdevd /usr/local/bin/acdev-agent /etc/systemd/system/acdevd.service /usr/local/bin/acdev-wifi /usr/local/bin/acdev-bt /usr/local/bin/acdev-btvirt-build /usr/local/bin/acdev-battery /etc/systemd/system/acdev-wifi.service /etc/systemd/system/acdev-bt.service /etc/systemd/system/acdev-battery.service; do
+      if [ -e "$old" ]; then rm -f "$old"; step "$old (laid out before the package) is gone"; fi
+    done
     systemctl daemon-reload
     systemctl enable acdevd >/dev/null 2>&1 || warn "could not enable acdevd"
-    if [ -x /usr/bin/acdev-agent ]; then
-      systemctl enable acdev-agent >/dev/null 2>&1 || warn "could not enable acdev-agent"
-      systemctl restart acdev-agent || warn "acdev-agent did not start"
-    else
-      note "this acdev-guest-tools has no acdev-agent, so the host reaches the session through the manager's dev.sock"
-    fi
+    systemctl enable acdev-agent >/dev/null 2>&1 || warn "could not enable acdev-agent"
+    systemctl restart acdev-agent || warn "acdev agent did not start"
   else
     warn "could not install acdev-guest-tools"
   fi

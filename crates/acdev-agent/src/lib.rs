@@ -1,3 +1,5 @@
+#![cfg(target_os = "linux")]
+
 mod agent;
 mod host;
 mod journal;
@@ -8,16 +10,15 @@ mod screen;
 mod stuck;
 
 use std::path::PathBuf;
-use std::process::ExitCode;
 
 use acdevd::key;
 use serde_json::{Value, json};
 
-const USAGE: &str = "usage: acdev-agent serve [--socket PATH]   (in a guest acdev started: the dev socket's line protocol, default /run/acdev/agent.sock)
-       acdev-agent overlay mount NAME [--reload APP]... [--desktop]   (acdev push: bind /var/lib/acdev/overlay/NAME on the package, reload)
-       acdev-agent overlay reset [NAME]   (unbind and delete the overlays, or the one of NAME)
-       acdev-agent stuck [--stalled] [--within SECONDS] [NAME|PID]...   (threads, kernel and user stacks, fds and sockets of stuck pages, as JSON)
-       acdev-agent --version";
+const USAGE: &str = "usage: acdev agent serve [--socket PATH]   (in a guest acdev started: the dev socket's line protocol, default /run/acdev/agent.sock)
+       acdev agent overlay mount NAME [--reload APP]... [--desktop]   (acdev push: bind /var/lib/acdev/overlay/NAME on the package, reload)
+       acdev agent overlay reset [NAME]   (unbind and delete the overlays, or the one of NAME)
+       acdev agent stuck [--stalled] [--within SECONDS] [NAME|PID]...   (threads, kernel and user stacks, fds and sockets of stuck pages, as JSON)
+       acdev agent --version";
 
 fn agent() -> Result<std::sync::Arc<agent::Agent>, String> {
     let key = key::guest_key().ok_or_else(|| format!("acdev-agent: no key at {}: it runs only in a guest acdev started", key::FW_CFG))?;
@@ -36,24 +37,27 @@ fn serve(args: &[String]) -> Result<(), String> {
     host::serve(&path, &agent)
 }
 
-fn main() -> ExitCode {
+pub fn run(args: &[String]) -> u8 {
     journal::start();
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    if matches!(args, [flag] if flag == "--help" || flag == "-h") {
+        println!("{USAGE}");
+        return 0;
+    }
     let done = match args.first().map(String::as_str) {
         Some("serve") => serve(&args[1..]),
         Some("overlay") => overlay(&args[1..]),
         Some("stuck") => stuck(&args[1..]),
         Some("--version") => {
-            println!("acdev-agent {}", env!("CARGO_PKG_VERSION"));
+            println!("acdev agent {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
         _ => Err(USAGE.into()),
     };
     match done {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(()) => 0,
         Err(message) => {
             log::error!("{message}");
-            ExitCode::from(2)
+            2
         }
     }
 }

@@ -44,7 +44,7 @@ export function libexecBeside(name, root = ROOT) {
 }
 
 export function runtimeBeside(root = ROOT) {
-  return basename(dirname(root)) === 'lib' ? join(root, '..', '..', 'libexec', RUNTIME) : null
+  return basename(dirname(root)) === 'lib' ? join(root, '..', '..', 'bin', RUNTIME) : null
 }
 
 export function findRuntime(root = ROOT, env = process.env) {
@@ -60,7 +60,7 @@ export function findRuntime(root = ROOT, env = process.env) {
   return {
     path: null,
     from: null,
-    problem: `acdev needs the acde runtime (libexec/acde of an install) and found none: ${missing}` +
+    problem: `acdev needs the acde runtime (bin/acde of an install) and found none: ${missing}` +
       'set ACDEV_RUNTIME to the runtime binary (target/release/acde of an acdev checkout)',
   }
 }

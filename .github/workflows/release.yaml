@@ -69,8 +69,6 @@ jobs:
           echo "$TAG is $(git log --oneline -1); Cargo.toml and npm/package.json say $V" >> "$GITHUB_STEP_SUMMARY"
       - name: Use the local runner's persistent Cargo cache
         run: bash scripts/release/runner-cache.sh release
-      - name: Verify embedded Cargo install resources
-        run: python3 scripts/cli/package-assets.py --check
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: ${{ env.RUST_VERSION }}
@@ -81,25 +79,26 @@ jobs:
         with:
           name: release-locks
           path: ${{ runner.temp }}/release-locks
-      - name: Resolve the four release locks
+      - name: Resolve the host and guest release locks
         id: locks
         run: |
           dir="$RUNNER_TEMP/release-locks"
-          if [[ '${{ steps.old-locks.outcome }}' == success && -f "$dir/Cargo.lock" && \
-              -f "$dir/crates/acdev-agent/Cargo.lock" && -f "$dir/crates/acdevd/Cargo.lock" && \
-              -f "$dir/crates/acdevtool/Cargo.lock" ]]; then
+          if [[ '${{ steps.old-locks.outcome }}' == success && -f "$dir/Cargo.lock" && -f "$dir/crates/cli/Cargo.lock" ]]; then
+            cp "$dir/Cargo.lock" Cargo.lock
+            cp "$dir/crates/cli/Cargo.lock" crates/cli/Cargo.lock
             exit 0
           fi
           cargo generate-lockfile
-          mkdir -p "$dir"
+          cargo generate-lockfile --manifest-path crates/cli/Cargo.toml
+          mkdir -p "$dir/crates/cli"
           cp Cargo.lock "$dir/"
-          for crate in acdevd acdev-agent acdevtool; do
-            path="crates/$crate"
-            cargo generate-lockfile --manifest-path "$path/Cargo.toml"
-            mkdir -p "$dir/$path"
-            cp "$path/Cargo.lock" "$dir/$path/"
-          done
+          cp crates/cli/Cargo.lock "$dir/crates/cli/"
           echo 'save=true' >> "$GITHUB_OUTPUT"
+      - name: Verify embedded Cargo install resources
+        run: |
+          export ACDEV_ESBUILD
+          ACDEV_ESBUILD=$(bash scripts/release/bootstrap-esbuild.sh)
+          python3 scripts/cli/package-assets.py --check
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: steps.locks.outputs.save == 'true'
         with:
@@ -192,7 +191,7 @@ jobs:
       - name: Verify render dependencies through libacde
         if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: python3 scripts/release/check-render-dependencies.py --locked
-      - name: Build runtime, host tool and matching static guest programs
+      - name: Build the host runtime and CLI and the static guest CLI
         if: steps.reused.outputs.yes != 'true'
         run: bash scripts/release/build-target.sh "$T"
       - name: Exercise the native CLI and runtime
@@ -204,6 +203,7 @@ jobs:
           for cmd in sh dirname readlink mktemp rm python3 git uname tar gzip cp mkdir touch ldd curl awk grep tr wc cut sha256sum xz zstd chmod ln mv ls basename ps cat sort; do
             ln -s "$(command -v "$cmd")" "$tools/$cmd"
           done
+          export ACDEV_LIBACDE_SDK="$(python3 scripts/cli/libacde.py)/acde-api"
           export PATH="$tools"
           ACDE="$PWD/built/$T/acde" sh npm/test/run.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -238,6 +238,13 @@ jobs:
           ref: ${{ env.SHA }}
           path: src
           persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: release-locks
+          path: src
       - name: Create a fresh packaging directory
         id: stage
         run: |
@@ -280,7 +287,8 @@ jobs:
           export PATH="$ACDEV_INSTALL/bin:$PATH"
           [[ $(command -v acde) == "$ACDEV_INSTALL/bin/acde" ]]
           [[ $(command -v acdev) == "$ACDEV_INSTALL/bin/acdev" ]]
-          [[ "$ACDEV_INSTALL/bin/acde" -ef "$ACDEV_INSTALL/current/libexec/acde" ]]
+          [[ -f "$ACDEV_INSTALL/current/bin/acde" && ! -L "$ACDEV_INSTALL/current/bin/acde" ]]
+          [[ -f "$ACDEV_INSTALL/current/bin/acdev" && ! -L "$ACDEV_INSTALL/current/bin/acdev" ]]
           printf '%s\n' 'acde_sys.stdout(acde_sys.argv[0])' > "$smoke/probe.mjs"
           answer=$(acde run "$smoke/probe.mjs" "argument with spaces")
           [[ $answer == "argument with spaces" ]]

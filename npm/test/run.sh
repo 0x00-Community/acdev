@@ -7,7 +7,12 @@ case $ACDE in /*) ;; *) ACDE="$PWD/$ACDE" ;; esac
 export ACDE
 cd "$root"
 sh npm/test/native/run.sh
-python3 npm/test/commands/native-new.py "$ACDE" ../libacde/acde-api
+if [ -z "${ACDEV_LIBACDE_SDK:-}" ]; then
+  libacde=$(python3 scripts/cli/libacde.py)
+  ACDEV_LIBACDE_SDK="$libacde/acde-api"
+fi
+export ACDEV_LIBACDE_SDK
+python3 npm/test/commands/native-new.py "$ACDE" "$ACDEV_LIBACDE_SDK"
 python3 npm/test/commands/native-sdk.py "$ACDE"
 python3 npm/test/commands/native-build.py "$ACDE"
 python3 npm/test/release/native.py "$ACDE"

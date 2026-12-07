@@ -4,7 +4,7 @@ out=${1:?expected an output directory}
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 cd "$(dirname "$0")/../.."
-sdk=../libacde/acde-api
+sdk=${2:?expected the SDK from the locked libacde package}
 tool=${ACDEV_ESBUILD:?set ACDEV_ESBUILD to the pinned native esbuild}
 stage=$(mktemp -d "$out/check-build.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
