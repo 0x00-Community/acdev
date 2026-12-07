@@ -88,15 +88,24 @@ acde vm stop                                   # 让客户机自己关机 (acdev
 - 等待时按 Ctrl-C: 只停下等待, 不杀 QEMU (`start` 的 SIGINT 处理, 退出码 130), 说一句 `qemu (pid N) keeps running` 并指向 `acde vm wait`、
   `acde vm status`、`acde vm stop`; 之后的命令照 `run/qemu.pid` 认出它. 只有 `start` 自己出错 (不是中断) 时才收掉 QEMU. QEMU 以分离进程起
   (Windows 上 `DETACHED_PROCESS`, 没有控制台), 收不到控制台的 Ctrl-C.
-- WHPX 客户机多一个看守进程 (`host.ts` `Keeper`, `Keeper.needed`): `#boot` 不直接起 QEMU, 而是由 `Keeper.start` 把命令行写进
-  `run/qemu.json`, 分离地起隐藏的 `acde vm keep` (`Keeper.keep`, 不在帮助和子命令列表里), pid 记在 `run/keeper.pid`,
-  自己的输出写 `logs/keeper.log` (每行带时间).
-  看守进程起 QEMU (输出追加到 `logs/qemu.log`), 连 QEMU 为它多开的第二个 QMP 套接字 `keeper.sock`, 等 `SHUTDOWN` 事件
-  (`Channel.event`). 原因是 `guest-reset` (客户机重启) 时, 等 QEMU 退出后用同一条命令行再起一次; 别的原因、没有事件 (QEMU 被杀)
-  就结束 (`Keeper.restarts`). 这样 `run/qemu.pid` 始终是 QEMU 自己的 pid, `status`、`pid` 照旧; `stop` 先结束看守进程 (`Keeper.end`),
-  再按平常的办法关客户机.
-  重启的间隙 (旧 QEMU 已退、新的还没写 pid) 里 `run/qemu.pid` 不在, 这时的命令会以为客户机没在跑. 串口的 chardev 带 `append=on`,
-  重启后接着写 `serial.log` (`#boot` 每次启动前清空它). 为什么要看守进程见 [vm/host.md](vm/host.md) 硬件加速一条.
+- 生命周期 (规范 #17 第 2 节): 虚拟机 (QEMU) 活得最长; 看守进程、桌面 (`acdevtool view`)、调试器是它的平级, 谁也不是谁的父进程,
+  谁结束都不影响虚拟机. `#boot` 自己分离地起 QEMU (`spawnDetached`: unix 上 `setsid`, Windows 上 `DETACHED_PROCESS`), 不经看守进程;
+  `start` 退出后 QEMU 不挂在任何 acde 或 acdev-vm 进程下面. 虚拟机在不在只看 `run/qemu.pid` (QEMU 自己的 `-pidfile`).
+- 看守进程是 `acdev-vm keep` (Rust, [acdev-vm.md](acdev-vm.md)「看守进程」), JS 这边是 `npm/src/vm/keeper.ts` 的 `Keeper`:
+  每次 `#boot` 把 QEMU 的命令行、额外环境变量 (`Machine.qemuEnv`, 只有 WSLg 下的 `GDK_BACKEND`)、`run` 目录、`logs/qemu.log`
+  和看守进程的 QMP 端点写进 `run/keep.json` (`Keeper.write`). 每台客户机都开着看守进程的第二个 QMP (`keeper.sock`), 所以随时能开一个.
+  只有 WHPX 需要它 (`Keeper.needed`): QEMU 写出 pid 后 `Keeper.open` 分离地起 `acdev-vm keep run/keep.json`, 输出追加到
+  `logs/keeper.log`, 等它自己写出 `run/keeper.pid` (10 s, 起不来就收掉 QEMU 并报 keeper.log 的最后几行). KVM / HVF / TCG 下
+  QEMU 自己处理重启, 不起看守进程.
+- 重启: WHPX 带 `-action reboot=shutdown`, 客户机重启时 QEMU 发 `SHUTDOWN guest-reset` 后退出, 看守进程先写 `run/restarting`
+  (内容是它的 pid), 再用同一条命令行分离地起 QEMU, 新 QEMU 写出 pid 后删掉标记. 间隙里 `Keeper.restarting()` 给出看守进程的 pid
+  (标记里的进程死了就当没有), `running()` 报「is restarting … the keeper (pid N) starts QEMU again」而不是「没在跑」, `status` 写
+  `guest: restarting`, `ready` / `wait` 接着等 (QEMU 没了且不在重启才算结束), `stop` 先等新 QEMU (`RESTART_SECONDS`, 60 s) 再照常关,
+  `start` 拒绝. 串口的 chardev 带 `append=on`, 重启后接着写 `serial.log` (`#boot` 每次启动前清空它). 为什么要看守进程见
+  [vm/host.md](vm/host.md) 硬件加速一条.
+- `stop` 不碰看守进程: 客户机关机 (`SHUTDOWN` 原因不是 `guest-reset`) 或 QEMU 被杀, 看守进程自己记一行「the VM ended」退出并删掉
+  `keeper.pid`. `start` 时上一台的看守进程还活着就拒绝 (只在 QEMU 刚退的一瞬间可能), 然后清掉 `keeper.pid`、`restarting`、`keep.json`.
+  `status` 多一行 `keeper:` (开着时的 pid 和日志; WHPX 下没开时说重启会结束 QEMU).
 - QMP、guest agent、看守进程的 QMP 三个端点每次 `start` 选好记在 `run/endpoints.json` (`Machine.newEndpoints`、`endpoints()`), 之后的命令照它连 (`Channel.open`
   接受 `{kind: 'unix', path}` 或 `{kind: 'tcp', port}`): unix 上是套接字目录 (`Machine.sockets`) 里的 `qmp.sock`、`qga.sock`、`keeper.sock`,
   Windows 上是三个空闲的 `127.0.0.1` 端口. 文件不在时 unix 上按默认套接字路径, Windows 上报「no guest was started from …」.
@@ -167,6 +176,10 @@ acde vm stop                                   # 让客户机自己关机 (acdev
   宿主一侧对着按脚本回答的假连接测 (分帧、run 的输出与退出码、push 的帧序列与权限位、错误、先发密钥), 套接字传输对着进程内的 Unix 套接字服务端测;
   `vm logs`、`vm dev`.
 - `test/vm/qemu.test.ts`: QEMU 命令行的组成 (vsock 设备、端口转发、`-fw_cfg` 密钥、显示、`--viewer`); 不是 Linux 的宿主 (只测能在这里跑的部分); 模拟硬件.
+- `test/vm/keeper.test.ts`: 真的 `acdev-vm keep` (先 `cargo build --release`, 没有就跳过; 只在 unix) 对着 `test/fixtures/vm/fake-qemu.ts`
+  (认 `-pidfile`、`-qmp unix:`, 按 `-plan reset,stay` 第一次在看守进程连上时发 `SHUTDOWN guest-reset` 退出, 第二次起来前等 `-delay` 毫秒):
+  间隙里 `run/restarting`、`running()` 的说法, 新 QEMU 的 pid 不同、旧的已被收走, 杀掉看守进程后 QEMU 还在, 再开一个, 第二个被拒,
+  `system_powerdown` 后看守进程自己退出并删掉 `keeper.pid`.
 - `test/vm/provision.test.ts`: provision 的暂存与脚本.
 - `test/vm/guest.test.ts`: `acde test --vm` 与客户机里的 DevTools 的宿主一侧、`vm stop`、往客户机会话里放文件, 和下面的真实客户机.
 设了 `ACDEV_VM_TEST_IMAGE` (一个 qcow2), 有 QEMU 和 `/dev/kvm`, 且检出里编好了 acdev-vm 的宿主构建 (`crates/acdev-vm/target/release/acdev-vm`) 和

@@ -7,7 +7,6 @@ import { audioOf, resolutionOf, vgaOf, type Resolution } from './hardware.ts'
 import { graphicsAskedOf } from './gl.ts'
 import { Usb } from './usb.ts'
 import { WAIT_EVERY } from './channel.ts'
-import { Keeper } from './host.ts'
 import { Machine, type StartOptions, type Stopped } from './machine.ts'
 import { PROVISION_DIR, provisionOptions, provisionSources, stageProvision } from './provision.ts'
 import { guestHardware } from './guesthw.ts'
@@ -160,10 +159,12 @@ async function status(machine: Machine, rest: readonly string[]): Promise<number
   console.log(`image: ${image}`)
   console.log(`accelerator: ${machine.accelerator()}`)
   if (pid === null) {
-    console.log('guest: not running')
+    const keeper = machine.keeper.restarting()
+    console.log(keeper === null ? 'guest: not running' : `guest: restarting (it rebooted; the keeper, pid ${keeper}, starts QEMU again)`)
     return 0
   }
   console.log(`guest: running (pid ${pid}), ${(await machine.ready(0)) ? 'ready' : 'not ready yet'}`)
+  console.log(machine.keeperLine())
   console.log(machine.graphics())
   const devd = await machine.devd().version().catch((error: Error) => `not answering (${error.message})`)
   console.log(`acdevd (over ${machine.describeLink()}): ${devd}`)
@@ -396,19 +397,11 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
   },
 }
 
-const INTERNAL: Readonly<Record<string, Handler>> = {
-  async keep(machine, rest) {
-    count('keep', rest, 0, 0, 'no arguments')
-    await new Keeper(machine, machine.endpoints().keeper).keep(machine.env, (line) => console.error(`${new Date().toISOString()} ${line}`))
-    return 0
-  },
-}
-
 const RECORDS_HOST: ReadonlySet<string> = new Set(['start', 'provision'])
 
 export async function runVm(args: readonly string[], flags: Flags, machine?: Machine): Promise<number> {
   const [sub = '', ...rest] = args
-  const handler = Object.hasOwn(HANDLERS, sub) ? HANDLERS[sub]! : Object.hasOwn(INTERNAL, sub) ? INTERNAL[sub]! : null
+  const handler = Object.hasOwn(HANDLERS, sub) ? HANDLERS[sub]! : null
   if (!handler) {
     throw new Error(`vm: ${sub ? `unknown subcommand ${JSON.stringify(sub)}` : 'a subcommand'}: `
       + `${Object.keys(HANDLERS).join(', ')} (acde vm --help)`)

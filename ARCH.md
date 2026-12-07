@@ -131,7 +131,7 @@ acdev 是 Dopame 的开发仓库, 目标是多平台模拟器. 它由三块组�
 
 | 程序 | 跑在哪 | 作用 | 文档 |
 | --- | --- | --- | --- |
-| `npm/src/vm/` (`acde vm`) | 宿主 | 起停 QEMU、管覆盖盘、经 QMP / guest agent 控制虚拟机; Windows 上另起看守进程 `acde vm keep` (`host.ts` 的 `Keeper`), 客户机重启时由它重起 QEMU | [vm.md](docs/agents/vm.md) |
+| `npm/src/vm/` (`acde vm`) | 宿主 | 起停 QEMU、管覆盖盘、经 QMP / guest agent 控制虚拟机; QEMU 分离地起, 不是谁的子进程; WHPX 下另起看守进程 `acdev-vm keep` (`keeper.ts` 的 `Keeper` 写 `run/keep.json` 并起它), 客户机重启时由它重起 QEMU | [vm.md](docs/agents/vm.md) |
 | `acdev-vm devd` (acdevd, `crates/acdev-vm`) | 客户机, root 身份, 系统服务 `acdevd.service` | 设备守护进程, 类似 adbd: 推送、运行、停止、隧道; 同一程序在 Linux 宿主上做 `acdev-vm connect` (vsock 转接) | [devd.md](docs/agents/devd.md) |
 | `acdev-vm agent` (acdev-agent, `crates/acdev-vm`) | 客户机, root 身份, 系统服务 `acdev-agent.service` | 开发代理: 管家的开发钩子、驱动合成器注入输入、时间线写进 journald | [agent.md](docs/agents/agent.md) |
 | `acdevtool` (`crates/acdevtool`) | 宿主 | `view`: 客户机窗口; `fit`: Windows 上把 QEMU 窗口的尺寸报给显卡 | [viewer.md](docs/agents/viewer.md) |
@@ -163,7 +163,7 @@ acdev 是 Dopame 的开发仓库, 目标是多平台模拟器. 它由三块组�
 | 套接字 (宿主上) | 谁开 | 另一头 | 用途 |
 | --- | --- | --- | --- |
 | `qmp.sock` (Windows 上是 `127.0.0.1:<端口>`) | QEMU (`-qmp`) | QEMU 自己 | 控制虚拟机: 截图、唤醒、查状态、给窗口交出描述符 |
-| `keeper.sock` (只在 WHPX, 即 Windows 上的 `127.0.0.1:<端口>`) | QEMU, 为看守进程多开的第二个 QMP | QEMU 自己 | 看守进程等 `SHUTDOWN` 事件 |
+| `keeper.sock` (每台客户机都有; Windows 上是 `127.0.0.1:<端口>`) | QEMU, 为看守进程多开的第二个 QMP | QEMU 自己 | `acdev-vm keep` 等 `SHUTDOWN` 事件 |
 | `qga.sock` (Windows 上是 `127.0.0.1:<端口>`) | QEMU (`-chardev`) | 客户机里的 qemu-guest-agent, 经 virtio-serial 接进去 | 探测客户机是否就绪、写入认证文件 |
 | `127.0.0.1:<端口>` (`tcp`, macOS / Windows 默认) | QEMU 用户态网络 (`hostfwd=tcp:…-:5252`) | 客户机里 acdevd 监听的 TCP 5252 | 开发通道 |
 | `devd.sock` (`unix`, 显式设置才用) | QEMU (`hostfwd=unix:…-:5252`) | 同上 | 开发通道 |

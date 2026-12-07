@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import {
-  copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync,
+  closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { createServer } from 'node:net'
@@ -11,9 +11,10 @@ import { Pkgs } from '../pkgs.ts'
 import { describeEndpoint, GuestAgent, monitor, type Endpoint, type ExecResult } from './channel.ts'
 import { stopDiagnostics } from './logs.ts'
 import {
-  accelArgs, bundledFirmware, chardevServer, clearSockets, emulatedWhy, findQemu, guestArch, guestDevices, HOST, Keeper, missingFeatures, preferredAccel, qmpServer, spawnDetached,
-  SYSTEM_FIRMWARE, type Accel, type Guest, type Host, type Kept, type Qemu,
+  accelArgs, bundledFirmware, chardevServer, clearSockets, emulatedWhy, findQemu, guestArch, guestDevices, HOST, missingFeatures, preferredAccel, qmpServer, spawnDetached,
+  SYSTEM_FIRMWARE, type Accel, type Guest, type Host, type Qemu,
 } from './host.ts'
+import { Keeper } from './keeper.ts'
 import { CHECKOUT, TOOL, crateBinary } from './binary.ts'
 import { Devd, PORT, RelayTransport, SocketTransport, type Transport } from './devd.ts'
 import { GUEST_BINARY, devdUnit } from './guesttools/index.ts'
@@ -165,8 +166,8 @@ export class Machine {
     return qmp.path
   }
 
-  get #keeper(): Keeper {
-    return new Keeper(this, this.endpoints().keeper)
+  get keeper(): Keeper {
+    return new Keeper({ run: this.run, logs: this.logs })
   }
 
   qemu(): Qemu {
@@ -260,8 +261,32 @@ export class Machine {
 
   running(): number {
     const pid = this.pid()
-    if (pid === null) throw new Error(`vm: no guest is running from ${this.dir} (acde vm start)`)
-    return pid
+    if (pid !== null) return pid
+    const keeper = this.keeper.restarting()
+    if (keeper !== null) throw new Error(Machine.restartingLine(this.dir, keeper))
+    throw new Error(`vm: no guest is running from ${this.dir} (acde vm start)`)
+  }
+
+  static restartingLine(dir: string, keeper: number): string {
+    return `vm: the guest from ${dir} is restarting: it rebooted, and the keeper (pid ${keeper}) starts QEMU again; `
+      + 'try again in a moment (acde vm wait waits for it)'
+  }
+
+  static readonly RESTART_SECONDS = 60
+
+  async #afterRestart(seconds: number, say: (line: string) => void): Promise<number | null> {
+    const keeper = this.keeper.restarting()
+    if (keeper === null) return null
+    say(`the guest is restarting: waiting up to ${seconds} s for the keeper (pid ${keeper}) to start QEMU again`)
+    for (const until = Date.now() + seconds * 1000; Date.now() < until;) {
+      const pid = this.pid()
+      if (pid !== null) return pid
+      if (this.keeper.restarting() === null) return this.pid()
+      await new Promise((resolve) => setTimeout(resolve, 250))
+    }
+    const pid = this.pid()
+    if (pid !== null) return pid
+    throw new Error(`vm: the keeper (pid ${keeper}) did not start QEMU again within ${seconds} s; see ${this.keeper.log}`)
   }
 
   async fetch(say: (line: string) => void, from: FetchFrom = 'newest'): Promise<string> {
@@ -359,7 +384,7 @@ export class Machine {
       '-chardev', chardevServer(endpoints.qga, 'qga0'),
       '-device', 'virtio-serial', '-device', 'virtserialport,chardev=qga0,name=org.qemu.guest_agent.0',
       '-qmp', qmpServer(endpoints.qmp),
-      ...(Keeper.needed(accel) ? ['-qmp', qmpServer(endpoints.keeper)] : []),
+      '-qmp', qmpServer(endpoints.keeper),
       ...(link.kind === 'vsock' ? ['-device', `vhost-vsock-pci,guest-cid=${this.cid()}`] : []),
       '-chardev', `file,id=serial0,path=${this.serial},append=on`, '-serial', 'chardev:serial0',
       '-parallel', 'none',
@@ -386,7 +411,7 @@ export class Machine {
   }
 
   async #freshRun(): Promise<{ link: Link; endpoints: Endpoints }> {
-    for (const name of ['qemu.pid', 'keeper.pid', 'key', 'accel', 'usb.json', 'endpoints.json']) rmSync(join(this.run, name), { force: true })
+    for (const name of ['qemu.pid', 'keeper.pid', 'restarting', 'keep.json', 'key', 'accel', 'usb.json', 'endpoints.json']) rmSync(join(this.run, name), { force: true })
     rmSync(this.#chosenSockets, { force: true })
     if (this.host.platform !== 'win32') {
       mkdirSync(this.sockets, { recursive: true })
@@ -443,6 +468,12 @@ export class Machine {
   async start(given: StartOptions, say: (line: string) => void): Promise<number> {
     const already = this.pid()
     if (already !== null) throw new Error(`vm: a guest is already running from ${this.dir} (pid ${already})`)
+    const keeper = this.keeper.pid()
+    if (keeper !== null) {
+      throw new Error(this.keeper.restarting() === null
+        ? `vm: the keeper (pid ${keeper}) of the last guest from ${this.dir} has not ended yet; try again in a moment`
+        : Machine.restartingLine(this.dir, keeper))
+    }
     this.refuse(given)
     const qemu = this.qemu()
     const displays = Machine.listed(qemu.system, '-display')
@@ -488,9 +519,9 @@ export class Machine {
     return Boolean(env['WSL_DISTRO_NAME']) && Boolean(env['DISPLAY'])
   }
 
-  static qemuEnv(env: NodeJS.ProcessEnv, display: string): NodeJS.ProcessEnv {
-    if (!Machine.wslg(env) || env['GDK_BACKEND'] || !display.startsWith('gtk')) return env
-    return { ...env, GDK_BACKEND: 'x11' }
+  static qemuEnv(env: NodeJS.ProcessEnv, display: string): Record<string, string> {
+    if (!Machine.wslg(env) || env['GDK_BACKEND'] || !display.startsWith('gtk')) return {}
+    return { GDK_BACKEND: 'x11' }
   }
 
   static windowed(display: StartOptions['display']): boolean {
@@ -500,22 +531,34 @@ export class Machine {
   async #boot(qemu: Qemu, options: StartOptions, accel: Accel): Promise<{ pid: number | null; log: string }> {
     const { link, endpoints } = await this.#freshRun()
     const args = this.args(options, accel, link, endpoints)
-    const kept: Kept = { argv: [qemu.system, ...args], windowed: Machine.windowed(options.display) }
+    const argv = [qemu.system, ...args]
     writeFileSync(join(this.run, 'accel'), `${accel}\n`)
-    writeFileSync(join(this.logs, 'qemu.cmd'), `${kept.argv.join(' ')}\n`)
+    writeFileSync(join(this.logs, 'qemu.cmd'), `${argv.join(' ')}\n`)
     writeFileSync(this.serial, '')
     const logFile = join(this.logs, 'qemu.log')
     const env = Machine.qemuEnv(this.env, args[args.indexOf('-display') + 1] ?? '')
-    const child = Keeper.needed(accel) ? this.#keeper.start(kept, env) : spawnDetached(kept.argv, openSync(logFile, 'w'), env, kept.windowed)
-    for (let i = 0; i < 100; i++) {
-      const pid = this.pid()
-      if (pid !== null) return { pid, log: '' }
-      if (child.exited()) break
+    this.keeper.write({ argv, env, run: this.run, log: logFile, qmp: endpoints.keeper })
+    const log = openSync(logFile, 'w')
+    const child = spawnDetached(argv, log, { ...this.env, ...env }, Machine.windowed(options.display))
+    closeSync(log)
+    let pid: number | null = null
+    for (let i = 0; i < 100 && pid === null && !child.exited(); i++) {
       await new Promise((resolve) => setTimeout(resolve, 100))
+      pid = this.pid()
     }
-    if (!child.exited()) Machine.#end(child.pid)
-    this.#keeper.end()
-    return { pid: null, log: readFileSync(logFile, 'utf8').trim() }
+    if (pid === null) {
+      if (!child.exited()) Machine.#end(child.pid)
+      return { pid: null, log: readFileSync(logFile, 'utf8').trim() }
+    }
+    if (Keeper.needed(accel)) {
+      try {
+        await this.keeper.open(this.acdevVm(), this.env)
+      } catch (error) {
+        this.abandon(pid)
+        throw error
+      }
+    }
+    return { pid, log: '' }
   }
 
   static #end(pid: number): void {
@@ -536,8 +579,7 @@ export class Machine {
   static readonly POWEROFF = ['systemctl', 'poweroff', '--check-inhibitors=no']
 
   async stop(say: (line: string) => void = () => undefined): Promise<Stopped> {
-    this.#keeper.end()
-    const pid = this.pid()
+    const pid = this.pid() ?? (await this.#afterRestart(Machine.RESTART_SECONDS, say))
     if (pid === null) return 'not running'
     return await Machine.shutdown({ ...this.#stopWays(pid), diagnose: () => stopDiagnostics(this.qga, this.logs, Machine.ORDERLY_SECONDS, say) })
   }
@@ -630,10 +672,12 @@ export class Machine {
   }
 
   async ready(seconds: number, say?: (line: string) => void): Promise<boolean> {
-    const pid = this.running()
+    const pid = this.pid() ?? (this.keeper.restarting() === null ? this.running() : null)
     const qemuLog = join(this.logs, 'qemu.log')
+    const ended = pid === null ? 'qemu' : `qemu (pid ${pid})`
     return GuestAgent.ping(this.qga, seconds, {
-      gone: () => (this.pid() === null ? `vm: qemu (pid ${pid}) ended while waiting for the guest agent; see ${qemuLog} and ${this.serial}` : null),
+      gone: () => (this.pid() === null && this.keeper.restarting() === null
+        ? `vm: ${ended} ended while waiting for the guest agent; see ${qemuLog} and ${this.serial}` : null),
       ...(say && { tell: (waited: number, last: string) => say(Machine.waitingLine(waited, seconds, last, this.serial)) }),
     })
   }
@@ -825,9 +869,21 @@ export class Machine {
     return done.stdout.toString().trim().split('\n').filter(Boolean)
   }
 
-  accelerator(): string {
+  usedAccel(): Accel | null {
     const used = join(this.run, 'accel')
-    if (this.pid() !== null && existsSync(used)) return `${readFileSync(used, 'utf8').trim().toUpperCase()} (this guest)`
+    return existsSync(used) ? (readFileSync(used, 'utf8').trim() as Accel) || null : null
+  }
+
+  keeperLine(): string {
+    const pid = this.keeper.pid()
+    if (pid !== null) return `keeper: open (pid ${pid}; log ${this.keeper.log})`
+    if (Keeper.needed(this.usedAccel() ?? 'tcg')) return 'keeper: missing: under WHPX a guest reboot now ends QEMU instead of starting it again'
+    return 'keeper: not open (QEMU itself handles guest reboots here)'
+  }
+
+  accelerator(): string {
+    const used = this.usedAccel()
+    if (this.pid() !== null && used !== null) return `${used.toUpperCase()} (this guest)`
     const preferred = preferredAccel(this.host, Machine.kvm(), this.guest)
     if (preferred === 'kvm') return 'KVM'
     if (preferred === 'tcg') return `TCG (${emulatedWhy(this.host, this.guest)})`

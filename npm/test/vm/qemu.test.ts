@@ -4,9 +4,10 @@ import { dirname, join } from 'node:path'
 import { Devd } from '../../src/vm/devd.ts'
 import { TOOL, crateBinary } from '../../src/vm/binary.ts'
 import {
-  accelArgs, bundledFirmware, clearSockets, emulatedWhy, findQemu, guestArch, guestDevices, Keeper, missingFeatures, preferredAccel, qemuDirs,
+  accelArgs, bundledFirmware, clearSockets, emulatedWhy, findQemu, guestArch, guestDevices, missingFeatures, preferredAccel, qemuDirs,
 } from '../../src/vm/host.ts'
 import { defaultLink, Machine } from '../../src/vm/machine.ts'
+import { Keeper } from '../../src/vm/keeper.ts'
 import { displayOf, FIT_SIZE, fitsWindow, interruptedLine, runVm } from '../../src/vm/command.ts'
 import { audioDriver, audioOf, gpuArgs, hardwareArgs, resolutionOf, vgaOf } from '../../src/vm/hardware.ts'
 import { Usb } from '../../src/vm/usb.ts'
@@ -36,20 +37,13 @@ describe('the QEMU command line', () => {
     expect(machine.args({ gl: true }, 'kvm').join(' ')).toContain('-device virtio-vga-gl,id=gpu0 -display gtk,gl=on')
     expect(args).toContain(`-fw_cfg name=opt/acdev/key,file=${machine.key}`)
     expect(args).toContain('-serial chardev:serial0 -parallel none')
-    expect(args).toContain('-qmp unix:')
-    expect(args).not.toContain('keeper.sock')
+    expect(args).toContain(`-qmp unix:${join(machine.sockets, 'qmp.sock')},server=on,wait=off -qmp unix:${join(machine.sockets, 'keeper.sock')},server=on,wait=off`)
     expect(args).toContain(`path=${machine.serial},append=on`)
   })
 
-  test('only a WHPX guest has a keeper, and it starts QEMU again only after a guest reset', () => {
+  test('every guest has a QMP for a keeper; only a WHPX guest needs one', () => {
     expect(Keeper.needed('whpx')).toBe(true)
     for (const accel of ['kvm', 'hvf', 'tcg'] as const) expect(Keeper.needed(accel)).toBe(false)
-    expect(Keeper.restarts({ guest: true, reason: 'guest-reset' })).toBe(true)
-    for (const reason of ['guest-shutdown', 'host-signal', 'host-qmp-quit', 'guest-panic']) {
-      expect(Keeper.restarts({ guest: reason.startsWith('guest'), reason })).toBe(false)
-    }
-    expect(Keeper.restarts({})).toBe(false)
-    expect(Keeper.restarts(null)).toBe(false)
   })
 
   test('vm screenshot under --gl says why it cannot and what to use instead', async () => {
@@ -68,10 +62,10 @@ describe('the QEMU command line', () => {
 
   test('on WSLg a GTK window goes through X11, with or without GL (on Wayland the GL one never shows)', () => {
     const wsl = { WSL_DISTRO_NAME: 'Arch', DISPLAY: ':0', WAYLAND_DISPLAY: 'wayland-0' }
-    expect(Machine.qemuEnv(wsl, 'gtk,gl=on')['GDK_BACKEND']).toBe('x11')
-    expect(Machine.qemuEnv(wsl, 'gtk')['GDK_BACKEND']).toBe('x11')
-    expect(Machine.qemuEnv({ ...wsl, GDK_BACKEND: 'wayland' }, 'gtk,gl=on')['GDK_BACKEND']).toBe('wayland')
-    expect(Machine.qemuEnv({ DISPLAY: ':0', WAYLAND_DISPLAY: 'wayland-0' }, 'gtk,gl=on')['GDK_BACKEND']).toBeUndefined()
+    expect(Machine.qemuEnv(wsl, 'gtk,gl=on')).toEqual({ GDK_BACKEND: 'x11' })
+    expect(Machine.qemuEnv(wsl, 'gtk')).toEqual({ GDK_BACKEND: 'x11' })
+    expect(Machine.qemuEnv({ ...wsl, GDK_BACKEND: 'wayland' }, 'gtk,gl=on')).toEqual({})
+    expect(Machine.qemuEnv({ DISPLAY: ':0', WAYLAND_DISPLAY: 'wayland-0' }, 'gtk,gl=on')).toEqual({})
   })
 
   test('start says what it waits for, what to look at after a timeout, and that qemu keeps running when interrupted', () => {
