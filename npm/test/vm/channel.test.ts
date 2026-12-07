@@ -13,24 +13,30 @@ import { serve, reply, Scripted, frame, u32 } from './helpers.ts'
 afterAll(cleanup)
 
 describe('the guest agent and QMP over their sockets', () => {
-  test('daemon installation creates the missing NixOS directory before opening the upload', async () => {
+  test.each([false, true])('daemon installation prepares the writable upload directory (NixOS: %p)', async (nix) => {
     const dir = tmp()
     const binary = join(dir, 'acdevd')
     writeFileSync(binary, 'guest daemon fixture')
     const machine = new Machine({ ACDEV_VM_DIR: dir, ACDEV_DEVD: binary }, { platform: 'linux', arch: 'x64' })
     mkdirSync(machine.sockets, { recursive: true })
+    if (nix) writeFileSync(machine.linkFile, JSON.stringify({ kind: 'tcp', port: 5252 }))
     const source = spyOn(machine, 'devdBinary').mockReturnValue(binary)
     const daemon = spyOn(machine, 'devd').mockReturnValue(new Devd(new Scripted(() => [frame(Kind.OK, Buffer.from('0.5.0'))])))
     const opened: string[] = []
+    const commands: string[] = []
     let prepared = false
+    let command = ''
     const qga = serve(machine.qga, (socket, request) => {
       const args = request['arguments'] as { id?: number; arg?: string[]; path?: string }
       switch (request['execute']) {
         case 'guest-sync': return reply(socket, args.id)
-        case 'guest-exec':
-          prepared ||= args.arg?.at(-1) === 'mkdir -p /usr/local/bin'
+        case 'guest-exec': {
+          command = args.arg?.at(-1) ?? ''
+          commands.push(command)
+          prepared ||= command === (nix ? 'mkdir -p /run/acdev' : 'mkdir -p /usr/local/bin')
           return reply(socket, { pid: 1 })
-        case 'guest-exec-status': return reply(socket, { exited: true, exitcode: 0 })
+        }
+        case 'guest-exec-status': return reply(socket, { exited: true, exitcode: command === 'test -d /nix/store' && !nix ? 1 : 0 })
         case 'guest-file-open':
           if (!prepared) return socket.write('{"error":{"class":"GenericError","desc":"No such file or directory"}}\n')
           opened.push(args.path ?? '')
@@ -40,7 +46,11 @@ describe('the guest agent and QMP over their sockets', () => {
     })
     try {
       expect(await machine.installDevd(() => undefined)).toBe('0.5.0')
-      expect(opened).toEqual(['/usr/local/bin/acdevd.new', '/etc/systemd/system/acdevd.service'])
+      expect(opened).toEqual(nix ? ['/run/acdev/acdevd.new'] : ['/usr/local/bin/acdevd.new', '/etc/systemd/system/acdevd.service'])
+      if (nix) {
+        expect(commands.some((line) => line.includes('systemd-run --quiet --unit=acdev-ces-daemon.service'))).toBe(true)
+        expect(commands.at(-1)).toContain('-s 10.0.2.2/32 -d 10.0.2.15/32 -p tcp --dport 5252 -j ACCEPT')
+      }
     } finally {
       source.mockRestore()
       daemon.mockRestore()

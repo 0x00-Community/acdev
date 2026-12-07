@@ -72,6 +72,9 @@ export class Machine {
   static readonly ROOT = CHECKOUT
   static readonly DEVD = '/usr/local/bin/acdevd'
   static readonly PACKAGED = '/usr/bin/acdevd'
+  static readonly NIX_DEVD = '/run/acdev/acdevd'
+  static readonly NIX_PACKAGED = '/run/current-system/sw/bin/acdevd'
+  static readonly NIX_UNIT = 'acdev-ces-daemon.service'
   static readonly HOTPLUG = ['rp1', 'rp2'] as const
   static readonly GPU = 'gpu0'
   static readonly MAX_OUTPUTS = 16
@@ -698,9 +701,33 @@ export class Machine {
     const sum = createHash('sha256').update(data).digest('hex')
     const agent = await GuestAgent.open(this.qga)
     try {
-      const there = (await agent.exec(`sha256sum ${Machine.DEVD} ${Machine.PACKAGED} 2>/dev/null`, 30_000)).stdout.toString().split('\n')
+      const nix = (await agent.exec('test -d /nix/store', 30_000)).code === 0
+      const paths = nix ? [Machine.NIX_DEVD, Machine.NIX_PACKAGED, Machine.PACKAGED] : [Machine.DEVD, Machine.PACKAGED]
+      const there = (await agent.exec(`sha256sum ${paths.join(' ')} 2>/dev/null`, 30_000)).stdout.toString().split('\n')
       const has = (path: string, same: boolean) => there.some((line) => line.endsWith(` ${path}`) && line.startsWith(sum) === same)
-      if (has(Machine.PACKAGED, true)) {
+      if (nix) {
+        const path = 'export PATH=/run/current-system/sw/bin:/run/wrappers/bin:$PATH; '
+        const stop = (unit: string) => `if systemctl is-active -q ${unit}; then systemctl stop ${unit}; fi`
+        if (has(Machine.NIX_PACKAGED, true) || has(Machine.PACKAGED, true)) {
+          await Machine.#check(agent, `${path}${stop(Machine.NIX_UNIT)} && (systemctl is-active -q acdevd || systemctl restart acdevd)`)
+        } else {
+          if (!has(Machine.NIX_DEVD, true)) {
+            say('installing acdevd in the guest')
+            await Machine.#check(agent, `mkdir -p ${posix.dirname(Machine.NIX_DEVD)}`)
+            await agent.write(`${Machine.NIX_DEVD}.new`, data)
+            await Machine.#check(agent, `chmod 755 ${Machine.NIX_DEVD}.new && mv ${Machine.NIX_DEVD}.new ${Machine.NIX_DEVD}`)
+          }
+          await Machine.#check(agent, `${path}(modprobe qemu_fw_cfg || true) && ${stop('acdevd')} && ${stop(Machine.NIX_UNIT)} && `
+            + `systemd-run --quiet --unit=${Machine.NIX_UNIT} --property=Restart=always `
+            + `--setenv=PATH=/run/current-system/sw/bin:/run/wrappers/bin:/usr/bin:/bin ${Machine.NIX_DEVD} serve`)
+        }
+        if (this.link().kind !== 'vsock') {
+          const forwarded = `-s 10.0.2.2/32 -d 10.0.2.15/32 -p tcp --dport ${PORT} -j ACCEPT`
+          await Machine.#check(agent, `${path}if systemctl is-active -q firewall && iptables -S nixos-fw >/dev/null 2>&1 `
+            + `&& ip -o -4 addr show | grep -q ' 10\.0\.2\.15/'; then `
+            + `iptables -C nixos-fw ${forwarded} 2>/dev/null || iptables -I nixos-fw 1 ${forwarded}; fi`)
+        }
+      } else if (has(Machine.PACKAGED, true)) {
         const loose = there.some((line) => line.endsWith(` ${Machine.DEVD}`))
         await Machine.#check(agent, loose ? `rm -f ${Machine.DEVD} ${Machine.UNIT} && systemctl daemon-reload && systemctl restart acdevd`
           : 'systemctl is-active -q acdevd || systemctl restart acdevd')
