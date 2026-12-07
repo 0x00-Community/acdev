@@ -76,7 +76,7 @@ Everything a failing test left goes to `.acde/test-results/<time>-run/<file>/<te
 
 ## Testing inside the guest
 
-`acde test --vm` runs the tests in the session that is logged in on the screen of the `acde vm` guest, against what is installed there; it does not start `acde dev`. Before starting it sets that user's password to `ACDEV_VM_PASSWORD` (default `dopame-dev`, for tests of the lock page) and resets failed-login counters. One file at a time, every test in the same session; `home` is that user's home, and tests clear their own state. The tests do not need to be inside an acde project on your machine. Not with `--desktop` or `--headed`.
+`acde test --vm` runs the tests in the session that is logged in on the screen of the `acde vm` guest, against what is installed there; it does not start `acde dev`. Before starting it sets that user's password to `--password` (default `dopame-dev`, for tests of the lock page) and resets failed-login counters. One file at a time, every test in the same session; `home` is that user's home, and tests clear their own state. The tests do not need to be inside an acde project on your machine. Not with `--desktop` or `--headed`.
 
 ## The driver in your own scripts
 

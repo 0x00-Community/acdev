@@ -208,16 +208,14 @@ acdev 是 Dopame 的开发仓库, 目标是多平台模拟器. 它由三块组�
 
 ### acde vm: 还没换 (#25)
 
-`acde vm` 留给 #25 按新模型重写, 现在照旧读这些; 右列是要换成的参数.
+`acde vm` 的设置在 #25 换成了参数: `ACDEV_VM_ARCH` → `start` / `fetch` 的 `--arch` (目录记下上次 `start` 的架构, 见
+[vm/host.md](docs/agents/vm/host.md)), `ACDEV_VM_CPUS` / `ACDEV_VM_MEMORY` → `start --cpus N` / `--memory SIZE`, `ACDEV_VM_TRANSPORT` →
+`start --transport`, `ACDEV_VM_DIST` → `fetch --dist URL`, `ACDEV_VM_PASSWORD` → `provision` / `login` / `smoke` 和 `acde test --vm` 的
+`--password` (`Machine` 的第一个参数 `VmSettings`, `command.ts` 的 `vmSettings` 按子命令收和查). 下面这些还读; 右列是要换成的参数.
 
 | 变量 | 读的地方 | 换成 |
 | --- | --- | --- |
-| `ACDEV_VM_DIR` | `npm/src/vm/machine.ts`、`scripts/vm.sh` | `acde vm --dir DIR` |
-| `ACDEV_VM_TRANSPORT` | `npm/src/vm/machine.ts` | `acde vm start --transport vsock\|tcp\|unix` |
-| `ACDEV_VM_ARCH` | `npm/src/vm/host.ts`、`machine.ts` | `acde vm --arch x86_64\|aarch64` |
-| `ACDEV_VM_CPUS` / `ACDEV_VM_MEMORY` | `npm/src/vm/machine.ts` | `acde vm start --cpus N` / `--memory SIZE` |
-| `ACDEV_VM_DIST` | `npm/src/vm/machine.ts` | `acde vm fetch --dist URL` |
-| `ACDEV_VM_PASSWORD` | `npm/src/vm/guest.ts` (`acde vm provision` 和 `acde test --vm`) | `--password` (两处) |
+| `ACDEV_VM_DIR` | `npm/src/vm/machine.ts`、`scripts/vm.sh` | `--vm-dir DIR` (`acde vm` 和碰客户机的命令) |
 | `ACDEV_QEMU_DIR` | `npm/src/vm/host.ts` | `acde vm --qemu-dir DIR` |
 | `ACDEVTOOL` | `npm/src/vm/binary.ts` | `acde vm --acdevtool PATH` |
 | `OVMF_CODE` / `OVMF_VARS` | `npm/src/vm/host.ts`、`machine.ts` | `acde vm start --ovmf-code PATH --ovmf-vars PATH` |

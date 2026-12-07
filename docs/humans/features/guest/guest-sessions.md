@@ -13,7 +13,7 @@ acde vm provision --acdes ~/src/acdes --acdes-bins <guest build of acdes> --liba
 
 `provision` turns a fresh image into a test machine, and can be run again any time (the result is the same):
 
-- creates the test user (default `tester`, `--user` to change; password `ACDEV_VM_PASSWORD`, default `dopame-dev`);
+- creates the test user (default `tester`, `--user` to change; password `--password`, default `dopame-dev`, the same for `acde vm login`, `acde vm smoke` and `acde test --vm`);
 - installs `acdev-guest-tools`, a pacman package that holds acdev's daemon, the guest agent, the scripts for the simulated hardware and test sudo rules (it is never installed on a real system);
 - lays acdes out from your checkout with its own `PKGBUILD` (`--acdes` and the guest build of its programs; `--system-agent-bin`, `--proxy-bin`, `--manager-node` for the separate programs), or installs packages from a folder (`--pkgs`);
 - puts greetd on the acdes login page;

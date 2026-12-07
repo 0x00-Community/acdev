@@ -16,7 +16,7 @@
 - 硬件加速 (`src/vm/host.ts` `preferredAccel`): Linux 上 `/dev/kvm` 能读写就 KVM (`-cpu host`), 打不开就 TCG 软件模拟; Windows 上 WHPX
   (`-accel whpx -cpu max`), macOS 上 HVF (`-accel hvf -cpu host`). WHPX / HVF 起不来 (QEMU 马上退出, 输出里提到它) 时说一句原因,
   退回 TCG 重起一次; 慢得多. `start` 和 `status` 会说.
-  客户机和宿主架构不同时 (Apple 芯片上的 x86_64 客户机, `ACDEV_VM_ARCH` 选的另一种) 没有硬件加速可用, 直接 TCG (`preferredAccel` 的
+  客户机和宿主架构不同时 (Apple 芯片上的 x86_64 客户机, `--arch` 选的另一种) 没有硬件加速可用, 直接 TCG (`preferredAccel` 的
   第三个参数 `guest`, `nativeGuest`); `start` 和 `status` 说原因 (`emulatedWhy`: `an x86_64 guest on an arm64 host`). 以前 Apple 芯片上
   拒绝 x86_64 客户机, 现在照样起, 只是慢.
 - WHPX 下客户机重启 (`systemctl reboot`、QMP `system_reset`) 会让 QEMU 卡住: 串口停在 `reboot: Restarting system`, QEMU 还在但不再占
@@ -191,8 +191,12 @@ Intel Mac 跑 x86_64 客户机 (和 Linux、Windows 同一份镜像); Apple 芯�
 
 ## aarch64 客户机
 
-宿主是 arm64 (Apple 芯片的 Mac、arm64 的 Linux 或 Windows) 时客户机是 aarch64, 也可以用 `ACDEV_VM_ARCH=x86_64|aarch64` 指定
-(比如在 x86 Linux 上用 TCG 慢速跑 aarch64 镜像来验证镜像本身). 和 x86_64 的差别都在 `src/vm/host.ts` (`guestArch`、`guestDevices`、
+宿主是 arm64 (Apple 芯片的 Mac、arm64 的 Linux 或 Windows) 时客户机是 aarch64, 也可以用 `start` / `fetch` 的 `--arch x86_64|aarch64` 指定
+(比如在 x86 Linux 上用 TCG 慢速跑 aarch64 镜像来验证镜像本身). `start` 把用的架构写进虚拟机目录的 `arch` 文件 (不在 `run/`, 停了也留着):
+一个目录装一个客户机, 覆盖盘和 UEFI 变量都是那个架构的, 所以之后的命令 (`status`、`provision` 选客户机构建、`fetch`) 和不带 `--arch` 的
+`start` 都按它; 不这样的话, 在 Apple 芯片上 `start --arch x86_64` 之后再光 `start` 会换成 aarch64 镜像, 而覆盖盘的底盘一变就重建, 客户机里的改动
+全没了. `Machine.guest` 依次取 `--arch`、`arch` 文件、宿主自己的 (`nativeGuest`), `archFrom` / `archLine` 让 `status` 说是哪一个.
+和 x86_64 的差别都在 `src/vm/host.ts` (`guestOf`、`guestDevices`、
 `SYSTEM_FIRMWARE`):
 
 - QEMU 是 `qemu-system-aarch64`; 机器 `-machine virt,gic-version=…`: KVM 下 `host`, 其余 `max` (os 仓 `image/from-iso.sh` 装 aarch64 盘时用
@@ -209,7 +213,7 @@ Intel Mac 跑 x86_64 客户机 (和 Linux、Windows 同一份镜像); Apple 芯�
 - CPU 特性检查只对 x86_64 做.
 - acdevd 要 aarch64 的: 客户机构建按客户机架构取 (`@dopame/acdev-vm-guest` 的 `bin/acdev-vm-aarch64`, 或 `--guest` 给
   `--target aarch64-unknown-linux-musl` 编出的), 目标不对 acde 在起 QEMU 之前就拒绝.
-- 镜像: `fetch` 读 `ACDEV_VM_DIST` 下的 `latest-qcow2-aarch64` (x86_64 照旧是 `latest-qcow2`), 名字里要有 `aarch64`; 最新的名字记在
+- 镜像: `fetch` 读 `--dist` (缺省 `Machine.DIST`) 下的 `latest-qcow2-aarch64` (x86_64 照旧是 `latest-qcow2`), 名字里要有 `aarch64`; 最新的名字记在
   `images/latest-aarch64`, 不建 `latest.qcow2`. `latest-qcow2-aarch64` 这个文件名是我们定的, 要和 os 维护者对齐〔os 仓还没有 aarch64 镜像〕.
 - Apple 芯片上的 HVF 要 macOS 15 以上编的 QEMU (Homebrew 配方在 Sonoma 及更早关掉 arm64 的 HVF). 客户机内存超过 IPA 范围时的布局 (`highmem`)
-  在 Apple 芯片上的行为〔未核实〕, 内存先用默认的 8G, 不行就 `ACDEV_VM_MEMORY=4G`.
+  在 Apple 芯片上的行为〔未核实〕, 内存先用默认的 8G, 不行就 `start --memory 4G`.

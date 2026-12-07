@@ -39,7 +39,7 @@ describe('a real guest (ACDEV_VM_TEST_IMAGE, QEMU and KVM, the checkout\'s acdev
       expect(shell.stdout).toContain('24 80')
       expect(shell.stdout).toContain('tty')
       expect(await devLoop(dir)).toEqual(['v1', 'v2'])
-      expect((await run(['status'])).stdout).toContain(`acdevd (over ${new Machine({ ACDEV_VM_DIR: dir }).describeLink()}): `)
+      expect((await run(['status'])).stdout).toContain(`acdevd (over ${new Machine({ dir }).describeLink()}): `)
       const key = join(dir, 'run', 'key')
       const real = readFileSync(key)
       writeFileSync(key, 'not-the-key\n')
@@ -83,8 +83,9 @@ describe('acde test --vm and DevTools in the guest, host side', () => {
     expect(ran[0]!.slice(3)).toEqual(['sh', 'pw'])
     expect(ran[0]![2]).toContain('chpasswd')
     expect(ran[0]![2]).toContain('faillock --user "$user" --reset')
-    expect(guestPassword({})).toBe('dopame-dev')
-    expect(guestPassword({ ACDEV_VM_PASSWORD: 'other' })).toBe('other')
+    expect(guestPassword()).toBe('dopame-dev')
+    expect(guestPassword('other')).toBe('other')
+    expect(() => guestPassword('')).toThrow('vm: --password needs the test user\'s password (default dopame-dev)')
   })
 
   test('a guest that has no active session fails with what it said', async () => {

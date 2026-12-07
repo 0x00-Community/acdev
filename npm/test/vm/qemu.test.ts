@@ -4,11 +4,11 @@ import { dirname, join } from 'node:path'
 import { Devd } from '../../src/vm/devd.ts'
 import { TOOL, crateBinary } from '../../src/vm/binary.ts'
 import {
-  accelArgs, bundledFirmware, clearSockets, emulatedWhy, findQemu, guestArch, guestDevices, missingFeatures, preferredAccel, qemuDirs,
+  accelArgs, bundledFirmware, clearSockets, emulatedWhy, findQemu, guestDevices, guestOf, missingFeatures, preferredAccel, qemuDirs,
 } from '../../src/vm/host.ts'
 import { defaultLink, Machine } from '../../src/vm/machine.ts'
 import { Keeper } from '../../src/vm/keeper.ts'
-import { displayOf, FIT_SIZE, fitsWindow, interruptedLine, runVm } from '../../src/vm/command.ts'
+import { displayOf, FIT_SIZE, fitsWindow, interruptedLine, runVm, vmSettings } from '../../src/vm/command.ts'
 import { audioDriver, audioOf, gpuArgs, hardwareArgs, resolutionOf, vgaOf } from '../../src/vm/hardware.ts'
 import { Usb } from '../../src/vm/usb.ts'
 import { DevLoop, type VmState } from '../../src/vm/loop.ts'
@@ -28,7 +28,7 @@ function hostVm(dir: string): string {
 
 describe('the QEMU command line', () => {
   test('KVM, virtio display, keyboard and tablet, the serial log, the share', () => {
-    const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, LINUX_X64)
+    const machine = new Machine({ dir: tmp() }, { OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, LINUX_X64)
     const args = machine.args({ display: 'none', share: '/srv/out' }, 'kvm').join(' ')
     for (const part of ['-accel kvm', '-device virtio-vga', '-device virtio-keyboard-pci', '-device virtio-tablet-pci',
       '-display none', `path=${machine.serial}`, `vhost-vsock-pci,guest-cid=${machine.cid()}`, 'local,path=/srv/out,mount_tag=acdev', 'file=/c.fd']) {
@@ -48,7 +48,7 @@ describe('the QEMU command line', () => {
   })
 
   test('vm screenshot under --gl says why it cannot and what to use instead', async () => {
-    const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' })
+    const machine = new Machine({ dir: tmp() }, { OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' })
     mkdirSync(join(machine.dir, 'run'), { recursive: true })
     writeFileSync(join(machine.dir, 'run', 'qemu.pid'), `${process.pid}\n`)
     writeFileSync(join(machine.dir, 'run', 'gl'), 'on\n')
@@ -70,7 +70,7 @@ describe('the QEMU command line', () => {
   })
 
   test('start says what it waits for, what to look at after a timeout, and that qemu keeps running when interrupted', () => {
-    const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, { platform: 'linux', arch: 'x64' })
+    const machine = new Machine({ dir: tmp() }, { OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, { platform: 'linux', arch: 'x64' })
     expect(Machine.waitingLine(45, 300, 'connection refused', '/vm/logs/serial.log'))
       .toBe('still waiting for the guest agent: 45 s of 300 s (last try: connection refused); serial log /vm/logs/serial.log')
     const late = machine.notReadyLine(300)
@@ -94,12 +94,12 @@ describe('the QEMU command line', () => {
   })
 
   test('--sdl gives QEMU its SDL window (with GL when --gl), alone and on Linux only; --gtk the GTK one', () => {
-    const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, { platform: 'linux', arch: 'x64' })
+    const machine = new Machine({ dir: tmp() }, { OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, { platform: 'linux', arch: 'x64' })
     expect(machine.args({ display: 'sdl' }, 'kvm').join(' ')).toContain('-device virtio-vga,id=gpu0 -display sdl')
     expect(machine.args({ display: 'sdl', gl: true }, 'kvm').join(' ')).toContain('-device virtio-vga-gl,id=gpu0 -display sdl,gl=on')
     expect(machine.args({}, 'kvm').join(' ')).toContain('-display gtk')
     expect(() => machine.refuse({ display: 'sdl', gl: true })).not.toThrow()
-    const mac = new Machine({ ACDEV_VM_DIR: tmp(), ACDEV_VM_ARCH: 'aarch64' }, { platform: 'darwin', arch: 'arm64' })
+    const mac = new Machine({ dir: tmp(), arch: 'aarch64' }, {}, { platform: 'darwin', arch: 'arm64' })
     expect(() => mac.refuse({ display: 'sdl' })).toThrow('--sdl (QEMU\'s SDL window) is Linux only')
     expect(() => mac.refuse({ display: 'gtk' })).toThrow('--gtk is for Linux')
     expect(machine.args({ display: 'gtk', gl: true }, 'kvm').join(' ')).toContain('-display gtk,gl=on')
@@ -110,7 +110,7 @@ describe('the QEMU command line', () => {
   })
 
   test('on Linux the default window is SDL when QEMU has it, else GTK with a note; other hosts keep their window', () => {
-    const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, { platform: 'linux', arch: 'x64' })
+    const machine = new Machine({ dir: tmp() }, { OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, { platform: 'linux', arch: 'x64' })
     const said: string[] = []
     const say = (line: string) => void said.push(line)
     expect(machine.window('window', ['none', 'gtk', 'sdl', 'dbus'], say)).toBe('sdl')
@@ -119,7 +119,7 @@ describe('the QEMU command line', () => {
     expect(machine.window('window', ['none', 'gtk', 'dbus'], say)).toBe('gtk')
     expect(said[0]).toContain('this QEMU has no SDL display')
     expect(() => machine.window('sdl', ['gtk'], say)).toThrow('--sdl: this QEMU has no SDL display')
-    const mac = new Machine({ ACDEV_VM_DIR: tmp(), ACDEV_VM_ARCH: 'aarch64' }, { platform: 'darwin', arch: 'arm64' })
+    const mac = new Machine({ dir: tmp(), arch: 'aarch64' }, {}, { platform: 'darwin', arch: 'arm64' })
     expect(mac.window('window', [], say)).toBe('window')
   })
 
@@ -130,7 +130,7 @@ describe('the QEMU command line', () => {
   })
 
   test('--viewer gives QEMU a peer-to-peer D-Bus display; acdevtool comes from ACDEVTOOL', () => {
-    const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' })
+    const machine = new Machine({ dir: tmp() }, { OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' })
     expect(machine.args({ display: 'viewer' }, 'kvm').join(' ')).toContain('-display dbus,p2p=yes')
     expect(crateBinary(Machine.ROOT, TOOL, { ACDEVTOOL: CLI })).toBe(CLI)
     expect(() => crateBinary(Machine.ROOT, TOOL, { ACDEVTOOL: '/no/such/tool' })).toThrow('ACDEVTOOL=/no/such/tool: no such file')
@@ -142,7 +142,7 @@ describe('the QEMU command line', () => {
     writeFileSync(tool, '#!/bin/sh\nwhile [ "$1" != --pid-file ]; do shift; done\necho $$ > "$2"\nexec sleep 30\n', { mode: 0o755 })
     const quits = join(tmp(), 'acdevtool-quits')
     writeFileSync(quits, '#!/bin/sh\necho "acdevtool view: no D-Bus display" >&2\nexit 1\n', { mode: 0o755 })
-    const machine = new Machine({ ACDEV_VM_DIR: dir, ACDEVTOOL: tool }, LINUX_X64)
+    const machine = new Machine({ dir }, { ACDEVTOOL: tool }, LINUX_X64)
     mkdirSync(machine.run, { recursive: true })
     mkdirSync(machine.logs, { recursive: true })
     writeFileSync(join(machine.run, 'qemu.pid'), `${process.pid}\n`)
@@ -161,12 +161,12 @@ describe('the QEMU command line', () => {
     }
     for (let i = 0; i < 100 && machine.viewerPid() !== null; i++) await new Promise((resolve) => setTimeout(resolve, 20))
     expect(machine.viewerLine()).toBe('viewer: closed')
-    const failing = new Machine({ ACDEV_VM_DIR: dir, ACDEVTOOL: quits }, LINUX_X64)
+    const failing = new Machine({ dir }, { ACDEVTOOL: quits }, LINUX_X64)
     await expect(failing.view()).rejects.toThrow('acdevtool view did not open: acdevtool view: no D-Bus display')
   })
 
   test('--outputs N gives the display device N heads; one is the default', () => {
-    const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, LINUX_X64)
+    const machine = new Machine({ dir: tmp() }, { OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, LINUX_X64)
     const one = machine.args({}, 'kvm').join(' ')
     expect(one).toContain('-device virtio-vga,id=gpu0 ')
     expect(one).not.toContain('max_outputs')
@@ -177,7 +177,7 @@ describe('the QEMU command line', () => {
   })
 
   test('two PCIe root ports, rp1 and rp2, take hot-plugged devices', () => {
-    const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' })
+    const machine = new Machine({ dir: tmp() }, { OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' })
     const args = machine.args({}, 'kvm').join(' ')
     expect(args).toContain('-device pcie-root-port,id=rp1,bus=pcie.0,chassis=11,slot=11')
     expect(args).toContain('-device pcie-root-port,id=rp2,bus=pcie.0,chassis=12,slot=12')
@@ -204,7 +204,7 @@ describe('the QEMU command line', () => {
 
   test('the bootstrap acdevd goes in through the guest agent, into /usr/local/bin even where the image has none', async () => {
     const dir = tmp()
-    const machine = new Machine({ ACDEV_VM_DIR: dir })
+    const machine = new Machine({ dir })
     mkdirSync(machine.run, { recursive: true })
     writeFileSync(machine.linkFile, `${JSON.stringify({ kind: 'tcp', port: 9 })}\n`)
     const binary = join(dir, 'acdev-vm')
@@ -264,9 +264,8 @@ describe('the QEMU command line', () => {
     const image = join(dir, 'image.qcow2')
     writeFileSync(image, '')
     const vm = join(dir, 'vm')
-    const machine = new Machine(env({
-      ACDEV_VM_DIR: vm, ACDEV_VM_ARCH: 'x86_64', ACDEV_QEMU_DIR: bin, ACDEVTOOL: join(dir, 'no-tool'),
-      OVMF_CODE: image, OVMF_VARS: image, STARTED: started,
+    const machine = new Machine({ dir: vm, arch: 'x86_64' }, env({
+      ACDEV_QEMU_DIR: bin, ACDEVTOOL: join(dir, 'no-tool'), OVMF_CODE: image, OVMF_VARS: image, STARTED: started,
     }), LINUX_X64)
     const host = hostVm(dir)
     const messages = spyOn(console, 'error').mockImplementation(() => {})
@@ -274,6 +273,7 @@ describe('the QEMU command line', () => {
       const flags = new Map([['viewer', ''], ['wait', '0'], ['image', image], ['acdev-vm', host]])
       await expect(runVm(['start'], flags, machine)).rejects.toThrow('ACDEVTOOL=')
       expect(readFileSync(join(vm, 'run', 'acdev-vm'), 'utf8')).toBe(`${host}\n`)
+      expect(readFileSync(join(vm, 'arch'), 'utf8')).toBe('x86_64\n')
       const pid = Number(readFileSync(started, 'utf8').trim())
       expect(messages).toHaveBeenCalledWith(`acde vm: stopped qemu (pid ${pid}): the start did not finish`)
       await new Promise((done) => setTimeout(done, 200))
@@ -295,9 +295,8 @@ describe('the QEMU command line', () => {
     script('qemu-img', 'exit 0')
     const image = join(dir, 'image.qcow2')
     writeFileSync(image, '')
-    const machine = new Machine(env({
-      ACDEV_VM_DIR: join(dir, 'vm'), ACDEV_VM_ARCH: 'x86_64', ACDEV_QEMU_DIR: bin,
-      OVMF_CODE: image, OVMF_VARS: image, QEMU_RAN: join(dir, 'qemu-ran'),
+    const machine = new Machine({ dir: join(dir, 'vm'), arch: 'x86_64' }, env({
+      ACDEV_QEMU_DIR: bin, OVMF_CODE: image, OVMF_VARS: image, QEMU_RAN: join(dir, 'qemu-ran'),
     }), LINUX_X64)
     const guest = join(dir, 'acdev-vm-old')
     writeFileSync(guest, Buffer.concat([Buffer.alloc(64), Buffer.from(versionLine('acdev-vm', '1.2.0', { target: 'x86_64-unknown-linux-musl' }))]))
@@ -310,14 +309,35 @@ describe('the QEMU command line', () => {
   })
 
   test('a forwarded link replaces vsock with a hostfwd to acdevd\'s port', () => {
-    const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' })
+    const machine = new Machine({ dir: tmp() }, { OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' })
     const unix = machine.args({}, 'kvm', { kind: 'unix', path: '/r/devd.sock' }).join(' ')
     expect(unix).toContain('user,model=virtio-net-pci,hostfwd=unix:/r/devd.sock-:5252')
     expect(unix).not.toContain('vhost-vsock')
     expect(machine.args({}, 'kvm', { kind: 'tcp', port: 4321 }).join(' ')).toContain(',hostfwd=tcp:127.0.0.1:4321-:5252')
-    expect(new Machine({ ACDEV_VM_TRANSPORT: 'unix' }).linkKind()).toBe('unix')
+    expect(new Machine({ transport: 'unix' }).linkKind()).toBe('unix')
     expect(['linux', 'darwin', 'win32', 'freebsd'].map((p) => defaultLink(p as NodeJS.Platform))).toEqual(['vsock', 'tcp', 'tcp', 'tcp'])
-    expect(() => new Machine({ ACDEV_VM_TRANSPORT: 'usb' }).linkKind()).toThrow('vsock, unix, tcp')
+    expect(() => vmSettings('start', new Map([['transport', 'usb']]))).toThrow('vm: --transport usb: vsock, unix, tcp')
+  })
+
+  test('the VM settings are arguments, each for the subcommands that use it', () => {
+    const start = new Map([['arch', 'aarch64'], ['cpus', '2'], ['memory', '4096M'], ['transport', 'tcp']])
+    expect(vmSettings('start', start)).toEqual({ arch: 'aarch64', cpus: 2, memory: '4096M', transport: 'tcp' })
+    expect(vmSettings('fetch', new Map([['arch', 'x86_64'], ['dist', 'https://mirror.example/dopameos/']])))
+      .toEqual({ arch: 'x86_64', dist: 'https://mirror.example/dopameos/' })
+    expect(vmSettings('status', new Map())).toEqual({})
+    expect(vmSettings('provision', new Map([['password', 'pw']]))).toEqual({})
+    expect(() => vmSettings('status', new Map([['arch', 'aarch64']]))).toThrow('vm status: --arch is for vm start, fetch (acde vm --help)')
+    expect(() => vmSettings('fetch', new Map([['cpus', '2']]))).toThrow('vm fetch: --cpus is for vm start')
+    expect(() => vmSettings('start', new Map([['dist', 'https://x']]))).toThrow('vm start: --dist is for vm fetch')
+    expect(() => vmSettings('start', new Map([['password', 'pw']]))).toThrow('vm start: --password is for vm provision, login, smoke')
+    expect(() => vmSettings('start', new Map([['arch', 'riscv64']]))).toThrow('vm: --arch riscv64: x86_64 or aarch64')
+    expect(() => vmSettings('start', new Map([['cpus', '0']]))).toThrow('vm: --cpus 0: a whole number from 1 to 1024')
+    expect(() => vmSettings('start', new Map([['memory', '8 GB']]))).toThrow('vm: --memory 8 GB: the guest\'s memory, like 8G or 4096M')
+    expect(() => vmSettings('fetch', new Map([['dist', 'mirror/dopameos']]))).toThrow('vm: --dist mirror/dopameos: the http(s) URL')
+    const machine = new Machine({ dir: tmp(), cpus: 2, memory: '4096M' }, { OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, LINUX_X64)
+    expect(machine.args({}, 'kvm').join(' ')).toContain('-smp 2 -m 4096M')
+    const plain = new Machine({ dir: tmp() }, { OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, LINUX_X64)
+    expect(plain.args({}, 'kvm').join(' ')).toContain('-smp 4 -m 8G')
   })
 
   test('acde vm: an unknown subcommand, and stop or status with no guest', async () => {
@@ -345,7 +365,7 @@ describe('the QEMU command line', () => {
 describe('the peers of a VM', () => {
   test('under WHPX the keeper cannot be closed while the guest runs or restarts; elsewhere and once the VM ended it can', async () => {
     const dir = tmp()
-    const machine = new Machine({ ACDEV_VM_DIR: dir }, LINUX_X64)
+    const machine = new Machine({ dir }, {}, LINUX_X64)
     mkdirSync(machine.run, { recursive: true })
     writeFileSync(join(machine.run, 'qemu.pid'), `${process.pid}\n`)
     writeFileSync(join(machine.run, 'accel'), 'whpx\n')
@@ -420,7 +440,7 @@ describe('hosts other than Linux (only the parts that run here)', () => {
 
   test('on Windows QMP and the guest agent are loopback TLS that only acde\'s certificates open, the keeper\'s QMP an AF_UNIX socket, all kept in run/endpoints.json; --share and the viewer are refused', async () => {
     const dir = tmp()
-    const machine = new Machine({ ACDEV_VM_DIR: dir, TEMP: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, windows)
+    const machine = new Machine({ dir }, { TEMP: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, windows)
     expect(() => machine.qmp).toThrow('endpoints.json is missing')
     const endpoints = await machine.newEndpoints()
     const tls = join(machine.run, 'tls')
@@ -441,7 +461,7 @@ describe('hosts other than Linux (only the parts that run here)', () => {
     expect(args).toContain(`-qmp tcp:127.0.0.1:${ports[0]},server=on,wait=off,tls-creds=acde-tls -qmp unix:${join(machine.sockets, 'keeper.sock')},server=on,wait=off`)
     expect(args).toContain('hostfwd=tcp:127.0.0.1:4003-:5252')
     expect(machine.linkKind()).toBe('tcp')
-    expect(() => new Machine({ ACDEV_VM_DIR: dir, ACDEV_VM_TRANSPORT: 'unix' }, windows).linkKind()).toThrow('not on Windows')
+    expect(() => new Machine({ dir, transport: 'unix' }, {}, windows).linkKind()).toThrow('not on Windows')
     await expect(machine.start({ share: 'C:\\src' }, () => undefined)).rejects.toThrow('use acde vm push')
     await expect(machine.start({ display: 'viewer' }, () => undefined)).rejects.toThrow('Linux only for now')
   })
@@ -463,7 +483,7 @@ describe('hosts other than Linux (only the parts that run here)', () => {
   })
 
   test('on an Intel Mac: HVF with the host CPU, QEMU\'s Cocoa window, a forwarded TCP port', () => {
-    const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, mac)
+    const machine = new Machine({ dir: tmp() }, { OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, mac)
     const args = machine.args({}, 'hvf', { kind: 'tcp', port: 4005 }).join(' ')
     expect(args).toContain('-machine q35 -accel hvf -cpu host')
     expect(args).toContain('-display cocoa')
@@ -479,24 +499,33 @@ describe('hosts other than Linux (only the parts that run here)', () => {
     expect(preferredAccel({ platform: 'linux', arch: 'x64' }, true, 'aarch64')).toBe('tcg')
     expect(preferredAccel(windows, false, 'aarch64')).toBe('tcg')
     expect(emulatedWhy(silicon, 'x86_64')).toBe('an x86_64 guest on an arm64 host')
-    const emulated = new Machine({ ACDEV_VM_DIR: tmp(), ACDEV_VM_ARCH: 'x86_64', OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, silicon)
+    const emulated = new Machine({ dir: tmp(), arch: 'x86_64' }, { OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, silicon)
     expect(() => emulated.refuse({})).not.toThrow()
     expect(emulated.accelerator()).toBe('TCG (an x86_64 guest on an arm64 host)')
     expect(emulated.args({}, 'tcg', { kind: 'tcp', port: 4005 }).join(' ')).toContain('-machine q35 -accel tcg,thread=multi -cpu max')
   })
 
-  test('aarch64 guests: on arm64 hosts or ACDEV_VM_ARCH; virt, the GIC, virtio-gpu-pci, PL011', () => {
-    expect(guestArch({ platform: 'darwin', arch: 'arm64' })).toBe('aarch64')
-    expect(guestArch({ platform: 'linux', arch: 'x64' })).toBe('x86_64')
-    expect(guestArch({ platform: 'linux', arch: 'x64' }, { ACDEV_VM_ARCH: 'aarch64' })).toBe('aarch64')
-    expect(() => guestArch({ platform: 'linux', arch: 'x64' }, { ACDEV_VM_ARCH: 'riscv64' })).toThrow('x86_64 or aarch64')
+  test('aarch64 guests: on arm64 hosts or --arch; a folder keeps the arch of its last start; virt, the GIC, virtio-gpu-pci, PL011', () => {
+    const arm = { platform: 'darwin', arch: 'arm64' } as const
+    const dir = tmp()
+    expect(new Machine({ dir }, {}, arm).guest).toBe('aarch64')
+    expect(new Machine({ dir }, {}, arm).archLine()).toBe('arch: aarch64 (the host\'s own; start --arch aarch64 or x86_64 for the other)')
+    expect(new Machine({ dir }, {}, LINUX_X64).guest).toBe('x86_64')
+    expect(new Machine({ dir, arch: 'aarch64' }, {}, LINUX_X64).guest).toBe('aarch64')
+    expect(new Machine({ dir, arch: 'aarch64' }, {}, LINUX_X64).archLine()).toBe('arch: aarch64 (--arch)')
+    writeFileSync(join(dir, 'arch'), 'x86_64\n')
+    expect(new Machine({ dir }, {}, arm).guest).toBe('x86_64')
+    expect(new Machine({ dir }, {}, arm).archLine()).toBe('arch: x86_64 (this folder\'s guest, from its last start; start --arch changes it)')
+    expect(new Machine({ dir, arch: 'aarch64' }, {}, arm).guest).toBe('aarch64')
+    expect(guestOf('x86_64')).toBe('x86_64')
+    expect(() => guestOf('riscv64')).toThrow('x86_64 or aarch64')
     expect(guestDevices('aarch64', 'kvm').machine).toBe('virt,gic-version=host')
     expect(guestDevices('aarch64', 'hvf')).toEqual({
       machine: 'virt,gic-version=max', gpu: 'virtio-gpu-pci', gpuGl: 'virtio-gpu-gl-pci', gpuStd: 'bochs-display', console: 'ttyAMA0',
     })
     expect(accelArgs('whpx', 'aarch64')).toEqual(['-accel', 'whpx', '-cpu', 'host', '-action', 'reboot=shutdown'])
     const silicon = { platform: 'darwin', arch: 'arm64' } as const
-    const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/a.fd', OVMF_VARS: '/b.fd' }, silicon)
+    const machine = new Machine({ dir: tmp() }, { OVMF_CODE: '/a.fd', OVMF_VARS: '/b.fd' }, silicon)
     const args = machine.args({ outputs: 2 }, 'hvf', { kind: 'tcp', port: 4006 }).join(' ')
     expect(args).toContain('-machine virt,gic-version=max -accel hvf -cpu host')
     expect(args).toContain('-device virtio-gpu-pci,id=gpu0,max_outputs=2 ')
@@ -529,7 +558,7 @@ describe('emulated hardware', () => {
     expect([vgaOf(undefined), vgaOf('std'), resolutionOf('1600x900'), resolutionOf(undefined)]).toEqual(['virtio', 'std', [1600, 900], null])
     expect(() => vgaOf('cirrus')).toThrow('--vga cirrus: one of virtio, std')
     expect(() => resolutionOf('big')).toThrow('--resolution big')
-    const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, { platform: 'linux', arch: 'x64' })
+    const machine = new Machine({ dir: tmp() }, { OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, { platform: 'linux', arch: 'x64' })
     expect(machine.args({ display: 'none', vga: 'std' }, 'kvm').join(' ')).toContain('-device VGA,id=gpu0,xres=1280,yres=800 -display none')
     expect(() => machine.refuse({ vga: 'std', gl: true })).not.toThrow()
     expect(() => machine.refuse({ vga: 'std', outputs: 2 })).toThrow('--vga std has one display')
@@ -546,7 +575,7 @@ describe('emulated hardware', () => {
     ])
     expect(audioOf(undefined)).toBe('host')
     expect(() => audioOf('pa')).toThrow('--audio pa: one of host, none, wav')
-    const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, LINUX_X64)
+    const machine = new Machine({ dir: tmp() }, { OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, LINUX_X64)
     const args = machine.args({ display: 'none', audioDriver: 'wav' }, 'kvm').join(' ')
     expect(args).toContain(`-audiodev wav,id=snd0,path=${join(machine.logs, 'audio.wav')}`)
     expect(args).toContain('-device qemu-xhci,id=xhci -global ICH9-LPC.disable_s3=0')
@@ -601,7 +630,7 @@ describe('emulated hardware', () => {
   })
 
   test('more than one display with a window takes GTK; --sdl refuses it', () => {
-    const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, { platform: 'linux', arch: 'x64' })
+    const machine = new Machine({ dir: tmp() }, { OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, { platform: 'linux', arch: 'x64' })
     const said: string[] = []
     expect(machine.window('window', ['gtk', 'sdl'], (line) => void said.push(line), 2)).toBe('gtk')
     expect(said[0]).toContain('--outputs 2: the window is GTK')

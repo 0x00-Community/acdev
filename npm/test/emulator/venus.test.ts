@@ -112,7 +112,7 @@ describe('acde vm start: venus (Vulkan) beside virgl on Linux hosts', () => {
   })
 
   test('the QEMU arguments: blob, hostmem and venus on the GL GPU; KVM honours the guest PAT on QEMU 11', () => {
-    const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, { platform: 'linux', arch: 'x64' })
+    const machine = new Machine({ dir: tmp() }, { OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, { platform: 'linux', arch: 'x64' })
     const venus = { hostmem: '4G', honorGuestPat: false }
     expect(machine.args({ display: 'sdl', gl: true, venus }, 'kvm').join(' '))
       .toContain(`-device virtio-vga-gl,id=gpu0,blob=true,hostmem=4G,venus=true -display sdl,gl=on`)
@@ -136,7 +136,7 @@ describe('acde vm start: venus (Vulkan) beside virgl on Linux hosts', () => {
   })
 
   test('vm status reads back what started: the 3D way and why, and treats it as GL for screenshots', () => {
-    const machine = new Machine({ ACDEV_VM_DIR: tmp() }, { platform: 'linux', arch: 'x64' })
+    const machine = new Machine({ dir: tmp() }, {}, { platform: 'linux', arch: 'x64' })
     expect(machine.gl()).toBe(false)
     expect(machine.graphics()).toContain('3D: unknown')
     const run = join(machine.dir, 'run')

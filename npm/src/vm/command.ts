@@ -8,7 +8,8 @@ import { graphicsAskedOf } from './gl.ts'
 import { Usb } from './usb.ts'
 import { describeEndpoint, WAIT_EVERY } from './channel.ts'
 import { Keeper } from './keeper.ts'
-import { Machine, type StartOptions, type Stopped } from './machine.ts'
+import { LINKS, Machine, type Link, type StartOptions, type Stopped, type VmSettings } from './machine.ts'
+import { guestOf } from './host.ts'
 import { PROVISION_DIR, provisionOptions, provisionSources, stageProvision } from './provision.ts'
 import { guestHardware } from './guesthw.ts'
 import { Versions } from '../versions.ts'
@@ -158,6 +159,7 @@ async function status(machine: Machine, rest: readonly string[]): Promise<number
   const fetched = machine.image()
   const image = base ? `${base} (under the overlay disk)` : fetched ? `${fetched} (the newest fetched)` : 'none (acde vm fetch, or start --image)'
   console.log(`image: ${image}`)
+  console.log(machine.archLine())
   console.log(`accelerator: ${machine.accelerator()}`)
   if (pid === null) {
     const keeper = machine.keeper.restarting()
@@ -289,20 +291,21 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
     console.log(await machine.screenshot(rest[0]!, whole('output', flags.get('output'), 0, Machine.MAX_OUTPUTS - 1, 0)))
     return 0
   },
-  async login(machine, rest) {
+  async login(machine, rest, flags) {
     count('login', rest, 0, 1, '[USER]')
     machine.running()
-    console.log(await loginGuest(machine.devd(), rest[0] ?? LOGIN_USER, guestPassword()))
+    console.log(await loginGuest(machine.devd(), rest[0] ?? LOGIN_USER, guestPassword(flags.get('password'))))
     return 0
   },
-  async smoke(machine, rest) {
+  async smoke(machine, rest, flags) {
     count('smoke', rest, 0, 0, 'no arguments')
+    const password = guestPassword(flags.get('password'))
     const since = new Date()
     const root = Evidence.DEFAULT_ROOT
     const result = await Smoke.smoke({
       ready: (wait) => machine.ready(wait, say),
       attach: () => Acde.attachGuest(),
-      login: () => loginGuest(machine.devd(), LOGIN_USER, guestPassword()),
+      login: () => loginGuest(machine.devd(), LOGIN_USER, password),
       loginCode: (error) => (error instanceof LoginRefused ? error.code : null),
       evidence: async (label, error) => {
         const acde = await Acde.attachGuest().catch(() => null)
@@ -433,6 +436,38 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
 
 const RECORDS_HOST: ReadonlySet<string> = new Set(['start', 'provision'])
 
+const ONLY: Readonly<Record<string, readonly string[]>> = {
+  arch: ['start', 'fetch'],
+  cpus: ['start'],
+  memory: ['start'],
+  transport: ['start'],
+  dist: ['fetch'],
+  password: ['provision', 'login', 'smoke'],
+}
+
+export function vmSettings(sub: string, flags: Flags): VmSettings {
+  for (const [flag, subs] of Object.entries(ONLY)) {
+    if (flags.has(flag) && !subs.includes(sub)) throw new Error(`vm ${sub}: --${flag} is for vm ${subs.join(', ')} (acde vm --help)`)
+  }
+  const memory = flags.get('memory')
+  if (memory !== undefined && !/^[1-9][0-9]*[MG]?$/.test(memory)) {
+    throw new Error(`vm: --memory ${memory}: the guest's memory, like 8G or 4096M (default ${Machine.MEMORY})`)
+  }
+  const transport = flags.get('transport')
+  if (transport !== undefined && !(LINKS as readonly string[]).includes(transport)) throw new Error(`vm: --transport ${transport}: ${LINKS.join(', ')}`)
+  const dist = flags.get('dist')
+  if (dist !== undefined && !/^https?:\/\/[^\s/]+/.test(dist)) {
+    throw new Error(`vm: --dist ${dist}: the http(s) URL of a Dopame OS release folder (default ${Machine.DIST})`)
+  }
+  return {
+    ...(flags.has('arch') && { arch: guestOf(flags.get('arch')!) }),
+    ...(flags.has('cpus') && { cpus: whole('cpus', flags.get('cpus'), 1, 1024, Machine.CPUS) }),
+    ...(memory !== undefined && { memory }),
+    ...(transport !== undefined && { transport: transport as Link['kind'] }),
+    ...(dist !== undefined && { dist }),
+  }
+}
+
 export async function runVm(args: readonly string[], flags: Flags, machine?: Machine): Promise<number> {
   const [sub = '', ...rest] = args
   const handler = Object.hasOwn(HANDLERS, sub) ? HANDLERS[sub]! : null
@@ -440,7 +475,8 @@ export async function runVm(args: readonly string[], flags: Flags, machine?: Mac
     throw new Error(`vm: ${sub ? `unknown subcommand ${JSON.stringify(sub)}` : 'a subcommand'}: `
       + `${Object.keys(HANDLERS).join(', ')} (acde vm --help)`)
   }
-  const target = machine ?? new Machine()
+  const settings = vmSettings(sub, flags)
+  const target = machine ?? new Machine(settings)
   if (flags.has('acdev-vm') && !RECORDS_HOST.has(sub)) target.useHost(await Binaries.require('acdev-vm', flags.get('acdev-vm')), false)
   return await handler(target, rest, flags)
 }

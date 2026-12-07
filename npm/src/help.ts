@@ -203,9 +203,10 @@ export class Help {
           {
             flag: '--vm',
             about: 'Run in the logged-in session in the guest of acde vm: one file at a time, every test in the same '
-              + 'session; home is that user\'s HOME; the user\'s password is set to ACDEV_VM_PASSWORD (default '
+              + 'session; home is that user\'s HOME; the user\'s password is set to --password (default '
               + 'dopame-dev) and faillock reset first',
           },
+          { flag: '--password PASSWORD', about: 'With --vm: the guest test user\'s password (default dopame-dev)' },
           { flag: '--timeout MS', about: 'Milliseconds per test (default: 60000)' },
           { flag: '--bail', about: 'Stop at the first failure' },
           { flag: '--workers N', about: 'Files at once (default: half the cores, at most 4; 1 headed or with --bail)' },
@@ -580,7 +581,7 @@ export class Help {
             + 'port from the next boot; usb add IMAGE [--size SIZE] plugs a disk image in as a USB stick (a new image is made '
             + 'and formatted FAT, which needs mkfs.vfat or mkfs.exfat), usb remove [IMAGE or ID] pulls it (default: the last one), '
             + 'usb list shows them; wake wakes a guest that went to sleep (S3); '
-            + 'login [USER] logs USER (default tester, password ACDEV_VM_PASSWORD) in at the login page (acdes greeter login); '
+            + 'login [USER] logs USER (default tester, password --password) in at the login page (acdes greeter login); '
             + 'smoke checks in a few minutes that the login page answers, tester logs in (a first try turned down and a second that goes in '
             + 'is the known first login after a restart), the desktop is ready and every page answers; '
             + 'a failing step keeps evidence in .acde/evidence and exits 1; '
@@ -591,6 +592,19 @@ export class Help {
         ],
         options: [
           { flag: '--headless', about: 'start: no window (screenshots still work)' },
+          {
+            flag: '--arch x86_64|aarch64',
+            about: 'start, fetch: the guest\'s architecture (default: the one this folder\'s guest last started with, else the '
+              + 'host\'s); the other one runs emulated (TCG)',
+          },
+          { flag: '--cpus N', about: 'start: the guest\'s CPUs (default 4)' },
+          { flag: '--memory SIZE', about: 'start: the guest\'s memory, like 8G or 4096M (default 8G)' },
+          {
+            flag: '--transport vsock|unix|tcp',
+            about: 'start: how acde reaches acdevd: vsock (the Linux default), a forwarded Unix socket, or a forwarded loopback port '
+              + '(the default elsewhere; Windows has no unix)',
+          },
+          { flag: '--dist URL', about: 'fetch: the release folder the images and ISOs come from (default the Dopame OS one)' },
           { ...VM_BINARY, about: `${VM_BINARY.about}; start and provision need it, the other subcommands check it when given` },
           {
             flag: '--guest PATH',
@@ -630,7 +644,8 @@ export class Help {
           { flag: '--libacde DIR', about: 'provision: the libacde checkout (only its LICENSE)' },
           { flag: '--dopame DIR', about: 'provision: removed (it laid out only part of dopame); use --pkgs with the dopame package' },
           { flag: '--harness FILE', about: 'provision: the dopame-harness build' },
-          { flag: '--user NAME', about: 'provision: the test user (default tester; password ACDEV_VM_PASSWORD, default dopame-dev)' },
+          { flag: '--user NAME', about: 'provision: the test user (default tester; password --password)' },
+          { flag: '--password PASSWORD', about: 'provision, login, smoke: the test user\'s password (default dopame-dev)' },
           { flag: '--no-restart', about: 'provision: leave greetd running as it is' },
           { flag: '--no-wifi', about: 'provision: no simulated Wi-Fi (by default acdev-wifi.service starts two access points over mac80211_hwsim)' },
           { flag: '--no-bluetooth', about: 'provision: no simulated Bluetooth (by default acdev-bt.service starts virtual controllers through btvirt)' },

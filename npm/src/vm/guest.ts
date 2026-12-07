@@ -12,7 +12,6 @@ export interface GuestOwner extends GuestUser {
 }
 
 export const GUEST_PASSWORD = 'dopame-dev'
-export const GUEST_PASSWORD_ENV = 'ACDEV_VM_PASSWORD'
 
 const WHO = [
   'set -e',
@@ -95,8 +94,9 @@ export async function loginGuest(devd: Pick<Devd, 'run' | 'push'>, user: string,
   return out.trim() || `logged in: ${user}`
 }
 
-export function guestPassword(env: NodeJS.ProcessEnv = process.env): string {
-  return env[GUEST_PASSWORD_ENV] || GUEST_PASSWORD
+export function guestPassword(given?: string): string {
+  if (given === '') throw new Error(`vm: --password needs the test user's password (default ${GUEST_PASSWORD})`)
+  return given ?? GUEST_PASSWORD
 }
 
 export async function prepareGuest(devd: Runs, password: string): Promise<GuestUser> {

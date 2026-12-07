@@ -20,13 +20,11 @@ export function nativeGuest(host: Host): Guest {
   return host.arch === 'arm64' ? 'aarch64' : 'x86_64'
 }
 
-export function guestArch(host: Host, env: NodeJS.ProcessEnv = {}): Guest {
-  const given = env['ACDEV_VM_ARCH']
-  if (given !== undefined && given !== '') {
-    if (given !== 'x86_64' && given !== 'aarch64') throw new Error(`vm: ACDEV_VM_ARCH=${given}: x86_64 or aarch64`)
-    return given
-  }
-  return nativeGuest(host)
+export const GUESTS: readonly Guest[] = ['x86_64', 'aarch64']
+
+export function guestOf(text: string): Guest {
+  if (!(GUESTS as readonly string[]).includes(text)) throw new Error(`vm: --arch ${text}: ${GUESTS.join(' or ')}`)
+  return text as Guest
 }
 
 export const SYSTEM_FIRMWARE: Readonly<Record<Guest, readonly (readonly [string, string])[]>> = {

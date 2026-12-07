@@ -25,6 +25,7 @@ export interface RunnerOptions {
   readonly retries?: number
   readonly video?: VideoMode
   readonly vm?: boolean
+  readonly password?: string
   readonly lastFailed?: boolean
   readonly acdevWin?: string
   readonly settings?: readonly string[]
@@ -166,11 +167,11 @@ export class TestRunner {
       import('../vm/machine.ts'), import('../vm/guest.ts'),
     ])
     const devd = new Machine().devd()
-    await loginGuest(devd, LOGIN_USER, guestPassword()).then(console.log, (error: unknown) => {
+    await loginGuest(devd, LOGIN_USER, guestPassword(options.password)).then(console.log, (error: unknown) => {
       if (!(error instanceof LoginRefused) || error.code === 1) throw error
       console.log(`acde test: not logging in for you: ${error.message}`)
     })
-    const guest = await prepareGuest(devd, guestPassword())
+    const guest = await prepareGuest(devd, guestPassword(options.password))
     console.log(`acde test: in the guest as ${guest.user} (home ${guest.home}); its password is set for the lock page checks`)
     return guest.home
   }

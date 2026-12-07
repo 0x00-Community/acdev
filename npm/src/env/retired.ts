@@ -53,6 +53,17 @@ export class RetiredEnv {
     { name: 'ACDEV_DEVD', commands: ['vm'], instead: 'pass --guest PATH, an acdev-vm guest build of the same version as the host acdev-vm' },
     { name: 'ACDEV_AGENT', commands: ['vm'], instead: 'pass --guest PATH: acdev-vm agent is in the same guest build as acdevd' },
     {
+      name: 'ACDEV_VM_ARCH',
+      commands: ['vm'],
+      instead: 'pass --arch x86_64|aarch64 to vm start or vm fetch; the folder keeps the arch of its last start',
+    },
+    { name: 'ACDEV_VM_CPUS', commands: ['vm'], instead: 'pass --cpus N to vm start' },
+    { name: 'ACDEV_VM_MEMORY', commands: ['vm'], instead: 'pass --memory SIZE (like 8G) to vm start' },
+    { name: 'ACDEV_VM_TRANSPORT', commands: ['vm'], instead: 'pass --transport vsock|unix|tcp to vm start' },
+    { name: 'ACDEV_VM_DIST', commands: ['vm'], instead: 'pass --dist URL to vm fetch' },
+    { name: 'ACDEV_VM_PASSWORD', commands: ['vm'], instead: 'pass --password PASSWORD to vm provision, vm login or vm smoke' },
+    { name: 'ACDEV_VM_PASSWORD', commands: ['test'], instead: 'pass --password PASSWORD with --vm' },
+    {
       name: 'ACDE_GPU_ALLOW_CPU',
       commands: SESSIONS,
       instead: 'nothing to pass: acdev-win draws on a software adapter by itself when the machine has no GPU',

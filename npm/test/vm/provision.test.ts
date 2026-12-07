@@ -98,8 +98,8 @@ describe('acde vm provision', () => {
     }
     expect(PROVISION_SCRIPT).toContain('install -Dm755 "$here/harness/dopame-harness" /usr/lib/dopame/dopame-harness')
     expect(PROVISION_SCRIPT).not.toContain('/usr/share/acde/packages/dopame')
-    expect(provisionOptions(new Map(), {})).toEqual({ user: 'tester', password: 'dopame-dev', restart: true })
-    expect(provisionOptions(new Map([['user', 'qa'], ['no-restart', '']]), { ACDEV_VM_PASSWORD: 'x' })).toEqual({ user: 'qa', password: 'x', restart: false })
+    expect(provisionOptions(new Map())).toEqual({ user: 'tester', password: 'dopame-dev', restart: true })
+    expect(provisionOptions(new Map([['user', 'qa'], ['no-restart', ''], ['password', 'x']]))).toEqual({ user: 'qa', password: 'x', restart: false })
   })
 
   test('package() lays acdes into an empty pkgdir, then tar puts it on / without touching existing folders', () => {

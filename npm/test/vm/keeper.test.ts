@@ -36,7 +36,7 @@ const notBuilt = skipping(process.platform === 'win32' || !existsSync(ACDEV_VM),
 describe('acdev-vm keep, the real keeper, against a QEMU that resets once', () => {
   test.skipIf(notBuilt)('it starts QEMU again after a guest reset, is a peer the VM outlives, and ends with the VM; stop waits out a restart', async () => {
     const dir = tmp()
-    const machine = new Machine(env({ ACDEV_VM_DIR: dir }))
+    const machine = new Machine({ dir }, env({}))
     mkdirSync(machine.run, { recursive: true })
     mkdirSync(machine.logs, { recursive: true })
     mkdirSync(machine.sockets, { recursive: true })

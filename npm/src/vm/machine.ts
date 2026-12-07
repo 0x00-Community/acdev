@@ -11,7 +11,7 @@ import { Pkgs } from '../pkgs.ts'
 import { describeEndpoint, GuestAgent, monitor, type Endpoint, type ExecResult } from './channel.ts'
 import { stopDiagnostics } from './logs.ts'
 import {
-  accelArgs, bundledFirmware, chardevServer, clearSockets, emulatedWhy, findQemu, guestArch, guestDevices, HOST, missingFeatures, portTaken, preferredAccel, qmpServer,
+  accelArgs, bundledFirmware, chardevServer, clearSockets, emulatedWhy, findQemu, guestDevices, guestOf, HOST, nativeGuest, missingFeatures, portTaken, preferredAccel, qmpServer,
   spawnDetached, tlsArgs,
   SYSTEM_FIRMWARE, type Accel, type Guest, type Host, type Qemu,
 } from './host.ts'
@@ -67,7 +67,18 @@ export interface Endpoints {
   readonly keeper: Endpoint
 }
 
-const LINKS = ['vsock', 'unix', 'tcp'] as const
+export const LINKS = ['vsock', 'unix', 'tcp'] as const
+
+export interface VmSettings {
+  readonly dir?: string
+  readonly arch?: Guest
+  readonly cpus?: number
+  readonly memory?: string
+  readonly transport?: Link['kind']
+  readonly dist?: string
+}
+
+export type ArchFrom = 'argument' | 'recorded' | 'host'
 
 export function defaultLink(platform: NodeJS.Platform): Link['kind'] {
   return platform === 'linux' ? 'vsock' : 'tcp'
@@ -78,9 +89,9 @@ export class Machine {
   static readonly MOUNT_TAG = 'acdev'
   static readonly SHARE = '/mnt/acdev'
   readonly dir: string
+  readonly settings: VmSettings
   readonly env: NodeJS.ProcessEnv
   readonly host: Host
-  readonly guest: Guest
   static readonly ROOT = CHECKOUT
   static readonly DEVD = '/usr/local/bin/acdev-vm'
   static readonly PACKAGED = GUEST_BINARY
@@ -92,13 +103,41 @@ export class Machine {
   static readonly STAGED_UNIT = '/run/acdevd.service.acde'
   static readonly DROP_IN = '/run/systemd/system/acdevd.service.d/acde.conf'
 
-  constructor(env: NodeJS.ProcessEnv = process.env, host: Host = HOST) {
+  static readonly CPUS = 4
+  static readonly MEMORY = '8G'
+
+  constructor(settings: VmSettings = {}, env: NodeJS.ProcessEnv = process.env, host: Host = HOST) {
+    this.settings = settings
     this.env = env
     this.host = host
-    this.guest = guestArch(host, env)
     const local = host.platform === 'win32' ? env['LOCALAPPDATA'] : undefined
     const data = env['XDG_DATA_HOME'] || local || join(homedir(), '.local', 'share')
-    this.dir = resolve(env['ACDEV_VM_DIR'] || join(data, 'acdev', 'vm'))
+    this.dir = resolve(settings.dir || env['ACDEV_VM_DIR'] || join(data, 'acdev', 'vm'))
+  }
+
+  get #archFile(): string {
+    return join(this.dir, 'arch')
+  }
+
+  archFrom(): ArchFrom {
+    if (this.settings.arch !== undefined) return 'argument'
+    return existsSync(this.#archFile) ? 'recorded' : 'host'
+  }
+
+  get guest(): Guest {
+    const from = this.archFrom()
+    if (from === 'argument') return this.settings.arch!
+    if (from === 'recorded') return guestOf(readFileSync(this.#archFile, 'utf8').trim())
+    return nativeGuest(this.host)
+  }
+
+  archLine(): string {
+    const why: Record<ArchFrom, string> = {
+      argument: '--arch',
+      recorded: `this folder's guest, from its last start; start --arch changes it`,
+      host: 'the host\'s own; start --arch aarch64 or x86_64 for the other',
+    }
+    return `arch: ${this.guest} (${why[this.archFrom()]})`
   }
 
   get images(): string {
@@ -225,13 +264,10 @@ export class Machine {
   }
 
   linkKind(): Link['kind'] {
-    const given = this.env['ACDEV_VM_TRANSPORT']
-    if (given) {
-      if (!(LINKS as readonly string[]).includes(given)) throw new Error(`vm: ACDEV_VM_TRANSPORT=${given}: ${LINKS.join(', ')}`)
-      if (given === 'unix' && this.host.platform === 'win32') throw new Error('vm: ACDEV_VM_TRANSPORT=unix: not on Windows, where Node.js cannot open a Unix socket; tcp')
-      return given as Link['kind']
-    }
-    return defaultLink(this.host.platform)
+    const given = this.settings.transport
+    if (given === undefined) return defaultLink(this.host.platform)
+    if (given === 'unix' && this.host.platform === 'win32') throw new Error('vm: --transport unix: not on Windows, where Node.js cannot open a Unix socket; tcp')
+    return given
   }
 
   async newLink(): Promise<Link> {
@@ -306,11 +342,11 @@ export class Machine {
   }
 
   async fetch(say: (line: string) => void, from: FetchFrom = 'newest'): Promise<string> {
-    const dist = (this.env['ACDEV_VM_DIST'] || Machine.DIST).replace(/\/+$/, '')
+    const dist = (this.settings.dist ?? Machine.DIST).replace(/\/+$/, '')
     mkdirSync(this.images, { recursive: true })
     const name = await newestImage(this, Machine.latestName(this.guest), dist, from, say)
     const file = join(this.images, name)
-    const work = () => new Machine({ ...this.env, ACDEV_VM_DIR: join(this.images, `.install-${name}`) }, this.host)
+    const work = () => new Machine({ dir: join(this.images, `.install-${name}`), arch: this.guest }, this.env, this.host)
     if (existsSync(file)) say(`${name} is already here`)
     else await getImage({ machine: this, work, kvm: Machine.kvm() }, dist, name, file, say)
     writeFileSync(join(this.images, this.#latestFile()), `${name}\n`)
@@ -389,7 +425,7 @@ export class Machine {
       ? ['-virtfs', `local,path=${options.share},mount_tag=${Machine.MOUNT_TAG},security_model=none,id=share0`] : []
     return [
       '-name', 'acdev', '-machine', devices.machine, ...accelArgs(accel, this.guest, venus),
-      '-smp', this.env['ACDEV_VM_CPUS'] || '4', '-m', this.env['ACDEV_VM_MEMORY'] || '8G',
+      '-smp', String(this.settings.cpus ?? Machine.CPUS), '-m', this.settings.memory ?? Machine.MEMORY,
       '-drive', `if=pflash,format=raw,readonly=on,file=${code}`,
       '-drive', `if=pflash,format=raw,file=${join(this.dir, 'vars.fd')}`,
       '-drive', `file=${join(this.dir, 'disk.qcow2')},format=qcow2,if=none,id=hd0`,
@@ -509,6 +545,7 @@ export class Machine {
     const image = realpathSync(options.image ?? this.image() ?? join(this.images, 'latest.qcow2'))
     mkdirSync(this.run, { recursive: true })
     mkdirSync(this.logs, { recursive: true })
+    writeFileSync(this.#archFile, `${this.guest}\n`)
     if (this.overlay(image, options.fresh ?? false, qemu.img)) say(`new overlay disk on ${image}`)
     const vars = join(this.dir, 'vars.fd')
     if (!existsSync(vars)) copyFileSync(this.firmware()[1], vars)

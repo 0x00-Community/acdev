@@ -191,7 +191,7 @@
   `-actual` / `-expected` / `-diff` 也在这). `--trace` 每个测试都留 `trace.html`; `-u` / `--update-screenshots` 重写基线. `TestRunner` 每个文件一个
   `bun test` 子进程, 设置不走环境变量: 每个文件写一个 `settings-<n>.mjs`, 经 `bun test --preload` 加载 (追加在工程 bunfig 的 preload 之后), 它把 `{settings, marks, pattern}` 放进 `globalThis[Symbol.for('acde.test')]`, 测试进程里 `E2e.given()` / `E2e.read()` 读它 (`settings.ts`; bun test 不把自定义参数交给测试文件, 实测 bun 1.4.4); 手动 `bun test` 没有它时用工程默认值; 默认 headless、每个测试 60 s. 结果按次存档 (`archive.ts`): 每次运行在 `.acde/test-results` 下建 `<UTC 时间>-run` (`Evidence.folder`, 不覆盖), 这就是 `<results>`; 建之前删掉不是这种名字的旧布局和更早的运行, 连同这次只留最近 `KEEP_RUNS` (20) 次 (按名字即按时间, 从旧到新删); 一次运行什么都没留下 (全部通过) 时把它的目录删掉, 不占名额.
   **`--vm`**: 用例跑在 `acde vm` 客户机里登录着的会话里, 不起 `acde dev`. 开跑前经 acdevd 以 root 跑一段脚本 (`src/vm/guest.ts`):
-  从 logind 取 seat0 活动会话的用户和 HOME, 用 `chpasswd` 把密码设成 `ACDEV_VM_PASSWORD` (默认 `dopame-dev`, 给锁屏页的用例),
+  从 logind 取 seat0 活动会话的用户和 HOME, 用 `chpasswd` 把密码设成 `acde test --password` (默认 `dopame-dev`, 给锁屏页的用例),
   `faillock --user <用户> --reset`; 没有活动会话时报错. 一次只跑一个文件, 所有用例接同一个会话 (`Acde.attach({session: 'vm'})`),
   `home` 是那个用户的 HOME (设置里的 `guestHome` 传给测试进程), acde 不替用例清它; 用例开头自己清状态. 不能和 `--desktop`、`--headed` 同用.
   测的是客户机里已经装好的东西, 宿主上不需要 acde 工程: 测试文件 (或目录) 不在任何 acde 工程里时, 工程按它自己所在的目录 (给的是目录时就是

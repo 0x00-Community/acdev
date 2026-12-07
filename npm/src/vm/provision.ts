@@ -1,7 +1,7 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { GUEST_PASSWORD, GUEST_PASSWORD_ENV } from './guest.ts'
+import { guestPassword } from './guest.ts'
 import { GUEST_HARDWARE, HW_DIR, hardwareFiles, type GuestHardware } from './guesthw.ts'
 import { GUEST_BINARY, SUDO_SCRIPT, TOOLS_SCRIPT, agentCommand, stageTools, type ToolBinaries, type ToolsBuild } from './guesttools/index.ts'
 import { KERNEL_SCRIPT, PKGS_SCRIPT, stageKernel, stagePkgs } from './kernelpkgs.ts'
@@ -300,8 +300,8 @@ export function stageProvision(
   }
 }
 
-export function provisionOptions(flags: ReadonlyMap<string, string>, env: NodeJS.ProcessEnv = process.env): ProvisionOptions {
-  return { user: flags.get('user') ?? 'tester', password: env[GUEST_PASSWORD_ENV] || GUEST_PASSWORD, restart: !flags.has('no-restart') }
+export function provisionOptions(flags: ReadonlyMap<string, string>): ProvisionOptions {
+  return { user: flags.get('user') ?? 'tester', password: guestPassword(flags.get('password')), restart: !flags.has('no-restart') }
 }
 
 export function provisionSources(flags: ReadonlyMap<string, string>): ProvisionSources {

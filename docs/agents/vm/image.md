@@ -9,7 +9,7 @@
 `logs/` (`serial.log` 串口、`qemu.log` QEMU 自己的输出、`qemu.cmd` 实际的命令行). 一个目录一台客户机, `start` 前看 `qemu.pid`,
 已有在跑的就报错. 同一目录同时只能有一台客户机, 起之前先 `acde vm status`.
 
-`fetch` 取最新发布的系统 (`Machine.DIST` = `https://dl.0x00.community/agentcomputer/dopameos`, `ACDEV_VM_DIST` 可换; 1.x 的镜像只放这个前缀, 和 2.0 线发布的镜像分开, 互不覆盖):
+`fetch` 取最新发布的系统 (`Machine.DIST` = `https://dl.0x00.community/agentcomputer/dopameos`, `fetch --dist URL` 可换; 1.x 的镜像只放这个前缀, 和 2.0 线发布的镜像分开, 互不覆盖):
 磁盘镜像是 `latest-qcow2` 指的那个 (约 1.7 GB), 下载站上没有或比 ISO 旧时从 ISO 装出来 (见下「从 ISO 装出镜像」). 边下边算 SHA-256, 和 `.sha256` 对不上就删掉报错. 镜像是 acinstall 整盘装好的系统 (UEFI、systemd-boot、
 根在 acfs、内核 `linux-ackernel`), 装了 qemu-guest-agent, 启动后 tty1 是系统总管的控制台, greetd 在 tty2 起 acdes 的登录页. 用户 `dopame` 的密码是
 os CI 的 secret, 用不着: 所有操作经 guest agent 以 root 跑.
@@ -47,7 +47,7 @@ acde vm provision \
 acdes (合成器 acompositor 在 acdes 里) 按 acdes 仓自己的 `packaging/arch/PKGBUILD` 的 `package()` 装到根; 因为不走 pacman, 先用 `pacman -T` 查出 PKGBUILD 的
 `depends` 里还没满足的 (认 provides 和版本, 如 `vulkan-driver`), 只装这些, 装不上只提示 (二进制在 `/usr/lib/acdes`, `/usr/bin/acdes` 包装脚本、
 `/etc/pam.d/acdes`、登录页和锁屏页、tmpfiles 等, 与正式包同一份布局), `package()` 照 makepkg 的做法装进一个空的暂存目录 (`pkgdir`, `/var/tmp/acdev-acdes.*`), 再用 tar 铺到 `/` 上 (`--no-overwrite-dir`: 已有目录的属性不动, 已有的文件和链接换掉): 客户机里已经装着 acdes 包时 PKGBUILD 的 `ln -s` 也不会因为链接已在而失败 (含 `/usr/bin/acdert`), `package()` 或铺开失败时退出 3; 绕开 pacman 所以手动跑一次 `systemd-sysusers` (包里的 sysusers.d 把 greeter 加进 input、video 组, 建系统总管的 `acdes-agent` 用户)、对包装进来的每个 `/usr/lib/tmpfiles.d/acde*.conf` 跑 `systemd-tmpfiles --create` (如系统总管的 `/var/lib/acdes/system-agent`、`/run/acdes-system-agent`, 在启动它之前) 和 `glib-compile-schemas`; `daemon-reload` 之后把这次 `package()` 摆出的每个 `.socket` (如登录页的 `acdes-greeter-look.socket`, 包里用 `sockets.target.wants` 链接默认开) 都 `enable` 并 `restart`, 再查它在监听, 不在就记警告 (退出码 4): 链接只在开机时生效, 不重启它第二次 provision 后要等重启客户机才监听; 所以同一台客户机可以反复 provision, 每次都从空目录装起, 和正式 makepkg 一致; `--harness` 给的 `dopame-harness` 装到 `/usr/lib/dopame/dopame-harness`. Dopame 不由 provision 摆放 (只摆一部分会漏掉壁纸包、光标、声音、图标主题、pi 和登录项): dopame 用它自己完整的 `package()` 出包, 经下面的 `--pkgs` 装进客户机. `--dopame` 参数还认, 但一给就报错退出 (退出码 1, 在碰客户机之前), 提示改用 `acde vm provision --pkgs DIR`, 不会悄悄失效. 建用户 `tester`
-(`--user` 可换; 有 wheel、video、input、audio、render、seat 组时加进去), 密码 `ACDEV_VM_PASSWORD` (默认 `dopame-dev`), 重置 faillock, 建 XDG 用户目录 (固定用英文名 `Desktop`、`Documents`、`Videos` 等, 不随客户机语言变成中文名, 免得测试脚本依赖的目录名对不上);
+(`--user` 可换; 有 wheel、video、input、audio、render、seat 组时加进去), 密码 `--password` (默认 `dopame-dev`), 重置 faillock, 建 XDG 用户目录 (固定用英文名 `Desktop`、`Documents`、`Videos` 等, 不随客户机语言变成中文名, 免得测试脚本依赖的目录名对不上);
 装好 acdev-guest-tools (见 [guest-tools.md](guest-tools.md)「客户机工具包 acdev-guest-tools」) 后, 用包里的 `/usr/lib/acdev/acdev-dev-sudo <用户>` 给这个用户写 `/etc/sudoers.d/acdev-dev` (root:root, 0440, `DEV_SUDOERS`, `src/vm/guesttools/index.ts`): dopame 的客户机检查要临时替换桌面后台服务单元 (`acdes-session-agent@<UID>.service`) 的环境,
 所以只放行五条命令, `<UID>` 是这个用户的实际 UID, 不给别的 root 权限: `install -D -m 644 * <目录>/zz-dopame-check.conf`、`rm -f` 这个文件、`rmdir --ignore-fail-on-non-empty <目录>`
 (目录是 `/run/systemd/system/acdes-session-agent@<UID>.service.d`)、`systemctl daemon-reload`、`systemctl restart acdes-session-agent@<UID>.service`, 都是 NOPASSWD

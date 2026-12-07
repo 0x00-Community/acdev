@@ -8,7 +8,7 @@ Synced with docs/agents on 2026-12-07
 
 - `qemu-system-x86_64`, `qemu-img` and UEFI firmware. acde looks in `ACDEV_QEMU_DIR`, then PATH, then the usual places per platform: on Linux only PATH (Debian/Ubuntu `qemu-system-x86 qemu-utils`; Arch `qemu-full`, or `qemu-base` plus the virtio display packages), with OVMF or QEMU's own firmware; on Windows the QEMU installer's folder or MSYS2, and it must be built with GnuTLS (acde checks), because there QEMU's control and guest-agent ports are loopback TCP that only acde's per-VM certificate can open; on macOS Homebrew or MacPorts.
 - For acceleration: on Linux read/write access to `/dev/kvm`. If WHPX or HVF fails to start, acde says why and falls back to emulation.
-- Intel Macs run the same x86_64 image with HVF. Apple silicon runs it emulated (TCG), which is much slower; an aarch64 image (`ACDEV_VM_ARCH=aarch64`, not published yet, pass one with `--image`) runs with HVF. A guest of the other architecture than the host is always emulated.
+- Intel Macs run the same x86_64 image with HVF. Apple silicon runs it emulated (TCG), which is much slower; an aarch64 image (`acde vm start --arch aarch64`, not published yet, pass one with `--image`) runs with HVF. A guest of the other architecture than the host is always emulated. The VM folder remembers the architecture of its last start, so later commands, and a `start` without `--arch`, stay with that guest; `acde vm status` shows it.
 - acdev-vm, the VM emulator: its host build (`--acdev-vm PATH`, or the `@dopame/acdev-vm` package, which also brings the guest builds) and its guest build for the guest's architecture (`--guest PATH`, or `@dopame/acdev-vm-guest`), of the same version. In the guest it runs as acdevd (the device daemon) and the guest agent. From an acdev checkout, build both in `crates/acdev-vm` (the guest build with `--target x86_64-unknown-linux-musl` or `aarch64-unknown-linux-musl`). On the host acdevtool too, on Windows and for `--viewer` / `acde vm view` (`ACDEVTOOL`).
 
 ## Getting the system
@@ -31,7 +31,7 @@ acde vm stop
 
 - `start` boots the image under an **overlay disk**: the image itself never changes, and everything done in the guest lives in the overlay. `--fresh` throws the overlay and UEFI variables away to start clean (then run `acde vm provision` again, see [Debugging inside the guest](guest-sessions.md)).
 - It waits until the guest's agent and acdev's device daemon answer (`--wait`, default 300 s), printing a line every 15 seconds with how long it has waited and why the last attempt failed. If QEMU dies meanwhile it says so at once and points at `qemu.log` and `serial.log`. Ctrl+C stops only the waiting; the guest keeps running (`acde vm wait` waits again).
-- CPUs and memory: `ACDEV_VM_CPUS` (4) and `ACDEV_VM_MEMORY` (8G).
+- CPUs and memory: `--cpus N` (default 4) and `--memory SIZE` (default `8G`).
 - `stop` asks the guest to power off (bypassing the desktop's "what should the power button do" question), and if that does not finish in 30 seconds it saves diagnostics (`systemctl list-jobs`, the end of the journal) to a log and tries the next way: the guest agent, the ACPI power button, and last a signal to QEMU. It says which way it took.
 
 ## Windows and displays

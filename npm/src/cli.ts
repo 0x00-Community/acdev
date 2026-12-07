@@ -92,7 +92,8 @@ class Cli {
       flags: [
         'image', 'share', 'wait', 'grep', 'lines', 'bin', 'run', 'profile', 'outputs', 'output',
         'acdes', 'acdes-bin', 'acdes-bins', 'system-agent-bin', 'manager-node', 'proxy-bin', 'libacde', 'dopame', 'harness', 'user',
-        'audio', 'size', 'vga', 'resolution', '3d', 'btvirt', 'kernel-pkgs', 'pkgs', 'guest',
+        'audio', 'size', 'vga', 'resolution', '3d', 'btvirt', 'kernel-pkgs', 'pkgs', 'guest', 'arch', 'cpus', 'memory', 'transport',
+        'dist', 'password',
       ],
       switches: [
         'fresh', 'from-iso', 'qcow2', 'headless', 'vnc', 'viewer', 'sdl', 'gtk', 'detach', 'force', 'follow', 'no-restart',
@@ -101,7 +102,10 @@ class Cli {
     },
     test: {
       args: [0, Infinity],
-      flags: ['desktop', 'test-name-pattern', 'timeout', 'workers', 'retries', 'video', ...Settings.flags(Settings.BUILD), ...Settings.flags(Settings.TEST)],
+      flags: [
+        'desktop', 'test-name-pattern', 'timeout', 'workers', 'retries', 'video', 'password', ...Settings.flags(Settings.BUILD),
+        ...Settings.flags(Settings.TEST),
+      ],
       switches: [
         'headed', 'bail', 'trace', 'update-screenshots', 'video', 'vm', 'last-failed', ...Settings.switches(Settings.BUILD),
         ...Settings.switches(Settings.TEST),
@@ -259,6 +263,8 @@ class Cli {
       const video = flags.has('video') ? flags.get('video') || 'failed' : undefined
       if (video !== undefined && video !== 'on' && video !== 'failed' && video !== 'off')
         throw Output.option('test', 'video', video, 'failed (the default: only for failing tests), on or off')
+      if (flags.has('password') && !flags.has('vm'))
+        throw new Error('test: --password is the guest test user\'s, for --vm; leave it out (acde test --help)')
       if (flags.has('vm') && flags.has('acdev-win'))
         throw new Error('test: --acdev-win is for window emulation, and --vm runs the tests in the VM; leave one out (acde test --help)')
       const settings = [...Settings.argv(command, Settings.BUILD, { flags, lists }), ...Settings.argv(command, Settings.TEST, { flags, lists })]
@@ -273,6 +279,7 @@ class Cli {
         ...(flags.has('desktop') && { desktop: flags.get('desktop')! }),
         ...(flags.has('headed') && { headed: true }),
         ...(flags.has('vm') && { vm: true }),
+        ...(flags.has('password') && { password: flags.get('password')! }),
         ...(flags.has('bail') && { bail: true }),
         ...(flags.has('last-failed') && { lastFailed: true }),
         ...(flags.has('trace') && { trace: true }),

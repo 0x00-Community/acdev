@@ -51,7 +51,7 @@ describe('acde vm start: 3D (virgl) by default', () => {
     off({ displays: () => ['sdl'] }, 'this QEMU has no GTK display (qemu-system -display help), which 3D on Windows needs (gtk,gl=on)')
     off({ devices: () => ['virtio-vga'] }, 'this QEMU has no virtio-vga-gl device (qemu-system -device help)')
     off({ display: 'vnc' }, '--vnc has no GL display')
-    const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, { platform: 'win32', arch: 'x64' })
+    const machine = new Machine({ dir: tmp() }, { OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, { platform: 'win32', arch: 'x64' })
     const tls = { kind: 'tls', port: 4100, dir: 'C:\\vm\\run\\tls' } as const
     const endpoints = { qmp: tls, qga: { ...tls, port: 4101 }, keeper: { kind: 'unix', path: 'C:\\t\\keeper.sock' } } as const
     const link = { kind: 'tcp', port: 4321 } as const
@@ -60,7 +60,7 @@ describe('acde vm start: 3D (virgl) by default', () => {
   })
 
   test('the QEMU arguments: a GL window, egl-headless without one, the plain GPU without GL', () => {
-    const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, { platform: 'linux', arch: 'x64' })
+    const machine = new Machine({ dir: tmp() }, { OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, { platform: 'linux', arch: 'x64' })
     expect(machine.args({ display: 'sdl', gl: true }, 'kvm').join(' ')).toContain('-device virtio-vga-gl,id=gpu0 -display sdl,gl=on')
     expect(machine.args({ display: 'none', gl: true }, 'kvm').join(' ')).toContain('-device virtio-vga-gl,id=gpu0 -display egl-headless')
     expect(machine.args({ display: 'none', gl: false }, 'kvm').join(' ')).toContain('-device virtio-vga,id=gpu0 -display none')

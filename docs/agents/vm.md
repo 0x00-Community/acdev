@@ -29,7 +29,7 @@ acde vm view                                   # 关掉之后再开一个 acdevt
 acde vm keep                                   # 再开看守进程 (start 已开; 被杀或关掉之后); acde vm keep --close 关掉 (WHPX 下拒绝)
 acde vm start --outputs 2                      # 两个显示输出 (多屏验收), QEMU 窗口里每个输出一个标签页
 acde vm screenshot second.png --output 1       # 取第二个输出
-acde vm status                                 # 目录、镜像、KVM、客户机在跑 / 重启中 / 没在跑、是否就绪、看守进程和 viewer 开没开、3D 走哪条路和原因
+acde vm status                                 # 目录、镜像、架构 (和它从哪来)、KVM、客户机在跑 / 重启中 / 没在跑、是否就绪、看守进程和 viewer 开没开、3D 走哪条路和原因
 acde vm run -- 'uname -a; systemctl is-active greetd'   # 退出码就是客户机里命令的退出码
 acde vm shell                                  # 交互终端 (root 的登录 shell); acde vm shell -- htop 只开一个程序
 acde vm logs 1234 --follow --grep error         # 跟着看 run --detach 那个进程组的输出, 只留含 error 的行
@@ -38,12 +38,12 @@ acde vm pull /tmp/shots ./shots               # 从客户机拉回文件或目�
 acde vm mount                                  # 把 --share 的目录经 9p 挂到客户机 /mnt/acdev
 acde vm screenshot shot.png                    # QMP screendump, 无窗口也行; 带 3D (窗口里默认) 时截不出, 用 acde screen --session vm -o shot.png 或 --3d auto (默认) 的 --headless
 acde vm console                                # 客户机内核日志从下次启动起进串口
-acde vm login                                  # 在登录页登录 tester (密码 ACDEV_VM_PASSWORD, 缺省 dopame-dev); acde vm login qa 换用户
+acde vm login                                  # 在登录页登录 tester (密码 --password, 缺省 dopame-dev); acde vm login qa 换用户
 acde vm smoke                                  # 冒烟: 登录页回答 → 登录 → 桌面就绪 → 每个页面都回答, 失败留证
 acde vm stop                                   # 让客户机自己关机 (acdevd → guest agent → ACPI), 都不行才杀掉 QEMU
 ```
 
-- `login [USER]` (`src/vm/guest.ts` `loginGuest`): 不按键登录. 密码 (`ACDEV_VM_PASSWORD`, 缺省 `dopame-dev`) 经 acdevd 推成 `/run/acdev-login-<随机>`
+- `login [USER]` (`src/vm/guest.ts` `loginGuest`): 不按键登录. 密码 (`--password`, 缺省 `dopame-dev`) 经 acdevd 推成 `/run/acdev-login-<随机>`
   (0600, 不上命令行), 以 root 跑 `faillock --user USER --reset` 和 `acdes greeter login USER < 文件`, 再删文件. acdes 那条命令只在 `acde vm` 起的客户机里可用,
   交给正等着的登录页 (失败时再跑一次 `faillock --user USER --reset`, 不让自动登录的失败把账户锁住; greetd 的 PAM 一次错密码可能记不止一条), 最多等 30 s 到 logind 里有这个用户的会话 (acdes `docs/agents/packaging.md`「开发登录」). 退出码: 0 已登录 (本来就登录着也是 0), 1 密码错或没等到会话,
   2 用法错或不是开发客户机 (旧 acdes 没有这条命令也落在 2 或 127), 3 没有正等着的登录页; acde 把它们换成一句说明. `acde test --vm` 开头先登录一次: 1 照旧报错,
@@ -76,7 +76,7 @@ acde vm stop                                   # 让客户机自己关机 (acdev
 - 设备: q35、virtio-blk 系统盘、`virtio-vga` (客户机用 CPU 软件渲染, 不用 Mesa; 以后由 detour 做虚拟显卡转发.
   默认是带 GL 的 `virtio-vga-gl` 即 virgl, 宿主能开时再加 venus (客户机里的 Vulkan), 见 [vm/host.md](vm/host.md) 里转发方式、3D 和 venus 三条; `--3d off` 换回 `virtio-vga`)、`virtio-keyboard-pci`、`virtio-tablet-pci`
   (绝对坐标, 指针跟着宿主鼠标)、virtio-net (用户态网络)、guest agent 的 virtio-serial 通道、`-virtfs` (有 `--share` 时).
-  CPU 和内存用 `ACDEV_VM_CPUS` (4)、`ACDEV_VM_MEMORY` (8G). QEMU 经 `setsid` 起在后台, 不随 `acde` 退出.
+  CPU 和内存是 `start --cpus` (缺省 4)、`--memory` (缺省 8G). QEMU 经 `setsid` 起在后台, 不随 `acde` 退出.
 - guest agent 的套接字一次只接一个客户端: `GuestAgent.open` 先发 `guest-sync` 跳过前一个客户端留下的输出, 等不到就关掉连接, 不然后来的都连不上.
 - `start` 等 guest agent 时 (`--wait` 秒, 默认 300; `Machine.ready` → `GuestAgent.ping`):
   先说一句在等什么 (哪个套接字、多久、每 15 s 一行), 之后每 15 s (`WAIT_EVERY`) 打一行: 已经等了多久、超时多少、上一次连接为什么不行、串口日志在哪.
@@ -128,7 +128,7 @@ acde vm stop                                   # 让客户机自己关机 (acdev
 - 调试通道: `start` 按平台选传输, 记在 `run/link.json`, 之后的命令照它连. Linux 用 vsock (`vhost-vsock-pci`);
   Windows、macOS 的 QEMU 没有 vsock, 改用用户态网络的端口转发 (`hostfwd=tcp:…`), 把 `127.0.0.1` 上一个空闲端口转到客户机 acdevd 的
   TCP 端口 5252, 靠握手密钥挡住本机别的进程 (macOS 和 Windows 一样默认走 TCP). 转发时不加 vsock 设备.
-  `ACDEV_VM_TRANSPORT=vsock|unix|tcp` 强制选一种 (Linux 上用来验证转发). 每次 `start` 生成一个密钥写到
+  `start --transport vsock|unix|tcp` 强制选一种 (Linux 上用来验证转发). 每次 `start` 生成一个密钥写到
   `run/key` (只有自己能读), 经 `-fw_cfg name=opt/acdev/key,file=run/key` 交给客户机; 每条连接先发它 (见 `docs/agents/devd.md`「传输与密钥」).
 - `unix` 只在显式设了时用: 转到 `run/devd.sock` (`hostfwd=unix:…`, 文件权限另挡一层), 条件是
   - QEMU 带这个功能: 2025-08 写成、2025-10-05 合入主线 (QEMU 提交 6d10e021318b, "Add a feature for mapping a host unix socket to a
@@ -200,7 +200,7 @@ acde vm stop                                   # 让客户机自己关机 (acdev
 设了 `ACDEV_VM_TEST_IMAGE` (一个 qcow2), 有 QEMU 和 `/dev/kvm`, 且检出里编好了 acdev-vm 的宿主构建 (`crates/acdev-vm/target/release/acdev-vm`) 和
 x86_64 客户机构建 (`crates/acdev-vm/target/x86_64-unknown-linux-musl/release/acdev-vm`, 见 `docs/agents/acdev-vm.md`「构建」) 时, 再在临时目录里起一台真实客户机 (`start --headless` 等到 acdevd
 应答、`run` 的输出与退出码、`push`、`--detach` 加 `kill` 和日志、`status`、错的密钥被拒、`screenshot`、`stop`), 约 20 s.
-设 `ACDEV_VM_TRANSPORT=tcp` 再跑一遍就是端口转发 (`unix` 要满足上面的条件, QEMU 8.2.2 不行). 守护进程自己的进程内测试在
+加 `start --transport tcp` 再跑一遍就是端口转发 (`unix` 要满足上面的条件, QEMU 8.2.2 不行). 守护进程自己的进程内测试在
 `crates/acdev-vm` (`cargo test`, Linux 上).
 
 ## 验证过的 (Ubuntu 24.04 的 WSL2, QEMU 8.2.2, OVMF 4M)

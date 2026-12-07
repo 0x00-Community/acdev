@@ -5,14 +5,8 @@
 | Variable | Effect |
 | --- | --- |
 | `ACDEV_VM_DIR` | Where `acde vm` keeps the guest: images, the overlay disk, sockets, logs; default `~/.local/share/acdev/vm` |
-| `ACDEV_VM_TRANSPORT` | How `acde vm start` reaches acdevd in the guest: `vsock` (default on Linux), `tcp` (a forwarded port on 127.0.0.1, default on macOS and Windows) or `unix` (a forwarded Unix socket in the VM directory; only when set, and it needs a QEMU with `hostfwd=unix` support (merged upstream in October 2025; the first release with it is probably 10.2, not verified), libslirp 4.7.0 or newer, no Windows host, and no `-` in the socket path unless QEMU also has the June 2026 fix that splits the rule at the last dash; QEMU 8.2.2 says `Bad protocol name`) |
 | `ACDEV_QEMU_DIR` | The directory with `qemu-system-x86_64` and `qemu-img` for `acde vm` (searched before `PATH`; on Windows the registry and `%ProgramFiles%\qemu` come after `PATH`, on macOS Homebrew and MacPorts) |
 | `ACDEVTOOL` | The `acdevtool` binary `acde vm` runs: `acdevtool view` for `acde vm start --viewer` and `acde vm view` (default: built from the acdev checkout's `crates/acdevtool`; an acde installed from npm has none, so set this) |
-| `ACDEV_VM_ARCH` | The guest architecture for `acde vm`: `x86_64` or `aarch64` (default: `aarch64` on arm64 hosts such as Apple silicon, else `x86_64`) |
-| `ACDEV_VM_CPUS` | How many CPUs `acde vm start` gives the guest; default 4 |
-| `ACDEV_VM_MEMORY` | How much memory `acde vm start` gives the guest, in QEMU's form (`8G`, `4096M`); default `8G` |
-| `ACDEV_VM_DIST` | Where `acde vm fetch` downloads the guest disk images from; default `https://dl.0x00.community/agentcomputer/dopameos` |
-| `ACDEV_VM_PASSWORD` | The password `acde vm provision` and `acde test --vm` set for the guest's test user; default `dopame-dev` |
 | `CI` | When set, `toHaveScreenshot` does not write new baselines; a missing baseline fails right away |
 | `NO_COLOR` | Set and not empty: no color in acde's output |
 | `FORCE_COLOR` | Set and not `0` or `false`: color even when the output is not a terminal |
@@ -42,6 +36,11 @@ acde reads none of these any more; each is an argument now. When one is still se
 | `ACDEV_ELECTRON_LOAD_ADDONS=1` | `--load-addons` on the commands that build |
 | `ACDE_GPU_ALLOW_CPU=1` | Nothing: acdev-win draws on a software adapter (lavapipe, WARP) by itself when the machine has no GPU |
 | `ACDEV_DEVD`, `ACDEV_AGENT` | `acde vm start --guest PATH`, `acde vm provision --guest PATH`: one acdev-vm guest build is both, of the host acdev-vm's version |
+| `ACDEV_VM_ARCH` | `acde vm start --arch x86_64\|aarch64` (and `acde vm fetch --arch`); the VM folder keeps the arch of its last start |
+| `ACDEV_VM_CPUS`, `ACDEV_VM_MEMORY` | `acde vm start --cpus N`, `acde vm start --memory SIZE` |
+| `ACDEV_VM_TRANSPORT` | `acde vm start --transport vsock\|unix\|tcp` |
+| `ACDEV_VM_DIST` | `acde vm fetch --dist URL` |
+| `ACDEV_VM_PASSWORD` | `--password PASSWORD` on `acde vm provision`, `acde vm login`, `acde vm smoke` and `acde test --vm` |
 
 ## App backends
 
