@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "registry": "https://registry.npmmirror.com",
+  "registry": "https://registry.npmjs.org",
   "specifiers": {
     "@acde/api": "file:.acde-pm/libacde/acde-api"
   },
