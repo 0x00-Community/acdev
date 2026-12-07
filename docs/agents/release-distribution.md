@@ -4,7 +4,7 @@
 
 发布由 GitHub Actions 的 `.github/workflows/release.yaml` 做 (#14, 见下「发布工作流」). 下面记的是打包脚本 (`npm/scripts/dist.ts`、
 `scripts/release/pack.sh`)、上传脚本 (`scripts/release/publish.sh`)、安装器 (`scripts/release/install.sh`、`scripts/release/install.ps1`)、
-发布检查 (`scripts/release/release-guard.ts`)、npm 包 (`scripts/release/npm-*.ts`, 见下「npm 包」; 含旧包的弃用) 和安装后的目录布局.
+发布检查 (`scripts/release/release-guard.ts`)、npm 包 (`scripts/release/npm-*.ts`, 见下「npm 包」; 含旧包的弃用) 和命令行归档的目录布局.
 
 ## npm 包 (#23, #17 第 2 节「Packaging」)
 
@@ -69,7 +69,6 @@ acde 找二进制 (`acde-binaries.md`) 和发版用的是同一份, 两边不会
 - 测试 `test/release/npm-deprecate.test.ts`: 假注册表和假 npm, 查十个包和消息、范围 (`@dopame/acde` 的 1.3.0 不动)、读回、重跑不再调 npm、新包没发时拒绝、dry run.
   对真注册表只跑过 `--dry-run` (2026-12-07: 十个包都在, 新包都还没发), 没有真的标过.
 
-
 ## 发布工作流 (`.github/workflows/release.yaml`)
 
 - **触发**: 推送标签 `vX.Y.Z` 或手动选择已有标签. 手动勾选 `verify_only` 会构建并检查当前 `main` 的发布归档, 跳过 R2 上传.
@@ -81,7 +80,8 @@ acde 找二进制 (`acde-binaries.md`) 和发版用的是同一份, 两边不会
 - **私有依赖**: runner 自己的 SSH 配置用于检出 Blitz 子模块和 Cargo 的 acde-scene git 依赖.
 - **publish** (五个都成功才跑): 检出发布的那个提交 (dist.ts、release-guard.ts 用它的), 另检出工作流所在提交的 `scripts/release/`
   (pack.sh、publish.sh 用这一份, 手动重发旧标签时它比那个提交新); `pack.sh` 把各平台程序打成归档, `dist.ts --runtime` 放进版本目录并写
-  `SHA256SUMS`、`latest`、`latest.json`; 从归档起 CLI (`--help`、`acdev check`), `release-guard.ts` 查五个平台; 最后 `publish.sh` 上传.
+  `SHA256SUMS`、`latest`、`latest.json`; 从命令行归档起 `bin/acdev` (`--help` 里找 `Usage: acdev <command>`、在一个小工程里 `check`), `release-guard.ts` 查五个平台; 最后 `publish.sh` 上传.
+  npm 包的组装、检查、发布 (上面「npm 包」) 还没接进这个工作流.
   只有上传那一步拿 R2 的密钥 (secrets `R2_ACCOUNT_ID`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`, 变量 `R2_BUCKET`). 同一时间只跑一个发布 (`concurrency: release`).
 - **`scripts/release/pack.sh VERSION BUILT OUT`**: `BUILT` 里每个 `<triple>/` 的 `acdev-win[.exe]`、`acdevtool[.exe]` 各打一个 `acdevrt-<triple>`、
   `acdevtools-<triple>` (格式按 triple, 见下「压缩格式」), `BUILT/vm/` 的四个客户机程序打成 `acdev-guest-<版本>.tar.gz`; ustar、属主 0、
@@ -94,56 +94,49 @@ acde 找二进制 (`acde-binaries.md`) 和发版用的是同一份, 两边不会
   单个 PUT 传整个文件: R2 的 S3 单次上传上限是 5 GiB 少 5 MiB (Cloudflare R2 文档「Limits」), 运行时最大的约 180 MB; wrangler 的 300 MiB 上限与此无关.
   版本目录的文件 `Cache-Control: public, max-age=3600` (还没当过 latest 时可能被替换), 根上的文件 `public, max-age=0, must-revalidate`.
 
-一次发布、一个版本号, 把五个平台的 `acdevrt-<triple>` (运行时)、`acdevtools-<triple>` (宿主小工具 `acdevtool`)、客户机程序
-`acdev-guest-<版本>.tar.gz` (两个架构的 acdevd 和客户机代理)、SDK `acde-api-<版本>.tar.gz`、`acdev` 命令行和安装器一起放进
+一次发布、一个版本号, 把五个平台的 `acdevrt-<triple>` (acdev-win)、`acdevtools-<triple>` (宿主小工具 `acdevtool`)、客户机程序
+`acdev-guest-<版本>.tar.gz` (两个架构的 acdevd 和客户机代理)、SDK `acde-api-<版本>.tar.gz`、命令行归档 `acdev-<版本>.tar.gz` 和安装器一起放进
 `dl.0x00.community/agentcomputer/acdev/<版本>/`. 版本号是提交在仓库里的那个: `Cargo.toml` 的 `[workspace.package]` (crates/hostwin 跟着走) 和
 `npm/package.json`, 两处必须一样. libacde 和它的 `acde-scene` 等小包保留自己的版本号 (blitz 要的是 `acde-scene` 0.1).
-发一版先单独提交新版本号 (`chore(release): <版本>`: 两处版本号). `acdev --version` 打印的是这个版本号 (`acde::program_version`).
-SDK 随 acdev 一起发, 版本号也是 acdev 的: `dist.ts --sdk <版本>` 把它写进两份 SDK 拷贝 (命令行包里的 `lib/acde-api` 和
-`acde-api-<版本>.tar.gz`) 的 `package.json`, 源码里的 `vendor/libacde-next/acde-api` 不动; 工程里的 SDK 拷贝和 acdev 带的版本号不同时
-`acdev check` 提示更新, 靠的就是它每版都变. 页面资源和启动器已嵌进 acdev 二进制, 没有单独的 `acde-host` 包和 `libexec/app`.
+发一版先单独提交新版本号 (`chore(release): <版本>`: 两处版本号). `acde --version` 和 `acdev-win --version` (`acde::program_version`) 打印的都是这个版本号.
+SDK 随同一次发布, 版本号也是这一个: `dist.ts --sdk <版本>` 把它写进两份 SDK 拷贝 (命令行包里的 `lib/acde-api` 和
+`acde-api-<版本>.tar.gz`) 的 `package.json`, 源码里的 `vendor/libacde-next/acde-api` 不动; 工程里的 SDK 拷贝和 acde 带的版本号不同时
+`acde check` 提示更新, 靠的就是它每版都变. 页面资源和启动器已嵌进 acdev-win 二进制, 没有单独的 `acde-host` 包和 `libexec/app`.
 TLS 的加密底层是 ring, 不是 aws-lc: aws-lc-sys 在 Windows x86_64 上要 NASM, 每个平台都多编一个大 C 库; ring 的 Windows 汇编是预生成好的.
 
 ## 分发 (仓库根 `scripts/release/install.sh`, `scripts/release/install.ps1`, `npm/scripts/dist.ts`)
 
-两种装法: 安装器 (下面说的这一种) 把 acdev 和同一次发布的调试运行时 acdev runtime 一起装, 不经 npm, 不要 root, 不带也不下载 bun / Node. 下载地址 `ACDEV_DIST`
-(默认 `Pkgs.ACDEV`), 两个脚本开头各一处, 末尾的 `/` 去掉. 地址只有一处: `src/pkgs.ts` 的 `Pkgs.BASE`
-(`https://dl.0x00.community`), `Doctor.DIST`、`Sdk.DIST`、测试都引用它; 脚本不能 import,
-`scripts/dist.ts` 打包前用 `Pkgs.scriptProblems` 对两个脚本的默认值, 不一致就失败 (`test/release/pkgs.test.ts` 也查). 前缀 `agentcomputer/acdev/`: `agentcomputer/acdev/install.sh`、
+安装器只装 npm 包 acde (见下「install.sh / install.ps1」), 二进制来自 npm 平台包; 下载站上的归档不再有安装器去装, 由 `dist.ts`、`pack.sh` 照旧产出, 发布工作流从命令行归档冒烟测试后上传.
+地址只有一处: `src/pkgs.ts` 的 `Pkgs.BASE` (`https://dl.0x00.community`), `Pkgs.ACDEV` 是它下面的 `agentcomputer/acdev`, 客户机镜像的 `Machine.DIST` 是 `agentcomputer/dopameos`;
+安装脚本不能 import, 把自己的地址写在用法和提示里. `scripts/dist.ts` 打包前用 `Pkgs.scriptProblems` 查两个脚本: 要用 `npm install -g` 装, 不许提 `~/.acdev`、`SHA256SUMS` 和 `.tar.` 归档
+(`test/release/pkgs.test.ts` 也查). 前缀 `agentcomputer/acdev/`: `agentcomputer/acdev/install.sh`、
 `agentcomputer/acdev/install.ps1`、`agentcomputer/acdev/install.md` (给 agent 读的安装步骤, 见 `skills.md`)、`agentcomputer/acdev/latest`、`agentcomputer/acdev/latest.json`, 和版本目录 `agentcomputer/acdev/<版本>/`:
 `SHA256SUMS` (下面每个文件一行)、`acdev-<版本>.tar.gz` (命令行, 一个通用包)、`acde-api-<版本>.tar.gz` (SDK, `package/` 布局, 只有类型
-声明, 工程的 `@acde/api` 指向它)、`acdevrt-<triple>.tar.zst` (Linux, `zstd -3`; macOS `.tar.xz`, Windows `.tar.gz`, 见下文「压缩格式」; 里面只有 `acdev[.exe]`)、
+声明, 工程的 `@acde/api` 指向它)、`acdevrt-<triple>.tar.zst` (Linux, `zstd -3`; macOS `.tar.xz`, Windows `.tar.gz`, 见下文「压缩格式」; 里面只有 `acdev-win[.exe]`)、
 `acdev-guest-<版本>.tar.gz` (`acdevd-x86_64`、`acdevd-aarch64`: 装进客户机的设备守护进程; `acdev-agent-x86_64`、`acdev-agent-aarch64`: 客户机代理, 见 `docs/agents/agent.md`; 都是静态 musl, 和宿主平台无关)、
 `acdevtools-<triple>.tar.zst` (格式同 `acdevrt`, 里面只有 `acdevtool[.exe]`, 每个平台都有). `acdevtool` 是 `crates/acdevtool` 的一个程序, 两个子命令:
 `relay SOCKET` (Windows 上命令行经它连 QMP 和客户机代理的 Unix 套接字) 和 `view` (客户机窗口, 见 `viewer.md`; 只在 unix 上编进去, 命令行目前只在 Linux 上用). 官网 `https://dopame.ai/install.*` 指向这里. 本地托管目录就是
 dist.ts 的 `--out`: `install.sh`、`install.ps1`、`install.md`、`latest` (版本号)、`latest.json` (`{version, tag, commit, sdk, base, files}`: 版本号、发版标签 `v<版本>`、打包所用的 acdev 提交 (完整 sha; 默认取检出的 `git rev-parse HEAD`, 不是 git 检出时用 `--commit <sha>` 给出, 两者都没有就在打包前失败)、SDK 版本号、版本目录的地址 `Pkgs.ACDEV/<版本>/` 和版本目录里的全部文件; `release-guard.ts` 核对版本、标签、提交的格式、地址和文件) 和上面的版本目录.
 
-**托管**: 下载站是 Cloudflare R2 的桶 `dl-0x00` (账号 `08a4be188a15a094c20569deaf38a2a5`), 经 `https://dl.0x00.community` 公开, 没有目录列表, 所以安装器和命令行只按 `latest`、`latest.json`、`SHA256SUMS` 里写明的路径取文件. 发版把 dist.ts 的 `--out` 目录按原路径传进这个桶 (`publish.sh`, 见上「发布工作流」). wrangler 的 `r2 object put` 一次最多传 300 MiB; `publish.sh` 走 S3 接口, 单次上限约 5 GiB. 旧地址 `https://pkgs.dopame.ai` 路径相同, 暂时仍可用.
+**托管**: 下载站是 Cloudflare R2 的桶 `dl-0x00` (账号 `08a4be188a15a094c20569deaf38a2a5`), 经 `https://dl.0x00.community` 公开, 没有目录列表, 只能按 `latest`、`latest.json`、`SHA256SUMS` 里写明的路径取文件. 发版把 dist.ts 的 `--out` 目录按原路径传进这个桶 (`publish.sh`, 见上「发布工作流」). wrangler 的 `r2 object put` 一次最多传 300 MiB; `publish.sh` 走 S3 接口, 单次上限约 5 GiB. 旧地址 `https://pkgs.dopame.ai` 路径相同, 暂时仍可用.
 
-**运行时**: 命令行、调试运行时、页面资源和 SDK 是同一次发布, 同一个版本号, 都在 `agentcomputer/acdev/<版本>/` 里, 由同一份 `SHA256SUMS`
-校验. 安装器 (含 `--version` / `-Version`) 取 `acdev-<版本>.tar.gz`、`acdevrt-<triple>` (按 SHA256SUMS 里列的: `.tar.zst`, 否则 `.tar.xz`; Windows `.tar.gz`), 再取 SHA256SUMS 里
-列着的 `acdev-guest-<版本>.tar.gz`、`acdevtools-<triple>` (和旧版本才有的 `acde-host-<版本>.tar.gz`), 都校验后才落位: 运行时放成
-`libexec/acdev-win[.exe]`, guest 和 tools 包里的程序原样放进 `libexec/` (`libexec/acdevd-x86_64`、`libexec/acdevd-aarch64`、`libexec/acdevtool[.exe]`), 旧版本的 `app/` 放成 `libexec/app/`. 命令行找它们: `crateBinary` (`npm/src/vm/binary.ts`) 先看环境变量 (`ACDEV_DEVD`、
-`ACDEVTOOL`), 再看安装目录的 `libexec/<名字>` (launcher 的 `libexecBeside`; acdevd 按客户机架构取 `acdevd-<x86_64|aarch64>`),
-再看检出的构建产物. 0.0.9 及更早的版本是
-命令行和 acdert 分开发的 (版本目录里有 `acdert-version`), 现在的安装器不装它们, 提示去掉 `--version` 装最新的. 没有这个平台的构建 (报出有哪些
-平台)、下载或校验失败, 都在动安装目录之前失败, 之前装的版本和 `current` 照旧. Dopame 桌面包不随 acdev 安装.
+**客户机程序**: `acde vm` 找 acdevd、acdev-agent、acdevtool 用 `crateBinary` (`npm/src/vm/binary.ts`): 先看环境变量 (`ACDEV_DEVD`、`ACDEV_AGENT`、`ACDEVTOOL`),
+再看 launcher 的 `libexecBeside` 给的 `libexec/<名字>` (acdevd 按客户机架构取 `acdevd-<x86_64|aarch64>`), 最后用检出的构建产物或在检出里 `cargo build`.
+`libexecBeside` 只在 acde 跑在下面的命令行归档布局里时给路径 (`lib/acdev` 的上两级), 那是 1.x 安装器摆程序的地方; 现在的归档没有 `libexec/`, 安装器也不再摆,
+所以这一步实际找不到. 从 npm 装的 acde 不在检出里, 跑 `acde vm` 要靠这三个环境变量指向编好的程序; VM 的二进制以后由 npm 包 `@dopame/acdev-vm` 带 (#21、#25).
+Dopame 桌面包不随 acde 安装.
 
-装好后一个版本目录 (`versions/<版本>`; 归档里的顶层目录 `acdev-<版本>/` 加上安装器放的两项) 是:
+命令行归档 `acdev-<版本>.tar.gz` 的顶层目录 `acdev-<版本>/` (`dist.ts` 的暂存树; 没有 `libexec/`, 二进制在各自的归档里; `bin/acdev` 只给发布工作流的冒烟测试和 `dist.test.ts` 用) 是:
 
 ```
 bin/acdev            bin/acdev.sh 跑 lib/acdev/dist/cli.js: bun ≥ 1.4 用 bun, 否则 node ≥ 22.3 用 node; 都不行时 bun 太旧提示更新 bun, 否则 node 太旧提示更新 node, 都没有提示装其中一个
 bin/acdev.cmd        Windows 的启动器: bin/acdev.cmd (CRLF), 同样的选法和提示; PowerShell 调 .cmd 时经 cmd 会丢掉参数里的双引号; 按 `where bun.exe` / `node.exe` 的完整路径直接调 (yarn 4 跑脚本时 PATH 最前面是它的 `node.cmd` 包装, 不带 `call` 调 .cmd 不会回来, acdev 一声不响地退出 0; `call` 又会把参数里的 % 再展开一次); 跑 CLI 的那一行写成 `endlocal & goto #_undefined_# 2>nul || title %COMSPEC% & "<bun 或 node>" cli.js %*` (npm cmd-shim、yarn 的做法, deno#9873): goto 一个不存在的标签结束批处理, 已经解析好的这一行接着在命令行上下文里跑, 按 Ctrl-C 不问 "Terminate batch job (Y/N)?" (问了答 n 也照样退出, 因为 Ctrl-C 已经停了 node), 退出码照样传回调用方 (这一行必须是文件里最后执行的), 屏幕上可能剩一对 ^C
-libexec/acdev-win[.exe]  安装器放的调试运行时 (不在 acdev 归档里)
-libexec/acdevd-x86_64, libexec/acdevd-aarch64   客户机的设备守护进程 (acdev-guest 包)
-libexec/acdev-agent-x86_64, libexec/acdev-agent-aarch64   客户机代理 (acdev-guest 包, provision 装进 acdev-guest-tools)
-libexec/acdevtool[.exe]   宿主小工具: relay 和 view (acdevtools 包)
 lib/runtime-cache   两个启动器记下的选择 (每次起 bun/node 探版本在 Windows 上要 1 s 以上): 第一行是 PATH 上 bun 和 node 的
-                    路径 (acde.cmd 再加 %~t 和 %~z), 第二行 (acde.cmd 用 * 隔开) 是选中的运行时. 键对得上、
+                    路径 (acdev.cmd 再加 %~t 和 %~z), 第二行 (acdev.cmd 用 * 隔开) 是选中的运行时. 键对得上、
                     选中的文件还在 (sh 另要求 bun/node 都不比缓存新, -nt) 就直接起它, 否则照旧探测再写; 写不进去不报错. 只在探测通过时写
-LICENSE             专有 LICENSE, 归档顶层 (和 lib/acdev/LICENSE 一样)
+LICENSE             AGPL-3.0-only 全文 (`npm/LICENSE`), 归档顶层 (和 lib/acdev/LICENSE 一样)
 lib/acdev/           package.json (exports, 与源码仓库不同: 指向 dist)、launcher.mjs (压缩和轻度混淆)、launcher.d.mts、LICENSE、templates/ (用户起步模板, 含 .ts 是正常的)、
-                    skills/acdev/ (SKILL.md 和 references/, 原样; `acdev skills` 把它装给 agent)、
+                    skills/acdev/ (SKILL.md 和 references/, 原样; `acde skills` 把它装给 agent)、
                     dist/cli.js、dist/driver/index.js、dist/e2e/index.js (acde/driver、acde/test) 和它们共用的 dist/chunk-*.js (压缩和轻度混淆)、dist/types/**/*.d.ts (声明)、
                     dist/lightningcss_node.wasm (lightningcss-wasm 的原样拷贝, 它的 JS 按 import.meta.url 在同目录找它; 见 acde-build.md「无效的 CSS 规则」)
 lib/acde-api/       @acde/api 的构建产物 (压缩的 js、d.ts、package.json、config.schema.json; 没有 src/*.ts、test/)
@@ -189,9 +182,9 @@ lib/acde-api/       @acde/api 的构建产物 (压缩的 js、d.ts、package.jso
   - 测试: `test/release/install.test.ts` 在临时 PATH (只有假的 node / npm / brew / fnm / curl / uname 和几样系统工具的链接) 和临时 HOME 里跑 install.sh: 问 (Bun 的 `terminal` 开伪终端,
     `cat install.sh | sh` 模拟 `curl | sh`)、`--yes`、不在终端、Node 太旧、Homebrew、fnm、装 Node 失败、EACCES 回退、别的 npm 失败、退出码. 这台机器没有 pwsh, install.ps1 没跑过.
   `Pkgs.scriptProblems` (dist.ts 发布前也查) 只核对两个脚本用 `npm install -g` 装、不提 `~/.acdev`、不碰 `SHA256SUMS` 和 `.tar.` 归档.
-- **launcher** (`launcher.mjs`, 只用 `node:` 模块, 类型手写在 `launcher.d.mts`; 源码一律 `import … from 'acde/launcher'`): `bin/acde-cli.js` (检出用) →
+- **launcher** (`launcher.mjs`, 只用 `node:` 模块, 类型手写在 `launcher.d.mts`; 源码一律 `import … from 'acde/launcher'`): `bin/acde-cli.js` (检出和 npm 包都是它; 先按 `package.json` 的 `engines` 查 Node / Bun 版本) →
   `run`: `cliRuntime()` 跑 `cliFile()` (`dist/cli.js`, 否则 `src/cli.ts`, 这时 Node 上找 PATH 上的 bun), 环境 `cliEnv`; unix 上 SIGINT、SIGTERM、
-  SIGHUP 都转给子进程 (只发给 launcher 的 SIGINT 也要停下 `acdev dev`; 终端 Ctrl+C 时子进程收到两份, `acdev dev` 合并成一次, 见 `acde-dev.md`;
-  别的命令要么收到第一份就退, 要么第二份无害), Windows 上 SIGINT 只吞掉 (Ctrl+C 本来就到子进程), 别的不转. 全局装的
+  SIGHUP 都转给子进程 (只发给 launcher 的 SIGINT 也要停下 `acde dev`; 终端 Ctrl+C 时子进程收到两份, `acde dev` 合并成一次, 见 `acde-dev.md`;
+  别的命令要么收到第一份就退, 要么第二份无害), Windows 上 SIGINT 只吞掉 (Ctrl+C 本来就到子进程), 别的不转. 命令行归档的
   `bin/acdev` 不经它. 找、查模拟器二进制不在 launcher 里, 见 `acde-binaries.md`.
 - musl 的 libacde 在 Alpine 上编 (`-C target-feature=-crt-static`, 动态链接 Alpine 的库).

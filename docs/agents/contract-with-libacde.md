@@ -6,14 +6,14 @@
   清单校验、契约级别 `API_LEVEL`、平台表 (原 SDK 的 `validate.ts`、`runtime/*.js`) 在 libacde 的 `manifest/`, 运行时的页面一侧和命令行共用一份;
   `src/manifest/` 只是转出它的薄壳. Vite 插件在
   `src/build/vite-plugin.ts` (原 `@acde/api/vite`).
-- **运行时还不是安全边界**: 第三方沙箱 做好之前, `acdev install` 装的包和 `acdev build` / `acdev dev` 的开发构建都按开发者自己的
+- **运行时还不是安全边界**: 第三方沙箱 做好之前, `acde install` 装的包和 `acde build` / `acde dev` 的开发构建都按开发者自己的
   代码对待: 构建执行工程的构建工具和依赖, 后端是有开发者全部权限的普通进程; 清单的 capabilities 和 `fs` 的根只管 `acde:` 模块给什么,
   不隔离进程. 只装、只跑信得过的代码.
-- `acdev check` 对有配置的工程也用 SDK 的 `Manifest.check` (按构建会写的 `apiLevel`): 配置换成临时清单 (入口、图标、资源不查, 那些由
+- `acde check` 对有配置的工程也用 SDK 的 `Manifest.check` (按构建会写的 `apiLevel`): 配置换成临时清单 (入口、图标、资源不查, 那些由
   `Project.check` 管), 第 1 级的规则 (`fs.roots` 只许公共位置名、能力名、第三方应用的外壳模块、服务的保留名) 在构建前报出, 文字与构建时相同.
 - 命令行 `acdev-win serve --app <id>` / `--desktop <id|包目录>` 加设置参数 (`--package-dir`、`--dev`、`--headless`、`--backend-runtime`、`--inspect-backend` …, 见 `serve.md`); 运行时不读 `ACDE_*` / `ACDEV_*` 环境变量, 设置经 libacde 的 `acde::settings` 交给库; 就绪经 `--control-fd`; dev IPC 见 `acde-dev.md`.
-- 后端: acdev runtime 在 PATH 上有 bun 时 `bun --preload <dir>/acde-listen.js <entry>`, 否则 `node --import <acde-listen.js 的 file: URL> <entry>` (Windows
-  盘符路径不是合法的模块说明符). `acdev dev` 给 `acdev-win serve` 传 `--backend-runtime bun|node` (acdev 自己跑在哪个上), `node` 时运行时先找 node. 没有 `acde-listen.js` 的旧包不起.
+- 后端: acdev-win 在 PATH 上有 bun 时 `bun --preload <dir>/acde-listen.js <entry>`, 否则 `node --import <acde-listen.js 的 file: URL> <entry>` (Windows
+  盘符路径不是合法的模块说明符). `acde dev` 给 `acdev-win serve` 传 `--backend-runtime bun|node` (acde 自己跑在哪个上), `node` 时运行时先找 node. 没有 `acde-listen.js` 的旧包不起.
 - **Windows 后端契约** (和 libacde-next `docs/agents/web/backend.md` 的「Windows 后端契约」是同一份, 两边一起发版; 预加载的通道模式
   和套接字模式已实现 (见 `acde-build.md` 的「preload」), 两种模式的优雅停止也已实现).
   不变量: 后端运行期间没有 TCP 监听、没有命名管道, 套接字文件只有 SYSTEM 和当前用户能开; macOS / Linux 不变.
@@ -28,5 +28,5 @@
     读 fd 3 用专用循环, 不长期占公共线程池. 套接字模式和 unix 一样把 `listen(P)` / `Bun.serve` 换成 `<ACDE_APP_SOCKETS>\<P>.sock`, 有
     `ACDE_APP_CONTROL=fd` 时读 fd 3 上的控制帧. 两种模式收到 SHUTDOWN 都停止接受新连接、让在途请求做完、关 server 后退出; 运行时等 3 秒后终止
     作业对象 (旧预加载不读控制帧, 就等满 3 秒). 预加载不改目录的 ACL. 支持通道的 `acde-listen.js` 含字符串 `acde-listen-channel/1`; 运行时起 node
-    前查这个标记, 没有就不起, 打 warn `not started: acde-listen.js does not support the Windows channel (built by an older acde: acdev build it again)`.
+    前查这个标记, 没有就不起, 打 warn `not started: acde-listen.js does not support the Windows channel (built by an older acde: acde build it again)`.
   - 套接字目录、作业对象、运行时一侧的连接与重试归 libacde, 见它的同一节.

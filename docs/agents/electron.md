@@ -12,7 +12,7 @@
   装依赖时设 `ELECTRON_SKIP_BINARY_DOWNLOAD=1` (`Frameworks.install`), 不下 Electron 本体.
 - **包的布局**: `web/` 是工程本身 (去掉 `node_modules`、`.git`、点开头的目录 (`main` 所在的那个除外: Electron Forge 构建进 `.webpack` / `.vite`)、打包器输出: electron-builder 的 `directories.output` (缺省 `dist`) 里有
   `builder-effective-config.yaml` 或安装包时、`release`、`out/make`), 加生产依赖 (`dependencies` + `optionalDependencies` 的闭包, 按 Node 的查找从工程目录往上找,
-  符号链接解开, 同名不同版本的放进依赖它的包的 `node_modules`), 加 `web/node_modules/electron` (换成 acdev 的: `index.js` / `index.mjs` 都取
+  符号链接解开, 同名不同版本的放进依赖它的包的 `node_modules`), 加 `web/node_modules/electron` (换成 acde 的: `index.js` / `index.mjs` 都取
   `globalThis[Symbol.for('acde.electron')]`, `index.mjs` 逐个导出 `ElectronShim.EXPORTS`), 加 `web/__acde_electron/renderer.js` (预加载模块).
   `backend/` 是 `server.js` (把工程信息交给 `start`)、`electron-main.js` (主进程一侧)、`electron-utility.js` (utility 进程一侧) 和 acde-listen.js; 配置里的 `backend.files` 拷进 `web/` 而不是 `backend/` (`Output.backendFilesIn`), 主进程按相对路径在那里找. 清单: `entry` 是后端渲染的 `/` (框架输出 `page: null`,
   窗口的第一个请求由 hub 回答, 见下面「窗口身份」), `window.preload` 是
@@ -32,7 +32,7 @@
     窗口的 `process.resourcesPath` 是它 (MarkText 从 `resourcesPath/static/locales` 读翻译); 不在这样的包里 (比如解在下载目录里) 只带旁边的
     `app.asar` / `app.asar.unpacked`. 里面的归档不解开, 由主进程的归档文件系统读 (下面「asar 文件系统」).
     归档原样抄, 能克隆就克隆 (`COPYFILE_FICLONE`); MarkText 的 `app.asar` 有 171 MB, 包里 `web/` 和 `resources/app.asar` 是两份.
-  - 单独一个 `app.asar` 的应用: 先在旁边解成 `app/` 再把 `app/` 交给 acdev (skill 里说了). Electron 发的包不会同时有 `app/` 和 `app.asar`
+  - 单独一个 `app.asar` 的应用: 先在旁边解成 `app/` 再把 `app/` 交给 acde (skill 里说了). Electron 发的包不会同时有 `app/` 和 `app.asar`
     (同时有时 Electron 先用 `app/`), 所以 `app/` 旁边有 `app.asar` 就当它是解出来的 (`ElectronApp.archived`): `web/` 是 `app/` (页面从这里供), 主进程却从
     `resources/app.asar` 本身跑, `app.getAppPath()` 是 `<resourcesPath>/app.asar`, `__dirname` 也在归档里, 同 Electron. Obsidian 的加载器靠这个: 它把
     `getAppPath()` 里 `app.asar` 之前的部分当成 `Resources`, 从那里载 `obsidian.asar`. `Places` 的根是 `appPath`, `<resourcesPath>/app.asar/x` 照样是
@@ -49,7 +49,7 @@
   `window.vscode` (ipcRenderer、context、process…) 在; 工作台、编辑器、扩展宿主 (utility 进程) 和终端 (node-pty, zsh) 都起来了; 缺口见本文末尾.
 - **VSCodium 启动多快** (12-02, MacBook Pro M3 Pro, 桌面会话, 从桌面 `acde:open` 到 VS Code 自己的性能标记, 中位数; 原生是同一份 VSCodium 从起进程算, 不算第一次启动):
   工作台出来 (`code/didStartWorkbench`) 7.3 s → 3.6 s (原生 0.8 s), 扩展宿主就绪 (`code/didLoadExtensions`) 14.2 s → 4.8 s (原生 0.9 s),
-  页面线程最后一个 ≥ 50 ms 的任务至少 28 s → 约 7 s; `acdev dev` 每次的打包 5.1 s → 2.7 s. 原来的大头是 acss 的重算 (每次约 200 ms, 见 acss 0.0.23)
+  页面线程最后一个 ≥ 50 ms 的任务至少 28 s → 约 7 s; `acde dev` 每次的打包 5.1 s → 2.7 s. 原来的大头是 acss 的重算 (每次约 200 ms, 见 acss 0.0.23)
   被页面量尺寸逼着一次次在页面线程上做. 还慢的, 按大小 (采样和 V8 剖析, 原生对照): 页面线程上逼出来的重算和排版约 1 s (`RUST_LOG=perf=debug` 的
   `perf::resolve` 一次启动 60 多次 ≥ 4 ms; 一半来自 ResizeObserver 在每个改了 DOM 的任务末尾量尺寸, libacde 33f5613b 有意这样做, 一半是 VS Code 自己读排版;
   原来每次都整页重算, 因为 VS Code 的 `:nth-last-child(1 of …)` 让 acss 对任何 DOM 改动都整页重算. acss 0.0.24 按兄弟精确失效、blitz 给 `<style>` 的新文字
@@ -64,7 +64,7 @@
   负载 20–60 时另一轮 5 / 11 / 11 次的中位数在括号里; 原生 5 次): 主进程 app ready → `willOpenNewWindow` 815 → 116 → 108 ms [100–140] (669 → 193 → 206; 原生 159),
   `willOpenNewWindow` → 渲染进程的 `code/didStartRenderer` 723 → 229 → 183 ms [149–288] (811 → 363 → 243; 原生 120). `code/timeOrigin` 现在是开窗口的时刻,
   不再是 workbench.html 开始导航, 所以两边都看 `didStartRenderer`. 前一段的差别几乎全是 `dlopen`: macOS 头一次载入一个新写的 Mach-O 时查它 (签名, 带
-  provenance 的还过 XProtect), 记住的是这个文件不是内容, `acdev dev` 每次重新打包, VSCodium 的 policy-watcher、spdlog、sqlite3、native-keymap 四个插件
+  provenance 的还过 XProtect), 记住的是这个文件不是内容, `acde dev` 每次重新打包, VSCodium 的 policy-watcher、spdlog、sqlite3、native-keymap 四个插件
   每次各要 230–450 ms, 前两个卡在 app ready 和开窗口之间, 后两个卡在开窗口之后、workbench.html 回给页面之前 (主进程忙着); 重新打包时留下没变的原生二进制
   (`build/verified.ts`) 后每个 15–30 ms. 后一段另外少了启动页: 窗口直接开在 workbench.html 上 (见「窗口身份」), 不再停起一次页面线程.
   总数: 工作台出来 (`didStartWorkbench`) 3280 → 1675 → 2014 ms [1532–2418], 扩展宿主就绪 (`didLoadExtensions`) 5215 → 3489 → 4093 ms [2204–5864];
@@ -76,7 +76,7 @@
   一个 `invoke` 的回答 (窗口配置的 JSON), 不是通道自己的开销. 单看通道 (探针应用, 单应用会话, 6 次中位数, 原来 → 现在): 300 次 100 B 的 `invoke` 79 → 42 ms,
   每任务一个的 300 次 `send` 30 → 5 ms, 页面 ↔ utility 进程 1000 条 1 KB 端口消息 126 → 63 ms、100 条 256 KB 642 → 136 ms, 主进程连发 1000 条 10 KB 184 → 43 ms,
   10 次 4 MB 的 `invoke` 3.4 s → 0.27 s.
-- 量法: `acdev dev` 起会话, 记下调 `acde:open` 的时刻, 再用 `acdev eval vscodium` 读
+- 量法: `acde dev` 起会话, 记下调 `acde:open` 的时刻, 再用 `acde eval vscodium` 读
   `MonacoPerformanceMarks.getMarks()` (渲染进程) 和 `vscode.context.configuration().perfMarks` (主进程), 标记都是墙上时间; 原生的用 `--remote-debugging-port`
   从 CDP 读同样两份, `--user-data-dir` / `--extensions-dir` 指到别处.
 - **后端运行时**: 清单 `backend.runtime: 'node'` (libacde `docs/agents/web/backend.md`), 两个都有时用 Node.js 起主进程: Electron 主进程就是 Node, VS Code 要
@@ -111,7 +111,7 @@
   (旧运行时、Windows) 时照旧回 `undefined` 并提示. `showMessageBox` 有页面时在页面里画 (`renderer/ui.ts`), 没有页面时走通道的 `messageBox`; `showMessageBoxSync` 走
   `callSync('messageBox')` (宿主的消息框, macOS 上是挂在宿主窗口上的 NSAlert sheet: `defaultId` 的按钮回车、`cancelId` 的按钮 Esc, `checkboxLabel` 是抑制勾选框), 运行时说这个
   宿主没有消息框 (`unsupported`, Linux / Windows 宿主窗口还没有) 时退回旧做法 (提示, 回 `defaultId`). `showErrorBox` 同 `showMessageBox`, 不等回答. 测试和 Agent 用
-  `acdev choose button <n> [--checked]` / driver 的 `chooseButton` / MCP 的 `choose_button` 预先回答下一个消息框 (宿主窗口的 `answerMessage`), 同 `acdev choose open`.
+  `acde choose button <n> [--checked]` / driver 的 `chooseButton` / MCP 的 `choose_button` 预先回答下一个消息框 (宿主窗口的 `answerMessage`), 同 `acde choose open`.
 - **运行时代码** (`src/electron/runtime/`, `ElectronShim.build` 用 Bun.build 打包; 从源码跑时现打, 发版时 `scripts/dist.ts` 以 `ACDEV_ELECTRON_JSON` 嵌进 CLI):
   `main/` 是主进程的 `electron` 模块 (bun 和 node 都要能跑, 内建模块走 `process.getBuiltinModule`), `renderer/` 是页面里的预加载 (DOM 库, 自己的
   `tsconfig.json`, `typecheck` 脚本单独查它), `utility/child.ts` 是 utility 进程里先跑的那段, `codec.ts` 和 `protocol.ts` 几边共用.
@@ -156,7 +156,7 @@
   - 入口是后端渲染的 `/`: 窗口一开, 运行时就向后端要文档 (带 `acde-window` 和 `acde-document: 1`, 后者说运行时会照重定向落到的地址建文档, libacde
     `docs/agents/web/web-apps.md`). hub (`Hub.#start` → `Windows.start`) 扣着这个请求, 等认领这个窗口的 `BrowserWindow` 有了地址 (`whenUrl`: `loadFile` / `loadURL`),
     回 302 到那一页: 窗口直接开在应用的第一页上, 预加载在那一页上 hello, 不再先载启动页、hello、再跳 (少一次页面线程的停和起).
-  - 谁认领: 已经属于某个 `BrowserWindow` 的窗口 (重载了入口, 如 `acdev dev` 的重载) 回到它的页面; `?bw=<号>` 是主进程正在开的那个 (`#opening`); 都不是时, 有在等窗口的
+  - 谁认领: 已经属于某个 `BrowserWindow` 的窗口 (重载了入口, 如 `acde dev` 的重载) 回到它的页面; `?bw=<号>` 是主进程正在开的那个 (`#opening`); 都不是时, 有在等窗口的
     `BrowserWindow` (`#waiting`) 就给它, 应用还一个都没建 (启动时运行时开的第一个窗口) 就等下一个建的 (`#launching`, 10 秒).
   - 认领不了 (没有 `BrowserWindow` 要它、另一个实例、一个要显示的 `BrowserWindow` 1 秒还没地址 (Electron 马上显示空白窗口), 藏着的 10 秒) 时 302 到启动页
     (`/__acde_electron/boot.html`, hub 供); 不带 `acde-document` 的运行时 (更早的) 在 `/` 上直接得到启动页. 启动页照旧: hello 时没有 `bw` 的交给第一个 `BrowserWindow`
@@ -308,9 +308,9 @@
   `webContents.zoomLevel` / `zoomFactor` 是属性, 同 Electron (Obsidian 读 `zoomLevel` 再交给 `webFrame.setZoomLevel`).
 - **应用的路径** (`main/paths.ts` `AppPaths`, `app.getPath` 和 `session` 的存储目录共用): 应用的数据目录是启动器给的 `ACDE_APP_DATA`, `userData`、`appData`、`sessionData`
   都是它 (`appData` 不再是它的上一级 `<XDG_DATA_HOME>/acde/apps`: 那里是所有应用的数据目录, 应用按 Electron 的习惯写 `appData/<名字>` 会写进别的应用的目录), `logs`、`crashDumps`
-  (`Crashpad`)、`recent` 在它下面; `temp` 是 `os.tmpdir()` (启动器传了会话的 `TMPDIR`). `home` 是会话的位置目录 `ACDE_PLACES` (`acdev dev` 的 `~/.local/share/acdev/places`,
+  (`Crashpad`)、`recent` 在它下面; `temp` 是 `os.tmpdir()` (启动器传了会话的 `TMPDIR`). `home` 是会话的位置目录 `ACDE_PLACES` (`acde dev` 的 `~/.local/share/acdev/places`,
   Dopame.app 的 `~/<应用名>`), 没有时是 `os.homedir()` (Dopame OS 上家目录就是用户的). `desktop`、`documents`、`downloads`、`music`、`pictures`、`videos` 依次看
-  `XDG_<名>_DIR` (启动器把会话的这些变量交给后端, 见 libacde `docs/agents/web/backend.md`; acdev 的位置目录是小写的 `documents`, 所以不自己拼), 再在 Linux 上
+  `XDG_<名>_DIR` (启动器把会话的这些变量交给后端, 见 libacde `docs/agents/web/backend.md`; acde 的位置目录是小写的 `documents`, 所以不自己拼), 再在 Linux 上
   且没有位置目录时读 `~/.config/user-dirs.dirs` (规则同运行时的 `acde-dirs`: 第一个非空的值, `$HOME` 展开, 不是绝对路径或就是家目录时不用), 最后是
   `home/<Documents …>`. 这样应用碰不到宿主用户真实的文稿、下载 (Obsidian 的 Quick start 原来会建 `~/Documents/Obsidian Vault`). `test/electron/paths.test.ts`.
 - **未实现的接口** 不抛错, 第一次用时在 stderr 打 `[electron] <接口>: …` (`main/report.ts` `unsupported`, `inert`), 跑真实应用时收集缺口.
@@ -335,24 +335,24 @@
   `test/electron/asar.test.ts`: 按 @electron/asar 的格式现写归档, 解包 (unpacked、链接、执行位) 和拒收 (坏名字、已存在的目标、出归档的链接、同名 (大小写/NFC)、unpacked 里的链接、缺 unpacked 文件、不是归档), 打包好的应用的认法和构建.
   `test/electron/addons.test.ts`: `test/fixtures/addons/` 里 zig 交叉编的小库 (`make.sh` 重做; ELF x64/arm64、PE、Mach-O 和 universal; N-API、ABI 137、老式、不注册) 的格式/架构/ABI 和判定.
 - 发版: `scripts/dist.ts` 把两份 bundle 嵌进 CLI (`ACDEV_ELECTRON_JSON`); 打包去掉空白 (否则 Bun 在每个模块前留 `// <路径>` 注释, 带出构建机路径), 发出去的 CLI 构建出的应用里查过没有路径.
-- `acdev dev`: 主进程自己的模块 (`main-files.ts` 从 `main` 顺着相对的 `require` / `import` 找, 不进 `node_modules`) 的摘要写进 `backend/main-files.json`, 它们变了
-  后端目录就变, acdev dev 重起主进程 (共享后端只起一次); 只改页面的文件时主进程不动, 各窗口重载回自己的页面 (重载回到入口, hub 把它重定向到窗口当前的地址).
+- `acde dev`: 主进程自己的模块 (`main-files.ts` 从 `main` 顺着相对的 `require` / `import` 找, 不进 `node_modules`) 的摘要写进 `backend/main-files.json`, 它们变了
+  后端目录就变, acde dev 重起主进程 (共享后端只起一次); 只改页面的文件时主进程不动, 各窗口重载回自己的页面 (重载回到入口, hub 把它重定向到窗口当前的地址).
   主进程重起后, 原来窗口的页面对新主进程是没认领的 (`#unbound`), 第一个 `BrowserWindow` 收养一个, 2 秒后还没人要的关掉, 同 Electron 开发时整个应用重起.
 - 不支持: electron-vite 的 `bytecodePlugin` (把主进程编成只有 Electron 自己的 V8 能跑的字节码), 构建前就报错说明.
 - 隔离世界实测 (探针 + Heynote, 桌面会话): 页面里改掉 `Array.prototype.map`、`JSON.stringify`、`window.fetch` 后 `invoke` 和 `sendSync` 照常, 页面一个都没看到;
   页面伪造的 hello 被拒; 页面没有 `require`、`process`; Heynote 的编辑器照常, 页面经暴露的 `heynote.buffer.save` 存的笔记落到磁盘.
 - 真机: electron-quick-start (版本号由 preload 填进页面)、electron-vite 的 Vue 模板 (去掉 `bytecodePlugin`; 页面、preload 的版本号、`Send IPC` 到主进程)、Heynote (vite-plugin-electron + Vue + CodeMirror 6, `nodeIntegration` 的 preload 里跑 electron-store,
-  不改代码: 编辑器、笔记列表、数学块都在, 配置和笔记写进应用的数据目录) 和一个覆盖 IPC、菜单、子窗口的探针应用, 在 Dopame 桌面会话 (`acdev dev <dopame 包> <应用>`) 里
+  不改代码: 编辑器、笔记列表、数学块都在, 配置和笔记写进应用的数据目录) 和一个覆盖 IPC、菜单、子窗口的探针应用, 在 Dopame 桌面会话 (`acde dev <dopame 包> <应用>`) 里
   两个窗口共用一个主进程. 在探针里实测过: 菜单点击 (桌面 `windows.invokeMenu`) 跑主进程的 `click` 并 `webContents.send` 回页面、勾选项切换;
   `dialog.showMessageBox` 的按钮; 桌面关窗口时主进程的 `close` 拦下 (`preventDefault`), 放行后关掉; `sendSync`; 子窗口的尺寸和父窗口.
   没在运行时上跑过的: `Menu.popup`、`Notification`、`shell.openExternal` (会打开真浏览器)、`protocol.handle`、`globalShortcut`.
 - 端口探针 (桌面会话, macOS): `MessageChannelMain` 主进程 ↔ 页面往返并由页面关掉、页面的端口经主进程交给 utility 进程再答回页面、主进程建的通道一端给 utility
   一端给页面、utility 的 `parentPort` / argv / `process.type` / `stdout` / 退出码、`webContents.ipc.handle` 先于 `ipcMain.handle`, 以及 VS Code preload 的做法
-  (`ipcRenderer` 收到的端口用 `window.postMessage` 交给页面, 页面在上面同主进程说话) 都通. 单应用的 `acdev dev` 会话没有 `apps.open`, 开不了第二个窗口.
+  (`ipcRenderer` 收到的端口用 `window.postMessage` 交给页面, 页面在上面同主进程说话) 都通. 单应用的 `acde dev` 会话没有 `apps.open`, 开不了第二个窗口.
 - 标题栏实测 (12-02, macOS 宿主, Dopame 桌面会话): VSCodium 的标题栏 (返回 / 前进、搜索框、布局按钮) 从窗口顶边开始, 桌面画的红绿灯在它左边、和它的 35 px
   一行竖直居中, 没有第二条标题栏; 按住标题栏空白处能拖动窗口, 双击铺满 (`navigator.windowControlsOverlay` 跟着变宽). 探针应用 (`hidden` + `titleBarOverlay`、
   `hiddenInset`、`frame: false`、`customButtonsOnHover`、Windows 样式带颜色的 `titleBarOverlay`) 各窗口的按钮、拖动、改尺寸、双击、`maximize` / `unmaximize`
-  事件、`getWindowButtonPosition`、重载后窗框不变都照 Electron; 单独跑 (`acdev dev <探针>`) 时 macOS 宿主窗口的标题栏透明, 系统红绿灯挪到给的位置.
+  事件、`getWindowButtonPosition`、重载后窗框不变都照 Electron; 单独跑 (`acde dev <探针>`) 时 macOS 宿主窗口的标题栏透明, 系统红绿灯挪到给的位置.
   铺满后的白底 (那时缩放还是 `<html>` 上的 CSS `zoom`, `innerWidth` 不跟着变, VS Code 按旧宽度排版) 在 ce2f1c84 (缩放即页面缩放) 之后不再出现:
   12-02 在 898c729c 上实测桌面会话里 `act fill`、Window > Zoom、Cmd+- 缩小后再铺满, 和单独跑时 `requestState('filled')`, `innerWidth` / 工作台尺寸都跟着变,
   截图铺满. 双击标题栏这条路没有实测 (注入的双击没有触发铺满, 原因没查).

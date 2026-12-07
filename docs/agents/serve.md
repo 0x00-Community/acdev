@@ -2,7 +2,7 @@
 
 > 路径相对仓库根。规格见 [acdev#17](https://github.com/0x00-Community/acdev/issues/17) 第 2 节「Command line of the binaries」和第 5 节, 实现是 #20。
 
-根包 `acdev` 只出一个二进制 `acdev-win` (`[[bin]]`)。照 workerd: 它只执行, 不管工程、模板、包管理器、自检; 命令行的一切在 JS 那边 (现在是 `npm/` 的 `acdev`)。
+根包 `acdev` 只出一个二进制 `acdev-win` (`[[bin]]`)。照 workerd: 它只执行, 不管工程、模板、包管理器、自检; 命令行的一切在 JS 那边 (`npm/` 的 `acde`)。
 
 ## 命令
 
@@ -12,9 +12,9 @@ acdev-win --version
 ```
 
 - `--help` / `-h` / 不给参数: 只印上面两行, 退出 0。别的第一个参数一行 `acdev-win: unknown command <它>` 加用法, 退出 2: 没有 `app` / `desktop` / `lock` / `desktops` / `sessions` / `applications` / `open` / `run` / `doctor` 子命令。
-  `desktops`、`sessions`、`applications`、`open` 在 1.x 的启动器里早就不认 (`LaunchArgs` 只收 `app` / `desktop` / `lock` / `service`), 是死命令; `run` (在一个 isolate 里跑模块) 照 #17 第 3 节丢掉; `app` / `desktop` / `lock` 换成 `serve --app` / `--desktop` / `--lock`; `doctor` 整个删掉, 检查在 JS 的 `acdev doctor` (`npm/src/doctor.ts`, 见 `acde-doctor.md`)。
+  `desktops`、`sessions`、`applications`、`open` 在 1.x 的启动器里早就不认 (`LaunchArgs` 只收 `app` / `desktop` / `lock` / `service`), 是死命令; `run` (在一个 isolate 里跑模块) 照 #17 第 3 节丢掉; `app` / `desktop` / `lock` 换成 `serve --app` / `--desktop` / `--lock`; `doctor` 整个删掉, 检查在 JS 的 `acde doctor` (`npm/src/doctor.ts`, 见 `acde-doctor.md`)。
   libacde 的 `acde::common` 还在 (acdes 用), `acdev-win` 不调它。
-- `--version`: 一行 `acdev-win <版本> (contract level <N>, min level <M>, protocol <P>, target <三元组>)`。契约级别是 libacde 的 `acde::API_LEVEL` / `acde::MIN_API_LEVEL` (`acde-api/api-level`、`min-api-level`), 协议版本是 `serve::PROTOCOL` (现在 1: 参数、控制描述符那一行、dev IPC 不兼容地改了才加), 目标是编译时的 Rust 目标三元组 (`src/build.rs` 设 `BUILD_TARGET`)。`acdev` 从 `(contract level N` 取级别 (`Runtime.level`)。
+- `--version`: 一行 `acdev-win <版本> (contract level <N>, min level <M>, protocol <P>, target <三元组>)`。契约级别是 libacde 的 `acde::API_LEVEL` / `acde::MIN_API_LEVEL` (`acde-api/api-level`、`min-api-level`), 协议版本是 `serve::PROTOCOL` (现在 1: 参数、控制描述符那一行、dev IPC 不兼容地改了才加), 目标是编译时的 Rust 目标三元组 (`src/build.rs` 设 `BUILD_TARGET`)。acde 用 `Binary.parse` (`npm/src/binaries/check.ts`) 读这一行, 见 `acde-binaries.md`。
 
 ## serve 的设置
 
@@ -22,7 +22,7 @@ acdev-win --version
 
 | 参数 | 配置键 | 作用 | 以前的环境变量 |
 | --- | --- | --- | --- |
-| `--app ID\|DIR` / `--desktop ID\|DIR` / `--lock ID\|DIR` | `app` / `desktop` / `lock` | 跑什么, 三选一; 都不给时只起宿主 (空屏, 直到被结束), `acdev doctor` 用它拿 GPU | 子命令 `app` / `desktop` / `lock` |
+| `--app ID\|DIR` / `--desktop ID\|DIR` / `--lock ID\|DIR` | `app` / `desktop` / `lock` | 跑什么, 三选一; 都不给时只起宿主 (空屏, 直到被结束), `acde doctor` 用它拿 GPU | 子命令 `app` / `desktop` / `lock` |
 | `--package-dir DIR` | `packageDirs` | 包目录, 可多次 | `ACDE_PATH` |
 | `--headless` | `headless` | 不开窗口 | `ACDE_HEADLESS` |
 | `--size WxH` | `size` | 宿主屏幕的 CSS 尺寸 | `ACDE_SIZE` |
@@ -87,9 +87,9 @@ acdev-win --version
 
 macOS 通知以前经环境变量 `ACDE_NOTIFY_*` 把文字交给 `osascript`, 现在是 `osascript -l JavaScript -e <脚本> -- <标题> <正文> <副标题>` 的参数 (`run(argv)` 读), 页面的文字仍不进脚本。
 
-## acdev 怎么起它 (`npm/src/session/serve.ts`)
+## acde 怎么起它 (`npm/src/session/serve.ts`)
 
-`acdev dev` 起 `acdev-win serve --control-fd 3 --app|--desktop|--lock … --package-dir <构建目录>… --dev <端点> --places <目录> --backend-runtime bun|node [--headless] [--inspect-backend N]`,
+`acde dev` 起 `acdev-win serve --control-fd 3 --app|--desktop|--lock … --package-dir <构建目录>… --dev <端点> --places <目录> --backend-runtime bun|node [--headless] [--inspect-backend N]`,
 `stdio` 第 4 项是管道, 读到那一行 (`Serve.ready`) 才连 dev IPC (以前是轮询端点)。给它的环境里去掉了所有 `ACDE_*` / `ACDEV_*`。
 上表的运行时设置 (除 `--gpu-allow-cpu`、`--log` 和交给启动器的几项) 也是 `acde dev` 自己的同名参数 (`npm/src/session/settings.ts` 的 `Settings.RUNTIME`),
 JS 这边先验值、把目录换成绝对路径, 再原样接在构建结果后面; acde 不读环境变量, 见 `acde-dev.md`。
