@@ -32,12 +32,12 @@ class NativeRelease(unittest.TestCase):
         self.tmp = Path(tmp.name)
 
     def test_lock_matches_manifest_and_paired_sdk(self):
-        project = self.tmp / "npm"
-        project.mkdir()
+        project = self.tmp / "acdev/npm"
+        project.mkdir(parents=True)
         (project / "package.json").write_bytes((NPM / "package.json").read_bytes())
-        sdk = self.tmp / "vendor/libacde-next/acde-api"
+        sdk = self.tmp / "libacde/acde-api"
         sdk.mkdir(parents=True)
-        (sdk / "package.json").write_bytes((ROOT / "vendor/libacde-next/acde-api/package.json").read_bytes())
+        (sdk / "package.json").write_bytes((SDK / "package.json").read_bytes())
         expected = json.loads((NPM / "acde.lock").read_text())
         subprocess.run([ACDE, "pm", "lock", project, "--registry", expected["registry"]], check=True)
         self.assertEqual(json.loads((project / "acde.lock").read_text()), expected)

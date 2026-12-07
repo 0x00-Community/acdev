@@ -27,7 +27,7 @@ def add(archive, path, name):
 
 
 def resources():
-    sdk = ROOT / "vendor/libacde-next/acde-api"
+    sdk = ROOT.parent / "libacde/acde-api"
     output = io.BytesIO()
     with tarfile.open(fileobj=output, mode="w", format=tarfile.USTAR_FORMAT) as archive:
         add(archive, ROOT / "npm/templates", "lib/acdev/templates")

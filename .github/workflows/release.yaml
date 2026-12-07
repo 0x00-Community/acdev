@@ -40,8 +40,18 @@ jobs:
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
-          submodules: recursive
           persist-credentials: false
+      - name: Require a published libacde dependency
+        run: |
+          python3 - <<'PY'
+          import sys
+          import tomllib
+
+          with open("Cargo.toml", "rb") as file:
+              dependency = tomllib.load(file)["workspace"]["dependencies"]["libacde"]
+          if isinstance(dependency, dict) and "path" in dependency:
+              sys.exit("Release requires a published j8-based libacde with the matching SDK and build resources.")
+          PY
       - id: gate
         env:
           TAG: ${{ steps.tag.outputs.tag }}
@@ -127,7 +137,6 @@ jobs:
     timeout-minutes: 180
     env:
       T: ${{ matrix.target }}
-      CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
       CARGO_PROFILE_DIST_LTO: thin
       MACOSX_DEPLOYMENT_TARGET: '11.0'
       SCCACHE_CACHE_SIZE: 768M
@@ -137,7 +146,6 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ needs.plan.outputs.sha }}
-          submodules: recursive
           persist-credentials: false
       - name: Use the local runner's persistent Cargo cache
         run: bash scripts/release/runner-cache.sh release
@@ -229,7 +237,6 @@ jobs:
         with:
           ref: ${{ env.SHA }}
           path: src
-          submodules: true
           persist-credentials: false
       - name: Create a fresh packaging directory
         id: stage

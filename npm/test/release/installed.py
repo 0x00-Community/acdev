@@ -14,7 +14,7 @@ import tempfile
 from threading import Thread
 
 ROOT = Path(__file__).resolve().parents[3]
-SDK = ROOT / "vendor/libacde-next/acde-api"
+SDK = ROOT.parent / "libacde/acde-api"
 
 
 def verify_sdk(installed, version):

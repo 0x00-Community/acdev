@@ -10,8 +10,8 @@ publish = false
 
 [dependencies]
 acdevd = { path = "../acdevd" }
-acde-wire = { path = "../../vendor/libacde-next/wire", features = ["acompositor"] }
-acde-scene = { path = "../../vendor/libacde-next/scene" }
+acde-wire = { path = "../../../libacde/wire", features = ["acompositor"] }
+acde-scene = { path = "../../../libacde/scene" }
 log = "0.4"
 serde_json = "1"
 rustix = { version = "1", features = ["event", "fs", "mount", "net"] }

@@ -653,9 +653,9 @@ export class Machine {
   agentBinary(): string | null {
     const wanted = { ...AGENT, installed: `${AGENT.name}-${this.guest}` }
     if (this.#native()) {
-      const libacde = join(Machine.ROOT, '..', 'vendor', 'libacde-next')
+      const libacde = join(Machine.ROOT, '..', '..', 'libacde')
       if (!this.env[AGENT.variable] && existsSync(crateDir(Machine.ROOT, 'acdev-agent')) && !existsSync(join(libacde, 'wire'))) {
-        throw new Error(`vm: acdev-agent builds against ${libacde}, which has no wire/: git submodule update --init, or set ${AGENT.variable}`)
+        throw new Error(`vm: prepare libacde sources containing wire/ at ${libacde}, or set ${AGENT.variable}`)
       }
       return crateBinary(Machine.ROOT, wanted, this.env)
     }

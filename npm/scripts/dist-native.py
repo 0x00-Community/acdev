@@ -12,7 +12,7 @@ import tarfile
 import tempfile
 
 NPM = Path(__file__).resolve().parents[1]
-VENDOR = NPM.parent / "vendor/libacde-next"
+LIBACDE = NPM.parent.parent / "libacde"
 INSTALLERS = NPM.parent / "scripts/release"
 
 
@@ -32,7 +32,7 @@ def prepare(work, argv):
         parser.add_argument("--" + opt)
     args = parser.parse_args(argv)
     info = read(NPM / "package.json")
-    api = (args.api or VENDOR / "acde-api").resolve()
+    api = (args.api or LIBACDE / "acde-api").resolve()
     if not (api / "package.json").is_file() or not (api / "src/index.d.ts").is_file():
         raise ValueError(f"--api {api}: not the @acde/api package (package.json and src/index.d.ts)")
     sdk = read(api / "package.json")

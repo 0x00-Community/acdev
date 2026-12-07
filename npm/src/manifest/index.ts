@@ -1,1 +1,1 @@
-export * from '../../../vendor/libacde-next/manifest/index.ts'
+export * from '../../../../libacde/manifest/index.ts'

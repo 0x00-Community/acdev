@@ -1,11 +1,10 @@
 [workspace]
 resolver = "3"
-# crates/*: the host window. The runtime library is libacde (library name acde), the submodule vendor/libacde-next
-# (0x00-Community/libacde at a pinned commit), a workspace of its own
+# crates/*: the host window. Runtime library sources must be prepared at ../libacde.
 members = ["crates/*"]
-# npm/: the acdev CLI, not built as a member; vendor/: the libacde-next submodule; crates/acdevd, crates/acdev-agent
+# npm/: the acdev CLI, not built as a member; crates/acdevd, crates/acdev-agent
 # (the guest's, built for musl) and crates/acdevtool: workspaces of their own
-exclude = ["npm", "vendor", "crates/acdevd", "crates/acdev-agent", "crates/acdevtool"]
+exclude = ["npm", "crates/acdevd", "crates/acdev-agent", "crates/acdevtool"]
 
 [workspace.package]
 version = "2.0.7"
@@ -14,6 +13,9 @@ edition = "2024"
 repository = "https://github.com/0x00-Community/acdev"
 publish = false
 
+[workspace.dependencies]
+libacde = { path = "../libacde" }
+
 [package]
 name = "acdev"
 version.workspace = true
@@ -21,7 +23,7 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Developer CLI and native host runtime for Dopame OS applications"
-publish = ["crates-io"]
+publish.workspace = true
 include = ["/src/**", "/scripts/pm/install.mjs", "/scripts/cli/build.mjs", "/scripts/cli/assets.tar.gz", "/scripts/cli/check.mjs.gz", "/scripts/release/esbuild/acde.lock", "/LICENSE", "/README.md"]
 # the build script lives in src/ so the repository root stays small
 build = "src/build.rs"
@@ -45,7 +47,7 @@ getrandom = "0.4"
 ctrlc = { version = "3", features = ["termination"] }
 sha2 = "0.11"
 tar = "0.4"
-libacde = "=1.1.10"
+libacde.workspace = true
 acde-hostwin = { path = "crates/hostwin", version = "=2.0.4" }
 # doctor.rs: draws a test frame on the GPU
 log = "0"
@@ -67,7 +69,7 @@ tikv-jemallocator = "0"
 
 # bundle.rs: the bundle's Info.plist, its places folders and its log file
 [target.'cfg(target_os = "macos")'.dependencies]
-acde-dirs = "=1.1.10"
+acde-dirs = { path = "../libacde/dirs" }
 libc = "0.2"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSBundle", "NSString"] }
 
@@ -116,5 +118,5 @@ lto = "fat"
 codegen-units = 1
 
 [patch.crates-io]
-wgpu-hal = { path = "vendor/libacde-next/vendor/wgpu-hal" }
-fontique = { path = "vendor/libacde-next/vendor/fontique" }
+wgpu-hal = { path = "../libacde/vendor/wgpu-hal" }
+fontique = { path = "../libacde/vendor/fontique" }

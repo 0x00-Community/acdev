@@ -1,1 +1,1 @@
-export * from '../../../vendor/libacde-next/manifest/platforms.ts'
+export * from '../../../../libacde/manifest/platforms.ts'
