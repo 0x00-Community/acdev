@@ -2,6 +2,7 @@ name: release CES
 
 on:
   push:
+    branches: [ces]
     tags:
       - 'ces-[1-9][0-9]*'
       - 'ces-[1-9]'
@@ -10,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-ces
+  group: ${{ github.ref_type == 'tag' && 'release-ces' || 'recover-ces-3' }}
   cancel-in-progress: false
 
 defaults:
@@ -23,25 +24,57 @@ env:
 
 jobs:
   plan:
-    if: github.event.deleted == false
+    if: >-
+      github.event.deleted == false &&
+      (github.ref_type == 'tag' ||
+       (github.ref == 'refs/heads/ces' && github.event.before == '2ea76258969c69ef4e6028b901500ac8388e9272' &&
+        startsWith(github.event.head_commit.message, 'fix(ci): recover ces-3 from the verified build artifacts')))
     runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
     outputs:
       version: ${{ steps.gate.outputs.version }}
       sha: ${{ steps.gate.outputs.sha }}
       tag: ${{ steps.gate.outputs.tag }}
+      recovery_run: ${{ steps.gate.outputs.recovery_run }}
+      rebuild_linux: ${{ steps.gate.outputs.rebuild_linux }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ github.ref_type == 'tag' && github.ref || 'refs/tags/ces-3' }}
           fetch-depth: 0
           persist-credentials: false
       - id: gate
         env:
-          TAG: ${{ github.ref_name }}
-        run: bash scripts/release/check-ces-tag.sh "$TAG"
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'ces-3' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash scripts/release/check-ces-tag.sh "$TAG"
+          if [[ $GITHUB_REF_TYPE == branch ]]; then
+            test "$(git rev-parse HEAD)" = 2ea76258969c69ef4e6028b901500ac8388e9272
+            source_run=47849956327
+            api="repos/$GITHUB_REPOSITORY/actions/runs/$source_run"
+            gh api "$api" | jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$(git rev-parse HEAD)" \
+              '.head_sha == $sha and .head_repository.full_name == $repo and .head_branch == "ces-3" and
+               .event == "push" and (.path | split("@")[0]) == ".github/workflows/release-ces.yml"' >/dev/null
+            for _ in {1..60}; do
+              linux=$(gh api "$api/jobs?per_page=30" | jq -c '[.jobs[] | . as $job |
+                (.name | capture("^build \\((?<target>(x86_64|aarch64)-unknown-linux-gnu),")).target as $target |
+                {target:$target, status:$job.status, conclusion:$job.conclusion}]')
+              if jq -e 'length == 2 and all(.[]; .status == "completed")' <<< "$linux" >/dev/null; then break; fi
+              sleep 15
+            done
+            jq -e 'length == 2 and all(.[]; .conclusion == "success" or .conclusion == "failure")' <<< "$linux" >/dev/null
+            matrix=$(jq -c '[.[] | select(.conclusion == "failure") | .target as $target |
+              {target:$target, runner:(if ($target | startswith("aarch64")) then "ubuntu-24.04-arm" else "ubuntu-24.04" end),
+               targets:($target + "," + ($target | sub("gnu$";"musl")))}]' <<< "$linux")
+            printf 'recovery_run=%s\nrebuild_linux=%s\n' "$source_run" "$matrix" >> "$GITHUB_OUTPUT"
+          fi
 
   build:
     needs: plan
+    if: needs.plan.outputs.recovery_run == ''
     strategy:
       fail-fast: false
       matrix:
@@ -81,7 +114,12 @@ jobs:
           echo "CARGO_TARGET_DIR=$target_dir" >> "$GITHUB_ENV"
       - name: Install Linux release dependencies
         if: runner.os == 'Linux'
-        run: bash scripts/release/ces-linux-deps.sh
+        run: |
+          bash scripts/release/ces-linux-deps.sh
+          sudo -n apt-get install -y -q --no-install-recommends lld
+          upper=${T^^}
+          printf 'CARGO_TARGET_%s_LINKER=clang\nCARGO_TARGET_%s_RUSTFLAGS=-C link-arg=-fuse-ld=lld\n' \
+            "${upper//-/_}" "${upper//-/_}" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: ${{ env.RUST_VERSION }}
@@ -102,21 +140,71 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
+  rebuild-linux:
+    needs: plan
+    if: needs.plan.outputs.recovery_run != '' && needs.plan.outputs.rebuild_linux != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.rebuild_linux || '[]') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      T: ${{ matrix.target }}
+      CARGO_BUILD_JOBS: '2'
+      CARGO_PROFILE_DIST_LTO: thin
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          submodules: true
+          persist-credentials: false
+      - name: Install the release libraries and select LLD
+        run: |
+          bash scripts/release/ces-linux-deps.sh
+          sudo -n apt-get install -y -q --no-install-recommends lld
+          upper=${T^^}
+          printf 'CARGO_TARGET_DIR=%s/target-ces\nCARGO_TARGET_%s_LINKER=clang\nCARGO_TARGET_%s_RUSTFLAGS=-C link-arg=-fuse-ld=lld\n' \
+            "$RUNNER_TEMP" "${upper//-/_}" "${upper//-/_}" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          targets: ${{ matrix.targets }}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Rebuild the failed Linux target from the exact tag
+        run: |
+          bash scripts/release/ces-locks.sh
+          bash scripts/release/build-ces-target.sh "$T"
+          bun scripts/release/ces-provenance.ts record "$T"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ces-build-recovery-${{ matrix.target }}
+          path: built/
+          if-no-files-found: error
+          overwrite: true
+
   registry:
     needs: [plan, pack]
+    if: always() && needs.plan.result == 'success' && needs.pack.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       id-token: write
     env:
       V: ${{ needs.plan.outputs.version }}
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: clang
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: '-C link-arg=-fuse-ld=lld'
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
       - name: Install Linux registry verification dependencies
-        run: bash scripts/release/ces-linux-deps.sh
+        run: |
+          bash scripts/release/ces-linux-deps.sh
+          sudo -n apt-get install -y -q --no-install-recommends lld
       - run: echo "CARGO_TARGET_DIR=$RUNNER_TEMP/target-ces-registry" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
@@ -135,8 +223,16 @@ jobs:
         run: bash scripts/release/publish-ces-crates.sh
 
   pack:
-    needs: [plan, build]
+    needs: [plan, build, rebuild-linux]
+    if: >-
+      always() && needs.plan.result == 'success' &&
+      (needs.build.result == 'success' ||
+       (needs.build.result == 'skipped' && needs.plan.outputs.recovery_run != '' &&
+        (needs.rebuild-linux.result == 'success' || needs.rebuild-linux.result == 'skipped')))
     runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
     timeout-minutes: 60
     env:
       V: ${{ needs.plan.outputs.version }}
@@ -152,10 +248,52 @@ jobs:
         with:
           bun-version: ${{ env.BUN_VERSION }}
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        if: needs.plan.outputs.recovery_run == ''
         with:
           pattern: ces-built-*
           path: built
           merge-multiple: true
+      - name: Verify and unpack the original tagged build artifacts
+        if: needs.plan.outputs.recovery_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ needs.plan.outputs.recovery_run }}
+          REBUILT: ${{ needs.plan.outputs.rebuild_linux }}
+        run: |
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          api="repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN"
+          gh api "$api" | jq -e --arg sha "$SHA" --arg repo "$GITHUB_REPOSITORY" --arg tag "$CES_TAG" \
+            '.head_sha == $sha and .head_repository.full_name == $repo and .head_branch == $tag and
+             .event == "push" and (.path | split("@")[0]) == ".github/workflows/release-ces.yml"' >/dev/null
+          mkdir -p built
+          targets=(x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-pc-windows-msvc aarch64-apple-darwin x86_64-apple-darwin)
+          for target in "${targets[@]}"; do
+            label="build ($target,"
+            name="ces-built-$target"
+            run_api=$api
+            if jq -e --arg target "$target" 'any(.[]; .target == $target)' <<< "$REBUILT" >/dev/null; then
+              label="rebuild-linux ($target,"
+              name="ces-build-recovery-$target"
+              run_api="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            fi
+            for _ in {1..120}; do
+              job=$(gh api "$run_api/jobs?per_page=30" | jq -c --arg prefix "$label" \
+                '[.jobs[] | select(.name | startswith($prefix))] | if length == 1 then .[0] else error("missing build job") end')
+              if jq -e '.status == "completed"' <<< "$job" >/dev/null; then break; fi
+              sleep 15
+            done
+            jq -e '.conclusion == "success"' <<< "$job" >/dev/null
+            gh api "$run_api/artifacts?per_page=30" > "$scratch/artifacts"
+            read -r id sum < <(jq -er --arg name "$name" '
+              [.artifacts[] | select(.name == $name and .expired == false)] |
+              if length != 1 or (.[0].digest | test("^sha256:[0-9a-f]{64}$") | not)
+              then error("missing verified artifact " + $name)
+              else .[0] | [.id, (.digest | ltrimstr("sha256:"))] | @tsv end' "$scratch/artifacts")
+            gh api --allow-escape-sequences "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$scratch/$target.zip"
+            printf '%s  %s\n' "$sum" "$scratch/$target.zip" | sha256sum -c
+            unzip -nq "$scratch/$target.zip" -d built
+          done
       - name: Package and validate CES artifacts
         run: |
           sh scripts/release/pack.sh "$V" built shipped
@@ -172,7 +310,7 @@ jobs:
           test "$(uname -m)" = x86_64
           bash scripts/release/ces-linux-deps.sh
           bash scripts/release/smoke-ces-install.sh release "$CES_TAG"
-      - uses: actions/upload-artifact@ea165f8d65b6f580449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ces-release
           path: release/
@@ -181,6 +319,7 @@ jobs:
 
   r2:
     needs: [plan, pack, registry]
+    if: always() && needs.plan.result == 'success' && needs.pack.result == 'success' && needs.registry.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
