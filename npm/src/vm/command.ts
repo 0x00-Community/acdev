@@ -6,7 +6,7 @@ import { DevLoop } from './loop.ts'
 import { audioOf, resolutionOf, vgaOf, type Resolution } from './hardware.ts'
 import { graphicsAskedOf } from './gl.ts'
 import { Usb } from './usb.ts'
-import { WAIT_EVERY } from './channel.ts'
+import { describeEndpoint, WAIT_EVERY } from './channel.ts'
 import { Machine, type StartOptions, type Stopped } from './machine.ts'
 import { PROVISION_DIR, provisionOptions, provisionSources, stageProvision } from './provision.ts'
 import { guestHardware } from './guesthw.ts'
@@ -122,7 +122,7 @@ async function afterStart(machine: Machine, options: StartOptions, wait: number,
   }
   if (options.display === 'viewer') say(`acdevtool view shows the guest (pid ${await machine.view()}; log ${machine.logs}/viewer.log)`)
   if (wait === 0 || guest === null) return 0
-  say(`waiting up to ${wait} s for the guest agent (${machine.qga}); a line every ${WAIT_EVERY} s`)
+  say(`waiting up to ${wait} s for the guest agent (${describeEndpoint(machine.qga)}); a line every ${WAIT_EVERY} s`)
   if (await machine.ready(wait, say)) {
     await machine.checkCpu()
     say(`the guest is ready; acdevd ${await machine.installDevd(guest, say)} answers over ${machine.describeLink()}`)
