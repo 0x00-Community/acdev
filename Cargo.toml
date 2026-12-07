@@ -8,7 +8,7 @@ members = ["crates/*"]
 exclude = ["npm", "vendor", "crates/acdevd", "crates/acdev-agent", "crates/acdevtool"]
 
 [workspace.package]
-version = "1.2.3-ces.4"
+version = "1.2.3-ces.5"
 license = "AGPL-3.0-only"
 edition = "2024"
 repository = "https://github.com/0x00-Community/acdev"
@@ -27,7 +27,7 @@ build = "src/build.rs"
 [dependencies]
 libacde = "=1.1.1-ces.4"
 acde-scene = "=0.1.0-git.69e5dd9"
-acde-hostwin = { path = "crates/hostwin", version = "=1.2.3-ces.4" }
+acde-hostwin = { path = "crates/hostwin", version = "=1.2.3-ces.5" }
 # doctor.rs: draws a test frame on the GPU
 log = "0"
 serde_json = "1"
