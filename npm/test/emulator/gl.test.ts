@@ -52,8 +52,11 @@ describe('acde vm start: 3D (virgl) by default', () => {
     off({ devices: () => ['virtio-vga'] }, 'this QEMU has no virtio-vga-gl device (qemu-system -device help)')
     off({ display: 'vnc' }, '--vnc has no GL display')
     const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, { platform: 'win32', arch: 'x64' })
-    expect(machine.args({ gl: true }, 'whpx').join(' ')).toContain('-device virtio-vga-gl,id=gpu0 -display gtk,gl=on')
-    expect(machine.args({ gl: false }, 'whpx').join(' ')).toContain('-device virtio-vga,id=gpu0 -display gtk')
+    const tls = { kind: 'tls', port: 4100, dir: 'C:\\vm\\run\\tls' } as const
+    const endpoints = { qmp: tls, qga: { ...tls, port: 4101 }, keeper: { kind: 'unix', path: 'C:\\t\\keeper.sock' } } as const
+    const link = { kind: 'tcp', port: 4321 } as const
+    expect(machine.args({ gl: true }, 'whpx', link, endpoints).join(' ')).toContain('-device virtio-vga-gl,id=gpu0 -display gtk,gl=on')
+    expect(machine.args({ gl: false }, 'whpx', link, endpoints).join(' ')).toContain('-device virtio-vga,id=gpu0 -display gtk')
   })
 
   test('the QEMU arguments: a GL window, egl-headless without one, the plain GPU without GL', () => {
