@@ -60,6 +60,9 @@ class Build(unittest.TestCase):
             self.assertEqual((out / "web" / path).read_bytes(), (fixtures / "public" / path).read_bytes())
         self.assertEqual((out / "web/src/logo.svg").read_bytes(), (fixtures / "src/logo.svg").read_bytes())
         self.cli("build", "--out", "src", success=False)
+        missing = self.cli("build", "--out", "--web-root", success=False)
+        self.assertIn("--out needs a directory", missing.stderr)
+        self.assertFalse((self.project / "--web-root").exists())
         self.assertTrue((self.project / "src/logo.svg").is_file())
 
         frontend = self.project / "built frontend"
@@ -76,8 +79,10 @@ class Build(unittest.TestCase):
         self.cli("check")
         self.cli("build")
         output = self.project / ".acde"
-        desktop, = json.loads((output / "package.json").read_text())["acde"]["desktops"]
+        manifest = json.loads((output / "package.json").read_text())["acde"]
+        desktop, = manifest["desktops"]
         self.assertEqual(desktop["entry"], "desktop/index.html")
+        self.assertEqual(manifest["assets"]["/"], ["desktop"])
         self.assertTrue((output / desktop["entry"]).is_file())
         package = self.project / "handwritten"
         shutil.copytree(FIXTURES / "host/lockdesk", package)

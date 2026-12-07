@@ -66,6 +66,10 @@ def check(stage, binary, sdk):
         new(*args, code=1)
         assert not (project / "bad").exists()
 
+    for name in ["应用", "x" * 70]:
+        new(name, "--yes", "--no-install", "--id", "valid-id")
+        assert read(project / name / "package.json")["name"] == "valid-id"
+
     for name, template in [("My first", "html"), ("desk", "desktop")]:
         dest = project / name
         dest.mkdir()
@@ -77,7 +81,9 @@ def check(stage, binary, sdk):
         new(name, "--yes", "--git", "--template", template, "--label", label, *options, extra={"npm_config_user_agent": "bun/1.4.4"})
         assert keep.read_text() == "mine"
         pkg = read(dest / "package.json")
-        assert pkg["scripts"] == {key: f"acdev {key}" for key in ["dev", "build", "check"]}
+        mode = "app" if template == "html" else "desktop"
+        assert pkg["scripts"] == {"build": "acdev build", "check": "acdev check",
+                                  "dev": f"acdev build && acdev runtime {mode} ./.acde"}
         assert "packageManager" not in pkg
         assert pkg["devDependencies"] == {"@acde/api": "file:./.acde-sdk"}
         assert (dest / "server.ts").exists() == bool(options)
@@ -112,6 +118,17 @@ def check(stage, binary, sdk):
     script.write_text("acde_sys.stdout(JSON.stringify(acde_sys.argv))", encoding="utf-8")
     argv = ["two words", "", "--", "测"]
     assert json.loads(invoke("run", str(script), *argv).stdout) == argv
+    script.rename(script.with_name("-h"))
+    assert json.loads(invoke("run", "--", "-h", *argv, cwd=script.parent).stdout) == argv
+
+    if not windows:
+        path_only = tools / "runtime-choice"
+        path_only.write_text("#!/bin/sh\nprintf 'selected from PATH\\n'\n")
+        path_only.chmod(0o755)
+        rejected = invoke("--version", code=1, extra={"ACDEV_RUNTIME": "runtime-choice"})
+        assert not rejected.stdout and "could not start acde" in rejected.stderr
+        (project / "runtime-choice").symlink_to(runtime)
+        assert invoke("--version", extra={"ACDEV_RUNTIME": "runtime-choice"}).stdout.startswith("acdev ")
 
     empty = project / "here"
     empty.mkdir()

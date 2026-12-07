@@ -4,6 +4,21 @@ mod registry;
 const USAGE: &str = "usage: acdev pm <install|fetch> [directory] [--target <platform-arch>] [--registry URL] [--offline] [--frozen-lockfile] | acdev pm lock [directory] [--registry URL] | acdev pm cache";
 const INSTALLER: &str = include_str!("../scripts/pm/install.mjs");
 
+pub(crate) fn refresh_lock(directory: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
+    let selected = match registry::RegistryUrl::configured(directory, None)? {
+        Some(registry) => registry,
+        None => match std::fs::File::open(directory.join("acde.lock")) {
+            Ok(file) => {
+                let lock: serde_json::Value = serde_json::from_reader(file)?;
+                registry::RegistryUrl::parse(lock["registry"].as_str().ok_or("acde.lock does not name a registry")?)?
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => registry::RegistryUrl::default(),
+            Err(error) => return Err(error.into()),
+        },
+    };
+    lock::write(directory, &selected)
+}
+
 pub(crate) fn run(args: &[String], platform: acde::Shared) -> i32 {
     match args {
         [] => {
@@ -119,7 +134,13 @@ fn installer_args(args: &[String]) -> Option<(Vec<String>, bool)> {
     let mut args = args.iter().map(String::as_str);
     while let Some(arg) = args.next() {
         match arg {
-            "--target" if target.is_none() => target = Some(args.next()?),
+            "--target" if target.is_none() => {
+                let value = args.next()?;
+                match value.split_once('-') {
+                    Some(("darwin" | "linux" | "win32", "x64" | "arm64")) => target = Some(value),
+                    _ => return None,
+                }
+            }
             "--frozen-lockfile" if !frozen => frozen = true,
             "--offline" if !offline => offline = true,
             dir_arg if !dir_arg.starts_with('-') && dir.is_none() => dir = Some(dir_arg),

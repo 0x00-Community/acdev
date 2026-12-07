@@ -41,25 +41,23 @@ static ALLOCATOR: acde::memory::Alloc = acde::memory::Alloc;
 static INFO_PLIST: [u8; include_bytes!("Info.plist").len()] = *include_bytes!("Info.plist");
 
 const USAGE: &str = "\
-usage: acde app <id> | desktop <id|dir> [options]
-       acde desktops [--desktop <id>] [--package <dir>]
-       acde sessions <dir> [--package <dir>]
-       acde applications <dir> [--package <dir>] [--exec <program>]
-       acde open [--app <id>] <path|uri>...
+usage: acde app <id|dir> | desktop [id|dir] [options]
+       acde lock <desktop id|dir> [options]
        acde run <file> [args...]
        acde pm <install|fetch> [directory] [options]
        acde pm lock [directory] | acde pm cache
        acde doctor [--json]
        acde --version | --help
 
-app <id> opens one app and desktop <id|dir> a desktop, each in a host window (what acdev dev runs).
+app opens one app and desktop opens a desktop in a host window.
 doctor checks what that needs here (host files, GPU, display) and exits 1 when something is missing.
 
 Options:
-  --desktop <id|dir>   the desktop to start (else ACDE_DESKTOP, else the last one, else the first installed)
-  --size <W>x<H>       the size of the desktop's host window (default 1440x900)
+  --size <W>x<H>       the size of the host window
   --scale <n>          the scale (default 1)
   --seconds <n>        end after n seconds
+  --shot <file>        write a PNG screenshot
+  --shot-after <ms>    delay before a screenshot
   -V, --version        print the version and contract level
   -h, --help           print this help
 ";
@@ -112,6 +110,7 @@ fn main() {
 
 fn runtime(args: &[OsString], platform: acde::Shared, launcher: bool) -> i32 {
     let mut command = arguments::command("acde", USAGE)
+        .allow_external_subcommands(false)
         .subcommand(
             Command::new("doctor")
                 .disable_help_flag(true)
@@ -119,7 +118,7 @@ fn runtime(args: &[OsString], platform: acde::Shared, launcher: bool) -> i32 {
                 .arg(Arg::new("json").long("json").action(ArgAction::SetTrue)),
         )
         .subcommand(arguments::forward("pm"));
-    for name in ["run", "app", "desktop", "lock", "service", "desktops", "sessions", "applications", "open"] {
+    for name in ["run", "app", "desktop", "lock", "service"] {
         command = command.subcommand(arguments::forward(name));
     }
     if launcher {
@@ -127,9 +126,6 @@ fn runtime(args: &[OsString], platform: acde::Shared, launcher: bool) -> i32 {
     }
     let matches = match command.try_get_matches_from(std::iter::once(OsStr::new("acde")).chain(args.iter().map(OsString::as_os_str))) {
         Ok(matches) => matches,
-        Err(error) if error.kind() == clap::error::ErrorKind::UnknownArgument && args.first().is_some_and(|arg| arg.as_encoded_bytes().starts_with(b"-")) => {
-            return broker(args, platform);
-        }
         Err(_error) if args.first().is_some_and(|arg| arg == "doctor") && args.len() > 1 => {
             return doctor::invalid(&args[1]);
         }
@@ -148,13 +144,11 @@ fn runtime(args: &[OsString], platform: acde::Shared, launcher: bool) -> i32 {
         }
         Some(("doctor", flags)) => doctor::run(flags.get_flag("json")),
         Some(("pm", _)) => arguments::with_text("acde pm", &args[1..], |args| pm::run(args, platform)),
-        Some(_) => broker(args, platform),
+        Some(("run", _)) => arguments::script("acde", &args[1..], 2, platform),
+        Some(_) if matches!(&args[1..], [flag] if flag == "--help" || flag == "-h") => {
+            print!("{USAGE}");
+            0
+        }
+        Some(_) => arguments::with_text("acde", args, |args| hosted(args, platform)),
     }
-}
-
-fn broker(args: &[OsString], platform: acde::Shared) -> i32 {
-    arguments::with_text("acde", args, |args| {
-        let argv = std::iter::once("acde".to_owned()).chain(args.iter().cloned()).collect::<Vec<_>>();
-        acde::common(&argv, &platform).unwrap_or_else(|| hosted(args, platform))
-    })
 }

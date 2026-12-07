@@ -4,7 +4,7 @@ use std::env;
 use std::error::Error;
 use std::fs;
 use std::io::{self, IsTerminal, Write};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Instant;
 
@@ -141,62 +141,6 @@ fn render(src: &Path, dest: &Path, id: &str, label: &str) -> Result<()> {
     Ok(())
 }
 
-fn copy_new(src: &Path, dest: &Path, created: &mut Vec<PathBuf>) -> Result<()> {
-    let kind = src.symlink_metadata()?.file_type();
-    if !kind.is_dir() && !kind.is_file() {
-        return Err(format!("expected a regular project file or directory: {}", src.display()).into());
-    }
-    if kind.is_dir() {
-        fs::create_dir(dest)?;
-        created.push(dest.into());
-        for entry in fs::read_dir(src)? {
-            let entry = entry?;
-            copy_new(&entry.path(), &dest.join(entry.file_name()), created)?;
-        }
-    } else {
-        let mut input = fs::File::open(src)?;
-        let mut output = fs::File::create_new(dest)?;
-        created.push(dest.into());
-        io::copy(&mut input, &mut output)?;
-        let mut permissions = input.metadata()?.permissions();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            permissions.set_mode((permissions.mode() & 0o777) | 0o200);
-        }
-        #[cfg(windows)]
-        permissions.set_readonly(false);
-        output.set_permissions(permissions)?;
-    }
-    Ok(())
-}
-
-fn vendor(root: &Path, dir: &Path) -> Result<()> {
-    let sdk = crate::sdk::paired(root)?;
-    let manifest = sdk.join("package.json");
-    let pkg: Value = serde_json::from_reader(fs::File::open(&manifest)?)?;
-    let dest = dir.join(".acde-sdk");
-    fs::create_dir(&dest)?;
-    fs::copy(manifest, dest.join("package.json"))?;
-    for name in pkg["files"].as_array().into_iter().flatten().filter_map(Value::as_str) {
-        if !Path::new(name).components().all(|c| matches!(c, Component::Normal(_))) {
-            return Err(format!("invalid SDK file: {name}").into());
-        }
-        let from = sdk.join(name);
-        if from.exists() {
-            let to = dest.join(name);
-            if let Some(parent) = to.parent() {
-                fs::create_dir_all(parent)?;
-            }
-            copy_new(&from, &to, &mut Vec::new())?;
-        }
-    }
-    if let Some(license) = [sdk.join("LICENSE"), sdk.join("../LICENSE")].into_iter().find(|p| p.is_file()) {
-        fs::copy(license, dest.join("LICENSE"))?;
-    }
-    Ok(())
-}
-
 fn builtin(root: &Path, dir: &Path, template: &str, id: &str, label: &str, pm: &str, backend: bool) -> Result<()> {
     let templates = root.join("templates");
     render(&templates.join(if template == "html" { "app" } else { "desktop" }), dir, id, label)?;
@@ -206,9 +150,11 @@ fn builtin(root: &Path, dir: &Path, template: &str, id: &str, label: &str, pm: &
     fs::copy(templates.join("config.schema.json"), dir.join("acde.config.schema.json"))?;
     let file = dir.join("package.json");
     let mut pkg: Value = serde_json::from_reader(fs::File::open(&file)?)?;
-    for cmd in ["dev", "build", "check"] {
+    for cmd in ["build", "check"] {
         pkg["scripts"][cmd] = json!(format!("acdev {cmd}"));
     }
+    let runtime = if template == "desktop" { "desktop" } else { "app" };
+    pkg["scripts"]["dev"] = json!(format!("acdev build && acdev runtime {runtime} ./.acde"));
     pkg["devDependencies"]["@acde/api"] = json!("file:./.acde-sdk");
     if pm != "acdev" {
         pkg["devDependencies"]["vite"] = json!("^8");
@@ -225,7 +171,7 @@ fn builtin(root: &Path, dir: &Path, template: &str, id: &str, label: &str, pm: &
         pkg["packageManager"] = json!(format!("{pm}@{version}"));
     }
     fs::write(file, format!("{}\n", serde_json::to_string_pretty(&pkg)?))?;
-    vendor(root, dir)
+    crate::sdk::vendor(&crate::sdk::paired(root)?, &dir.join(".acde-sdk"))
 }
 
 fn publish(stage: &Path, dir: &Path) -> Result<()> {
@@ -242,7 +188,7 @@ fn publish(stage: &Path, dir: &Path) -> Result<()> {
             if entry.file_name() == ".git" && dir.join(".git").exists() {
                 continue;
             }
-            copy_new(&entry.path(), &dir.join(entry.file_name()), &mut created)?;
+            crate::assets::copy_new(&entry.path(), &dir.join(entry.file_name()), &mut created)?;
         }
         Ok(())
     })();
@@ -273,7 +219,6 @@ fn create(mut opts: Options) -> Result<()> {
     let dir = if dir.exists() { dir.canonicalize()? } else { dir };
     check_vacant(&dir)?;
     let suggested = default_id(&dir);
-    valid_id(&suggested)?;
     let id = opts.id.as_deref().unwrap_or(&suggested);
     valid_id(id)?;
     if ask && opts.template.is_none() {

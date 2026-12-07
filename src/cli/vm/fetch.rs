@@ -84,10 +84,17 @@ pub(super) fn run(machine: &Machine, args: &[String]) -> io::Result<i32> {
     let distribution = distribution.trim_end_matches('/');
     let native = machine.arch == "x86_64";
     let pointer = if native { "latest-qcow2".into() } else { format!("latest-qcow2-{}", machine.arch) };
+    let iso_pointer = if native { "latest".into() } else { format!("latest-{}", machine.arch) };
     let qcow = (mode != "iso").then(|| curl(&format!("{distribution}/{pointer}"), None).ok()).flatten().unwrap_or_default();
     let qcow = qcow.trim();
     let qcow = valid(qcow, &machine.arch, ".qcow2").then_some(qcow);
-    let iso = (mode != "qcow2").then(|| curl(&format!("{distribution}/latest"), None).ok()).flatten().unwrap_or_default();
+    let iso = (mode != "qcow2")
+        .then(|| {
+            let current = curl(&format!("{distribution}/{iso_pointer}"), None);
+            if !native && current.is_err() { curl(&format!("{distribution}/latest"), None) } else { current }
+        })
+        .and_then(Result::ok)
+        .unwrap_or_default();
     let iso = iso.trim();
     let iso = valid(iso, &machine.arch, ".iso").then_some(iso);
     let use_iso = mode == "iso" || iso.is_some_and(|name| qcow.is_none() || timestamp(name) > qcow.and_then(timestamp));
@@ -96,7 +103,7 @@ pub(super) fn run(machine: &Machine, args: &[String]) -> io::Result<i32> {
     let lock = fs::OpenOptions::new().create(true).truncate(false).write(true).open(images.join("fetch.lock"))?;
     lock.lock()?;
     let name = if use_iso {
-        let iso = iso.ok_or_else(|| io::Error::other(format!("{distribution}/latest names no {} ISO", machine.arch)))?;
+        let iso = iso.ok_or_else(|| io::Error::other(format!("{distribution}/{iso_pointer} names no {} ISO", machine.arch)))?;
         let filename = format!("{}.from-iso.qcow2", iso.trim_end_matches(".iso"));
         let image = images.join(&filename);
         if !image.is_file() {

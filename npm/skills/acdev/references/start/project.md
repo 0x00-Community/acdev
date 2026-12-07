@@ -53,9 +53,12 @@ After building the app `my-app`:
 
 A desktop project puts its page in `desktop/`. For details, see [Backend](../guide/backend.md).
 
+The generated `dev` script builds and opens the result with `acdev runtime app ./.acde`
+or `acdev runtime desktop ./.acde`. Run the script again after edits to rebuild.
+
 ## SDK
 
-The project's dev dependencies include `@acde/api`, the SDK that comes with this acdev. `acdev new` copies it into the project as `.acde-sdk/` (type declarations and its AGPL-3.0 `LICENSE`, about 200 KB) and depends on it by that relative path (`file:./.acde-sdk`), so commit `.acde-sdk/`: the project then installs on any machine and in CI, with or without acdev. acdev's own scans skip that folder. After upgrading acdev, `acdev check` and `acdev dev` say when the project's SDK is older; `acdev sdk update` brings it to the version this acdev pairs with. It provides:
+The project's dev dependencies include `@acde/api`, the SDK that comes with this acdev. `acdev new` copies it into the project as `.acde-sdk/` (type declarations and its AGPL-3.0 `LICENSE`, about 200 KB) and depends on it by that relative path (`file:./.acde-sdk`), so commit `.acde-sdk/`: the project then installs on any machine and in CI, with or without acdev. acdev's own scans skip that folder. Use `acdev sdk show` to check the version and `acdev sdk update` to copy the paired SDK, refresh `acde.lock`, and install the graph. Pass `--no-install` to update the copy and manifest without running the package manager. It provides:
 
 - TypeScript types for all `acde:` modules and the manifest (declarations only: the SDK has no JavaScript)
 

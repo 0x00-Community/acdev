@@ -12,9 +12,51 @@ use serde_json::{Value, json};
 use super::{Machine, guest, shell_quote, start, stop};
 
 const PLAN: &str = "/run/acinstaller-plan.json";
+const INSTALL_EXIT: &str = "/run/acinstaller-exit";
+const INSTALL_LOG: &str = "cat /run/acinstaller/install.log /run/acinstaller-install.out 2>/dev/null || true";
+const GUEST_PATH: &str = "PATH=/run/current-system/sw/bin:/run/wrappers/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; export PATH";
+
+#[derive(Debug, PartialEq, Eq)]
+enum LiveOs {
+    NixOs,
+    Arch,
+}
+
+fn live_os(machine: &Machine) -> io::Result<(LiveOs, String)> {
+    let result = execute(
+        machine,
+        r#"set -e
+        . /etc/os-release
+        if [ -d /run/current-system ] || [ "$ID" = nixos ]; then
+            printf '%s\n' nixos
+        elif [ -f /etc/arch-release ] || [ "$ID" = arch ]; then
+            printf '%s\n' arch
+        else
+            case " ${ID_LIKE:-} " in
+                *" nixos "*) printf '%s\n' nixos ;;
+                *" arch "*) printf '%s\n' arch ;;
+                *) printf '%s\n' "unsupported live system: $ID" >&2; exit 1 ;;
+            esac
+        fi
+        command -v acinstall || { printf '%s\n' 'acinstall is missing from the live system' >&2; exit 1; }"#,
+        30,
+    )?;
+    parse_live_os(&result)
+}
+
+fn parse_live_os(result: &str) -> io::Result<(LiveOs, String)> {
+    let lines: Vec<_> = result.lines().collect();
+    match lines.as_slice() {
+        ["nixos" | "arch", installer] if installer.starts_with('/') => {
+            let platform = if lines[0] == "nixos" { LiveOs::NixOs } else { LiveOs::Arch };
+            Ok((platform, (*installer).to_owned()))
+        }
+        _ => Err(io::Error::other("could not identify the live OS and its acinstall executable")),
+    }
+}
 
 fn execute(machine: &Machine, script: &str, seconds: u64) -> io::Result<String> {
-    let output = guest::execute(machine, script, Duration::from_secs(seconds))?;
+    let output = guest::execute(machine, &format!("{GUEST_PATH}\n{script}"), Duration::from_secs(seconds))?;
     if output.code != 0 {
         return Err(io::Error::other(format!(
             "{} exited {}: {}",
@@ -44,8 +86,9 @@ fn empty_disk(probe: &str) -> io::Result<String> {
     }
 }
 
-fn install(machine: &Machine, log: &mut impl Write) -> io::Result<String> {
-    let disk = empty_disk(&execute(machine, "acinstall probe", 120)?)?;
+fn install(machine: &Machine, installer: &str, log: &mut impl Write) -> io::Result<String> {
+    let installer = shell_quote(installer);
+    let disk = empty_disk(&execute(machine, &format!("{installer} probe"), 120)?)?;
     let mut secret = [0; 18];
     getrandom::fill(&mut secret).map_err(io::Error::other)?;
     let plan = json!({
@@ -53,9 +96,10 @@ fn install(machine: &Machine, log: &mut impl Write) -> io::Result<String> {
         "password":URL_SAFE_NO_PAD.encode(secret), "host":"dopame", "timezone":"Asia/Shanghai",
         "locale":"zh_CN.UTF-8", "sudoNoPassword":false, "portable":true
     });
-    execute(machine, &format!("umask 077; : > {PLAN}"), 30)?;
+    execute(machine, &format!("umask 077; rm -f {INSTALL_EXIT}; : > {PLAN}"), 30)?;
     guest::write_guest(machine, PLAN, &serde_json::to_vec(&plan)?)?;
-    let command = format!("setsid sh -c 'acinstall install < {PLAN} > /run/acinstaller-install.out 2>&1; rm -f {PLAN}' >/dev/null 2>&1 < /dev/null &");
+    let work = format!("{installer} install < {PLAN} > /run/acinstaller-install.out 2>&1; rc=$?; rm -f {PLAN}; printf '%s\\n' \"$rc\" > {INSTALL_EXIT}");
+    let command = format!("setsid sh -c {} >/dev/null 2>&1 < /dev/null &", shell_quote(&work));
     execute(machine, &command, 30)?;
     let deadline = Instant::now() + Duration::from_secs(3600);
     loop {
@@ -64,12 +108,18 @@ fn install(machine: &Machine, log: &mut impl Write) -> io::Result<String> {
         if let Ok(status) = serde_json::from_str::<Value>(&status) {
             let state = status["state"].as_str().ok_or_else(|| io::Error::other("acinstall status has no state"))?;
             if state != "running" {
-                let output = execute(machine, "cat /run/acinstaller/install.log /run/acinstaller-install.out 2>/dev/null || true", 60)?;
+                let output = execute(machine, INSTALL_LOG, 60)?;
                 writeln!(log, "{output}")?;
                 return if state == "done" { Ok(disk) } else { Err(io::Error::other(format!("ISO installer ended in state {state}"))) };
             }
             let step = status["step"].as_u64().unwrap_or(0) + 1;
             eprintln!("acdev vm: installing: step {step}");
+        }
+        let finished = execute(machine, &format!("cat {INSTALL_EXIT} 2>/dev/null || true"), 30)?;
+        if let Ok(code) = finished.trim().parse::<i32>() {
+            let output = execute(machine, INSTALL_LOG, 60)?;
+            writeln!(log, "{output}")?;
+            return Err(io::Error::other(format!("ISO installer exited {code} before a final status; see the installer log")));
         }
         if Instant::now() >= deadline {
             return Err(io::Error::new(io::ErrorKind::TimedOut, "ISO installer still running after 3600 s"));
@@ -118,8 +168,12 @@ pub(super) fn run(machine: &Machine, iso: &Path, image: &Path) -> io::Result<()>
     start::boot(&installer, &args(&clean), Some(iso))?;
     let installed = (|| {
         installer.wait(600)?;
-        let disk = install(&installer, &mut log)?;
-        writeln!(log, "{}", fix_boot(&installer, &disk)?)?;
+        let (platform, executable) = live_os(&installer)?;
+        writeln!(log, "live system: {platform:?}, installer: {executable}")?;
+        let disk = install(&installer, &executable, &mut log)?;
+        if platform == LiveOs::Arch {
+            writeln!(log, "{}", fix_boot(&installer, &disk)?)?;
+        }
         Ok::<_, io::Error>(())
     })();
     let stopped = stop::run(&installer);
@@ -149,6 +203,18 @@ pub(super) fn run(machine: &Machine, iso: &Path, image: &Path) -> io::Result<()>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn installer_uses_the_detected_platform_and_absolute_executable() {
+        for (output, expected) in [("nixos\n/run/current-system/sw/bin/acinstall\n", LiveOs::NixOs), ("arch\n/usr/bin/acinstall\n", LiveOs::Arch)] {
+            let (platform, path) = parse_live_os(output).unwrap();
+            assert_eq!(platform, expected);
+            assert!(path.starts_with('/'));
+        }
+        for output in ["nixos\n", "arch\nacinstall\n", "other\n/bin/acinstall\n"] {
+            assert!(parse_live_os(output).is_err());
+        }
+    }
 
     #[test]
     fn installer_selects_only_an_unpartitioned_virtual_disk() {

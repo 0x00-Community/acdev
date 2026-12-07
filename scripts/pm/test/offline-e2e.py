@@ -126,6 +126,14 @@ class PackageManager(unittest.TestCase):
         for version in (VERSION, "2.0.0"):
             self.package("shared", f"export default '{version}'", version)
 
+    def test_invalid_target_does_not_create_a_lock(self):
+        write_json(self.project / "package.json", {"name": "fixture", "version": VERSION})
+        for value in ["--offline", "linux-amd64", "arm64", ""]:
+            failure = self.cli("pm", "install", "--target", value, offline=True, success=False)
+            self.assertEqual(failure.returncode, 2)
+            self.assertFalse(self.lock.exists())
+            self.assertFalse(self.active.exists())
+
     def test_registry_settings_and_frozen_downloads(self):
         self.package("mirror-test", "export default 'mirror-ok'")
         npmrc = self.home / ".npmrc"

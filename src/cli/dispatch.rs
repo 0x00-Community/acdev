@@ -11,7 +11,7 @@ Usage: acdev <command> [options]
   new [dir] [options]            Create a project
   check [dir] [options]          Validate a project
   build [dir] [options]          Build an application package
-  sdk [show] [dir]               Show the project's SDK
+  sdk [show|update] [dir]        Inspect or update the project's SDK
   pm <lock|install|fetch|cache>  Manage project dependencies
   run <file> [args...]           Run a script in acde
   vm <command>                   Manage a Dopame OS guest
@@ -28,8 +28,8 @@ fn unsupported(command: &str) -> i32 {
     1
 }
 
-const SDK_HELP: &str = "Usage: acdev sdk [show] [directory]";
-const RUN_HELP: &str = "Usage: acdev run <file> [args...]";
+const SDK_HELP: &str = "Usage: acdev sdk [show] [directory]\n       acdev sdk update [directory] [--no-install]";
+const SDK_UPDATE_HELP: &str = "Usage: acdev sdk update [directory] [--no-install]";
 
 fn sdk_options(name: &'static str) -> Command {
     Command::new(name)
@@ -43,7 +43,7 @@ fn sdk_command() -> Command {
         .disable_help_subcommand(true)
         .args_conflicts_with_subcommands(true)
         .subcommand(sdk_options("show"))
-        .subcommand(arguments::forward("update").hide(true))
+        .subcommand(sdk_options("update").arg(Arg::new("no-install").long("no-install").action(ArgAction::SetTrue).conflicts_with("help")))
 }
 
 fn show_sdk(flags: &ArgMatches) -> i32 {
@@ -57,7 +57,7 @@ fn show_sdk(flags: &ArgMatches) -> i32 {
 fn sdk_path_argument(args: &[OsString]) -> Option<Vec<OsString>> {
     let last = match args {
         [sdk, path] if sdk == "sdk" => path,
-        [sdk, show, path] if sdk == "sdk" && show == "show" => path,
+        [sdk, subcommand, path] if sdk == "sdk" && (subcommand == "show" || subcommand == "update") => path,
         _ => return None,
     };
     let bytes = last.as_encoded_bytes();
@@ -131,23 +131,17 @@ pub(crate) fn run(args: &[OsString], platform: acde::Shared) -> i32 {
         "check" => arguments::with_text("acdev check", rest, |args| check::run(args, platform)),
         "build" => arguments::with_text("acdev build", rest, |args| build::run(args, platform)),
         "sdk" => match flags.subcommand() {
-            Some(("update", _)) => unsupported("sdk update"),
+            Some(("update", flags)) if flags.get_flag("help") => {
+                println!("{SDK_UPDATE_HELP}");
+                0
+            }
+            Some(("update", flags)) => sdk::update(flags.get_one::<PathBuf>("directory").map(PathBuf::as_path), flags.get_flag("no-install"), platform),
             Some(("show", flags)) => show_sdk(flags),
             _ => show_sdk(flags),
         },
         "vm" => arguments::with_text("acdev vm", rest, vm::run),
         "pm" => arguments::with_text("acdev pm", rest, |args| pm::run(args, platform)),
-        "run" => match rest {
-            [] => {
-                println!("{RUN_HELP}");
-                1
-            }
-            [flag] if flag == "--help" || flag == "-h" => {
-                println!("{RUN_HELP}");
-                0
-            }
-            _ => arguments::with_text("acdev run", rest, |args| acde::start(acde::Entry::Script(args[0].clone()), &args[1..], platform)),
-        },
+        "run" => arguments::script("acdev", rest, 1, platform),
         "runtime" => runtime(rest, platform, false),
         _ => unsupported(name),
     }

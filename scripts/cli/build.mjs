@@ -8,8 +8,13 @@ function options() {
   let webRoot
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]
-    if (arg === '--out' && !out) out = args[++i] || fail('--out needs a directory')
-    else if (arg === '--web-root' && !webRoot) webRoot = args[++i] || fail('--web-root needs a directory')
+    if (arg === '--out' && !out) {
+      out = args[++i]
+      if (!out || out.startsWith('-')) fail('--out needs a directory')
+    } else if (arg === '--web-root' && !webRoot) {
+      webRoot = args[++i]
+      if (!webRoot || webRoot.startsWith('-')) fail('--web-root needs a directory')
+    }
     else if (!arg.startsWith('-') && !project) project = arg
     else fail(usage)
   }
@@ -228,7 +233,7 @@ async function build() {
         }
       }
     }
-    const prefix = '/' + (desktop ? 'desktop' : 'app') + '/' + id + '/'
+    const prefix = desktop ? '/' : '/app/' + id + '/'
     const acde = { apiLevel: Number(level), apps: [], assets: { [prefix]: [name] } }
     if (desktop) {
       const item = { id, name: config.label || id, entry: name + '/' + entry }

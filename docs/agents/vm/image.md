@@ -9,29 +9,23 @@
 `logs/` (`serial.log` 串口、`qemu.log` QEMU 自己的输出、`qemu.cmd` 实际的命令行). 一个目录一台客户机, `start` 前看 `qemu.pid`,
 已有在跑的就报错. 同一目录同时只能有一台客户机, 起之前先 `acdev vm status`.
 
-`fetch` 取最新发布的系统 (`Machine.DIST` = `https://dl.0x00.community/iso`, `ACDEV_VM_DIST` 可换):
-磁盘镜像是 `latest-qcow2` 指的那个 (约 1.7 GB), 下载站上没有或比 ISO 旧时从 ISO 装出来 (见下「从 ISO 装出镜像」). 边下边算 SHA-256, 和 `.sha256` 对不上就删掉报错. 镜像是 acinstall 整盘装好的系统 (UEFI、systemd-boot、
-根在 acfs、内核 `linux-ackernel`), 装了 qemu-guest-agent, 启动后 greetd 在 tty1 起 acdes 的登录页. 用户 `dopame` 的密码是
-os CI 的 secret, 用不着: 所有操作经 guest agent 以 root 跑.
+`acdev vm fetch` 比较本架构 ISO 和预装镜像的 UTC 构建时间, 同时发布时优先预装镜像.
+x86_64 读 `latest` / `latest-qcow2`, ARM64 读 `latest-aarch64` / `latest-qcow2-aarch64`.
+ARM64 的 ISO 指针取不到时兼容只提供 `latest` 的旧镜像站, 并核对该文件的架构.
+`ACDEV_VM_DIST` 可指向本地或其他分发目录. 下载按同名 `.sha256` 验证.
+`--from-iso` 和 `--qcow2` 分别强制选一种来源. `start --image FILE` 直接使用已有镜像.
 
-**从 ISO 装出镜像** (`src/vm/image/install.ts`, `image/fetch.ts`): os 的 `scripts/publish-iso.sh` 只往下载站发 ISO 并更新 `iso/latest`, 不发 qcow2 和 `latest-qcow2` (没有这个指针时当作没有镜像).
-`fetch` 先比两个指针里文件名的时间戳 (`dopameos-<YYYYMMDDTHHMMSSZ>-<架构>`): 镜像不比 ISO 旧就照旧下载镜像; ISO 更新时下载 ISO (同样核对
-`.sha256`), 在一台自己的虚拟机里把它装成 `images/<ISO 名>.from-iso.qcow2`, 同一个 ISO 只装一次 (文件在就直接用), 装好后删掉 ISO. `--from-iso` /
-`--qcow2` 强制走其中一条. 做法照 os 仓 `image/from-iso.sh` (那里是 CI 出云镜像用的), 收进 acdev, 运行时不依赖 os 仓、python3 或 dash:
-1. 工作目录 `images/.install-<名>/` (一台独立的 `Machine`: 自己的 `run/`、`logs/`、套接字, 不碰正在用的客户机), 建 32G 的空 qcow2, 拷一份 UEFI 变量模板;
-2. 用 ISO 启动 live 系统 (q35、`-vga std -display none`、光驱 `ide-cd`, 加速器照 `start` 选: KVM / WHPX / HVF, 起不来退回 TCG 并说一声), 等 guest agent (最多 600 s);
-3. 经 guest agent 跑 `acinstall probe`, 取唯一一块不忙、没有分区的盘; 写安装计划 `/run/acinstaller-plan.json` (只经 agent 的文件写入, 不上命令行):
-   `{where: {mode: disk, disk}, user, fullName, password (随机, 不留存; provision 另建测试用户), host, timezone, locale, sudoNoPassword: false, portable: true}`;
-4. 后台跑 `acinstall install < 计划`, 每 10 s 读 `/run/acinstaller/status.json` (`{state, step, steps}`, `step` 从 0 起, `steps` 是名字或 `{name}` 的列表),
-   打 `installing: step N of M (名字)`, 直到 `state` 不是 `running` (最多 3600 s); 不是 `done` 就报「the installation failed」并打出安装日志最后 30 行;
-5. 挂上装好的盘, 去掉 initramfs 的 `autodetect`、内核参数加串口, `arch-chroot` 里 `mkinitcpio -P && sdboot-manage gen` (同 from-iso.sh), 关机;
-6. 换新的 UEFI 变量、`-snapshot` 再启动一次, 查根是 acfs (`findmnt`), 关机;
-7. `qemu-img convert -c -O qcow2 -o compression_type=zstd` 写出镜像.
-全程写 `logs/install-<名>.log`. 对着的安装器格式: os `f866410`  时的 `acinstall probe` (`{disks: [{path, busy, partitions}]}`)、上面的计划、
-`status.json`; 回来的形状对不上时 (不是 JSON、缺字段) 报「the installer's format changed」(`InstallerChanged`), 和装机本身失败分开, 那时要更新 acdev.
-aarch64 (Apple 芯片) 没有 ISO 也没有镜像: 直接说没有本架构的 ISO, 让用 `start --image FILE` 给一个已有的镜像.
-未核实: WHPX、HVF 下 live ISO 能不能起、装机多久 (Linux KVM 上 from-iso.sh 约 10 到 20 分钟). `start` 不改基础镜像; `--fresh` 丢掉覆盖盘和 UEFI 变量重来, 换了 `--image`
-也重建覆盖盘.
+**从 ISO 装出镜像** (`src/cli/vm/install.rs`, `fetch.rs`):
+
+1. 用独立的临时工作目录、空白 32 GiB qcow2 和一份 UEFI 变量启动 live 系统, 等最多 600 s 连接 guest agent.
+2. 经 guest agent 识别 live 系统, 找出 `acinstall` 的绝对路径. 在 NixOS 中先查 `/run/current-system/sw/bin`.
+   运行 `acinstall probe`, 只接受一块不忙且未分区的 VM 磁盘.
+3. 将安装计划通过 agent 写入权限 0600 的 `/run/acinstaller-plan.json`: 整盘安装、随机密码、可移植引导.
+   后台运行安装并清理计划, 每 10 s 读状态. 完成前进程退出或 3600 s 超时都会失败.
+4. Arch 客体沿用 `mkinitcpio -P` 和 `sdboot-manage gen` 的启动修正. NixOS 使用安装器写好的引导.
+5. 关掉 live 系统, 换一份 UEFI 变量且不挂 ISO 冷启动安装盘. 只有 `findmnt` 确认根文件系统为 acfs 时才关机并压缩输出 qcow2.
+
+`logs/install-<名>.log` 记录安装日志和冷启动证据. 成功后更新本架构的本地镜像指针, 同名 ISO 的安装盘可重复使用.
 
 **`--fresh` 清掉什么, 之后要做什么**: 客户机里装的、配的东西都在覆盖盘 (`disk.qcow2`) 上, `--fresh` 连它和 UEFI 变量一起丢, 回到基础镜像:
 没有测试用户 `tester`, greetd 还是镜像里的旧登录命令, acdes / Dopame 是镜像构建时的旧包, `/opt/acdev` 和 pacman 的同步数据库也没有.

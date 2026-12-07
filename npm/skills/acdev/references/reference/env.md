@@ -17,7 +17,7 @@
 | `ACDEV_VM_DIST` | Where `acdev vm fetch` downloads the guest disk images from; default acdev's own image server |
 | `ACDEV_VM_PASSWORD` | The password `acdev vm provision` and `acdev test --vm` set for the guest's test user; default `dopame-dev` |
 | `ACDEV_GUEST_BIN` | Path to a static Linux `acdev` for the guest architecture. The installer puts it in `libexec/guest/<arch>/acdev`. |
-| `ACDEV_RUNTIME` | The runtime binary `acdev dev` and `acdev test` run: a path to the binary (not looked up on PATH; when the file is not there, acdev stops with an error). Unset: the one the installer put next to acdev, `bin/acde` of the install |
+| `ACDEV_RUNTIME` | Runtime executable for the acdev launcher. A relative path is resolved from the working directory. By default acdev starts the acde binary beside it |
 | `ACDEV_BUNDLER=vite` | Bundle with Vite on Bun too |
 | `ACDEV_DEBUG=1` | An error also prints its stack trace (normally only the one-line message) |
 | `ACDEV_BROWSER` | The browser `acdev devtools` and F12 in `acdev dev` open DevTools in: a path, or `none` to open nothing and only print the address. Unset: Edge, then Chrome on Windows; Chrome, then Edge on macOS; Chrome, Chromium or Edge on `PATH` on Linux |

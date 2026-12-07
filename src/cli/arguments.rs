@@ -32,3 +32,20 @@ pub(crate) fn with_text(name: &str, args: &[OsString], run: impl FnOnce(&[String
         }
     }
 }
+
+pub(crate) fn script(program: &str, args: &[OsString], usage_error: i32, platform: acde::Shared) -> i32 {
+    let usage = format!("Usage: {program} run <file> [args...]");
+    let args = match args {
+        [help] if help == "--help" || help == "-h" => {
+            println!("{usage}");
+            return 0;
+        }
+        [end, rest @ ..] if end == "--" => rest,
+        _ => args,
+    };
+    if args.is_empty() {
+        println!("{usage}");
+        return usage_error;
+    }
+    with_text(&format!("{program} run"), args, |args| acde::start(acde::Entry::Script(args[0].clone()), &args[1..], platform))
+}

@@ -8,7 +8,8 @@ fn launcher_path() -> std::io::Result<PathBuf> {
 
 fn launch() -> std::io::Result<ExitCode> {
     let runtime = match env::var_os("ACDEV_RUNTIME") {
-        Some(path) => path.into(),
+        Some(path) if path.is_empty() => return Err(std::io::Error::other("ACDEV_RUNTIME is empty")),
+        Some(path) => std::path::absolute(path)?,
         None => launcher_path()?.with_file_name(format!("acde{}", env::consts::EXE_SUFFIX)),
     };
     let mut command = Command::new(runtime);

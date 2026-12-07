@@ -1,7 +1,7 @@
 use flate2::read::GzDecoder;
-use std::env;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::{env, fs};
 use tempfile::TempDir;
 
 pub(crate) struct Assets {
@@ -28,4 +28,34 @@ impl Assets {
     pub fn is_embedded(&self) -> bool {
         self.embedded.is_some()
     }
+}
+
+pub(crate) fn copy_new(src: &Path, dest: &Path, created: &mut Vec<PathBuf>) -> Result<(), Box<dyn std::error::Error>> {
+    let kind = src.symlink_metadata()?.file_type();
+    if !kind.is_dir() && !kind.is_file() {
+        return Err(format!("expected a regular project file or directory: {}", src.display()).into());
+    }
+    if kind.is_dir() {
+        fs::create_dir(dest)?;
+        created.push(dest.into());
+        for entry in fs::read_dir(src)? {
+            let entry = entry?;
+            copy_new(&entry.path(), &dest.join(entry.file_name()), created)?;
+        }
+    } else {
+        let mut input = fs::File::open(src)?;
+        let mut output = fs::File::create_new(dest)?;
+        created.push(dest.into());
+        io::copy(&mut input, &mut output)?;
+        let mut permissions = input.metadata()?.permissions();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            permissions.set_mode((permissions.mode() & 0o777) | 0o200);
+        }
+        #[cfg(windows)]
+        permissions.set_readonly(false);
+        output.set_permissions(permissions)?;
+    }
+    Ok(())
 }
