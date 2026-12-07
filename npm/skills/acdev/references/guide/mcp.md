@@ -51,7 +51,7 @@ Other clients: the command is `acde mcp`, with no arguments (add `--session <pid
 | `render` | The path each page draws on (`web` or `window` for one page), as [acde render](tools.md#hit-and-render); `json` for the whole answer |
 | `evidence` | Keeps the screen, webs, element tree, console, network and, in a guest session, the journal in a new folder, as [acde evidence](tools.md#evidence) (`label`, `since`, `output`, `stuck`); in a guest also the stacks, fds and sockets of pages that do not answer (`stuck/`) |
 | `explain` | In a guest session started by acde, why the system agent decided the audit record `id` as it did, as [acde explain](tools.md#explain) |
-| `timeline` | One time-ordered list of the guest journal, the pages' console and network and acdev's own steps, as [acde timeline](tools.md#timeline) (`since`, `until`, `source`, `kind`, `window`, `json`) |
+| `timeline` | One time-ordered list of the guest journal, the pages' console and network and acde's own steps, as [acde timeline](tools.md#timeline) (`since`, `until`, `source`, `kind`, `window`, `json`) |
 
 Which session is used: the pinned one; otherwise the one `start` launched; otherwise one picked by the working directory.
 

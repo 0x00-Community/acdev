@@ -348,16 +348,16 @@ test('adds', async ({ app }) => {
 })
 ```
 
-`acde test` resolves `acde/test` on its own at run time, but your editor does not know where it is. For now, add `paths` to the project's `tsconfig.json` pointing at the type declarations in the install directory, with the absolute path of your home directory (`tsconfig.json` does not expand `~` or `%USERPROFILE%`):
+`acde test` resolves `acde/test` on its own at run time, but your editor does not know where it is. For now, add `paths` to the project's `tsconfig.json` pointing at the type declarations in the globally installed acde package. `npm root -g` prints the directory npm installs global packages into; the declarations are under `acde/dist/types/` there. Write the absolute path (`tsconfig.json` does not expand `~` or `%APPDATA%`):
 
 ```jsonc
 {
   "compilerOptions": {
     "skipLibCheck": true,
     "paths": {
-      "acde/test": ["/home/me/.acdev/current/lib/acdev/dist/types/e2e/index.d.ts"],
-      "acde/driver": ["/home/me/.acdev/current/lib/acdev/dist/types/driver/index.d.ts"]
-      // Windows: "C:/Users/me/.acdev/current/lib/acdev/dist/types/e2e/index.d.ts"
+      "acde/test": ["/usr/local/lib/node_modules/acde/dist/types/e2e/index.d.ts"],
+      "acde/driver": ["/usr/local/lib/node_modules/acde/dist/types/driver/index.d.ts"]
+      // Windows: "C:/Users/me/AppData/Roaming/npm/node_modules/acde/dist/types/e2e/index.d.ts"
     }
   }
 }
@@ -367,14 +367,13 @@ test('adds', async ({ app }) => {
 
 ## The driver alone
 
-`acde/driver` also works in any Node.js or Bun script. Outside `acde test` nothing resolves `acde/driver` by itself: link the installed acde into the script's project once (it is a package named `acde`; types come with it):
+`acde/driver` also works in any Node.js or Bun script. Outside `acde test` nothing resolves `acde/driver` by itself: add acde to the script's project as a dev dependency (types come with it, and so does acdev-win for this machine):
 
 ```sh
-cd ~/.acdev/current/lib/acdev && bun link    # npm link with Node.js
-cd ~/my-scripts && bun link acde            # npm link acde
+cd ~/my-scripts && npm install -D acde      # bun add -d acde with Bun
 ```
 
-The link points at the version that is installed now; link it again after `acde` is upgraded.
+Upgrade it there with the project's package manager, like any other dependency.
 
 ```ts
 import { Acde } from 'acde/driver'

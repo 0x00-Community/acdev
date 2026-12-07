@@ -5,7 +5,7 @@ The runtime only understands **packages**: a directory whose `package.json` has 
 ```json
 {
   "name": "my-pkg",
-  "acdev": {
+  "acde": {
     "apiLevel": 1,
     "desktops": [{ "id": "dopame", "name": "Dopame", "entry": "desktop/index.html", "services": ["assistant"] }],
     "apps": [{ "id": "term", "label": "Terminal", "icon": "utilities-terminal", "entry": "/app/term/index.html", "capabilities": { "terminal": true } }],
@@ -45,7 +45,7 @@ A package the runtime refuses is not in the app list or the desktop list. Rebuil
 | `id` / `name` / `description` | |
 | `entry` | The desktop page: the path of an HTML file in the package (`desktop/index.html`), not a URL |
 | `lock` | Optional. The lock screen page, written like `entry` (`desktop/lock.html`). The session shows it while the screen is locked; it gets only `acde:lock` (`user()`, `unlock(password)`) |
-| `icon` | Optional. The desktop's icon: an `.svg` or `.png` in the package, written like `entry` (`desktop/icon.svg`). `acde dev` on macOS shows it in the Dock, and on Linux as the window icon; without it the Dock shows acdev's own icon. A square image with its own margins looks like other macOS app icons (the Dock does not mask it) |
+| `icon` | Optional. The desktop's icon: an `.svg` or `.png` in the package, written like `entry` (`desktop/icon.svg`). `acde dev` on macOS shows it in the Dock, and on Linux as the window icon; without it the Dock shows acdev-win's own icon. A square image with its own margins looks like other macOS app icons (the Dock does not mask it) |
 | `services` | The services it uses: a name, or `{name, modules}` where `modules` lists the shell modules the service may get from `ctx.import()` (see [Service API](service.md)) |
 | `heapMb` | Defaults to 1024, minimum 32 |
 

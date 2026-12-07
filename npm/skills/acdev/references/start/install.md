@@ -14,7 +14,7 @@ The page it reads tells it to run the install script below, install the acdev sk
 
 ## Requirements
 
-acde runs on [Node.js](https://nodejs.org) 22.3 or later, which brings npm. [Bun](https://bun.sh) 1.4 or later runs it too; if you have both, acde uses Bun. `acde test` (end-to-end tests) runs on Bun only. With only Node.js, every other command works.
+acde runs on [Node.js](https://nodejs.org) 22.3 or later, which brings npm. [Bun](https://bun.sh) 1.4 or later runs it too (`bunx acde`). `acde dev`, `acde build` and `acde install` run again on the project's own runtime when it is the other one: Bun when the project's package manager is bun, else Node.js. `acde test` (end-to-end tests) runs on Bun only. With only Node.js, every other command works.
 
 ## Supported platforms
 

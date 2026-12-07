@@ -15,7 +15,7 @@
 | `ACDEV_VM_PASSWORD` | The password `acde vm provision` and `acde test --vm` set for the guest's test user; default `dopame-dev` |
 | `ACDEV_DEVD` | The acdevd binary (the device daemon) `acde vm start` puts in the guest; when the file is not there, acde stops with an error. Default: the one the installer put next to acde for the guest's architecture (`libexec/acdevd-<arch>`) |
 | `CI` | When set, `toHaveScreenshot` does not write new baselines; a missing baseline fails right away |
-| `NO_COLOR` | Set and not empty: no color in acdev's output |
+| `NO_COLOR` | Set and not empty: no color in acde's output |
 | `FORCE_COLOR` | Set and not `0` or `false`: color even when the output is not a terminal |
 
 ## Retired

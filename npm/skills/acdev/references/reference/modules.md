@@ -279,7 +279,7 @@ type SystemRequest =
   | { kind: 'open-link'; url: string }
 
 interface OpenWindowOptions { parent?: number; modal?: boolean }
-interface Opened { kind: 'acdev' | 'native'; id: string; window?: number }
+interface Opened { kind: 'acde' | 'native'; id: string; window?: number }
 ```
 
 - `open(app)` and `open(app, request)` need the `open` capability to allow `app`. A request to an app must have a `kind` that the target lists in its `requests` (400 `untyped_request`, 409 `not_accepted`).
@@ -306,12 +306,12 @@ interface DesktopApp { id: string; label: string; icon: string; script: string }
 ## acde:openPath / acde:handlers / acde:setDefault
 
 ```ts
-function openPath(path: string, options?: { app?: string; select?: boolean }): Promise<{ kind: 'acdev' | 'native'; id: string; window?: number }>
+function openPath(path: string, options?: { app?: string; select?: boolean }): Promise<{ kind: 'acde' | 'native'; id: string; window?: number }>
 function handlers(path: string): Promise<{ mime: string; association: string | null; handlers: OpenHandler[] }>
 function setDefault(association: string, handler: string): Promise<string>
 
 interface OpenHandler {
-  kind: 'acdev' | 'native'
+  kind: 'acde' | 'native'
   id: string
   label: string
   icon: string
@@ -585,7 +585,7 @@ interface AcdeDesktops {
 }
 
 interface DesktopInfo {
-  kind: 'acdev' | 'session'
+  kind: 'acde' | 'session'
   id: string
   name: string
   description: string | null
