@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
-import { createWriteStream, existsSync, renameSync, rmSync } from 'node:fs'
+import { createReadStream, createWriteStream, existsSync, renameSync, rmSync, statSync, truncateSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import type { Machine } from '../machine.ts'
 import { InstallerChanged, IsoInstall, isoIsNewer, type Say } from './install.ts'
 
@@ -70,23 +71,70 @@ export async function getImage(installer: Installer, url: string, file: string, 
 export async function download(url: string, file: string, say: Say): Promise<void> {
   const want = (await text(`${url}.sha256`)).trim().split(/\s+/, 1)[0]
   say(`downloading ${url}`)
-  const response = await fetch(url)
-  if (!response.ok || !response.body) throw new Error(`vm: ${url}: HTTP ${response.status}`)
   const part = `${file}.part`
-  const hash = createHash('sha256')
-  const out = createWriteStream(part)
-  for await (const chunk of Readable.fromWeb(response.body as never)) {
-    hash.update(chunk as Buffer)
-    if (!out.write(chunk)) await new Promise((done) => out.once('drain', done))
-  }
-  await new Promise<void>((done, fail) => out.end((error?: Error | null) => (error ? fail(error) : done())))
-  const got = hash.digest('hex')
+  const got = await receive(url, part, want)
   if (got !== want) {
     rmSync(part, { force: true })
     throw new Error(`vm: ${basename(file)}: SHA-256 is ${got}, not ${want}`)
   }
   renameSync(part, file)
   say(`${basename(file)}: SHA-256 matches`)
+}
+
+async function receive(url: string, part: string, want: string | undefined): Promise<string> {
+  let offset = statSync(part, { throwIfNoEntry: false })?.size ?? 0
+  const headers = { 'Accept-Encoding': 'identity' }
+  let response = await fetch(url, { headers: offset > 0 ? { ...headers, Range: `bytes=${offset}-` } : headers })
+  if (offset > 0 && response.status === 416) {
+    const size = /^bytes \*\/(\d+)$/i.exec(response.headers.get('content-range') ?? '')
+    await response.body?.cancel()
+    if (want && size && Number(size[1]) === offset && (await hashPrefix(part)).digest('hex') === want) return want
+    rmSync(part, { force: true })
+    offset = 0
+    response = await fetch(url, { headers })
+  }
+
+  if ((response.status !== 200 && response.status !== 206) || !response.body) {
+    await response.body?.cancel()
+    throw new Error(`vm: ${url}: HTTP ${response.status}`)
+  }
+  const append = response.status === 206
+  const total = append ? rangeSize(response, offset) : null
+  if (append && total === null) {
+    await response.body.cancel()
+    throw new Error(`vm: ${url}: invalid HTTP 206 for bytes=${offset}-`)
+  }
+  const hash = append ? await hashPrefix(part) : createHash('sha256')
+  await pipeline(Readable.fromWeb(response.body as never), async function* (chunks) {
+    for await (const chunk of chunks) {
+      hash.update(chunk)
+      yield chunk
+    }
+  }, createWriteStream(part, { flags: append ? 'a' : 'w' }))
+  if (total !== null && statSync(part).size !== total) {
+    truncateSync(part, offset)
+    throw new Error(`vm: ${url}: response size does not match Content-Range`)
+  }
+  return hash.digest('hex')
+}
+
+async function hashPrefix(part: string) {
+  const hash = createHash('sha256')
+  for await (const chunk of createReadStream(part)) hash.update(chunk)
+  return hash
+}
+
+function rangeSize(response: Response, offset: number): number | null {
+  const encoding = response.headers.get('content-encoding')
+  if (offset === 0 || (encoding !== null && encoding.toLowerCase() !== 'identity')) return null
+  const range = /^bytes (\d+)-(\d+)\/(\d+)$/i.exec(response.headers.get('content-range') ?? '')
+  if (!range) return null
+  const start = Number(range[1])
+  const end = Number(range[2])
+  const size = Number(range[3])
+  if (!Number.isSafeInteger(size) || start !== offset || size <= offset || end !== size - 1) return null
+  const length = response.headers.get('content-length')
+  return length === null || Number(length) === size - offset ? size : null
 }
 
 export async function text(url: string, allowMissing = false): Promise<string> {

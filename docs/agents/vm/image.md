@@ -16,8 +16,10 @@
 - **`ACDEV_VM_DIST`: 自己的镜像服务器.** 设了就照旧按那里的指针取最新的: 磁盘镜像是 `latest-qcow2` 指的那个, 没有或比 `latest` 指的 ISO 旧时从
   ISO 装出来; ARM64 读 `latest-aarch64` 和 `latest-qcow2-aarch64`. `--from-iso` / `--qcow2` 强制走其中一条. 给有自己镜像服务器的人 (os CI 的产物、内网镜像), 末尾的 `/` 去掉.
 
-两种都由 `getImage` 拿完整地址下载: 边下边算 SHA-256, 和同地址加 `.sha256` 对不上就删掉报错. 下载先写 `<文件>.part`, 中断后再跑从头重下
-(不续传), 校验通过才改名; ISO 已经在 `images/` 里 (上次装机失败留下的, 只有校验过的才会在) 就不再下载. 镜像是 acinstall 整盘装好的系统 (UEFI、systemd-boot、
+两种都由 `getImage` 拿完整地址下载: 下载先写 `<文件>.part`, 连接中断后再跑会用 HTTP Range 从已写入的字节接着下. 服务器回完整文件时从头写;
+返回的范围不匹配时保留已有字节并报错. 范围超出文件时, 已经下完整且校验通过就直接使用, 否则从头下载.
+续传也校验整个文件的 SHA-256, 和同地址加 `.sha256` 对不上就删除分片并报错, 校验通过才改名.
+ISO 已经在 `images/` 里 (上次装机失败留下的, 只有校验过的才会在) 就不再下载. 镜像是 acinstall 整盘装好的系统 (UEFI、systemd-boot、
 根在 acfs、内核 `linux-ackernel`), 装了 qemu-guest-agent, 启动后 greetd 在 tty1 起 acdes 的登录页. 用户 `dopame` 的密码是
 os CI 的 secret, 用不着: 所有操作经 guest agent 以 root 跑.
 

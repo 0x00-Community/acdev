@@ -52,8 +52,9 @@ describe('the QEMU command line', () => {
     writeFileSync(file, `${process.pid}\n`)
     expect(machine.pid()).toBe(process.pid)
 
-    const read = fs.readFileSync
-    const fault = spyOn(fs, 'readFileSync').mockImplementation((path, options) => {
+    const fileReads: { readFileSync(path: fs.PathOrFileDescriptor, encoding: BufferEncoding): string } = fs
+    const read = fileReads.readFileSync
+    const fault = spyOn(fileReads, 'readFileSync').mockImplementation((path, options) => {
       if (path === file) rmSync(file)
       return read(path, options)
     })
