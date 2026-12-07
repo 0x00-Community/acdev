@@ -2,7 +2,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { closeSync, existsSync, openSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, posix, win32 } from 'node:path'
 import { cliFile, cliRuntime } from 'acde/launcher'
-import { Channel } from './channel.ts'
+import { Channel, type Endpoint } from './channel.ts'
 import type { Venus } from './gl.ts'
 
 export interface Host {
@@ -84,6 +84,15 @@ export function accelArgs(accel: Accel, guest: Guest = 'x86_64', venus: Venus | 
   if (accel === 'kvm' || accel === 'hvf') return ['-accel', accel, '-cpu', 'host']
   if (accel === 'whpx') return ['-accel', 'whpx', '-cpu', guest === 'aarch64' ? 'host' : 'max', '-action', 'reboot=shutdown']
   return ['-accel', 'tcg,thread=multi', '-cpu', 'max']
+}
+
+export function qmpServer(endpoint: Endpoint): string {
+  return endpoint.kind === 'unix' ? `unix:${endpoint.path},server=on,wait=off` : `tcp:127.0.0.1:${endpoint.port},server=on,wait=off`
+}
+
+export function chardevServer(endpoint: Endpoint, id: string): string {
+  const at = endpoint.kind === 'unix' ? `path=${endpoint.path}` : `host=127.0.0.1,port=${endpoint.port}`
+  return `socket,${at},server=on,wait=off,id=${id}`
 }
 
 export function exe(host: Host, name: string): string {
@@ -187,12 +196,12 @@ export type Shutdown = Readonly<Record<string, unknown>>
 export class Keeper {
   readonly #run: string
   readonly #logs: string
-  readonly qmp: string
+  readonly qmp: Endpoint
 
-  constructor(dirs: { readonly run: string; readonly logs: string; readonly sockets: string }) {
+  constructor(dirs: { readonly run: string; readonly logs: string }, qmp: Endpoint) {
     this.#run = dirs.run
     this.#logs = dirs.logs
-    this.qmp = join(dirs.sockets, 'keeper.sock')
+    this.qmp = qmp
   }
 
   static needed(accel: Accel): boolean {

@@ -399,7 +399,7 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
 const INTERNAL: Readonly<Record<string, Handler>> = {
   async keep(machine, rest) {
     count('keep', rest, 0, 0, 'no arguments')
-    await new Keeper(machine).keep(machine.env, (line) => console.error(`${new Date().toISOString()} ${line}`))
+    await new Keeper(machine, machine.endpoints().keeper).keep(machine.env, (line) => console.error(`${new Date().toISOString()} ${line}`))
     return 0
   },
 }

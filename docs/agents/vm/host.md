@@ -109,23 +109,15 @@
 - 调试通道走 `127.0.0.1` 上的 TCP 端口转发加密钥 (见 [vm.md](../vm.md)「调试通道」).
 - 套接字路径的长度 (所有平台): AF_UNIX 的路径上限是 107 字节 (macOS 103), `run/` 下的 `devd.sock` 超过 100 字节时 (目录放得深, 如 `vm fetch` 装 ISO 用的
   `images/.install-<ISO 名>/`, 在默认目录下正好 108 字节, QEMU 起不来), 套接字改放 `$XDG_RUNTIME_DIR` (没有就是系统临时目录) 下的
-  `acdev-<目录哈希 12 位>/` (`Machine.sockets`, `SOCKET_PATH_MOST`), 和 Windows 一样.
-- QMP 和 guest agent 和别的平台一样是 Unix 套接字, 但 Windows 上不放在 `run/` 下, 而放在 `%TEMP%\acdev-<目录哈希 12 位>\` (`qmp.sock`、
-  `qga.sock`, 端口转发选 unix 时还有 `devd.sock`; `Machine.sockets`), 镜像、覆盖盘等大文件仍在 `ACDEV_VM_DIR`. 原因: 实测默认目录 `%LOCALAPPDATA%\acdev\vm` 下 QEMU 能建套接字, 但 connect 报 10022 (WSAEINVAL); `%TEMP%`、`C:\acdev-test` 等处
-  正常, `%LOCALAPPDATA%` 下任何新建的子目录都不行. 别人也撞上过, 都没查到根因: try-omarchy-windows 的 QMP 套接字同样在 `%LOCALAPPDATA%` 下报
-  WSAEINVAL, 改放 `os.TempDir()` 解决 (https://github.com/omacom/try-omarchy-windows/issues/140 ); zed-industries/delta-claude 的
-  `%LOCALAPPDATA%\Delta` 下也是 10022 (https://github.com/zed-industries/delta-claude/issues/37 ). 原因〔未核实〕; 路径长度不是 (sun_path 上限
-  108 字节, 失败的路径比能用的 `C:\Users\…\acdevc` 长不了多少), `%TEMP%` 本身也在 `%LOCALAPPDATA%` 下却能用.
-  连接时遇到 10022 (或 `EINVAL`) 不再等满 `--wait` 的 300 秒: guest agent 的等待 (`GuestAgent.ping`) 直接报错, 说是哪个套接字.
-  Windows 从 10 1803 起支持 AF_UNIX (微软 https://devblogs.microsoft.com/commandline/af_unix-comes-to-windows/ ), 而 WHPX 本来就要 2004.
-  Node 在 Windows 上把 `connect(path)` 当命名管道, 连不了 AF_UNIX (Node 文档 net「IPC support」), 所以每次连接起一个 `acdevtool relay`
-  (`crates/acdevtool`, 只用 std 加 `uds_windows`), 它把标准输入输出接到这个套接字上, 做法同 `acdev-vm connect`; 找它用 `ACDEVTOOL`, 否则
-  检出里 `crates/acdevtool` 编出的. 它出错时 (连不上) 把标准错误的那行当错误交给调用方, acde 不退出. Linux、macOS 照旧直接连.
-  - 不用 TCP: QMP 能关机、截屏、注入按键, guest agent 能以 root 在客户机里跑任何命令, 开在本机端口上等于给本机所有进程客户机的 root;
-    不用 QEMU 的命名管道 (`-chardev pipe`): 8.2.2 的 `chardev/char-pipe.c` 只开一个实例, 初始化时阻塞到第一个客户端连上
-    (`GetOverlappedResult(…, TRUE)`), 断开后不再接新连接; 不用 TLS 预共享密钥: Bun 1.4.4 的 `tls.connect` 不支持 `pskCallback`
-    (实测 TLS 1.2、1.3 都失败).
-  - 别的用户连不上靠的是 `%TEMP%` (在用户自己的 `AppData\Local\Temp` 下) 的访问控制 (默认只有本人、SYSTEM 和管理员), 套接字文件继承它〔未核实〕.
+  `acdev-<目录哈希 12 位>/` (`Machine.sockets`, `SOCKET_PATH_MOST`).
+- QMP、guest agent 和看守进程的 QMP 在 Windows 上是 QEMU 开在 `127.0.0.1` 上的 TCP 端口 (`-qmp tcp:127.0.0.1:N,server=on,wait=off`、
+  `-chardev socket,host=127.0.0.1,port=N,…`), 每次 `start` 选三个空闲端口记在 `run/endpoints.json`, acde 直接连 (#17). 以前它们和别的平台一样是
+  Unix 套接字 (放在 `%TEMP%\acdev-<哈希>\`, 因为 `%LOCALAPPDATA%` 下 connect 报 10022 WSAEINVAL), 而 Node 在 Windows 上把 `connect(path)` 当命名管道、
+  连不了 AF_UNIX, 只好每次连接起一个 `acdevtool relay` 转接; 端口去掉了这个转接进程, `relay` 也删了.
+  - 代价: 本机任何进程 (包括别的用户的) 都能连上这几个端口, 而 QMP 能关机、截屏、注入按键, guest agent 能以 root 在客户机里跑任何命令; 以前
+    靠 `%TEMP%` 的访问控制挡住别的用户. 调试通道有密钥挡着, 这三个没有. QEMU 的命名管道 (`-chardev pipe`) 不行: 8.2.2 的 `chardev/char-pipe.c`
+    只开一个实例, 初始化时阻塞到第一个客户端连上, 断开后不再接新连接; TLS 预共享密钥也不行: Bun 1.4.4 的 `tls.connect` 不支持 `pskCallback`.
+  - 〔未核实〕看守进程重起 QEMU 时同一端口能否马上再监听 (Windows 上 QEMU 不设 `SO_REUSEADDR`, 端口有 `TIME_WAIT` 连接时).
 - 装进客户机的 acdevd 是 acdev-vm 的客户机构建 (静态 musl), 任何宿主都能交叉编出、但跑不了它; acde 从文件里读它的版本行核对 (和宿主 acdev-vm
   同版本), 装进客户机后再问一次 acdevd 的版本 (所有平台), 见 `docs/agents/acdev-vm.md`.
 - `push` 的权限位: 别的平台按宿主文件有没有执行位定 755 或 644; Windows 的文件没有执行位 (Node 22.20 在 Windows 上 `stat` 出的 `mode` 连 `.exe` 都是 666),

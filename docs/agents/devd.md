@@ -86,7 +86,7 @@ macOS 的 Homebrew 没开 vhost-user), 改走 QEMU 用户态网络的端口转�
 ## 宿主一侧 (`npm/src/vm/devd.ts`)
 
 `Devd` 说上面的协议, 连接由 `Transport` 给: 实际用的 `RelayTransport` 起 `acdev-vm connect <cid> 5252`, 经它的标准输入输出读写.
-这个转发进程 (和 Windows 上 `channel.ts` 起的 `acdevtool relay`) 以 `detached` 起, 自成进程组: 终端里的 Ctrl-C 只发给 acde,
+这个转发进程以 `detached` 起, 自成进程组: 终端里的 Ctrl-C 只发给 acde,
 不会同时杀掉转发进程, 所以 `acde action` 取消后还能收到客户机回的 `cancelled` (Akira-TL/acdev-next#54). 关连接时照旧由 acde 结束它.
 `acde vm` 的 `run`、`shell`、`push`、`kill` 和 `start` 末尾的就绪检查都经它; 装进客户机、找宿主二进制的做法见 `docs/agents/vm.md`.
 `socket(path?)`、`tcp(port)` 开隧道, 等到 `O` 后返回 `Tunnel` (一个 Node `Duplex`, 写进去的原样送到客户机, 读出来的是客户机那头的字节,

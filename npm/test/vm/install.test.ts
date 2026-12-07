@@ -53,7 +53,8 @@ describe('socket paths stay under the AF_UNIX limit', () => {
   test('a deep VM directory puts its sockets in a short directory of their own', () => {
     const machine = new Machine({ ACDEV_VM_DIR: long, XDG_RUNTIME_DIR: '/run/user/1000' }, { platform: 'linux', arch: 'x64' })
     expect(join(long, 'run', 'qmp.sock').length).toBeGreaterThan(Machine.SOCKET_PATH_MOST)
-    for (const path of [machine.qmp, machine.qga, join(machine.sockets, 'devd.sock')]) {
+    const endpoints = [machine.qmp, machine.qga, machine.endpoints().keeper].map((endpoint) => (endpoint.kind === 'unix' ? endpoint.path : ''))
+    for (const path of [...endpoints, join(machine.sockets, 'devd.sock')]) {
       expect(path.length).toBeLessThanOrEqual(Machine.SOCKET_PATH_MOST)
       expect(path.startsWith('/run/user/1000/acdev-')).toBe(true)
     }
@@ -61,6 +62,7 @@ describe('socket paths stay under the AF_UNIX limit', () => {
 
   test('a short VM directory keeps them in run/', () => {
     const machine = new Machine({ ACDEV_VM_DIR: '/tmp/vm' }, { platform: 'linux', arch: 'x64' })
-    expect(machine.qmp).toBe('/tmp/vm/run/qmp.sock')
+    expect(machine.qmp).toEqual({ kind: 'unix', path: '/tmp/vm/run/qmp.sock' })
+    expect(machine.endpoints().keeper).toEqual({ kind: 'unix', path: '/tmp/vm/run/keeper.sock' })
   })
 })

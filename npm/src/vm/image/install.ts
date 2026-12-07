@@ -3,7 +3,7 @@ import { appendFileSync, copyFileSync, mkdirSync, openSync, renameSync, rmSync }
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { GuestAgent } from '../channel.ts'
-import { accelArgs, preferredAccel, spawnDetached, type Accel } from '../host.ts'
+import { accelArgs, chardevServer, preferredAccel, qmpServer, spawnDetached, type Accel } from '../host.ts'
 import type { Machine } from '../machine.ts'
 
 export const ACINSTALL = {
@@ -124,7 +124,7 @@ export class IsoInstall {
   async run(iso: string, out: string): Promise<string> {
     const work = this.#work
     rmSync(work.dir, { recursive: true, force: true })
-    for (const dir of [work.run, work.logs, work.sockets, this.#machine.logs]) mkdirSync(dir, { recursive: true })
+    for (const dir of [work.run, work.logs, this.#machine.logs]) mkdirSync(dir, { recursive: true })
     const qemu = this.#machine.qemu()
     const [, vars] = this.#machine.firmware()
     const disk = join(work.dir, 'disk.qcow2')
@@ -170,6 +170,8 @@ export class IsoInstall {
   async #start(extra: string[], accel: Accel): Promise<boolean> {
     const work = this.#work
     const [code] = this.#machine.firmware()
+    if (work.host.platform !== 'win32') mkdirSync(work.sockets, { recursive: true })
+    const endpoints = await work.newEndpoints()
     const args = [
       '-name', 'acdev-install', '-machine', 'q35', ...accelArgs(accel),
       '-smp', '4', '-m', '8G',
@@ -178,9 +180,9 @@ export class IsoInstall {
       '-drive', `file=${join(work.dir, 'disk.qcow2')},format=qcow2,if=none,id=hd0`, '-device', 'virtio-blk-pci,drive=hd0,bootindex=1',
       ...extra,
       '-vga', 'std', '-display', 'none', '-nic', 'user,model=virtio-net-pci',
-      '-chardev', `socket,path=${work.qga},server=on,wait=off,id=qga0`,
+      '-chardev', chardevServer(endpoints.qga, 'qga0'),
       '-device', 'virtio-serial', '-device', 'virtserialport,chardev=qga0,name=org.qemu.guest_agent.0',
-      '-qmp', `unix:${work.qmp},server=on,wait=off`,
+      '-qmp', qmpServer(endpoints.qmp),
       '-chardev', `file,id=serial0,path=${work.serial}`, '-serial', 'chardev:serial0', '-parallel', 'none',
       '-pidfile', join(work.run, 'qemu.pid'),
     ]
@@ -188,7 +190,7 @@ export class IsoInstall {
     const child = spawnDetached([this.#machine.qemu().system, ...args], openSync(join(work.logs, 'qemu.log'), 'w'), this.#machine.env)
     for (let i = 0; i < 100 && work.pid() === null && !child.exited(); i++) await new Promise((r) => setTimeout(r, 100))
     if (work.pid() === null) return false
-    if (await GuestAgent.ping(work.qga, IsoInstall.BOOT_SECONDS)) return true
+    if (await GuestAgent.ping(endpoints.qga, IsoInstall.BOOT_SECONDS)) return true
     throw new Error(`vm: no guest agent in the installer VM after ${IsoInstall.BOOT_SECONDS} s; see ${work.serial}`)
   }
 

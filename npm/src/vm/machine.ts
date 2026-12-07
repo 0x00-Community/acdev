@@ -8,10 +8,10 @@ import { createServer } from 'node:net'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, posix, resolve } from 'node:path'
 import { Pkgs } from '../pkgs.ts'
-import { GuestAgent, monitor, type ExecResult } from './channel.ts'
+import { describeEndpoint, GuestAgent, monitor, type Endpoint, type ExecResult } from './channel.ts'
 import { stopDiagnostics } from './logs.ts'
 import {
-  accelArgs, bundledFirmware, clearSockets, emulatedWhy, findQemu, guestArch, guestDevices, HOST, Keeper, missingFeatures, preferredAccel, spawnDetached,
+  accelArgs, bundledFirmware, chardevServer, clearSockets, emulatedWhy, findQemu, guestArch, guestDevices, HOST, Keeper, missingFeatures, preferredAccel, qmpServer, spawnDetached,
   SYSTEM_FIRMWARE, type Accel, type Guest, type Host, type Kept, type Qemu,
 } from './host.ts'
 import { CHECKOUT, TOOL, crateBinary } from './binary.ts'
@@ -52,7 +52,13 @@ export interface StopWays {
   readonly askSeconds?: number
 }
 
-export type Link = { readonly kind: 'vsock' } | { readonly kind: 'unix'; readonly path: string } | { readonly kind: 'tcp'; readonly port: number }
+export type Link = { readonly kind: 'vsock' } | Endpoint
+
+export interface Endpoints {
+  readonly qmp: Endpoint
+  readonly qga: Endpoint
+  readonly keeper: Endpoint
+}
 
 const LINKS = ['vsock', 'unix', 'tcp'] as const
 
@@ -117,16 +123,50 @@ export class Machine {
     return join(temp, `acdev-${createHash('sha256').update(this.dir).digest('hex').slice(0, 12)}`)
   }
 
-  get qmp(): string {
-    return join(this.sockets, 'qmp.sock')
+  get #endpointsFile(): string {
+    return join(this.run, 'endpoints.json')
   }
 
-  get qga(): string {
-    return join(this.sockets, 'qga.sock')
+  endpoints(): Endpoints {
+    if (existsSync(this.#endpointsFile)) return JSON.parse(readFileSync(this.#endpointsFile, 'utf8')) as Endpoints
+    if (this.host.platform === 'win32') throw new Error(`vm: no guest was started from ${this.dir} (${this.#endpointsFile} is missing)`)
+    return this.#socketEndpoints()
+  }
+
+  #socketEndpoints(): Endpoints {
+    const at = (name: string): Endpoint => ({ kind: 'unix', path: join(this.sockets, name) })
+    return { qmp: at('qmp.sock'), qga: at('qga.sock'), keeper: at('keeper.sock') }
+  }
+
+  async newEndpoints(): Promise<Endpoints> {
+    let endpoints = this.#socketEndpoints()
+    if (this.host.platform === 'win32') {
+      const ports = new Set<number>()
+      while (ports.size < 3) ports.add(await Machine.#freePort())
+      const [qmp, qga, keeper] = [...ports].map((port): Endpoint => ({ kind: 'tcp', port }))
+      endpoints = { qmp: qmp!, qga: qga!, keeper: keeper! }
+    }
+    mkdirSync(this.run, { recursive: true })
+    writeFileSync(this.#endpointsFile, `${JSON.stringify(endpoints)}\n`)
+    return endpoints
+  }
+
+  get qmp(): Endpoint {
+    return this.endpoints().qmp
+  }
+
+  get qga(): Endpoint {
+    return this.endpoints().qga
+  }
+
+  #qmpSocket(): string {
+    const qmp = this.qmp
+    if (qmp.kind !== 'unix') throw new Error(`vm: acdevtool view needs QMP on a Unix socket, and this guest has it on ${describeEndpoint(qmp)}`)
+    return qmp.path
   }
 
   get #keeper(): Keeper {
-    return new Keeper(this)
+    return new Keeper(this, this.endpoints().keeper)
   }
 
   qemu(): Qemu {
@@ -174,6 +214,7 @@ export class Machine {
     const given = this.env['ACDEV_VM_TRANSPORT']
     if (given) {
       if (!(LINKS as readonly string[]).includes(given)) throw new Error(`vm: ACDEV_VM_TRANSPORT=${given}: ${LINKS.join(', ')}`)
+      if (given === 'unix' && this.host.platform === 'win32') throw new Error('vm: ACDEV_VM_TRANSPORT=unix: not on Windows, where Node.js cannot open a Unix socket; tcp')
       return given as Link['kind']
     }
     return defaultLink(this.host.platform)
@@ -295,7 +336,7 @@ export class Machine {
     return true
   }
 
-  args(options: StartOptions, accel: Accel, link: Link = { kind: 'vsock' }): string[] {
+  args(options: StartOptions, accel: Accel, link: Link = { kind: 'vsock' }, endpoints: Endpoints = this.endpoints()): string[] {
     const [code] = this.firmware()
     const display = options.display ?? 'window'
     const devices = guestDevices(this.guest, accel)
@@ -315,10 +356,10 @@ export class Machine {
       '-device', 'virtio-keyboard-pci', '-device', 'virtio-tablet-pci',
       '-nic', `user,model=virtio-net-pci${Machine.#forward(link)}`,
       '-fw_cfg', `name=opt/acdev/key,file=${this.key}`,
-      '-chardev', `socket,path=${this.qga},server=on,wait=off,id=qga0`,
+      '-chardev', chardevServer(endpoints.qga, 'qga0'),
       '-device', 'virtio-serial', '-device', 'virtserialport,chardev=qga0,name=org.qemu.guest_agent.0',
-      '-qmp', `unix:${this.qmp},server=on,wait=off`,
-      ...(Keeper.needed(accel) ? ['-qmp', `unix:${this.#keeper.qmp},server=on,wait=off`] : []),
+      '-qmp', qmpServer(endpoints.qmp),
+      ...(Keeper.needed(accel) ? ['-qmp', qmpServer(endpoints.keeper)] : []),
       ...(link.kind === 'vsock' ? ['-device', `vhost-vsock-pci,guest-cid=${this.cid()}`] : []),
       '-chardev', `file,id=serial0,path=${this.serial},append=on`, '-serial', 'chardev:serial0',
       '-parallel', 'none',
@@ -344,19 +385,21 @@ export class Machine {
     return link.kind === 'tcp' ? `,hostfwd=tcp:127.0.0.1:${link.port}-:${PORT}` : ''
   }
 
-  async #freshRun(): Promise<Link> {
-    for (const name of ['qemu.pid', 'keeper.pid', 'key', 'accel', 'usb.json']) rmSync(join(this.run, name), { force: true })
+  async #freshRun(): Promise<{ link: Link; endpoints: Endpoints }> {
+    for (const name of ['qemu.pid', 'keeper.pid', 'key', 'accel', 'usb.json', 'endpoints.json']) rmSync(join(this.run, name), { force: true })
     rmSync(this.#chosenSockets, { force: true })
-    mkdirSync(this.sockets, { recursive: true })
-    if (!clearSockets(this.sockets, ['qga.sock', 'qmp.sock', 'keeper.sock', 'devd.sock'])) {
-      const fresh = `${this.sockets}-${randomBytes(3).toString('hex')}`
-      mkdirSync(fresh, { recursive: true })
-      writeFileSync(this.#chosenSockets, fresh)
+    if (this.host.platform !== 'win32') {
+      mkdirSync(this.sockets, { recursive: true })
+      if (!clearSockets(this.sockets, ['qga.sock', 'qmp.sock', 'keeper.sock', 'devd.sock'])) {
+        const fresh = `${this.sockets}-${randomBytes(3).toString('hex')}`
+        mkdirSync(fresh, { recursive: true })
+        writeFileSync(this.#chosenSockets, fresh)
+      }
     }
     const link = await this.newLink()
     writeFileSync(this.linkFile, `${JSON.stringify(link)}\n`)
     writeFileSync(this.key, `${randomBytes(32).toString('hex')}\n`, { mode: 0o600 })
-    return link
+    return { link, endpoints: await this.newEndpoints() }
   }
 
   refuse(options: StartOptions): void {
@@ -455,7 +498,8 @@ export class Machine {
   }
 
   async #boot(qemu: Qemu, options: StartOptions, accel: Accel): Promise<{ pid: number | null; log: string }> {
-    const args = this.args(options, accel, await this.#freshRun())
+    const { link, endpoints } = await this.#freshRun()
+    const args = this.args(options, accel, link, endpoints)
     const kept: Kept = { argv: [qemu.system, ...args], windowed: Machine.windowed(options.display) }
     writeFileSync(join(this.run, 'accel'), `${accel}\n`)
     writeFileSync(join(this.logs, 'qemu.cmd'), `${kept.argv.join(' ')}\n`)
@@ -565,7 +609,7 @@ export class Machine {
     const viewer = this.#viewer()
     let failed = ''
     for (let attempt = 0; attempt < 20; attempt++) {
-      const ran = spawnSync(viewer, ['view', '--qmp', this.qmp, '--outputs', String(outputs)], { encoding: 'utf8', env: this.env, timeout: 30_000 })
+      const ran = spawnSync(viewer, ['view', '--qmp', this.#qmpSocket(), '--outputs', String(outputs)], { encoding: 'utf8', env: this.env, timeout: 30_000 })
       if (ran.status === 0) return
       failed = (ran.stderr || ran.error?.message || `exit ${ran.status}`).trim()
       await new Promise((done) => setTimeout(done, 500))
@@ -582,7 +626,7 @@ export class Machine {
     const viewer = this.#viewer()
     const log = openSync(join(this.logs, 'viewer.log'), 'a')
     const title = `acde: ${basename(this.dir)}`
-    return spawnDetached([viewer, 'view', '--qmp', this.qmp, '--title', title], log, this.env, true).pid
+    return spawnDetached([viewer, 'view', '--qmp', this.#qmpSocket(), '--title', title], log, this.env, true).pid
   }
 
   async ready(seconds: number, say?: (line: string) => void): Promise<boolean> {

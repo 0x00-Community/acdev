@@ -1,7 +1,6 @@
 import { afterAll, describe, expect, spyOn, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { relayed } from '../../src/vm/channel.ts'
 import { Devd } from '../../src/vm/devd.ts'
 import { TOOL, crateBinary } from '../../src/vm/binary.ts'
 import {
@@ -187,7 +186,9 @@ describe('the QEMU command line', () => {
     const binary = join(dir, 'acdev-vm')
     writeFileSync(binary, 'guest build')
     const asked: string[] = []
-    const server = serve(machine.qga, (socket, message) => {
+    const qga = machine.qga
+    if (qga.kind !== 'unix') throw new Error('a Unix socket on this host')
+    const server = serve(qga.path, (socket, message) => {
       const args = (message['arguments'] ?? {}) as Record<string, unknown>
       switch (message['execute']) {
         case 'guest-sync': return reply(socket, args['id'])
@@ -348,24 +349,30 @@ describe('hosts other than Linux (only the parts that run here)', () => {
       .toEqual(['/usr/local/share/qemu/edk2-x86_64-code.fd', '/usr/local/share/qemu/edk2-i386-vars.fd'])
   })
 
-  test('on Windows QMP and the guest agent are Unix sockets in run/ too; --share and the viewer are refused', async () => {
+  test('on Windows QMP, the guest agent and the keeper\'s QMP are loopback TCP ports of their own, kept in run/endpoints.json; --share and the viewer are refused', async () => {
     const dir = tmp()
-    const temp = tmp()
-    const machine = new Machine({ ACDEV_VM_DIR: dir, TEMP: temp, OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, windows)
+    const machine = new Machine({ ACDEV_VM_DIR: dir, OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, windows)
+    expect(() => machine.qmp).toThrow('endpoints.json is missing')
+    const endpoints = await machine.newEndpoints()
+    const ports = [endpoints.qmp, endpoints.qga, endpoints.keeper].map((endpoint) => (endpoint.kind === 'tcp' ? endpoint.port : 0))
+    expect(new Set(ports).size).toBe(3)
+    expect(ports.every((port) => port > 0)).toBe(true)
+    expect(JSON.parse(readFileSync(join(machine.run, 'endpoints.json'), 'utf8'))).toEqual(endpoints)
+    expect(machine.qmp).toEqual(endpoints.qmp)
     const args = machine.args({}, 'whpx', { kind: 'tcp', port: 4003 }).join(' ')
-    expect(dirname(machine.qmp)).toMatch(/[\\/]acdev-[0-9a-f]{12}$/)
-    expect(machine.qmp.startsWith(temp)).toBe(true)
     expect(machine.accelerator()).toBe('WHPX (the Windows Hypervisor Platform feature); TCG if it does not start')
     expect(args).toContain('-accel whpx -cpu max -action reboot=shutdown')
-    expect(args).toContain(`-qmp unix:${machine.qmp},server=on,wait=off -qmp unix:${join(dirname(machine.qmp), 'keeper.sock')},server=on,wait=off`)
-    expect(args).toContain(`-chardev socket,path=${machine.qga},server=on,wait=off,id=qga0`)
+    expect(args).toContain(`-qmp tcp:127.0.0.1:${ports[0]},server=on,wait=off -qmp tcp:127.0.0.1:${ports[2]},server=on,wait=off`)
+    expect(args).toContain(`-chardev socket,host=127.0.0.1,port=${ports[1]},server=on,wait=off,id=qga0`)
+    expect(args).not.toContain('unix:')
     expect(args).toContain('hostfwd=tcp:127.0.0.1:4003-:5252')
     expect(machine.linkKind()).toBe('tcp')
+    expect(() => new Machine({ ACDEV_VM_DIR: dir, ACDEV_VM_TRANSPORT: 'unix' }, windows).linkKind()).toThrow('not on Windows')
     await expect(machine.start({ share: 'C:\\src' }, () => undefined)).rejects.toThrow('use acde vm push')
     await expect(machine.start({ display: 'viewer' }, () => undefined)).rejects.toThrow('Linux only for now')
   })
 
-  test('acdevtool relay: ACDEVTOOL, then CARGO_TARGET_DIR, then the crate\'s target; its failure ends the stream, not acdev', async () => {
+  test('acdevtool: ACDEVTOOL, then CARGO_TARGET_DIR, then the crate\'s target', () => {
     const base = tmp()
     const root = join(base, 'repo', 'npm')
     const wanted = TOOL
@@ -379,11 +386,6 @@ describe('hosts other than Linux (only the parts that run here)', () => {
     const configured = place(join(base, 'elsewhere'))
     expect(crateBinary(root, wanted, { CARGO_TARGET_DIR: join(base, 'elsewhere') })).toBe(configured)
     expect(crateBinary(root, wanted, { CARGO_TARGET_DIR: join(base, 'elsewhere'), ACDEVTOOL: own })).toBe(own)
-    const failing = join(base, 'failing-relay')
-    writeFileSync(failing, '#!/bin/sh\n[ "$1" = relay ] && echo "acdevtool relay: $2: connection refused" >&2\nexit 1\n', { mode: 0o755 })
-    const stream = relayed('/no/such.sock', { ACDEVTOOL: failing })
-    const error = await new Promise<Error>((done) => stream.once('error', done))
-    expect(error.message).toBe('acdevtool relay: /no/such.sock: connection refused')
   })
 
   test('on an Intel Mac: HVF with the host CPU, QEMU\'s Cocoa window, a forwarded TCP port', () => {

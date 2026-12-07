@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, truncateSync, writeFileSync } from 'node:fs'
 import { basename, delimiter, join, resolve } from 'node:path'
-import { monitor } from './channel.ts'
+import { monitor, type Endpoint } from './channel.ts'
 import { XHCI } from './hardware.ts'
 
 export interface UsbStick {
@@ -28,9 +28,9 @@ export class Usb {
   readonly #list: string
   readonly #qmp: Qmp
 
-  constructor(run: string, qmp: string | Qmp) {
+  constructor(run: string, qmp: Endpoint | Qmp) {
     this.#list = join(run, 'usb.json')
-    this.#qmp = typeof qmp === 'string' ? (command, args) => monitor(qmp, command, args) : qmp
+    this.#qmp = typeof qmp === 'function' ? qmp : (command, args) => monitor(qmp, command, args)
   }
 
   static size(text: string | undefined): number {

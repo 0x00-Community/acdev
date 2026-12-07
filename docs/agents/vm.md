@@ -82,10 +82,9 @@ acde vm stop                                   # 让客户机自己关机 (acdev
   每次没连上都查一下 QEMU 还在不在 (`run/qemu.pid` 和进程), 不在了就马上报错, 指向 `logs/qemu.log` 和 `serial.log`, 不再等满超时.
   超时后客户机照样跑着, 话里给出下一步: 看 `serial.log` (默认只有固件和引导器的输出, `acde vm console` 之后才有内核的) 和 `qemu.log`,
   再 `acde vm status`、`acde vm wait` 接着等或 `acde vm stop`. `vm wait` 用同一套进度行和超时说明.
-- 等不到 guest agent 的几种情形, 从代码看: 每次尝试都要新起一个连接 (Windows 上是一个 `acdevtool relay` 进程) 发 `guest-sync`, 5 s 内没回就关掉,
+- 等不到 guest agent 的几种情形, 从代码看: 每次尝试都要新起一个连接 (unix 套接字, Windows 上是 127.0.0.1 的端口) 发 `guest-sync`, 5 s 内没回就关掉,
   隔 2 s 再试, 客户机里的 agent 起来之前一直这样. (1) 客户机本身起得慢: WHPX 比 KVM 慢, 第一次启动还要过 UEFI 和首次开机的初始化, 起不来
-  退回 TCG 时更慢 (`start` 会说); (2) Windows 上 `acdevtool relay` 本身不可用 (找不到 `acdevtool.exe` 时 `crateBinary` 每次都抛错, 或连接报错):
-  进度行里的“上一次为什么不行”会把它说出来; (3) QEMU 中途退了 (比如 WHPX 出错): 马上报. 是哪一种, 看进度行或 `qemu.log`.
+  退回 TCG 时更慢 (`start` 会说); (2) 连接本身报错 (如端口被占): 进度行里的“上一次为什么不行”会把它说出来; (3) QEMU 中途退了 (比如 WHPX 出错): 马上报. 是哪一种, 看进度行或 `qemu.log`.
 - 等待时按 Ctrl-C: 只停下等待, 不杀 QEMU (`start` 的 SIGINT 处理, 退出码 130), 说一句 `qemu (pid N) keeps running` 并指向 `acde vm wait`、
   `acde vm status`、`acde vm stop`; 之后的命令照 `run/qemu.pid` 认出它. 只有 `start` 自己出错 (不是中断) 时才收掉 QEMU. QEMU 以分离进程起
   (Windows 上 `DETACHED_PROCESS`, 没有控制台), 收不到控制台的 Ctrl-C.
@@ -98,8 +97,11 @@ acde vm stop                                   # 让客户机自己关机 (acdev
   再按平常的办法关客户机.
   重启的间隙 (旧 QEMU 已退、新的还没写 pid) 里 `run/qemu.pid` 不在, 这时的命令会以为客户机没在跑. 串口的 chardev 带 `append=on`,
   重启后接着写 `serial.log` (`#boot` 每次启动前清空它). 为什么要看守进程见 [vm/host.md](vm/host.md) 硬件加速一条.
-- 上次留下的套接字 (Windows): `%TEMP%\acdev-<哈希>\qga.sock` 这类 AF_UNIX 套接字文件, Node 先 `lstat` 再删时报 `EACCES`, 所以逐个 `unlink` (`host.ts` `clearSockets`), 删不掉就换一个新的套接字目录 `acdev-<哈希>-<随机>` 并记在 `run/sockets`,
-  这次启动和之后的命令都从那里找; 下次 `start` 先忘掉这条记录, 再试默认目录. 上次的 QEMU 已经不在时不会因此失败.
+- QMP、guest agent、看守进程的 QMP 三个端点每次 `start` 选好记在 `run/endpoints.json` (`Machine.newEndpoints`、`endpoints()`), 之后的命令照它连 (`Channel.open`
+  接受 `{kind: 'unix', path}` 或 `{kind: 'tcp', port}`): unix 上是套接字目录 (`Machine.sockets`) 里的 `qmp.sock`、`qga.sock`、`keeper.sock`,
+  Windows 上是三个空闲的 `127.0.0.1` 端口. 文件不在时 unix 上按默认套接字路径, Windows 上报「no guest was started from …」.
+- 上次留下的套接字 (unix): 逐个 `unlink` (`host.ts` `clearSockets`), 删不掉就换一个新的套接字目录 `acdev-<哈希>-<随机>` 并记在 `run/sockets`,
+  这次启动和之后的命令都从那里找; 下次 `start` 先忘掉这条记录, 再试默认目录. Windows 上不建套接字目录.
 - 串口里默认只有固件和 systemd-boot 的输出: 装好的系统是静默启动 (`quiet loglevel=3`, 没有 `console=ttyS0`). `console` 在客户机启动项命令行
   末尾加 `console=tty0 console=ttyS0,115200 loglevel=6` (写在覆盖盘里, 重复跑不叠加).
 - 调试通道: `start` 按平台选传输, 记在 `run/link.json`, 之后的命令照它连. Linux 用 vsock (`vhost-vsock-pci`);

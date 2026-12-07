@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { GuestAgent } from './channel.ts'
+import { GuestAgent, type Endpoint } from './channel.ts'
 
 export const DEVD_LOGS = '/var/log/acdevd'
 
@@ -62,7 +62,7 @@ export class LineFilter {
 
 const STOP_DIAGNOSTICS = ['systemctl list-jobs --no-pager', 'journalctl -b -n 80 --no-pager -o short-monotonic']
 
-export async function stopDiagnostics(qga: string, logs: string, waited: number, say: (line: string) => void): Promise<void> {
+export async function stopDiagnostics(qga: Endpoint, logs: string, waited: number, say: (line: string) => void): Promise<void> {
   let agent: GuestAgent
   try {
     agent = await GuestAgent.open(qga, 5_000)

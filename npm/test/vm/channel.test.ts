@@ -7,9 +7,12 @@ import { Devd, encode, Frames, Kind, SocketTransport } from '../../src/vm/devd.t
 import { DEVD_LOGS, LineFilter, logCommand } from '../../src/vm/logs.ts'
 import { BIN, executables, profileFor, snapshot, startCommand } from '../../src/vm/loop.ts'
 import { cleanup, tmp } from '../helpers.ts'
+import type { Endpoint } from '../../src/vm/channel.ts'
 import { serve, reply, Scripted, frame, u32 } from './helpers.ts'
 
 afterAll(cleanup)
+
+const unix = (path: string): Endpoint => ({ kind: 'unix', path })
 
 describe('the guest agent and QMP over their sockets', () => {
   test('guest-sync skips what an earlier client left; exec gives the exit code and output; write sends chunks', async () => {
@@ -30,7 +33,7 @@ describe('the guest agent and QMP over their sockets', () => {
       }
     }, '{"return": 12345}\nnot json\n')
     try {
-      const agent = await GuestAgent.open(join(dir, 'qga.sock'))
+      const agent = await GuestAgent.open(unix(join(dir, 'qga.sock')))
       const done = await agent.exec('exit 3', 5_000)
       expect(done.code).toBe(3)
       expect(done.stdout.toString()).toBe('out\n')
@@ -39,8 +42,30 @@ describe('the guest agent and QMP over their sockets', () => {
       expect(written.length).toBe(3)
       expect(Buffer.concat(written).equals(data)).toBe(true)
       agent.close()
-      expect(await GuestAgent.ping(join(dir, 'qga.sock'), 0)).toBe(true)
-      expect(await GuestAgent.ping(join(dir, 'nothing.sock'), 0)).toBe(false)
+      expect(await GuestAgent.ping(unix(join(dir, 'qga.sock')), 0)).toBe(true)
+      expect(await GuestAgent.ping(unix(join(dir, 'nothing.sock')), 0)).toBe(false)
+    } finally {
+      server.close()
+    }
+  })
+
+  test('QMP over loopback TCP, as on Windows: the same exchange, no helper process', async () => {
+    const server = createServer((socket) => {
+      socket.write('{"QMP": {"version": {}}}\n')
+      let buffer = ''
+      socket.on('data', (chunk) => {
+        buffer += chunk.toString()
+        for (let end = buffer.indexOf('\n'); end >= 0; end = buffer.indexOf('\n')) {
+          const message = JSON.parse(buffer.slice(0, end)) as { execute: string }
+          buffer = buffer.slice(end + 1)
+          socket.write(`${JSON.stringify({ return: message.execute === 'qmp_capabilities' ? {} : { got: message.execute } })}\n`)
+        }
+      })
+    })
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
+    const port = (server.address() as { port: number }).port
+    try {
+      expect(await monitor({ kind: 'tcp', port }, 'query-status')).toEqual({ got: 'query-status' })
     } finally {
       server.close()
     }
@@ -53,7 +78,7 @@ describe('the guest agent and QMP over their sockets', () => {
       reply(socket, message['execute'] === 'qmp_capabilities' ? {} : { got: message['execute'], args: message['arguments'] })
     }, '{"QMP": {"version": {}}}\n')
     try {
-      expect(await monitor(join(dir, 'qmp.sock'), 'screendump', { filename: '/x.png' }))
+      expect(await monitor(unix(join(dir, 'qmp.sock')), 'screendump', { filename: '/x.png' }))
         .toEqual({ got: 'screendump', args: { filename: '/x.png' } })
     } finally {
       server.close()
@@ -67,7 +92,7 @@ describe('the guest agent and QMP over their sockets', () => {
       socket.end('{"event": "SHUTDOWN", "data": {"guest": true, "reason": "guest-reset"}}\n')
     })
     try {
-      const channel = await Channel.open(join(dir, 'qmp.sock'))
+      const channel = await Channel.open(unix(join(dir, 'qmp.sock')))
       channel.send('qmp_capabilities')
       expect(await channel.event('SHUTDOWN')).toEqual({ guest: true, reason: 'guest-reset' })
       expect(await channel.event('SHUTDOWN')).toBeNull()
@@ -83,11 +108,11 @@ describe('waiting for the guest agent', () => {
     const dir = tmp()
     const told: [number, string][] = []
     const tell = (waited: number, last: string) => told.push([waited, last])
-    expect(await GuestAgent.ping(join(dir, 'nothing.sock'), 1, { every: 0, tell })).toBe(false)
+    expect(await GuestAgent.ping(unix(join(dir, 'nothing.sock')), 1, { every: 0, tell })).toBe(false)
     expect(told.length).toBe(1)
     expect(told[0]![1]).not.toBe('')
     const gone = () => 'vm: qemu (pid 7) ended while waiting for the guest agent'
-    await expect(GuestAgent.ping(join(dir, 'nothing.sock'), 60, { gone })).rejects.toThrow('qemu (pid 7) ended')
+    await expect(GuestAgent.ping(unix(join(dir, 'nothing.sock')), 60, { gone })).rejects.toThrow('qemu (pid 7) ended')
   })
 })
 

@@ -115,8 +115,8 @@ TLS 的加密底层是 ring, 不是 aws-lc: aws-lc-sys 在 Windows x86_64 上要
 `SHA256SUMS` (下面每个文件一行)、`acdev-<版本>.tar.gz` (命令行, 一个通用包)、`acde-api-<版本>.tar.gz` (SDK, `package/` 布局, 只有类型
 声明, 工程的 `@acde/api` 指向它)、`acdevrt-<triple>.tar.zst` (Linux, `zstd -3`; macOS `.tar.xz`, Windows `.tar.gz`, 见下文「压缩格式」; 里面只有 `acdev-win[.exe]`)、
 `acdev-guest-<版本>.tar.gz` (`acdev-vm-x86_64`、`acdev-vm-aarch64`: acdev-vm 的客户机构建, 在客户机里跑成设备守护进程和客户机代理, 见 `docs/agents/acdev-vm.md`; 都是静态 musl, 和宿主平台无关)、
-`acdevtools-<triple>.tar.zst` (格式同 `acdevrt`, 里面是 `acdevtool[.exe]` 和 `acdev-vm[.exe]`, 每个平台都有). `acdevtool` 是 `crates/acdevtool` 的一个程序, 两个子命令:
-`relay SOCKET` (Windows 上命令行经它连 QMP 和客户机代理的 Unix 套接字) 和 `view` (客户机窗口, 见 `viewer.md`; 只在 unix 上编进去, 命令行目前只在 Linux 上用). 官网 `https://dopame.ai/install.*` 指向这里. 本地托管目录就是
+`acdevtools-<triple>.tar.zst` (格式同 `acdevrt`, 里面是 `acdevtool[.exe]` 和 `acdev-vm[.exe]`, 每个平台都有). `acdevtool` 是 `crates/acdevtool` 的一个程序, 子命令
+`view` (客户机窗口, 见 `viewer.md`; 只在 unix 上编进去, 命令行目前只在 Linux 上用) 和 `fit` (只在 Windows: 调一次 QEMU 窗口的尺寸). 官网 `https://dopame.ai/install.*` 指向这里. 本地托管目录就是
 dist.ts 的 `--out`: `install.sh`、`install.ps1`、`install.md`、`latest` (版本号)、`latest.json` (`{version, tag, commit, sdk, base, files}`: 版本号、发版标签 `v<版本>`、打包所用的 acdev 提交 (完整 sha; 默认取检出的 `git rev-parse HEAD`, 不是 git 检出时用 `--commit <sha>` 给出, 两者都没有就在打包前失败)、SDK 版本号、版本目录的地址 `Pkgs.ACDEV/<版本>/` 和版本目录里的全部文件; `release-guard.ts` 核对版本、标签、提交的格式、地址和文件) 和上面的版本目录.
 
 **托管**: 下载站是 Cloudflare R2 的桶 `dl-0x00` (账号 `08a4be188a15a094c20569deaf38a2a5`), 经 `https://dl.0x00.community` 公开, 没有目录列表, 只能按 `latest`、`latest.json`、`SHA256SUMS` 里写明的路径取文件. 发版把 dist.ts 的 `--out` 目录按原路径传进这个桶 (`publish.sh`, 见上「发布工作流」). wrangler 的 `r2 object put` 一次最多传 300 MiB; `publish.sh` 走 S3 接口, 单次上限约 5 GiB. 旧地址 `https://pkgs.dopame.ai` 路径相同, 暂时仍可用.
@@ -125,7 +125,7 @@ dist.ts 的 `--out`: `install.sh`、`install.ps1`、`install.md`、`latest` (版
 `@dopame/acdev-vm` 带来的 `@dopame/acdev-vm-<平台>` 和 `@dopame/acdev-vm-guest`), 不看 `libexec/`. 只有 acdevtool 还用 `crateBinary` (`npm/src/vm/binary.ts`):
 先看 `ACDEVTOOL`, 再看 launcher 的 `libexecBeside` 给的 `libexec/acdevtool`, 最后用检出的构建产物或在检出里 `cargo build`. `libexecBeside` 只在 acde 跑在下面的
 命令行归档布局里时给路径 (`lib/acdev` 的上两级), 那是 1.x 安装器摆程序的地方; 现在的归档没有 `libexec/`, 安装器也不再摆, 所以这一步实际找不到; `ACDEVTOOL` 只在用到
-acdevtool 时要 (Windows 的转接和调窗口、`--viewer`、`vm view`).
+acdevtool 时要 (Windows 上调窗口、`--viewer`、`vm view`).
 Dopame 桌面包不随 acde 安装.
 
 命令行归档 `acdev-<版本>.tar.gz` 的顶层目录 `acdev-<版本>/` (`dist.ts` 的暂存树; 没有 `libexec/`, 二进制在各自的归档里; `bin/acdev` 只给发布工作流的冒烟测试和 `dist.test.ts` 用) 是:

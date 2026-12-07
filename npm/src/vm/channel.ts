@@ -1,41 +1,13 @@
-import { spawn } from 'node:child_process'
-import { connect } from 'node:net'
-import { Duplex } from 'node:stream'
-import { CHECKOUT, TOOL, crateBinary } from './binary.ts'
+import { connect, type Socket } from 'node:net'
 
 type Reply = { return?: unknown; error?: { class?: string; desc?: string }; event?: string; data?: Record<string, unknown> }
 
 const A_DAY_MS = 86_400_000
 
-export function relayed(path: string, env: NodeJS.ProcessEnv = process.env): Duplex {
-  const binary = crateBinary(CHECKOUT, TOOL, env)
-  const child = spawn(binary, ['relay', path], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: true })
-  let failed = ''
-  const stream = new Duplex({
-    read() {},
-    write(chunk: Buffer, _encoding, done) {
-      child.stdin.write(chunk, done)
-    },
-    final(done) {
-      child.stdin.end()
-      done()
-    },
-    destroy(error, done) {
-      child.kill()
-      done(error)
-    },
-  })
-  child.stdout.on('data', (chunk: Buffer) => stream.push(chunk))
-  child.stdout.on('end', () => stream.push(null))
-  child.stderr.on('data', (chunk: Buffer) => {
-    failed += chunk.toString()
-  })
-  child.stdin.on('error', () => {})
-  child.on('error', (error) => stream.destroy(error))
-  child.on('exit', (code) => {
-    if (code !== 0) stream.destroy(new Error(failed.trim() || `acdevtool relay exited with ${code}`))
-  })
-  return stream
+export type Endpoint = { readonly kind: 'unix'; readonly path: string } | { readonly kind: 'tcp'; readonly port: number }
+
+export function describeEndpoint(endpoint: Endpoint): string {
+  return endpoint.kind === 'unix' ? endpoint.path : `127.0.0.1:${endpoint.port}`
 }
 
 export const WAIT_EVERY = 15
@@ -47,13 +19,13 @@ export interface Waiting {
 }
 
 export class Channel {
-  readonly #socket: Duplex
+  readonly #socket: Socket
   #buffer = ''
   readonly #lines: string[] = []
   #waiting: ((line: string) => void) | null = null
   #failed: Error | null = null
 
-  private constructor(socket: Duplex) {
+  private constructor(socket: Socket) {
     this.#socket = socket
     socket.setEncoding('utf8')
     socket.on('data', (chunk: string) => this.#take(chunk))
@@ -61,10 +33,9 @@ export class Channel {
     socket.on('close', () => this.#fail(new Error('the socket closed')))
   }
 
-  static open(path: string): Promise<Channel> {
-    if (process.platform === 'win32') return Promise.resolve(new Channel(relayed(path)))
+  static open(endpoint: Endpoint): Promise<Channel> {
     return new Promise((resolve, reject) => {
-      const socket = connect(path)
+      const socket = endpoint.kind === 'unix' ? connect(endpoint.path) : connect({ host: '127.0.0.1', port: endpoint.port })
       socket.once('connect', () => resolve(new Channel(socket)))
       socket.once('error', reject)
     })
@@ -156,8 +127,8 @@ export class Channel {
   }
 }
 
-export async function monitor(path: string, command: string, args?: unknown, timeoutMs = 120_000): Promise<unknown> {
-  const channel = await Channel.open(path)
+export async function monitor(endpoint: Endpoint, command: string, args?: unknown, timeoutMs = 120_000): Promise<unknown> {
+  const channel = await Channel.open(endpoint)
   try {
     await channel.line(10_000)
     await channel.call('qmp_capabilities')
@@ -183,8 +154,8 @@ export class GuestAgent {
     this.#channel = channel
   }
 
-  static async open(path: string, timeoutMs = 10_000): Promise<GuestAgent> {
-    const channel = await Channel.open(path)
+  static async open(endpoint: Endpoint, timeoutMs = 10_000): Promise<GuestAgent> {
+    const channel = await Channel.open(endpoint)
     const id = Math.floor(Math.random() * 2 ** 31)
     channel.send('guest-sync', { id })
     try {
@@ -201,21 +172,18 @@ export class GuestAgent {
     }
   }
 
-  static async ping(path: string, seconds: number, waiting: Waiting = {}): Promise<boolean> {
+  static async ping(endpoint: Endpoint, seconds: number, waiting: Waiting = {}): Promise<boolean> {
     const started = Date.now()
     const deadline = started + seconds * 1000
     let told = started
     for (;;) {
       try {
-        const agent = await GuestAgent.open(path, 5_000)
+        const agent = await GuestAgent.open(endpoint, 5_000)
         await agent.#channel.call('guest-ping')
         agent.close()
         return true
       } catch (error) {
         const said = (error as Error).message
-        if (/os error 10022|\bEINVAL\b|invalid argument/i.test(said)) {
-          throw new Error(`vm: cannot connect to ${path}: ${said} (a Unix socket there does not work; see docs/agents/vm/host.md "Windows")`)
-        }
         const gone = waiting.gone?.() ?? null
         if (gone !== null) throw new Error(gone)
         if (Date.now() > deadline) return false

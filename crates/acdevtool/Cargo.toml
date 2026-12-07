@@ -3,7 +3,7 @@ name = "acdevtool"
 version = "0.1.0"
 edition = "2024"
 license = "AGPL-3.0-only"
-description = "acdev's host helper: relay (stdin and stdout to a Unix socket, for Windows where Node cannot reach one), view (the window on a QEMU guest's D-Bus display) and fit (resize QEMU's window on Windows once, so the guest gets its size)"
+description = "acdev's host helper: view (the window on a QEMU guest's D-Bus display) and fit (resize QEMU's window on Windows once, so the guest gets its size)"
 publish = false
 
 [workspace]
@@ -19,7 +19,6 @@ winit = "0.30"
 zbus = { version = "5", features = ["p2p", "serde_bytes"] }
 
 [target.'cfg(windows)'.dependencies]
-uds_windows = "1"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
 
 [profile.release]
