@@ -21,7 +21,7 @@
   Windows 10 没有的 `WHvResetPartition`, 所以不等新版 QEMU: WHPX 的参数多一个 `-action reboot=shutdown` (`accelArgs`), 重启时 QEMU
   干净地退出 (实测重启命令后 22 s 退出), 再由看守进程用同一条命令行重新起 QEMU, 见 [../vm.md](../vm.md) 看守进程一条.
   KVM、HVF 原地重置, 不加这些.
-- QEMU 进程用分离的子进程起 (Node 的 `detached`: POSIX 上是新会话, Windows 上不挂在当前控制台), 不随 `acdev` 退出, 不再要 `setsid`.
+- QEMU 进程用分离的子进程起 (Node 的 `detached`: POSIX 上是新会话, Windows 上不挂在当前控制台), 不随 `acde` 退出, 不再要 `setsid`.
   Windows 上 `windowsHide` 只在没有窗口时打开 (`--headless`、`--vnc`、`--viewer`, `Machine.windowed`): 它让 libuv 在 `STARTUPINFO` 里写
   `SW_HIDE`, 而一个进程第一次 `ShowWindow` 时 Windows 用的是这个值, 不管程序自己要什么, 所以一直开着它的话 QEMU 的 gtk 窗口一建出来就是隐藏的
   (qemu 在交互会话里, 可 `MainWindowHandle` 是 0, 桌面上找不到窗口). 不加它也不会多出
@@ -54,7 +54,7 @@
 - 3D (virgl): 用带 GL 的 virtio 显卡 (`virtio-vga-gl`, aarch64 是 `virtio-gpu-gl-pci`),
   窗口是 `sdl,gl=on` / `gtk,gl=on`, `--headless` 是 `egl-headless`
   (在宿主的渲染节点上离屏画). 先判断宿主行不行, 不行时 `auto` 说一句并不开, 指定方式时报错: 不是 Linux 宿主
-  (acdev 只在 Linux 上接了 GL; 不是 QEMU 做不到, 见下一条); `--vnc`; `--viewer` 和 `--headless --outputs N` (N ≥ 2): 这两种用 D-Bus 显示 (acdevtool view
+  (acde 只在 Linux 上接了 GL; 不是 QEMU 做不到, 见下一条); `--vnc`; `--viewer` 和 `--headless --outputs N` (N ≥ 2): 这两种用 D-Bus 显示 (acdevtool view
   只收共享内存的画面, 而 `egl-headless` 不报大小, 见 [vm.md](../vm.md)「多个显示输出」), 先不带 GL; `-device help` 里没有 `virtio-vga-gl`; 宿主没有
   `/dev/dri/renderD*` (WSL2 有, 经 `/dev/dxg` 走 mesa 的 d3d12). `--vga std` 本来就没有 3D, `auto` 静默不开. 起了以后 QEMU 才失败、日志里提到
   EGL / OpenGL / virgl / 渲染节点 / gbm / epoxy 的, `auto` 说一句后不带 GL 再起一次 (`lesserGraphics`). 核对 (本机 QEMU 8.2.2, 只查没起): `-display help` 有
@@ -75,29 +75,29 @@
   - QEMU 11.0 起 x86 的 KVM 加 `honor-guest-pat=auto` (`accelArgs`): Mesa 的 venus 文档要求 Intel CPU 带独立显卡、NVIDIA 或 xe 驱动时开它
     (宿主内核 6.16 起才生效; `auto` 在内核不支持时不开, 不报错). 出处 https://docs.mesa3d.org/drivers/venus.html .
   - QEMU 链的 virglrenderer 早于 1.0 时探测看不出来, QEMU 起机报 `old virglrenderer, venus unsupported` 后退出: `--3d venus` 报错退出, `auto` 按 GL 错不带 3D 再起.
-  - 起的时候打一行 `3D: …` 说走了哪条路和原因, 同一行写进 `run/gl` 的第二行, `acdev vm status` 原样打出来; 第一行是 `off`、`virgl` 或 `venus`.
+  - 起的时候打一行 `3D: …` 说走了哪条路和原因, 同一行写进 `run/gl` 的第二行, `acde vm status` 原样打出来; 第一行是 `off`、`virgl` 或 `venus`.
   - 客户机一侧: Mesa 的 venus 驱动 (Arch 的 `vulkan-virtio`) 已在镜像里, 客户机内核要 5.16 以上, Mesa 24.2 以上. `vulkaninfo --summary` 里
     看到 `Virtio-GPU Venus (…)` 就是开了; acdes 日志里 `render: wgpu vulkan on /dev/dri/renderD128` 是选中了它.
 - Windows 宿主上的 3D (virgl, Akira-TL/acdev-next#37): QEMU 的 Windows 安装包 (Stefan Weil, 11.1.0 起查过) 带着 `virtio-vga-gl`、
-  `-display sdl,gl=on|core|es`、`gtk,gl=on`、virglrenderer 和 ANGLE 的 `libEGL.dll` / `libGLESv2.dll`. acdev 在 Windows 上有窗口时用显卡
+  `-display sdl,gl=on|core|es`、`gtk,gl=on`、virglrenderer 和 ANGLE 的 `libEGL.dll` / `libGLESv2.dll`. acde 在 Windows 上有窗口时用显卡
   `virtio-vga-gl`、窗口 `gtk,gl=on` (和不带 3D 时一样是 gtk 窗口, 只多了 GL).
   - 实测 (Windows, QEMU 11.1.0 weilnetz 20260811, WHPX, RTX 2080 Ti): `gtk,gl=on` 下客户机是 `+virgl`, acdes 的合成器和
-    网页光栅都走 OpenGL ES (virgl), 画面正常 (窗口一开始 640×480, 同 Linux 的 gtk), 起机和 `acdev vm stop` 5/5 正常 (关机 18 到 19 秒).
+    网页光栅都走 OpenGL ES (virgl), 画面正常 (窗口一开始 640×480, 同 Linux 的 gtk), 起机和 `acde vm stop` 5/5 正常 (关机 18 到 19 秒).
   - 不用 SDL 窗口: `sdl,gl=es` (经 ANGLE) 起机即崩 (0xc0000005, 空函数指针), 设 `SDL_OPENGL_ES_DRIVER` 等变量也一样; `sdl,gl=core` 和
-    `sdl,gl=on` 能起、客户机也是 `+virgl`, 但 `vm stop` 10/10 关不了机 (客户机关了, QEMU 不退, acdev 等满超时后 SIGTERM), 另见过 2 次起机卡在
+    `sdl,gl=on` 能起、客户机也是 `+virgl`, 但 `vm stop` 10/10 关不了机 (客户机关了, QEMU 不退, acde 等满超时后 SIGTERM), 另见过 2 次起机卡在
     UEFI 引导菜单. 不开 3D 时 SDL 没有这些问题 (Akira-TL/acdev-next#41).
   - `auto` 开、`virgl` 指定开; 不行时 `auto` 说一句不开, `virgl` 报错: `--headless` (`egl-headless` 要 Linux 的渲染节点, Windows 上没有);
     `-display help` 里没有 `gtk`; `-device help` 里没有 `virtio-vga-gl`. `--outputs` 大于 1 (在 Windows 上, QEMU 的 GTK GL 窗口只接上第一个输出: 实测带 3D 时客户机里第二个输出 `Virtual-2 disconnected`, 不带 3D 时两个都正常). 不查渲染节点.
   - 只有 OpenGL / OpenGL ES: 客户机里的 Vulkan 要 venus, 它要宿主的 blob 内存共享, QEMU 文档只列了 Linux 宿主的条件, 所以 `--3d venus` 在
     Windows 上报错, `auto` 不探测 venus. 页面的 WebGPU 只用 Vulkan, Windows 上的 virgl 帮不上它; acdes 要在 OpenGL ES 上合成和光栅才用得上.
   macOS 的 cocoa 显示能不能接 GL 没查.
-- 带 3D 时 `acdev vm screenshot` 截不出图, 窗口和 `egl-headless` 都一样: QMP `screendump` 读的是控制台的显示表面 (`ui/ui-qmp-cmds.c` 的
+- 带 3D 时 `acde vm screenshot` 截不出图, 窗口和 `egl-headless` 都一样: QMP `screendump` 读的是控制台的显示表面 (`ui/ui-qmp-cmds.c` 的
   `qmp_screendump` → `ui/console.c` 的 `qemu_console_surface`), 而 `qemu_console_surface` 在扫描输出是 GL 纹理 (virgl) 时返回空, 只在
   `SCANOUT_SURFACE` 时才有表面. `egl-headless` 把 GL 画面读回到它自己的表面 (`ui/egl-headless.c` 的 `egl_fb_read` 写进 `edpy->ds`,
   再 `dpy_gfx_update`), 不是控制台的, `screendump` 读不到. 实测 (证据): `--headless`
   带 `egl-headless` 时第一次截出近乎全黑的图 (客户机还在用帧缓冲时的旧表面), 客户机切到 virgl 之后报 `no surface`. QEMU 里没有能让
   `screendump` 读 GL 扫描输出的开关, 所以 `--headless` 默认不带 3D, 保住截图. 带 3D 时 `vm screenshot` 直接报错并指路: 登录着的会话里用
-  `acdev screen --session vm -o FILE.png` (管家经 acompositor 截, 和 GL 无关), 或者 `--3d off` / `auto` 的 `--headless` 起.
+  `acde screen --session vm -o FILE.png` (管家经 acompositor 截, 和 GL 无关), 或者 `--3d off` / `auto` 的 `--headless` 起.
   `run/gl` 第一行不是 `off` 就是“带 3D、截不出图”(`virgl` 或 `venus`).
 - SDL 窗口 (`ui/sdl2.c`、`sdl2-2d.c`): 窗口按客户机画面的大小开, 画面变了就跟着改窗口; 只在用户拉动窗口 (`SDL_WINDOWEVENT_RESIZED`) 时
   才把窗口尺寸报给显卡, 开窗时不报, 所以显卡的首选分辨率 1280×800 留着, 客户机直接用它. `--sdl`、`--gtk`、`--headless`、`--vnc`、`--viewer` 只能给一个.
@@ -117,7 +117,7 @@
   Windows 从 10 1803 起支持 AF_UNIX (微软 https://devblogs.microsoft.com/commandline/af_unix-comes-to-windows/ ), 而 WHPX 本来就要 2004.
   Node 在 Windows 上把 `connect(path)` 当命名管道, 连不了 AF_UNIX (Node 文档 net「IPC support」), 所以每次连接起一个 `acdevtool relay`
   (`crates/acdevtool`, 只用 std 加 `uds_windows`), 它把标准输入输出接到这个套接字上, 做法同 `acdevd connect`; 找它用 `ACDEVTOOL`, 否则
-  检出里 `crates/acdevtool` 编出的. 它出错时 (连不上) 把标准错误的那行当错误交给调用方, acdev 不退出. Linux、macOS 照旧直接连.
+  检出里 `crates/acdevtool` 编出的. 它出错时 (连不上) 把标准错误的那行当错误交给调用方, acde 不退出. Linux、macOS 照旧直接连.
   - 不用 TCP: QMP 能关机、截屏、注入按键, guest agent 能以 root 在客户机里跑任何命令, 开在本机端口上等于给本机所有进程客户机的 root;
     不用 QEMU 的命名管道 (`-chardev pipe`): 8.2.2 的 `chardev/char-pipe.c` 只开一个实例, 初始化时阻塞到第一个客户端连上
     (`GetOverlappedResult(…, TRUE)`), 断开后不再接新连接; 不用 TLS 预共享密钥: Bun 1.4.4 的 `tls.connect` 不支持 `pskCallback`
@@ -129,7 +129,7 @@
 - `push` 的权限位: 别的平台按宿主文件有没有执行位定 755 或 644; Windows 的文件没有执行位 (Node 22.20 在 Windows 上 `stat` 出的 `mode` 连 `.exe` 都是 666),
   照它推进去的一律是 644, Linux 程序跑不起来. 所以 Windows 上看内容: 开头是 ELF 魔数 (`\x7fELF`) 或 `#!` 的给 755, 其余 644
   (`Devd.runnable`, `src/vm/devd.ts`).
-- 没有 9p: `--share` 直接报错, 用 `acdev vm push`. 没有 acdevtool view: `--viewer`、`--headless --outputs N` 报错.
+- 没有 9p: `--share` 直接报错, 用 `acde vm push`. 没有 acdevtool view: `--viewer`、`--headless --outputs N` 报错.
 - `fetch` 不建 `latest.qcow2` 符号链接 (Windows 上要管理员或开发者模式), 最新镜像的名字写在 `images/latest` (所有平台都写).
 
 ### CPU 特性
@@ -141,12 +141,12 @@
   由 Hyper-V 按宿主 CPU 回答 (那里的注释: "WHPX doesn't support setting CPUID values in the hypervisor once the partition has been setup").
   所以 AVX2 等取决于宿主 CPU 和 Hyper-V; `-cpu max` 保证叶子 1 里的 AVX、FMA、F16C、MOVBE、XSAVE 报上去. 实际够不够〔未核实〕, 要在
   Windows 上跑一次看 `start` 的检查.
-- 内核在特性不够时可能根本起不来 (还没到能读 `/proc/cpuinfo`), 那时 `start` 只会等到超时; 看 `logs/serial.log` (先 `acdev vm console`).
+- 内核在特性不够时可能根本起不来 (还没到能读 `/proc/cpuinfo`), 那时 `start` 只会等到超时; 看 `logs/serial.log` (先 `acde vm console`).
 
 ### 过渡: WSL2 里用 KVM
 
 Windows 11 上 WSL2 默认开嵌套虚拟化 (`.wslconfig` 的 `nestedVirtualization`, 默认 `true`, 只在 Windows 11: 微软
-https://learn.microsoft.com/en-us/windows/wsl/wsl-config ). 在 WSL2 的 Linux 发行版里装 Linux 版的 acdev 和 QEMU, 就是 Linux 路径
+https://learn.microsoft.com/en-us/windows/wsl/wsl-config ). 在 WSL2 的 Linux 发行版里装 Linux 上的 acde 和 QEMU, 就是 Linux 路径
 (KVM、vsock、9p 都有); 窗口经 WSLg 显示. 只是要装 WSL, Windows 10 上没有嵌套虚拟化.
 
 WSLg 上的窗口: 带 3D 的 GTK 窗口 (`gtk,gl=on`) 在 Wayland 上走 GtkGLArea, WSLg 的 EGL (d3d12) 没有 DMABUF,
@@ -154,8 +154,8 @@ QEMU 日志里是 `GtkGLArea console lacks DMABUF support`, 画面交不出去, 
 可拉大窗口后多出来的那块一直是黑的: 客户机已经按新尺寸画好 (客户机里截图完整), 是 gtk-egl 没把新尺寸的画面画上去 (不带 3D 加 X11 就不黑). 所以在 WSL 里 (有 `WSL_DISTRO_NAME` 和 `DISPLAY`): GTK 窗口默认不带 3D (`glChoice` 说一句; 明说 `--3d virgl` 仍然开, 自己承担发黑),
 并且 GTK 窗口不论带不带 3D 都给 QEMU 设 `GDK_BACKEND=x11` (在 Wayland 上不带 3D 的窗口 xdotool 找不到, 也拉不动); 已经设了 `GDK_BACKEND` 时照用户的.
 单屏的默认窗口是 SDL, 带 3D, 不受影响.
-让人亲眼看到客户机窗口的起法: 在 WSL 的终端里 (要有 `DISPLAY`, `echo $DISPLAY` 应为 `:0`): 单屏 `acdev vm start` (SDL 加 3D);
-两个显示器 `acdev vm start --gtk --outputs 2` (GTK, 不带 3D), 窗口里每个显示器一个标签页.
+让人亲眼看到客户机窗口的起法: 在 WSL 的终端里 (要有 `DISPLAY`, `echo $DISPLAY` 应为 `:0`): 单屏 `acde vm start` (SDL 加 3D);
+两个显示器 `acde vm start --gtk --outputs 2` (GTK, 不带 3D), 窗口里每个显示器一个标签页.
 
 ## macOS (HVF)
 
@@ -187,7 +187,7 @@ Intel Mac 跑 x86_64 客户机 (和 Linux、Windows 同一份镜像); Apple 芯�
   `edk2-arm-vars.fd` (Homebrew 在 `share/qemu` 下). 两块 pflash 的写法和 x86_64 一样〔Debian、Arch 的文件名照各自的包, 未逐一核实〕.
 - 显卡: virt 上没有 VGA, 用 `virtio-gpu-pci` (带 3D 时, 也就是默认, `virtio-gpu-gl-pci`), 同样带 `id=gpu0` 和 `max_outputs=N`; QEMU 文档 `whpx.rst`:
   对非 Windows 客户机, `virtio-gpu-pci` 比 `ramfb` 能做得多.
-- 串口是 PL011, 客户机里叫 `ttyAMA0`: `acdev vm console` 写 `console=ttyAMA0,115200`.
+- 串口是 PL011, 客户机里叫 `ttyAMA0`: `acde vm console` 写 `console=ttyAMA0,115200`.
 - 其余设备 (virtio 盘、网卡、键盘、平板、virtio-serial 的 guest agent、两个 PCIe 根端口、`-fw_cfg` 的密钥、Linux 宿主上的
   `vhost-vsock-pci`) 写法不变: virt 也有 `pcie.0`; fw_cfg 在 virt 上走 MMIO, 客户机的 `qemu_fw_cfg` 驱动从设备树或 ACPI 找到它,
   `/sys/firmware/qemu_fw_cfg/by_name/…` 路径一样〔推论, 未在 aarch64 客户机上看过〕.

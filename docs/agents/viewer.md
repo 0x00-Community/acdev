@@ -12,10 +12,10 @@ usbredir (C 库)、qapi 等我们用不到的东西, 而我们只要五六个方
 
 ## 怎么连上
 
-1. `acdev vm start --viewer` 给 QEMU `-display dbus,p2p=yes` (不注册到任何总线, 只接受经 QMP 交来的连接). 本机 Ubuntu 的 QEMU 8.2.2
+1. `acde vm start --viewer` 给 QEMU `-display dbus,p2p=yes` (不注册到任何总线, 只接受经 QMP 交来的连接). 本机 Ubuntu 的 QEMU 8.2.2
    带这个后端 (`qemu-system-x86_64 -display help` 里有 `dbus`, 模块 `ui-dbus.so`).
-2. QEMU 起来后 acdev 在后台 (`setsid`) 起 `acdevtool view --qmp <run/qmp.sock> --title …`, 输出写 `logs/viewer.log`. 关掉窗口只结束
-   viewer, 客户机照跑; `acdev vm view` 再开一个.
+2. QEMU 起来后 acde 在后台 (`setsid`) 起 `acdevtool view --qmp <run/qmp.sock> --title …`, 输出写 `logs/viewer.log`. 关掉窗口只结束
+   viewer, 客户机照跑; `acde vm view` 再开一个.
 3. viewer 连 QMP: 读问候、`qmp_capabilities`; 建一对 Unix 套接字, 一端经 `getfd` 交给 QEMU (描述符走 `SCM_RIGHTS`, QMP 文字里只有名字
    `acdevtool`), 再 `add_client` (`protocol` 是 `@dbus-display`). 之后关掉 QMP 连接 (QMP 套接字一次只接一个客户端, 不能占着).
 4. 在自己那一端上建点对点 D-Bus 连接 (客户端一方), 对 `/org/qemu/Display1/Console_0` 调 `Console.RegisterListener`, 交另一对套接字的
@@ -24,7 +24,7 @@ usbredir (C 库)、qapi 等我们用不到的东西, 而我们只要五六个方
 ## 只打开输出, 不开窗口
 
 `acdevtool view --qmp … --outputs N`: 同样连上 D-Bus 显示, 对 `Console_1`…`Console_{N-1}` 调 `Console.SetUIInfo` (1280×800, 横向依次
-排开) 让 virtio-gpu 把这些输出标成已连接, 然后退出. `acdev vm start --headless --outputs N` 用它 (见 `docs/agents/vm.md`「多个显示输出」).
+排开) 让 virtio-gpu 把这些输出标成已连接, 然后退出. `acde vm start --headless --outputs N` 用它 (见 `docs/agents/vm.md`「多个显示输出」).
 
 ## 画面
 
@@ -55,7 +55,7 @@ usbredir (C 库)、qapi 等我们用不到的东西, 而我们只要五六个方
 
 ## 已知问题
 
-- WSLg 的 Wayland 合成器会崩: 复测时 `acdev vm view` 重开失败 (`Io error: Connection reset by peer`、winit 的
+- WSLg 的 Wayland 合成器会崩: 复测时 `acde vm view` 重开失败 (`Io error: Connection reset by peer`、winit 的
   `Exit Failure: 1`), 走 X11 (`env -u WAYLAND_DISPLAY`) 两次都正常. 原因不在 QEMU, 也不在窗框配色: WSLg 的 `/mnt/wslg/stderr.log` 里,
   每次都是 weston 本身段错误 (`pid … terminated with signal 11, /usr/bin/weston --backend=rdp-backend.so … --shell=rdprail-shell.so`),
   时间紧跟在当时 acdev-viewer 的窗口出现之后 (`/mnt/wslg/weston.log` 的 `ClientGetAppidReq: … appId:acdev-viewer` 后 8～70 秒: 01:54:51 →
@@ -75,4 +75,4 @@ usbredir (C 库)、qapi 等我们用不到的东西, 而我们只要五六个方
 ## 构建依赖的代价
 
 新增 winit、softbuffer、zbus (带 `p2p`、`serde_bytes`)、rustix、serde_bytes、log. winit 和 zbus 在根工作区已有 (hostwin), 但这是独立工作区,
-要另编一份. 发布版二进制 5.4 MB; 冷编时间未单独量. 不进 `acdev` 主程序的依赖图.
+要另编一份. 发布版二进制 5.4 MB; 冷编时间未单独量. 不进 acdev-win 的依赖图.

@@ -2,27 +2,27 @@
 
 > 路径相对仓库根。
 
-acdevd 是 acdev 里一个只用 std、
-和 acdes 无关的独立小程序, 经 vsock 与 acdev 通信, 以后并入 acdes. 作用类似安卓的 adbd. `crates/acdevd` 是独立的 Cargo
+acdevd 是 acdev 仓库里一个只用 std、
+和 acdes 无关的独立小程序, 经 vsock 与宿主上的 acde 通信, 以后并入 acdes. 作用类似安卓的 adbd. `crates/acdevd` 是独立的 Cargo
 工作区 (根工作区把它 `exclude` 掉): 不依赖任何库, 编一下不到一秒, 客户机和宿主用同一个二进制. 库部分 (`src/guest/`: `key` 读与比对密钥, `seat` 问 logind 的活动用户) 也给客户机代理 acdev-agent 用 (见 `docs/agents/agent.md`), 两个程序共用一份.
 
 - `acdevd serve [--port PORT] [--allow-socket PATTERN]...`: 在客户机里以 root 运行, 在 vsock 端口 (默认 5252, 任意 CID) 上听, 每条连接一个线程, 一条连接做一件事.
   有密钥时 (见下面「传输与密钥」) 同时在 TCP `0.0.0.0:PORT` 上听; 两个都听不了才退出.
-- 宿主上找 acdevd 的顺序 (`npm/src/vm/binary.ts`): `ACDEV_DEVD`; 安装目录的 `libexec/acdevd-<x86_64|aarch64>` (按客户机架构, 发版的
-  `acdev-guest` 包, 见 `docs/agents/release-distribution.md`); `CARGO_TARGET_DIR` 下的 `release/acdevd`; 约定的共用产物目录
+- 宿主上找 acdevd 的顺序 (`npm/src/vm/binary.ts`): `ACDEV_DEVD`; `libexec/acdevd-<x86_64|aarch64>` (按客户机架构; 现在没有发版产物放在那里, 见
+  `docs/agents/release-distribution.md`「客户机程序」); `CARGO_TARGET_DIR` 下的 `release/acdevd`; 约定的共用产物目录
   `logs/cargo-target/acdev-devd/release/acdevd` (从检出往上逐级找 `logs/`; devd 是独立工作区, 不和根工作区共用产物目录);
   `crates/acdevd/target/release/acdevd`; 都没有就 `cargo build --release`. 装进客户机之前先跑 `acdevd --version`, 和 `crates/acdevd/Cargo.toml`
   的版本比, 对不上就报错 (哪个文件、什么版本、要什么版本、怎么重编), 不装旧的进去 (旧的会在第一帧报 `unknown request 'A'`).
-  报错里给出处理办法 (`Devd.rebuild`): `cd crates/acdevd && cargo build --release` (设了 `CARGO_TARGET_DIR` 时产物在那里, acdev 先找它, 所以让它
+  报错里给出处理办法 (`Devd.rebuild`): `cd crates/acdevd && cargo build --release` (设了 `CARGO_TARGET_DIR` 时产物在那里, acde 先找它, 所以让它
   指向共用的 `logs/cargo-target/acdev-devd` 或不设), 或者把 `ACDEV_DEVD` 指向那个版本的 acdevd. 分支改了协议 (例如 `C` / `T` 隧道要 0.5.0)
-  而测试机上留着旧的 acdevd 时就会碰到; 客户机里装着的版本不对 (`ACDEV_DEVD` 给了旧的) 也报同样的办法, 重编后 `acdev vm start` 会再装进去.
+  而测试机上留着旧的 acdevd 时就会碰到; 客户机里装着的版本不对 (`ACDEV_DEVD` 给了旧的) 也报同样的办法, 重编后 `acde vm start` 会再装进去.
   注意: `CARGO_TARGET_DIR` 排在约定目录前面. 它若指着 acdev 根工作区的产物目录 (如 `logs/cargo-target/acdev`), 那里留着的旧 acdevd
   会先被找到、被版本检查拦下报错, 不会再往下找. devd 是独立的 Cargo 工作区: 编它时用它自己的约定目录
   (`CARGO_TARGET_DIR=<产物目录>`), 或者用 `ACDEV_DEVD` 明确指定.
-- 不是 Linux 的宿主上 (Windows、macOS) 不找也不编: 用 `ACDEV_DEVD` 给的, 否则安装目录的 `libexec/acdevd-<客户机架构>`, 版本在装进客户机后比 (见 `docs/agents/vm.md`
+- 不是 Linux 的宿主上 (Windows、macOS) 不找也不编: 用 `ACDEV_DEVD` 给的, 否则 `libexec/acdevd-<客户机架构>` (同上, 实际只有 `ACDEV_DEVD` 这一条), 版本在装进客户机后比 (见 `docs/agents/vm.md`
   「Windows」).
 - `acdevd connect CID [PORT]`: 在宿主上把标准输入输出接到客户机 `CID` 的 acdevd. 宿主的 bun 和 Node.js 都开不了 vsock 套接字,
-  所以 acdev 起这个子进程, 经它的标准输入输出说协议.
+  所以 acde 起这个子进程, 经它的标准输入输出说协议.
 - vsock 只用 libc 的 `socket` / `bind` / `listen` / `accept4` / `connect` (`AF_VSOCK` = 40, `sockaddr_vm`), 拿到的描述符包成
   `UnixStream` 读写; 接受连接不用 `UnixListener::accept`, 因为它会检查地址族.
 
@@ -35,7 +35,7 @@ acdevd 跑在 Linux 客户机里. 宿主不是 Linux、或客户机架构和宿�
 rustup target add aarch64-unknown-linux-musl          # x86_64 客户机: x86_64-unknown-linux-musl
 cd crates/acdevd                                         # 要在这个目录里跑: cargo 从当前目录往上找 .cargo/config.toml
 cargo build --release --target aarch64-unknown-linux-musl
-# -> crates/acdevd/target/aarch64-unknown-linux-musl/release/acdevd, 给 acdev vm 用: ACDEV_DEVD=<这个路径>
+# -> crates/acdevd/target/aarch64-unknown-linux-musl/release/acdevd, 给 acde vm 用: ACDEV_DEVD=<这个路径>
 ```
 
 - 为什么能直接链接: `crates/acdevd/.cargo/config.toml` 给两个 musl 目标设了 `linker = "rust-lld"` 和 `-C link-self-contained=yes`.
@@ -52,9 +52,9 @@ cargo build --release --target aarch64-unknown-linux-musl
 三平台一样: 协议不变, 只换传输. Linux 宿主用 vsock; Windows、macOS 上的 QEMU 没有 vsock (Windows 编不出 vhost,
 macOS 的 Homebrew 没开 vhost-user), 改走 QEMU 用户态网络的端口转发 (`hostfwd`)
 到客户机的 TCP 端口 (宿主一侧默认是 `127.0.0.1` 上的端口; 转到 Unix 套接字要较新的 QEMU 和 libslirp, 条件见 `docs/agents/vm.md`「调试通道」).
-选哪种由宿主一侧的 `acdev vm start` 决定, 守护进程两种都听.
+选哪种由宿主一侧的 `acde vm start` 决定, 守护进程两种都听.
 
-- **密钥**: `acdev vm start` 每次生成一个随机密钥 (32 字节的十六进制), 经 `-fw_cfg name=opt/acdev/key,file=…` 交给客户机.
+- **密钥**: `acde vm start` 每次生成一个随机密钥 (32 字节的十六进制), 经 `-fw_cfg name=opt/acdev/key,file=…` 交给客户机.
   守护进程启动时读 `/sys/firmware/qemu_fw_cfg/by_name/opt/acdev/key/raw` (内核模块 `qemu_fw_cfg`, systemd 单元先 `modprobe` 它),
   去掉首尾空白.
 - 有密钥时每条连接的第一帧必须是 `A` 加密钥 (逐字节比, 用时与内容无关), 不对或没有就回 `X` (`wrong key` / `this acdevd wants the key first`)
@@ -116,9 +116,9 @@ macOS 的 Homebrew 没开 vhost-user), 改走 QEMU 用户态网络的端口转�
 ## 宿主一侧 (`npm/src/vm/devd.ts`)
 
 `Devd` 说上面的协议, 连接由 `Transport` 给: 实际用的 `RelayTransport` 起 `acdevd connect <cid> 5252`, 经它的标准输入输出读写.
-这个转发进程 (和 Windows 上 `channel.ts` 起的 `acdevtool relay`) 以 `detached` 起, 自成进程组: 终端里的 Ctrl-C 只发给 acdev,
-不会同时杀掉转发进程, 所以 `acdev action` 取消后还能收到客户机回的 `cancelled` (Akira-TL/acdev-next#54). 关连接时照旧由 acdev 结束它.
-`acdev vm` 的 `run`、`shell`、`push`、`kill` 和 `start` 末尾的就绪检查都经它; 装进客户机、找宿主二进制的做法见 `docs/agents/vm.md`.
+这个转发进程 (和 Windows 上 `channel.ts` 起的 `acdevtool relay`) 以 `detached` 起, 自成进程组: 终端里的 Ctrl-C 只发给 acde,
+不会同时杀掉转发进程, 所以 `acde action` 取消后还能收到客户机回的 `cancelled` (Akira-TL/acdev-next#54). 关连接时照旧由 acde 结束它.
+`acde vm` 的 `run`、`shell`、`push`、`kill` 和 `start` 末尾的就绪检查都经它; 装进客户机、找宿主二进制的做法见 `docs/agents/vm.md`.
 `socket(path?)`、`tcp(port)` 开隧道, 等到 `O` 后返回 `Tunnel` (一个 Node `Duplex`, 写进去的原样送到客户机, 读出来的是客户机那头的字节,
-含和 `O` 同一块到达的部分; 销毁时关连接), 给以后的会话登记和 `acdev devtools` 用. 为此 `Connection` 除了 `frames` 还有 `bytes()`:
+含和 `O` 同一块到达的部分; 销毁时关连接), 给以后的会话登记和 `acde devtools` 用. 为此 `Connection` 除了 `frames` 还有 `bytes()`:
 帧按需一帧一帧解, 不预先解后面的字节, `bytes()` 先交出解码器里剩下的再接着读.

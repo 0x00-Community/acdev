@@ -13,9 +13,9 @@
 q35 本身就是 ICH9, aarch64 的 virt 上走 PCIe 也能用. 后端由 `--audio` 选 (`-audiodev ...,id=snd0`):
 
 ```sh
-acdev vm start                       # 默认 --audio host: 客户机的声音放到宿主上, 麦克风录宿主的麦克风
-acdev vm start --audio none          # 客户机有声卡, 声音哪里也不去, 录到的全是静音
-acdev vm start --audio wav           # 声音写进 <vm 目录>/logs/audio.wav (QEMU 的 wav 后端), 用来核对确实有输出; 录音同 none
+acde vm start                       # 默认 --audio host: 客户机的声音放到宿主上, 麦克风录宿主的麦克风
+acde vm start --audio none          # 客户机有声卡, 声音哪里也不去, 录到的全是静音
+acde vm start --audio wav           # 声音写进 <vm 目录>/logs/audio.wav (QEMU 的 wav 后端), 用来核对确实有输出; 录音同 none
 ```
 
 `host` 按宿主平台选 QEMU 的声音后端 (`hardware.ts` 的 `audioDriver`, 在 `start` 里定下, 和 3D 一样记进 `StartOptions`): Windows `dsound`,
@@ -30,10 +30,10 @@ macOS `coreaudio`, 别处问 `qemu-system -audiodev help`, 有 `pipewire` 用它
 插着的记在 `<vm 目录>/run/usb.json`, `start` 时清掉.
 
 ```sh
-acdev vm usb add stick.img                   # stick.img 不存在时按 --size (默认 256M) 新建并格式化成 FAT, 卷标 ACDEV
-acdev vm usb add photos.img --size 2G
-acdev vm usb list                            # usbN 和镜像路径
-acdev vm usb remove                          # 拔最后插的; 也可以给镜像路径或 usbN
+acde vm usb add stick.img                   # stick.img 不存在时按 --size (默认 256M) 新建并格式化成 FAT, 卷标 ACDEV
+acde vm usb add photos.img --size 2G
+acde vm usb list                            # usbN 和镜像路径
+acde vm usb remove                          # 拔最后插的; 也可以给镜像路径或 usbN
 ```
 
 新建镜像要本机有 `mkfs.vfat` (dosfstools) 或 `mkfs.exfat` (exfatprogs), 依次找 PATH、`/usr/sbin`、`/sbin`; 都没有就报错并说要装哪个,
@@ -42,7 +42,7 @@ acdev vm usb remove                          # 拔最后插的; 也可以给镜�
 ### 睡眠
 
 x86_64 (q35) 上开 S3: `-global ICH9-LPC.disable_s3=0`. 上游 QEMU 本身默认就开 (`hw/acpi/ich9.c` 的 `ich9_pm_reset_properties` 里
-`disable_s3 = 0`), 显式写上是因为 libvirt 等常把它关掉, 这里不依赖默认. 客户机挂起后 (`systemctl suspend` 或电源设置), 用 `acdev vm wake`
+`disable_s3 = 0`), 显式写上是因为 libvirt 等常把它关掉, 这里不依赖默认. 客户机挂起后 (`systemctl suspend` 或电源设置), 用 `acde vm wake`
 (QMP `system_wakeup`) 叫醒; 客户机没睡时它什么也不做. aarch64 的 virt 没有 ACPI S3, 不加这个参数.
 
 **测睡眠、唤醒要用 `--vga std`**: 默认的 virtio-gpu 过不了 S3, 唤醒后黑屏. 这是 QEMU 的已知缺陷 (QEMU issue #1860): 复位时显卡销毁了显示
@@ -50,9 +50,9 @@ x86_64 (q35) 上开 S3: `-global ICH9-LPC.disable_s3=0`. 上游 QEMU 本身默�
 aarch64 是 `bochs-display`〔aarch64 未核实〕), 客户机里由 bochs-drm 驱动; acompositor 只要 dumb buffer, 它满足.
 
 ```sh
-acdev vm start --vga std                       # 标准 VGA, 1280x800
-acdev vm start --vga std --resolution 1600x900
-acdev vm run --detach systemctl suspend    # 后台跑, 不等它; 睡下后再 acdev vm wake
+acde vm start --vga std                       # 标准 VGA, 1280x800
+acde vm start --vga std --resolution 1600x900
+acde vm run --detach systemctl suspend    # 后台跑, 不等它; 睡下后再 acde vm wake
 ```
 
 代价: 只有一块屏 (`--outputs` 2 以上报错); 分辨率固定在开机时给的大小 (`xres` / `yres`, 默认 1280x800), 不随窗口变 (标准 VGA 不接
@@ -70,7 +70,7 @@ acdev vm run --detach systemctl suspend    # 后台跑, 不等它; 睡下后再 
 
 ### Wi-Fi、蓝牙、电池共同的做法 (客户机里, `src/vm/guesthw.ts`)
 
-QEMU 没有无线网卡、蓝牙和电池, 这三样在客户机里用内核的模拟模块造, 默认都带: `acdev vm provision` 把要的包
+QEMU 没有无线网卡、蓝牙和电池, 这三样在客户机里用内核的模拟模块造, 默认都带: `acde vm provision` 把要的包
 (`hw/packages`)、要开的单元 (`hw/on`) 和要关的单元 (`hw/off`) 写进暂存目录; 脚本 (`acdev-wifi`、`acdev-bt`、`acdev-battery`、`acdev-btvirt-build`, 在 `/usr/lib/acdev`)
 和 systemd 单元 (`acdev-wifi.service`、`acdev-bt.service`、`acdev-battery.service`, 在 `/usr/lib/systemd/system`) 三样都随 acdev-guest-tools 装进去. provision 脚本装包
 (装不上打一行 warning, provision 最后退出 4), `daemon-reload` 后对 `hw/on` 里的单元 `enable` 并立即 `restart` 一次, 再把单元日志里脚本自己的那两行 (`acdev-…: …`) 转到 provision 的输出. 以后每次开机由单元启用.
@@ -83,7 +83,7 @@ QEMU 没有无线网卡、蓝牙和电池, 这三样在客户机里用内核的�
 - 缺内核模块、缺包或缺 `btvirt` 时脚本以 4 退出并说缺的是什么; 单元写了 `SuccessExitStatus=4`, 所以开机时这算成功 (单元是 active,
   开机不会被标成 degraded), 只在 journal (`journalctl -u acdev-wifi`) 和 provision 输出里留一条说明. 注意 hostapd、btvirt 自己起不来
   也是 4, 同样只留日志. 手动跑脚本时退出码照旧是 4.
-- 手动起停: `acdev vm run -- systemctl stop|start acdev-wifi` (单元), 或直接 `acdev vm run -- acdev-wifi up|down` (脚本要 root, acdevd 是 root).
+- 手动起停: `acde vm run -- systemctl stop|start acdev-wifi` (单元), 或直接 `acde vm run -- acdev-wifi up|down` (脚本要 root, acdevd 是 root).
 - 被 `agentos-drivers prune` 卸掉的模块: `mac80211_hwsim` 只有 virtio 的设备别名, 而 virtio 是固定总线,
   按内核的拆包规则它进了组包 `linux-ackernel-wifi-other`; 装机时
   `agentos-drivers prune` 把这台机器用不上的组包整个卸掉, 客户机里就没有它了. `bochs` (`--vga std` 用) 在 `linux-ackernel-gpu-other`
@@ -92,7 +92,7 @@ QEMU 没有无线网卡、蓝牙和电池, 这三样在客户机里用内核的�
   `modinfo mac80211_hwsim` 不在就装回 `linux-ackernel-wifi-other` (`PRUNED`, `src/vm/provision.ts`). 装上后不用重启, 下次 `modprobe`
   就能载入: 模块依赖表由装包时的 depmod 钩子更新〔推断: kmod 的 pacman 钩子〕, 装完仍查不到模块时 provision 再跑一次 `depmod -a`.
   装不上 (拿不到包、找不到包名) 只打一行 warning, provision 照常往下走, Wi-Fi 一项照旧按缺模块只记日志.
-  之后如果在模块没载入时 (例如关掉了 `acdev-wifi.service`) 再跑 prune, 又会把组包卸掉; 重新 `acdev vm provision` 就能装回.
+  之后如果在模块没载入时 (例如关掉了 `acdev-wifi.service`) 再跑 prune, 又会把组包卸掉; 重新 `acde vm provision` 就能装回.
   组包从哪来: 没有能给客户机配的 pacman 仓库: 模块组包只进安装镜像的本地仓库, 装好的系统里没有它们的来源.
   所以不给下面的参数时, `pacman -S linux-ackernel-wifi-other` 在客户机里报「未找到目标」, provision 只打 warning.
 - `--kernel-pkgs <宿主目录>` (`src/vm/kernelpkgs.ts`): 取**和客户机 `linux-ackernel` 同版本**的那一批内核构建产物
@@ -122,7 +122,7 @@ QEMU 没有无线网卡、蓝牙和电池, 这三样在客户机里用内核的�
 第二个口交给 NetworkManager (`managed yes`, 再 `rescan`), 设置和控制中心能扫到这两个网络, 连 `acdev-wpa2` 时页面要密码.
 NetworkManager 不会自己连上它们, 包括开放的那个: NetworkManager 只自动连已有的连接配置 (connection profile), 不为扫到的陌生网络
 新建配置, 而脚本只扫描、不建配置. 测试里在设置中连过一次后, NetworkManager 会存下配置 (默认 `autoconnect=yes`), 之后开机会自己连;
-要回到没连过的状态, `acdev vm run -- nmcli connection delete acdev-open` (或 `acdev-wpa2`).
+要回到没连过的状态, `acde vm run -- nmcli connection delete acdev-open` (或 `acdev-wpa2`).
 配置和日志在 `/run/acdev-wifi/`. `down` 停 dnsmasq 和 hostapd、删掉那份 NetworkManager 配置、卸掉模块. 包: `hostapd`、`iw`、`dnsmasq` (NetworkManager 镜像里已有).
 
 ### 蓝牙
@@ -144,7 +144,7 @@ NetworkManager 不会自己连上它们, 包括开放的那个: NetworkManager �
 `btvirt` 从哪来: Arch 官方仓库里没有它, 已核实 `bluez-utils` 和 `bluez-deprecated-tools` 的文件列表 (archlinux.org
 的包页面) 都没有; 客户机里也找不到. 它是 BlueZ 源码 `emulator/btvirt`, 只在 `--enable-testing` 时编. AUR 有没有现成的包没查到
 (网页被拦), 也不想让 provision 依赖 AUR 助手. 所以 provision 按顺序:
-1. 给了 `acdev vm provision --btvirt FILE` (在别处编好的 btvirt) 就装到 `/usr/local/bin/btvirt`;
+1. 给了 `acde vm provision --btvirt FILE` (在别处编好的 btvirt) 就装到 `/usr/local/bin/btvirt`;
 2. 客户机里已有 `btvirt` 就用它;
 3. 否则跑 `acdev-btvirt-build` (`/usr/lib/acdev`, 也能手动跑): 取已装 `bluez` 的版本 (`pacman -Q bluez`, 去掉包修订号),
    装 `base-devel glib2 dbus curl xz`, 下载 `https://www.kernel.org/pub/linux/bluetooth/bluez-<版本>.tar.xz`,
@@ -163,7 +163,7 @@ libacde 读电池走 UPower 的 D-Bus (`src/runtime/power/bus.rs`: `EnumerateDev
 (`/sys/class/power_supply/test_battery`、`test_ac`, 改模块参数时发 uevent, UPower 跟着更新), 不用 umockdev (它要把 upowerd 换成
 `umockdev-run` 下的一份, 改电量还要另外通知).
 默认 (单元 `acdev-battery.service`): 接着电源、100%、充电中, 一开机不会碰到低电量的处理. 手动切电量:
-`acdev vm run -- acdev-battery <百分比> [charging|discharging]` (不给状态时是 discharging), 回到默认用 `acdev-battery 100 charging`
+`acde vm run -- acdev-battery <百分比> [charging|discharging]` (不给状态时是 discharging), 回到默认用 `acdev-battery 100 charging`
 或 `systemctl restart acdev-battery`. 脚本载入模块, 写 `battery_capacity`、`battery_status` 和两路电源: 充电时 `ac_online=on`、`usb_online=off`, 放电时两路都 off
 (`test_power` 的 `usb_online` 默认是 on, 不关掉的话 UPower 认为接着电源 (`OnBattery` 为 false), 放电到 5% 也不触发严重电量倒计时);
 有 `battery_current` 参数时一并写成充电 +1600、放电 -1600 (默认 -1600, 内核报 Charging、UPower 却判成放电). 再起 `upower`.

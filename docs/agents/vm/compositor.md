@@ -8,7 +8,7 @@
 一条命令 (改了 acdes 的源码就自动重编、推送、重启):
 
 ```sh
-acdev vm dev ../acdes --bin acdes,acompositor-test-client --run 'systemctl stop greetd; acdes acompositor --card /dev/dri/card1 acompositor-test-client'
+acde vm dev ../acdes --bin acdes,acompositor-test-client --run 'systemctl stop greetd; acdes acompositor --card /dev/dri/card1 acompositor-test-client'
 ```
 
 也可以一步一步来:
@@ -20,13 +20,13 @@ acdev vm dev ../acdes --bin acdes,acompositor-test-client --run 'systemctl stop 
 客户机里默认跑着 greetd 和 acdes 的会话, 占着 DRM 和输入设备. 单独跑合成器时先停掉它:
 
 ```sh
-acdev vm push target/release/acdes /opt/acdev/acdes
-acdev vm push target/release/acompositor-test-client /opt/acdev/acompositor-test-client
-acdev vm run -- 'systemctl stop greetd'
-pid=$(acdev vm run --detach -- '/opt/acdev/acdes acompositor --card /dev/dri/card1 /opt/acdev/acompositor-test-client')
-acdev vm logs "$pid"
-acdev vm screenshot acompositor.png
-acdev vm kill "$pid"
+acde vm push target/release/acdes /opt/acdev/acdes
+acde vm push target/release/acompositor-test-client /opt/acdev/acompositor-test-client
+acde vm run -- 'systemctl stop greetd'
+pid=$(acde vm run --detach -- '/opt/acdev/acdes acompositor --card /dev/dri/card1 /opt/acdev/acompositor-test-client')
+acde vm logs "$pid"
+acde vm screenshot acompositor.png
+acde vm kill "$pid"
 ```
 
 guest agent 以 root 跑命令, 不在任何 logind 会话里, 对应 acompositor 调研 的做法 A.

@@ -2,19 +2,19 @@
 
 > 路径相对仓库根。
 
-开发能力整个挪出 acdes 的管家, 由 acdev 只装进自己起的客户机. 代理是客户机里以 root 运行的系统服务, 对宿主讲管家 `dev.sock` 那套行协议, 背后走管家的五个开发钩子
-(acdes `docs/agents/manager/dev.md`「开发钩子」) 和一条开发信任级 (`Trust::Dev`) 的合成器连接. 宿主一侧的 acdev 不用改: acdevd 的 `C` 隧道不带路径时先连
+开发能力整个挪出 acdes 的管家, 由 `acde vm` 只装进自己起的客户机. 代理是客户机里以 root 运行的系统服务, 对宿主讲管家 `dev.sock` 那套行协议, 背后走管家的五个开发钩子
+(acdes `docs/agents/manager/dev.md`「开发钩子」) 和一条开发信任级 (`Trust::Dev`) 的合成器连接. 宿主一侧的 acde 不用改: acdevd 的 `C` 隧道不带路径时先连
 `/run/acdev/agent.sock`, 连不上 (旧客户机没有代理) 再退回 `dev.sock` (见 `docs/agents/devd.md`).
 
 `crates/acdev-agent` 是独立的 Cargo 工作区 (根工作区 `exclude` 掉, 有自己的 `Cargo.lock`), 以 path 依赖 libacde 的 `acde-wire` (管家控制通道的帧、
 acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (注入的节奏), 以及 `crates/acdevd` 的库部分 (`acdevd::key` 读密钥、
 `acdevd::seat` 问 logind 的活动用户, 两个程序共用一份). 交叉编译同 acdevd (`.cargo/config.toml`, musl 加 rust-lld).
 
-- `acdev-agent serve [--socket PATH]`: 读 fw_cfg 密钥 (`acdevd::key::FW_CFG`), 没有就退出 (只在 acdev 起的客户机里跑); 在 `PATH`
+- `acdev-agent serve [--socket PATH]`: 读 fw_cfg 密钥 (`acdevd::key::FW_CFG`), 没有就退出 (只在 `acde vm` 起的客户机里跑); 在 `PATH`
   (缺省 `/run/acdev/agent.sock`, 0600) 上听, 每条宿主连接一个线程, 每个请求再一个线程, 慢的请求不挡别的.
 - `acdev-agent --version`.
 - systemd 单元 `acdev-agent.service` 的正文在 `npm/src/vm/guesttools/index.ts` (`AGENT_UNIT`): `ConditionPathExists` 是密钥文件, `Restart=always`, 日志进 journald, 标识 `acdev-agent`.
-- 怎样装进客户机: 随 `acdev-guest-tools` 包, 由 `acdev vm provision` 装 (见 `docs/agents/vm/guest-tools.md`「客户机工具包 acdev-guest-tools」).
+- 怎样装进客户机: 随 `acdev-guest-tools` 包, 由 `acde vm provision` 装 (见 `docs/agents/vm/guest-tools.md`「客户机工具包 acdev-guest-tools」).
 
 ## 连管家 (`src/link.rs`, `src/agent.rs`)
 
@@ -63,7 +63,7 @@ acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (�
 
 ## 应用操作 (`src/ops/action.rs`, Akira-TL/acdev-next#54)
 
-`acdev action --session vm` 的开发请求 `action {app, action, args?, call}` 走管家开发通道的 `apps.operate` (acdes#79, acdes `docs/agents/manager/dev.md`):
+`acde action --session vm` 的开发请求 `action {app, action, args?, call}` 走管家开发通道的 `apps.operate` (acdes#79, acdes `docs/agents/manager/dev.md`):
 只在开发者模式下放行, 管家自己填调用方 (`acdev`), 系统总管照常审 `app.operate`.
 
 - 代理用 `dev.call({service: "manager", method: "apps.operate", args: {app, action, args}})`, 发出前把这次钩子调用的号和宿主连接、请求 id、
@@ -113,11 +113,11 @@ acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (�
 `cargo check --tests` (在 `crates/acdev-agent`; 子模块 `vendor/libacde-next` 要带 `wire/`). 单元测试: 时间线行的引号、答案的拼法、`open` / `appearance`
 到 `dev.act`、逐页收日志的 `since` 与出错的行、窗口怎样对上、合成器的区域按窗口筛、缩小截图.
 
-## acdev push 的叠加 (`src/overlay.rs`; 宿主一侧 `npm/src/push/index.ts`)
+## acde push 的叠加 (`src/overlay.rs`; 宿主一侧 `npm/src/push/index.ts`)
 
  的热替换: 只改 JS 时不重新打包装机. 管家不知道有叠加, 叠加由代理在客户机里挂.
 
-- 宿主 `acdev push [dir] --session vm`: 照 `acdev build` 构建出包目录, 读客户机叠加目录 `/var/lib/acdev/overlay/<包名>/push.json` 里上次的文件表
+- 宿主 `acde push [dir] --session vm`: 照 `acde build` 构建出包目录, 读客户机叠加目录 `/var/lib/acdev/overlay/<包名>/push.json` 里上次的文件表
   (每个文件 `[大小, 修改时间毫秒]`, 不算哈希), 只推变了的, 删掉本地已没有的, 再写新的 `push.json` (`commit`、`dirty`、`at`、`files`); 都经 acdevd.
   然后在客户机里以 root 跑 `acdev-agent overlay mount <包名> [--reload <应用>]... [--desktop]`. 改了后台 (`backend/`、`services/`、`apps/<id>/backend/`)
   的照推, 提示要重开会话才跑新的.
@@ -127,9 +127,9 @@ acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (�
   没装就建 `/usr/local/share/acde/packages/<名>` 再挂. 推来的清单 (`package.json` 的 `acde`) 和装着的不同就拒绝 (退出码 2, 说改装包).
   已挂着时只核对清单. 挂好后各开一条到管家的开发连接调 `dev.act({action: "reload", app})` (`--desktop` 不带 `app`), 打印 `{target, mounted, reloaded}`.
 - 记账: `/run/acdev/overlay.json` 记每个挂上的包 `{target, created, acde}` (`acde` 是挂之前装着的清单, 挂上后原包被盖住, 读不到了). 重启后挂载和这份记录一起没有.
-- `acdev-agent overlay reset [NAME]`: 卸下 (`MNT_DETACH`), 自己建的挂载点删掉, 叠加目录删掉; 不给名字时全部. 宿主 `acdev push --reset` 跑它;
-  `acdev vm provision` 在装任何包之前也跑一次, 免得旧的叠加盖住新装的包.
-- 还没做: 打包安装 (`--install`) 之前调 `overlay reset`; `acdev evidence` 与 `acdev test` 的留证附上 `push.json`; 只重启后台服务.
+- `acdev-agent overlay reset [NAME]`: 卸下 (`MNT_DETACH`), 自己建的挂载点删掉, 叠加目录删掉; 不给名字时全部. 宿主 `acde push --reset` 跑它;
+  `acde vm provision` 在装任何包之前也跑一次, 免得旧的叠加盖住新装的包.
+- 还没做: 打包安装 (`--install`) 之前调 `overlay reset`; `acde evidence` 与 `acde test` 的留证附上 `push.json`; 只重启后台服务.
 
 ## 卡住时取证 (`src/stuck/`; 宿主一侧 `npm/src/evidence/`)
 
@@ -140,6 +140,6 @@ acompositor 协议的客户端绑定, feature `acompositor`) 和 `acde-scene` (�
 - 名字换 pid: 数字就是 pid; 否则问一次 `dev.webs()` (3 s), 按名字、再按应用编号找 `webs` 行, 行里的 `window` 在 `windows` 表里取 `pid`, 没有窗口的页面再查 `ports` (开了 DevTools 端口的页面). `--stalled` 另加 `webs` 里 `stalled: true` (宿主显示 not answering) 的全部页面. 管家不回答时名字都报原因, pid 照采.
 - 每个 pid 采 (`text`): `comm`、`cmdline`、`status` 的 `State`; 每个线程的 `comm`、`wchan`、`syscall`、`stack` (读不到写原因); `/proc/<pid>/fd` 每个链接的目标; `ss -xp` 里属于它的行 (`pid=<pid>,`), 按对端 inode 找到另一端那一行, 写出持有它的进程; 有 gdb 时 `gdb -batch -p <pid> -ex 'info threads' -ex 'thread apply all bt'`.
 - 时限: `--within` (缺省 60 s) 是整体的; `ss` 最多 5 s, gdb 每次最多 20 s 且不超过剩下的时间, 剩不到 2 s 就不起; 超时的子进程被杀掉, 写明“没在时限内回答”和它已经说的话; 没有 gdb 也只写一句, 不报错.
-- 宿主: `Evidence.write` 有 `capture.stuck` 时先采 `stuck/` (自己的 45 s, `STUCK_MS`, 不占其余各项的 20 s), 每个页面一个 `stuck/<名字>-<pid>.txt`, 另有 `index.txt`; 整项失败写 `stuck.error.txt`, 进 `manifest.json` 一项 `stuck/`. 客户机会话的 `acdev evidence`、`acdev wait` 超时、`acdev test` 失败和 MCP 的 `evidence` 都带它 (`--stalled`), `acdev evidence --stuck a,b` (MCP 的 `stuck` 参数) 再点名.
-- 形状取舍: 做成 `acdev evidence --stuck` 而不是单独的 `acdev stuck`, 因为卡住时要的是同一时刻的截图、日志、时间线加上进程状态, 放在同一个留证目录里对照.
+- 宿主: `Evidence.write` 有 `capture.stuck` 时先采 `stuck/` (自己的 45 s, `STUCK_MS`, 不占其余各项的 20 s), 每个页面一个 `stuck/<名字>-<pid>.txt`, 另有 `index.txt`; 整项失败写 `stuck.error.txt`, 进 `manifest.json` 一项 `stuck/`. 客户机会话的 `acde evidence`、`acde wait` 超时、`acde test` 失败和 MCP 的 `evidence` 都带它 (`--stalled`), `acde evidence --stuck a,b` (MCP 的 `stuck` 参数) 再点名.
+- 形状取舍: 做成 `acde evidence --stuck` 而不是单独的 `acde stuck`, 因为卡住时要的是同一时刻的截图、日志、时间线加上进程状态, 放在同一个留证目录里对照.
 - gdb 由 acdev-guest-tools 装 (provision 先 `pacman -S --needed gdb`, 装不上只警告; 包里写 `optdepend`, 不写硬依赖, 免得没网时整个包装不上).
