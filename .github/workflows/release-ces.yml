@@ -101,7 +101,7 @@ jobs:
             runner: windows-2025
             targets: x86_64-pc-windows-msvc
           - target: aarch64-apple-darwin
-            runner: macos-15
+            runner: [self-hosted, macOS, ARM64, dopame-mac-arm64]
             targets: aarch64-apple-darwin
           - target: x86_64-apple-darwin
             runner: macos-15-intel
@@ -115,6 +115,10 @@ jobs:
       MACOSX_DEPLOYMENT_TARGET: '11.0'
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
         with:
           ref: ${{ needs.plan.outputs.sha }}
           submodules: true
@@ -123,6 +127,12 @@ jobs:
         run: |
           target_dir="$RUNNER_TEMP/target-ces"
           if [[ $RUNNER_OS == Windows ]]; then target_dir=$(cygpath -am "$target_dir"); fi
+          if [[ $T == aarch64-apple-darwin ]]; then
+            test "$RUNNER_NAME" = dopame-mac-arm64-acdev
+            for dir in /opt/nanobrew/prefix/bin /opt/homebrew/bin "$HOME/.cargo/bin"; do
+              if [[ -d $dir ]]; then printf '%s\n' "$dir" >> "$GITHUB_PATH"; fi
+            done
+          fi
           echo "CARGO_TARGET_DIR=$target_dir" >> "$GITHUB_ENV"
       - name: Install Linux release dependencies
         if: runner.os == 'Linux'

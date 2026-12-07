@@ -83,6 +83,10 @@ jobs:
           cargo generate-lockfile
           cargo clippy --locked --workspace --all-targets --all-features -j2
           cargo test --locked --workspace --lib --bins --all-features -j2
+          agent=crates/acdev-agent/Cargo.toml
+          cargo generate-lockfile --manifest-path "$agent"
+          cargo clippy --locked --manifest-path "$agent" --all-targets --all-features -j2
+          cargo test --locked --manifest-path "$agent" --bins --all-features -j2
       - name: Test the CES CLI
         if: github.ref == 'refs/heads/ces' && runner.os == 'macOS'
         working-directory: npm
