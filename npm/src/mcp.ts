@@ -72,6 +72,7 @@ export interface Result {
 
 export interface McpOptions {
   readonly session?: Pin
+  readonly vmDir?: string
   readonly cwd?: string
   readonly acdevWin?: string
   readonly settings?: readonly string[]
@@ -84,6 +85,7 @@ export class Mcp {
   readonly #cwd: string
   readonly #acdevWin: string | undefined
   readonly #settings: readonly string[]
+  readonly #vmDir: string | undefined
   #pinned: Pin | undefined
   #attached: Acde | null = null
   #launched: Acde | null = null
@@ -93,6 +95,7 @@ export class Mcp {
     this.#acdevWin = options.acdevWin
     this.#settings = options.settings ?? []
     this.#pinned = options.session
+    this.#vmDir = options.vmDir
     this.server = new McpServer({ name: 'acde', version: Versions.acde() }, { instructions: INSTRUCTIONS })
     this.#register()
   }
@@ -293,6 +296,7 @@ export class Mcp {
       this.#attached = await Acde.attach({
         cwd: this.#cwd,
         ...(this.#pinned !== undefined && { session: this.#pinned }),
+        ...(this.#pinned === Sessions.VM && this.#vmDir !== undefined && { vmDir: this.#vmDir }),
       })
     } catch (error) {
       if (stopped === undefined) throw error

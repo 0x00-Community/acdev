@@ -15,12 +15,17 @@ export interface E2eSettings {
   readonly retries: number
   readonly video: VideoMode
   readonly out: string
-  readonly guestHome: string | null
+  readonly guest: E2eGuest | null
   readonly acdevWin: string | null
   readonly dev: readonly string[]
 }
 
 export type VideoMode = 'off' | 'on' | 'failed'
+
+export interface E2eGuest {
+  readonly home: string
+  readonly vmDir: string
+}
 
 export interface E2eGiven {
   readonly settings: E2eSettings
@@ -60,7 +65,7 @@ export class E2e {
       retries: 0,
       video: 'off',
       out: E2e.build(dir),
-      guestHome: null,
+      guest: null,
       acdevWin: null,
       dev: [],
     }

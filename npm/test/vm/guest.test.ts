@@ -14,7 +14,7 @@ afterAll(cleanup)
 describe('a real guest (ACDEV_VM_TEST_IMAGE, QEMU and KVM, the checkout\'s acdev-vm host and x86_64 guest builds)', () => {
   test.skipIf(!QEMU)('start --headless, acdevd ready; run, push, detach, logs, kill, shell, dev loop, wrong key, screenshot, pull; stop', async () => {
     const dir = tmp()
-    const run = (args: string[]) => collect([process.execPath, CLI, 'vm', ...args], { cwd: dir, env: env({ ACDEV_VM_DIR: dir }) })
+    const run = (args: string[]) => collect([process.execPath, CLI, 'vm', '--vm-dir', dir, ...args], { cwd: dir, env: env({}) })
     try {
       const started = await run(['start', '--headless', '--image', IMAGE, '--acdev-vm', ACDEV_VM, '--guest', GUEST_BUILD])
       expect(started.code, started.out).toBe(0)

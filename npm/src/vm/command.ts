@@ -18,7 +18,7 @@ import { guestPassword, LOGIN_USER, LoginRefused, loginGuest } from './guest.ts'
 import * as Smoke from './smoke/index.ts'
 import { Acde } from '../driver/acde.ts'
 import * as Evidence from '../evidence/index.ts'
-import { guestJournal, guestStuck } from '../evidence/guest.ts'
+import { guestCapture } from '../evidence/guest.ts'
 import * as Timeline from '../timeline/index.ts'
 
 type Flags = ReadonlyMap<string, string>
@@ -304,13 +304,13 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
     const root = Evidence.DEFAULT_ROOT
     const result = await Smoke.smoke({
       ready: (wait) => machine.ready(wait, say),
-      attach: () => Acde.attachGuest(),
+      attach: () => Acde.attachGuest(machine),
       login: () => loginGuest(machine.devd(), LOGIN_USER, password),
       loginCode: (error) => (error instanceof LoginRefused ? error.code : null),
       evidence: async (label, error) => {
-        const acde = await Acde.attachGuest().catch(() => null)
+        const acde = await Acde.attachGuest(machine).catch(() => null)
         try {
-          const capture = { root, label, since, error, journal: guestJournal, stuck: guestStuck, timeline: acde ? Timeline.since(acde) : null }
+          const capture = { root, label, since, error, ...guestCapture(machine), timeline: acde ? Timeline.since(acde) : null }
           return Evidence.summary(await Evidence.keep(acde, capture))
         } finally {
           await acde?.close()
@@ -460,6 +460,7 @@ export function vmSettings(sub: string, flags: Flags): VmSettings {
     throw new Error(`vm: --dist ${dist}: the http(s) URL of a Dopame OS release folder (default ${Machine.DIST})`)
   }
   return {
+    ...(flags.has('vm-dir') && { dir: flags.get('vm-dir')! }),
     ...(flags.has('arch') && { arch: guestOf(flags.get('arch')!) }),
     ...(flags.has('cpus') && { cpus: whole('cpus', flags.get('cpus'), 1, 1024, Machine.CPUS) }),
     ...(memory !== undefined && { memory }),

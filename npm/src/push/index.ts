@@ -106,7 +106,7 @@ export async function run(args: readonly string[], flags: ReadonlyMap<string, st
     throw new Error('push: it pushes into the guest only: acde push [dir] --session vm (acde dev reloads a host session by itself)')
   }
   const { Machine } = await import('../vm/machine.ts')
-  const machine = new Machine()
+  const machine = new Machine(flags.has('vm-dir') ? { dir: flags.get('vm-dir')! } : {})
   machine.running()
   const devd = machine.devd()
   const guest: Guest = {

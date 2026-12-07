@@ -78,7 +78,7 @@ export async function devLoop(vmDir: string): Promise<string[]> {
   const source = (word: string) => writeFileSync(join(project, 'src', 'main.rs'),
     `fn main() { println!("${word}"); std::thread::sleep(std::time::Duration::from_secs(600)); }\n`)
   source('v1')
-  const child = spawn(process.execPath, [CLI, 'vm', 'dev', project], { env: env({ ACDEV_VM_DIR: vmDir }), stdio: ['ignore', 'pipe', 'pipe'] })
+  const child = spawn(process.execPath, [CLI, 'vm', 'dev', '--vm-dir', vmDir, project], { env: env({}), stdio: ['ignore', 'pipe', 'pipe'] })
   let out = ''
   child.stdout.on('data', (chunk: Buffer) => {
     out += chunk.toString()

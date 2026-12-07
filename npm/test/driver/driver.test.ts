@@ -7,6 +7,7 @@ import {
 } from '../../src/driver/index.ts'
 import { PageLogs } from '../../src/driver/logs.ts'
 import { Sessions, type Session } from '../../src/session/sessions.ts'
+import { Machine } from '../../src/vm/machine.ts'
 import { cleanup, standIn, tmp } from '../helpers.ts'
 
 afterAll(cleanup)
@@ -740,7 +741,7 @@ describe('--session vm', () => {
     })
     await new Promise<void>((done) => manager.listen(path, done))
     try {
-      const acde = await Acde.attachGuest(async () => connect(path))
+      const acde = await Acde.attachGuest(new Machine({ dir }), { open: async () => connect(path) })
       const shot = await acde.screen({ path: join(dir, 's1.png') })
       await acde.close()
       check([shot.width, shot.height, shot.path]).toEqual([1280, 800, join(dir, 's1.png')])

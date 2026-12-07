@@ -112,7 +112,7 @@ export class Machine {
     this.host = host
     const local = host.platform === 'win32' ? env['LOCALAPPDATA'] : undefined
     const data = env['XDG_DATA_HOME'] || local || join(homedir(), '.local', 'share')
-    this.dir = resolve(settings.dir || env['ACDEV_VM_DIR'] || join(data, 'acdev', 'vm'))
+    this.dir = resolve(settings.dir ?? join(data, 'acdev', 'vm'))
   }
 
   get #archFile(): string {

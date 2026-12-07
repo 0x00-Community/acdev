@@ -53,6 +53,11 @@ export class RetiredEnv {
     { name: 'ACDEV_DEVD', commands: ['vm'], instead: 'pass --guest PATH, an acdev-vm guest build of the same version as the host acdev-vm' },
     { name: 'ACDEV_AGENT', commands: ['vm'], instead: 'pass --guest PATH: acdev-vm agent is in the same guest build as acdevd' },
     {
+      name: 'ACDEV_VM_DIR',
+      commands: null,
+      instead: 'pass --vm-dir DIR to acde vm, and with --session vm (acde test: with --vm) to the commands that reach the guest',
+    },
+    {
       name: 'ACDEV_VM_ARCH',
       commands: ['vm'],
       instead: 'pass --arch x86_64|aarch64 to vm start or vm fetch; the folder keeps the arch of its last start',

@@ -1,11 +1,21 @@
 import { agentCommand } from '../vm/guesttools/index.ts'
 import { journalSince } from '../vm/logs.ts'
+import type { Machine } from '../vm/machine.ts'
 
-export async function guestJournal(since: Date): Promise<string> {
-  const { Machine } = await import('../vm/machine.ts')
+export interface GuestCapture {
+  readonly journal: ((since: Date) => Promise<string>) | null
+  readonly stuck: ((wanted: readonly string[], seconds: number) => Promise<StuckReport>) | null
+}
+
+export function guestCapture(vm: Machine | null): GuestCapture {
+  if (vm === null) return { journal: null, stuck: null }
+  return { journal: (since) => guestJournal(vm, since), stuck: (wanted, seconds) => guestStuck(vm, wanted, seconds) }
+}
+
+export async function guestJournal(vm: Machine, since: Date): Promise<string> {
   const out: Buffer[] = []
   const err: Buffer[] = []
-  const code = await new Machine().devd().run(['/bin/sh', '-c', journalSince(since)], {
+  const code = await vm.devd().run(['/bin/sh', '-c', journalSince(since)], {
     stdout: (chunk) => out.push(chunk),
     stderr: (chunk) => err.push(chunk),
   })
@@ -35,11 +45,10 @@ export function stuckReport(stdout: string): StuckReport {
   return { targets: report.targets }
 }
 
-export async function guestStuck(wanted: readonly string[], seconds: number): Promise<StuckReport> {
-  const { Machine } = await import('../vm/machine.ts')
+export async function guestStuck(vm: Machine, wanted: readonly string[], seconds: number): Promise<StuckReport> {
   const out: Buffer[] = []
   const err: Buffer[] = []
-  const code = await new Machine().devd().run(stuckArgs(wanted, seconds), {
+  const code = await vm.devd().run(stuckArgs(wanted, seconds), {
     stdout: (chunk) => out.push(chunk),
     stderr: (chunk) => err.push(chunk),
   })

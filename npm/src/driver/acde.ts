@@ -10,6 +10,7 @@ import { PackageManager } from '../pm.ts'
 import { Runtime, type Child } from '../session/runtime.ts'
 import { Serve } from '../session/serve.ts'
 import { Sessions, type Session } from '../session/sessions.ts'
+import type { Machine } from '../vm/machine.ts'
 import { Logs, PageLogs } from './logs.ts'
 import type { ClockState } from './clock.ts'
 import type { InputEvent } from './input.ts'
@@ -61,6 +62,7 @@ export class Acde {
   readonly session: Session
   readonly logs: Logs | null
   readonly trace: Trace
+  readonly vm: Machine | null
   timeout: number
   readonly #client: DevClient
   readonly #owned: Launched | null
@@ -72,41 +74,47 @@ export class Acde {
     owned: Launched | null,
     logs: Logs | null,
     timeout: number,
+    vm: Machine | null = null,
   ) {
     this.session = session
     this.#client = client
     this.#owned = owned
     this.logs = logs
     this.timeout = timeout
+    this.vm = vm
     this.trace = new Trace(this)
   }
 
   static async attach(options: AttachOptions = {}): Promise<Acde> {
     const timeout = options.timeout ?? Acde.TIMEOUT_MS
-    if (options.session === Sessions.VM) return await Acde.attachGuest(undefined, timeout)
+    if (options.session === Sessions.VM) {
+      const { Machine } = await import('../vm/machine.ts')
+      return await Acde.attachGuest(new Machine(options.vmDir === undefined ? {} : { dir: options.vmDir }), { timeout })
+    }
+    if (options.vmDir !== undefined) throw new Error(`vmDir is the folder of the acde vm guest; it goes with session: 'vm'`)
     const dir = Sessions.dir({ ...process.env, ...options.env })
     const session = await Sessions.find(options.cwd ?? process.cwd(), options.session, options.say, dir)
     return new Acde(session, await Acde.#connect(session, dir), null, null, timeout)
   }
 
-  static async attachGuest(open?: () => Promise<Duplex>, timeout = Acde.TIMEOUT_MS): Promise<Acde> {
-    return new Acde(Sessions.guest(), await Acde.guest(open), null, null, timeout)
+  static async attachGuest(vm: Machine, options: { readonly timeout?: number; readonly open?: () => Promise<Duplex> } = {}): Promise<Acde> {
+    const client = await Acde.guest(options.open ?? (() => Acde.#managerSocket(vm)))
+    return new Acde(Sessions.guest(), client, null, null, options.timeout ?? Acde.TIMEOUT_MS, vm)
   }
 
-  static async guest(open?: () => Promise<Duplex>): Promise<DevClient> {
-    const tunnel = await (open ?? Acde.#managerSocket)()
+  static async guest(open: () => Promise<Duplex>): Promise<DevClient> {
+    const tunnel = await open()
     const client = DevClient.over(tunnel)
     client.send({ type: 'hello', role: 'dev' })
     return client
   }
 
-  static async #managerSocket(): Promise<Duplex> {
-    const { Machine } = await import('../vm/machine.ts')
+  static async #managerSocket(vm: Machine): Promise<Duplex> {
     try {
-      return await new Machine().devd().socket()
+      return await vm.devd().socket()
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error)
-      throw new Error(`--session vm: no session in the guest of acde vm answers (${why}); acde vm start first`)
+      throw new Error(`--session vm: no session in the guest of acde vm (${vm.dir}) answers (${why}); acde vm start first`)
     }
   }
 
@@ -440,7 +448,7 @@ export class Acde {
     const local = (typeof files === 'string' ? [files] : files).map((file) => resolve(file))
     if (local.length === 0) throw new Error('drop: give at least one file')
     if ((options.x === undefined) !== (options.y === undefined)) throw new Error('drop: give x and y together')
-    const list = this.guest ? await Acde.#stage(local) : local
+    const list = this.vm ? await Acde.#stage(this.vm, local) : local
     const args = {
       files: list,
       ...(options.web !== undefined && { web: options.web }),
@@ -459,9 +467,9 @@ export class Acde {
     return { web: typeof given.web === 'string' ? given.web : asked, window: given.window, files: given.files }
   }
 
-  static async #stage(files: readonly string[]): Promise<string[]> {
-    const [{ Machine }, { stageInGuest }] = await Promise.all([import('../vm/machine.ts'), import('../vm/guest.ts')])
-    return await stageInGuest(new Machine().devd(), files)
+  static async #stage(vm: Machine, files: readonly string[]): Promise<string[]> {
+    const { stageInGuest } = await import('../vm/guest.ts')
+    return await stageInGuest(vm.devd(), files)
   }
 
   async #prompting(): Promise<boolean> {

@@ -71,17 +71,18 @@ describe('acde checks the binary before it starts it', () => {
 
   test('acde vm checks an --acdev-vm it is given before the subcommand runs; start needs one', async () => {
     const s = standIn()
-    const env = { ...s.env, ...home(), ACDEV_VM_DIR: join(s.root, 'vm-state') }
+    const env = { ...s.env, ...home() }
+    const at = ['--vm-dir', join(s.root, 'vm-state')]
     const log = join(s.root, 'asked.log')
     const old = fakeBinary(join(s.root, 'vm', 'acdev-vm'), { said: versionLine('acdev-vm', '1.0.0', { protocol: 7 }), log })
-    const refused = await cli(['vm', 'status', '--acdev-vm', old], s.project, env)
+    const refused = await cli(['vm', 'status', ...at, '--acdev-vm', old], s.project, env)
     expect(refused.code).toBe(1)
     expect(refused.stderr).toContain(`acdev-vm (VM emulation) at ${old} speaks protocol 7`)
     expect(asked(log)).toEqual([['--version']])
-    const plain = await cli(['vm', 'status'], s.project, env)
+    const plain = await cli(['vm', 'status', ...at], s.project, env)
     expect(plain.stdout).toContain('guest: not running')
     expect(plain.stderr).not.toContain('acdev-vm (VM emulation)')
-    const start = await cli(['vm', 'start', '--headless'], s.project, env)
+    const start = await cli(['vm', 'start', ...at, '--headless'], s.project, env)
     expect(start.code).toBe(1)
     expect(start.stderr).toContain('acdev-vm (VM emulation) is not installed')
   }, 30_000)

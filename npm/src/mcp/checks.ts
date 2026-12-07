@@ -4,7 +4,7 @@ import * as z from 'zod'
 import * as Probe from '../driver/probe/index.ts'
 import * as Wait from '../driver/wait/index.ts'
 import * as Evidence from '../evidence/index.ts'
-import { guestJournal, guestStuck } from '../evidence/guest.ts'
+import { guestCapture } from '../evidence/guest.ts'
 import * as Explain from '../explain/index.ts'
 import * as Timeline from '../timeline/index.ts'
 import type { PageToolsHost } from '../mcppage.ts'
@@ -154,7 +154,7 @@ export function registerChecks(server: McpServer, host: PageToolsHost): void {
         const acde = await host.acde()
         const root = resolve(host.cwd, args.output ?? Evidence.DEFAULT_ROOT)
         const since = Evidence.since(args.since, new Date())
-        const guest = { journal: acde.guest ? guestJournal : null, stuck: acde.guest ? guestStuck : null, stuckOf: args.stuck ?? [] }
+        const guest = { ...guestCapture(acde.vm), stuckOf: args.stuck ?? [] }
         const capture = { root, label: args.label ?? 'evidence', since, ...guest, timeline: Timeline.since(acde) }
         const kept = await Evidence.keep(acde, capture)
         return host.text(Evidence.summary(kept))

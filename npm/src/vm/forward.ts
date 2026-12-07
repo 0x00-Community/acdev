@@ -16,8 +16,7 @@ export class Forward {
     this.closed = new Promise((done) => server.once('close', () => done()))
   }
 
-  static async open(guest: number, opener?: Opener): Promise<Forward> {
-    const open = opener ?? (await Forward.#devd())
+  static async open(guest: number, open: Opener): Promise<Forward> {
     const server = createServer((socket) => Forward.#join(socket, open(guest)))
     await new Promise<void>((listening, failed) => {
       server.once('error', failed)
@@ -29,12 +28,6 @@ export class Forward {
     const address = server.address()
     if (address === null || typeof address === 'string') throw new Error('forward: the local listener has no port')
     return new Forward(server, address.port, guest)
-  }
-
-  static async #devd(): Promise<Opener> {
-    const { Machine } = await import('./machine.ts')
-    const devd = new Machine().devd()
-    return (port) => devd.tcp(port)
   }
 
   static #join(socket: Socket, opening: Promise<Duplex>): void {

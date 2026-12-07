@@ -8,14 +8,14 @@ import * as Confirms from './driver/confirms/index.ts'
 import { ACTIONS, Acde, type ConsoleLevel, type DevPage } from './driver/acde.ts'
 import { Format } from './driver/format.ts'
 import * as Evidence from './evidence/index.ts'
-import { guestJournal, guestStuck } from './evidence/guest.ts'
+import { guestCapture } from './evidence/guest.ts'
 import * as Wait from './driver/wait/index.ts'
 import * as Probe from './driver/probe/index.ts'
 import * as Explain from './explain/index.ts'
 import * as Timeline from './timeline/index.ts'
 import * as HostLog from './timeline/hostlog.ts'
 import { PageLogs } from './driver/logs.ts'
-import type { Appearance, AppearanceChange, GlassLevel, OpenTarget, PageCursor } from './driver/types.ts'
+import type { Appearance, AppearanceChange, AttachOptions, GlassLevel, OpenTarget, PageCursor } from './driver/types.ts'
 import { Png, type Image } from './driver/png.ts'
 import { Screenshots, type Box } from './driver/screenshot.ts'
 import type { InputEvent } from './driver/input.ts'
@@ -24,6 +24,7 @@ import { Exit, Output } from './output.ts'
 import { slug } from './paths.ts'
 import { Runtime } from './session/runtime.ts'
 import { Sessions, type Pin } from './session/sessions.ts'
+import type { Machine } from './vm/machine.ts'
 
 type Since = number | PageCursor
 
@@ -286,7 +287,7 @@ export class Tools {
     const waiting = command === 'wait' ? Wait.fromArgs(await Tools.#stdinCode(args, flags), flags) : null
     if (command === 'stop') return await Tools.#stop(session)
     const say = (line: string) => console.error(line)
-    const acde = await Acde.attach(session === undefined ? { say } : { session, say })
+    const acde = await Acde.attach(Tools.attaching(session, flags, say))
     HostLog.follow(acde, Timeline.hostLog(acde))
     try {
       switch (command) {
@@ -434,7 +435,7 @@ export class Tools {
           return 0
         }
         case 'wait':
-          return await Tools.#wait(acde, waiting!, session === Sessions.VM)
+          return await Tools.#wait(acde, waiting!)
         case 'approvals':
           console.log(showing ? await Confirms.show(acde, showing) : Confirms.listed(await Confirms.pending(acde)))
           return 0
@@ -470,7 +471,7 @@ export class Tools {
     }
   }
 
-  static async #wait(acde: Acde, { condition, timeout }: Wait.WaitArgs, guest: boolean): Promise<number> {
+  static async #wait(acde: Acde, { condition, timeout }: Wait.WaitArgs): Promise<number> {
     const since = new Date()
     const noted = (ok: boolean, text: string) =>
       HostLog.append(Timeline.hostLog(acde), { at: since.getTime(), ms: Date.now() - since.getTime(), ok, title: `wait ${Wait.describe(condition)}`, text })
@@ -485,7 +486,7 @@ export class Tools {
       noted(false, error.seen)
       const capture = {
         root: resolve(Evidence.DEFAULT_ROOT), label: `wait-${condition.kind}`, since, error,
-        journal: guest ? guestJournal : null, stuck: guest ? guestStuck : null, timeline: Timeline.since(acde),
+        ...guestCapture(acde.vm), timeline: Timeline.since(acde),
       }
       console.error(`acde: ${error.message}`)
       console.log(JSON.stringify(error.value ?? null))
@@ -504,15 +505,15 @@ export class Tools {
     const from = Evidence.since(flags.get('since'), new Date())
     const say = (line: string) => console.error(line)
     let failed: unknown
-    const acde = await Acde.attach(session === undefined ? { say } : { session, say }).catch((error: unknown) => {
+    const acde = await Acde.attach(Tools.attaching(session, flags, say)).catch((error: unknown) => {
       failed = error
       return null
     })
     const root = resolve(flags.get('output') ?? Evidence.DEFAULT_ROOT)
-    const journal = session === Sessions.VM ? guestJournal : null
     const stuckOf = (flags.get('stuck') ?? '').split(',').map((name) => name.trim()).filter(Boolean)
     if (stuckOf.length && session !== Sessions.VM) throw new Error('evidence --stuck: only in the guest (--session vm): acdev-agent reads the processes there')
-    const stuck = session === Sessions.VM ? guestStuck : null
+    const vm = session === Sessions.VM ? acde?.vm ?? await Tools.#machine(flags) : null
+    const { journal, stuck } = guestCapture(vm)
     try {
       const timeline = acde ? Timeline.since(acde) : null
       const capture = { root, label: label ?? 'evidence', since: from, journal, stuck, stuckOf, timeline, ...(failed !== undefined && { error: failed }) }
@@ -607,6 +608,15 @@ export class Tools {
     const limit = /^\d+$/.test(value) ? Number(value) : NaN
     if (limit >= 1 && limit <= most) return limit
     throw Output.option('query', 'limit', value, `how many elements to list at most, 1 to ${most}`)
+  }
+
+  static attaching(session: Pin | undefined, flags: ReadonlyMap<string, string>, say: (line: string) => void): AttachOptions {
+    return { say, ...(session !== undefined && { session }), ...(flags.has('vm-dir') && { vmDir: flags.get('vm-dir')! }) }
+  }
+
+  static async #machine(flags: ReadonlyMap<string, string>): Promise<Machine> {
+    const { Machine } = await import('./vm/machine.ts')
+    return new Machine(flags.has('vm-dir') ? { dir: flags.get('vm-dir')! } : {})
   }
 
   static pid(value: string, command: string): Pin

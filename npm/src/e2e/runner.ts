@@ -6,7 +6,7 @@ import { Color, type Palette } from '../color.ts'
 import { E2E_FILE, SKIPPED } from '../paths.ts'
 import { Runtime } from '../session/runtime.ts'
 import { cpus } from 'node:os'
-import { E2e, type E2eSettings, type VideoMode } from './settings.ts'
+import { E2e, type E2eGuest, type E2eSettings, type VideoMode } from './settings.ts'
 import { dropEmpty, newRun } from './archive.ts'
 import * as LastRun from './lastrun.ts'
 import { TestTsconfig } from './tsconfig.ts'
@@ -26,6 +26,7 @@ export interface RunnerOptions {
   readonly video?: VideoMode
   readonly vm?: boolean
   readonly password?: string
+  readonly vmDir?: string
   readonly lastFailed?: boolean
   readonly acdevWin?: string
   readonly settings?: readonly string[]
@@ -139,10 +140,10 @@ export class TestRunner {
       return 0
     }
     const bun = process.execPath
-    const guestHome = options.vm ? await TestRunner.#guest(options) : null
+    const guest = options.vm ? await TestRunner.#guest(options) : null
     const scratch = mkdtempSync(join(tmpdir(), 'acde-test-run-'))
     try {
-      return await TestRunner.#suites(picked, options, cwd, bun, scratch, guestHome)
+      return await TestRunner.#suites(picked, options, cwd, bun, scratch, guest)
     } finally {
       rmSync(scratch, { recursive: true, force: true })
     }
@@ -161,23 +162,24 @@ export class TestRunner {
     })
   }
 
-  static async #guest(options: RunnerOptions): Promise<string> {
+  static async #guest(options: RunnerOptions): Promise<E2eGuest> {
     if (options.desktop !== undefined || options.headed) throw new Error('acde test --vm: the guest shows its own desktop; leave out --desktop and --headed')
     const [{ Machine }, { guestPassword, loginGuest, LoginRefused, LOGIN_USER, prepareGuest }] = await Promise.all([
       import('../vm/machine.ts'), import('../vm/guest.ts'),
     ])
-    const devd = new Machine().devd()
+    const machine = new Machine(options.vmDir === undefined ? {} : { dir: options.vmDir })
+    const devd = machine.devd()
     await loginGuest(devd, LOGIN_USER, guestPassword(options.password)).then(console.log, (error: unknown) => {
       if (!(error instanceof LoginRefused) || error.code === 1) throw error
       console.log(`acde test: not logging in for you: ${error.message}`)
     })
     const guest = await prepareGuest(devd, guestPassword(options.password))
     console.log(`acde test: in the guest as ${guest.user} (home ${guest.home}); its password is set for the lock page checks`)
-    return guest.home
+    return { home: guest.home, vmDir: machine.dir }
   }
 
   static async #suites(
-    suites: readonly Suite[], options: RunnerOptions, cwd: string, bun: string, scratch: string, guestHome: string | null,
+    suites: readonly Suite[], options: RunnerOptions, cwd: string, bun: string, scratch: string, guest: E2eGuest | null,
   ): Promise<number> {
     const tsconfigs = new Map<string, string>()
     const tsconfig = (project: string) => {
@@ -196,7 +198,7 @@ export class TestRunner {
       runs.set(project, newRun(TestRunner.resultsOf(project)))
       lost.set(project, [])
     }
-    const wanted = guestHome !== null ? 1 : (options.workers ?? (options.headed || options.bail ? 1 : TestRunner.defaultWorkers()))
+    const wanted = guest !== null ? 1 : (options.workers ?? (options.headed || options.bail ? 1 : TestRunner.defaultWorkers()))
     const workers = Math.max(1, Math.min(suites.length, wanted))
     const parallel = workers > 1
     if (parallel) console.log(`acde test: ${suites.length} files, ${workers} at a time`)
@@ -223,7 +225,7 @@ export class TestRunner {
         retries: options.retries ?? 0,
         video: options.video ?? 'off',
         out: E2e.build(suite.project, slot),
-        guestHome,
+        guest,
         acdevWin: options.acdevWin ?? null,
         dev: options.settings ?? [],
       }
@@ -238,7 +240,7 @@ export class TestRunner {
         ...(options.bail ? ['--bail'] : []),
       ]
       const shown = relative(cwd, suite.file) || suite.file
-      const where = guestHome !== null ? ' (in the guest)' : settings.headless ? '' : ' (headed)'
+      const where = guest !== null ? ' (in the guest)' : settings.headless ? '' : ' (headed)'
       const header = `acde test: ${shown}${where}`
       if (!parallel) console.log(header)
       const env = cliEnv(bun, process.env)

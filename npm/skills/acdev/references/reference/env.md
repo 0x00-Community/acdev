@@ -4,7 +4,6 @@
 
 | Variable | Effect |
 | --- | --- |
-| `ACDEV_VM_DIR` | Where `acde vm` keeps the guest: images, the overlay disk, sockets, logs; default `~/.local/share/acdev/vm` |
 | `ACDEV_QEMU_DIR` | The directory with `qemu-system-x86_64` and `qemu-img` for `acde vm` (searched before `PATH`; on Windows the registry and `%ProgramFiles%\qemu` come after `PATH`, on macOS Homebrew and MacPorts) |
 | `ACDEVTOOL` | The `acdevtool` binary `acde vm` runs: `acdevtool view` for `acde vm start --viewer` and `acde vm view` (default: built from the acdev checkout's `crates/acdevtool`; an acde installed from npm has none, so set this) |
 | `CI` | When set, `toHaveScreenshot` does not write new baselines; a missing baseline fails right away |
@@ -36,6 +35,7 @@ acde reads none of these any more; each is an argument now. When one is still se
 | `ACDEV_ELECTRON_LOAD_ADDONS=1` | `--load-addons` on the commands that build |
 | `ACDE_GPU_ALLOW_CPU=1` | Nothing: acdev-win draws on a software adapter (lavapipe, WARP) by itself when the machine has no GPU |
 | `ACDEV_DEVD`, `ACDEV_AGENT` | `acde vm start --guest PATH`, `acde vm provision --guest PATH`: one acdev-vm guest build is both, of the host acdev-vm's version |
+| `ACDEV_VM_DIR` | `--vm-dir DIR` on `acde vm`, and with `--session vm` (`acde test`: with `--vm`) on the commands that reach the guest |
 | `ACDEV_VM_ARCH` | `acde vm start --arch x86_64\|aarch64` (and `acde vm fetch --arch`); the VM folder keeps the arch of its last start |
 | `ACDEV_VM_CPUS`, `ACDEV_VM_MEMORY` | `acde vm start --cpus N`, `acde vm start --memory SIZE` |
 | `ACDEV_VM_TRANSPORT` | `acde vm start --transport vsock\|unix\|tcp` |

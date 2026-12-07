@@ -15,7 +15,7 @@ import { Video } from '../driver/video.ts'
 import { AppWindow } from '../driver/window.ts'
 import { E2e, type E2eSettings } from './settings.ts'
 import * as Evidence from '../evidence/index.ts'
-import { guestJournal, guestStuck } from '../evidence/guest.ts'
+import { guestCapture } from '../evidence/guest.ts'
 import * as Timeline from '../timeline/index.ts'
 
 export { afterAll, afterEach, beforeAll, beforeEach, describe } from 'bun:test'
@@ -109,7 +109,7 @@ export class E2eRun {
       if ((setup.size || setup.localStorage) && !app) {
         throw new Error('size and localStorage set up the app window; this run has a desktop or no app')
       }
-      const fixtures = { acde, app, home: settings.guestHome ?? join(home, 'home'), settings }
+      const fixtures = { acde, app, home: settings.guest?.home ?? join(home, 'home'), settings }
       const how = 'its timeout: --timeout, or the one given to test()'
       const late = () => new TestTimeout(`the test did not finish within ${timeout} ms (${how})`)
       E2eRun.softFailures = []
@@ -146,7 +146,7 @@ export class E2eRun {
   }
 
   static async #session(settings: E2eSettings, home: string, timeout: number): Promise<Acde> {
-    if (settings.guestHome !== null) return await Acde.attach({ session: 'vm' })
+    if (settings.guest !== null) return await Acde.attach({ session: 'vm', vmDir: settings.guest.vmDir })
     const one = settings.dirs.length === 1 && settings.desktop === null
     return await Acde.launch({
       dirs: settings.dirs,
@@ -204,8 +204,7 @@ export class E2eRun {
 
   static async keep(acde: Acde | null, error: unknown, dir: string, name = basename(dir), since = new Date()): Promise<string> {
     const logs = acde?.logs ?? (error instanceof LaunchError ? error.logs : null)
-    const journal = acde?.guest ? guestJournal : null
-    const stuck = acde?.guest ? guestStuck : null
+    const { journal, stuck } = guestCapture(acde?.vm ?? null)
     const timeline = acde ? Timeline.since(acde) : null
     const capture = { label: name, since, error, output: logs ? logs.tail(Logs.KEEP).text : null, journal, stuck, timeline, budgetMs: E2eRun.KEEP_MS }
     const kept = await Evidence.write(acde, capture, dir)

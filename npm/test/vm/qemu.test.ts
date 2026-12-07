@@ -342,7 +342,7 @@ describe('the QEMU command line', () => {
 
   test('acde vm: an unknown subcommand, and stop or status with no guest', async () => {
     const dir = tmp()
-    const run = (args: string[]) => collect([process.execPath, CLI, 'vm', ...args], { cwd: dir, env: env({ ACDEV_VM_DIR: dir }) })
+    const run = (args: string[]) => collect([process.execPath, CLI, 'vm', '--vm-dir', dir, ...args], { cwd: dir, env: env({}) })
     const unknown = await run(['bogus'])
     expect(unknown.code).toBe(1)
     expect(unknown.stderr).toContain('unknown subcommand "bogus": fetch, start, stop')
@@ -359,6 +359,18 @@ describe('the QEMU command line', () => {
     expect((await run(['start', '--outputs', '2', '--viewer'])).stderr).toContain('--viewer shows only the first output')
     expect((await run(['screenshot', 'x.png', '--output', '1.5'])).stderr).toContain('--output 1.5: a whole number from 0 to 15')
     expect((await run(['start', '--headless', '--viewer'])).stderr).toContain('one of --headless, --vnc, --viewer, --sdl, --gtk, not --headless and --viewer')
+  })
+
+  test('--vm-dir names the guest for acde vm and for the commands that reach it, and only with them', async () => {
+    const dir = tmp()
+    const cli = (args: string[]) => collect([process.execPath, CLI, ...args], { cwd: dir, env: env({}) })
+    expect((await cli(['vm', 'status', '--vm-dir', dir])).stdout).toContain(`dir: ${dir}\n`)
+    expect((await cli(['vm', 'status', '--vm-dir='])).stderr).toContain('vm: --vm-dir needs the folder of the acde vm guest')
+    expect((await cli(['webs', '--session', 'vm', '--vm-dir', dir])).stderr).toContain(`no session in the guest of acde vm (${dir}) answers`)
+    expect((await cli(['push', '--session', 'vm', '--vm-dir', dir])).stderr).toContain(`no guest is running from ${dir}`)
+    expect((await cli(['shot', 'a.png', '--vm-dir', dir])).stderr).toContain('shot: --vm-dir is the folder of the acde vm guest; it goes with --session vm')
+    expect((await cli(['test', '--vm-dir', dir])).stderr).toContain('test: --vm-dir is the folder of the acde vm guest; it goes with --vm')
+    expect((await cli(['dev', '--vm-dir', dir])).stderr).toContain('dev: unknown argument --vm-dir')
   })
 })
 

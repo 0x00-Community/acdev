@@ -136,7 +136,7 @@ acde vm stop                                   # 让客户机自己关机 (acdev
     protocol name)` (Ubuntu 24.04 的 QEMU 8.2.2 实测);
   - libslirp 4.7.0 或更新 (同一提交里的 `SLIRP_CHECK_VERSION(4, 7, 0)`), 而且不是 Windows 宿主 (`!defined(WIN32)`);
   - 套接字路径里没有 `-`: 转发规则按第一个 `-` 切开宿主一侧和客户机一侧, 直到 2026-06-12 合入的提交 2ec80ad92840 ("net/slirp: allow
-    hostfwd socket paths with dashes") 才改成按最后一个切, 哪个发行版起带它未核实. `ACDEV_VM_DIR` 的路径里有 `-` 时 (如测试的临时目录)
+    hostfwd socket paths with dashes") 才改成按最后一个切, 哪个发行版起带它未核实. `--vm-dir` 的路径里有 `-` 时 (如测试的临时目录)
     要用更新的 QEMU.
   出处: https://github.com/qemu/qemu/commit/6d10e021318b16e3e90f98b7b2fa187826e26c0a ,
   https://github.com/qemu/qemu/commit/2ec80ad92840df9750e9ad5beed494cb0b202ba9 .
@@ -163,7 +163,7 @@ acde vm stop                                   # 让客户机自己关机 (acdev
   校验和不同才拷, 单元或附加配置变了、或者新拷了程序才重启 acdevd; 顺手删掉旧客户机的 `/usr/local/bin/acdevd`), 因为 provision 本身要经 acdevd 推文件、跑脚本. 最后问 acdevd 的版本, 和客户机构建的
   版本不同 (例如旧的 acdev-guest-tools 包先答) 就报错, 修法是 `acde vm provision`.
   单元开机自启, 起之前 `modprobe qemu_fw_cfg`; 包旧了 (acde 升级后还没重新 provision) 时也是引导的那份顶上, 重新 provision 后包里的接回来; 等它在调试通道上应答 (见 `docs/agents/devd.md`). vsock 时 QEMU 带 `vhost-vsock-pci`, 客户机的 CID 由
-  `$ACDEV_VM_DIR` 的路径算出 (`Machine.cid()`, 3 起), 宿主要能读写 `/dev/vhost-vsock`. 宿主一侧经 `acdev-vm connect` 连 (记下的宿主 acdev-vm,
+  虚拟机目录 (`--vm-dir`) 的路径算出 (`Machine.cid()`, 3 起), 宿主要能读写 `/dev/vhost-vsock`. 宿主一侧经 `acdev-vm connect` 连 (记下的宿主 acdev-vm,
   见 `docs/agents/devd.md`).
 - `run`、`push`、`pull`、`kill` 走调试通道: `run` 经 `/bin/sh -c` 跑, 输出边跑边转回, 退出码就是它的; `--detach` 放后台、打印进程组号, 输出写到客户机
   `/var/log/acdevd/<进程组号>.log`; `kill PID` (`--force` 用 SIGKILL) 停掉整个进程组; 在宿主上按 Ctrl+C 断开时, 前台运行的程序被结束.

@@ -24,6 +24,11 @@ const SESSION: HelpOption = {
     + 'the acde vm guest (the login page until someone logs in)',
 }
 
+const VM_DIR: HelpOption = {
+  flag: '--vm-dir DIR',
+  about: 'With --session vm: the folder of that acde vm guest (default ~/.local/share/acdev/vm; on Windows %LOCALAPPDATA%\\acdev\\vm)',
+}
+
 const WIN_BINARY: HelpOption = {
   flag: '--acdev-win PATH',
   about: 'The acdev-win binary to run, such as a build of your own (default: this platform\'s @dopame/acdev-win package; '
@@ -59,7 +64,7 @@ export class Help {
   static commands(templates: readonly string[], actions: readonly string[]): readonly HelpCommand[] {
     const inspecting = (name: string, args: string, summary: string, about: string[], options: HelpOption[] = [],
       examples: string[] = []): HelpCommand =>
-      ({ name, group: 'Inspect a running session', args, summary, about, options: [...options, SESSION], examples })
+      ({ name, group: 'Inspect a running session', args, summary, about, options: [...options, SESSION, VM_DIR], examples })
     return [
       {
         name: 'new',
@@ -207,6 +212,7 @@ export class Help {
               + 'dopame-dev) and faillock reset first',
           },
           { flag: '--password PASSWORD', about: 'With --vm: the guest test user\'s password (default dopame-dev)' },
+          { flag: '--vm-dir DIR', about: 'With --vm: the folder of that acde vm guest (default ~/.local/share/acdev/vm)' },
           { flag: '--timeout MS', about: 'Milliseconds per test (default: 60000)' },
           { flag: '--bail', about: 'Stop at the first failure' },
           { flag: '--workers N', about: 'Files at once (default: half the cores, at most 4; 1 headed or with --bail)' },
@@ -460,6 +466,7 @@ export class Help {
         ],
         options: [
           { flag: '--session vm', about: 'Required: the guest acde started' },
+          VM_DIR,
           { flag: '--reset', about: 'Take every pushed package away (acde vm provision does it first)' },
         ],
         examples: ['acde push --session vm', 'acde push ../notes --session vm', 'acde push --reset --session vm'],
@@ -530,7 +537,7 @@ export class Help {
           '--bundler, --load-addons and the runtime settings (from --package-dir on) go to the acde dev that start runs '
             + '(see acde dev --help).',
         ],
-        options: [SESSION, { ...WIN_BINARY, about: `${WIN_BINARY.about}; start runs acde dev with it` }, ...BUILD, ...RUNTIME],
+        options: [SESSION, VM_DIR, { ...WIN_BINARY, about: `${WIN_BINARY.about}; start runs acde dev with it` }, ...BUILD, ...RUNTIME],
         examples: ['claude mcp add acde -- acde mcp'],
       },
       {
@@ -587,10 +594,11 @@ export class Help {
             + 'a failing step keeps evidence in .acde/evidence and exits 1; '
             + 'provision sets the guest up for testing (the user, its password, greetd on the acdes '
             + 'login screen, acdes laid out by its PKGBUILD, the Dopame package) and can be run again.',
-          'The images, the overlay disk, the sockets and the logs live in $ACDEV_VM_DIR (default '
-            + '~/.local/share/acdev/vm). Needs qemu-system-x86_64, qemu-img and UEFI firmware (ACDEV_QEMU_DIR); without KVM, WHPX or HVF it emulates.',
+          'One folder holds one guest: its images, overlay disk, sockets and logs live in --vm-dir (default '
+            + '~/.local/share/acdev/vm; on Windows %LOCALAPPDATA%\\acdev\\vm), which every subcommand takes. Needs qemu-system-x86_64, qemu-img and UEFI firmware (ACDEV_QEMU_DIR); without KVM, WHPX or HVF it emulates.',
         ],
         options: [
+          { flag: '--vm-dir DIR', about: 'The folder of the guest (default ~/.local/share/acdev/vm); every subcommand takes it' },
           { flag: '--headless', about: 'start: no window (screenshots still work)' },
           {
             flag: '--arch x86_64|aarch64',

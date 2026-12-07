@@ -17,7 +17,7 @@ Synced with docs/agents on 2026-12-07
 acde vm fetch
 ```
 
-Downloads the newest published Dopame OS disk image (about 1.7 GB) and checks it. When the newest published ISO is newer than the newest image, it downloads the ISO instead and **installs it into an image in a VM of its own** with the real installer (minutes, once per ISO), then checks that the result boots. `--from-iso` and `--qcow2` force one way. Everything lives in `~/.local/share/acdev/vm` (`ACDEV_VM_DIR`; on Windows `%LOCALAPPDATA%\acdev\vm`): images, the guest's overlay disk, UEFI variables, sockets and logs. One folder holds one guest.
+Downloads the newest published Dopame OS disk image (about 1.7 GB) and checks it. When the newest published ISO is newer than the newest image, it downloads the ISO instead and **installs it into an image in a VM of its own** with the real installer (minutes, once per ISO), then checks that the result boots. `--from-iso` and `--qcow2` force one way. Everything lives in `~/.local/share/acdev/vm` (on Windows `%LOCALAPPDATA%\acdev\vm`; `--vm-dir DIR` on any `acde vm` command picks another folder, and the commands that reach the guest with `--session vm` take it too): images, the guest's overlay disk, UEFI variables, sockets and logs. One folder holds one guest.
 
 ## Starting and stopping
 

@@ -387,7 +387,7 @@ describe('the count of tests comes from the JUnit report bun test writes', () =>
 describe('the runner hands each test file its settings through a preload, not the environment', () => {
   const settings = {
     dirs: ['/p'], desktop: 'dopame', headless: false, results: '/p/results', file: 'e2e/a.e2e.ts', timeout: 5000,
-    trace: true, update: true, retries: 2, video: 'on' as const, out: '/p/out', guestHome: null, acdevWin: '/bin/acdev-win',
+    trace: true, update: true, retries: 2, video: 'on' as const, out: '/p/out', guest: null, acdevWin: '/bin/acdev-win',
     dev: ['--package-dir', '/p/desk', '--null-audio'],
   }
 
@@ -419,7 +419,7 @@ describe('the runner hands each test file its settings through a preload, not th
     try {
       expect(E2e.read(null, join(project, 'e2e'))).toEqual({
         dirs: [project], desktop: null, headless: true, results: join(project, '.acde', 'test-results'), file: null,
-        timeout: E2e.TIMEOUT_MS, trace: false, update: false, retries: 0, video: 'off', out: E2e.build(project), guestHome: null,
+        timeout: E2e.TIMEOUT_MS, trace: false, update: false, retries: 0, video: 'off', out: E2e.build(project), guest: null,
         acdevWin: null, dev: [],
       })
       expect(() => E2e.mark('ran', 'anything', null)).not.toThrow()

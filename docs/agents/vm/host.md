@@ -185,7 +185,7 @@ Intel Mac 跑 x86_64 客户机 (和 Linux、Windows 同一份镜像); Apple 芯�
 - 窗口: Homebrew 的 QEMU 没有 GTK, 所以 macOS 上 QEMU 自己的窗口是 `-display cocoa`; 3D (virgl) 只在 Linux 上有, macOS 上自动不开.
   `--viewer` 和 `--headless --outputs N` 要 acdevtool view, 目前只有 Linux.
 - 调试通道默认走 `127.0.0.1` 的 TCP 端口转发加密钥 (`hostfwd=unix` 要较新的 QEMU, 见「调试通道」); QMP 和 guest agent 照旧是 `run/` 下的
-  Unix 套接字 (macOS 的 Unix 套接字路径上限 104 字节, `ACDEV_VM_DIR` 别放太深〔推论〕). 9p `--share` 可用.
+  Unix 套接字 (macOS 的 Unix 套接字路径上限 104 字节, `--vm-dir` 别放太深〔推论〕). 9p `--share` 可用.
 - QEMU 用分离的子进程起 (macOS 没有 `setsid` 命令, 用 Node 的 `detached`).
 - acdevd 同 Windows: `--guest` 给客户机构建, 或装好的 `@dopame/acdev-vm-guest`.
 

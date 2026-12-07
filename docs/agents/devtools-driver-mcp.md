@@ -7,7 +7,7 @@
 接上后第一次请求就断开) 同样删掉会话文件 (`Sessions.removeIfCurrent`, 会话文件还是同一个时才删), 报 `is gone (it closed the connection on …)`;
 不再拿一次探测 (`Sessions.live`) 决定删不删: 这样的会话还接受连接, 探测的结果要看它关得快不快.
 
-**客户机里的会话** (`--session vm`; 命令、MCP 的 `acde mcp --session vm`、driver 的 `Acde.attach({session: 'vm'})`): 不读会话文件,
+**客户机里的会话** (`--session vm`, 不在缺省目录的客户机再加 `--vm-dir DIR`; 命令、MCP 的 `acde mcp --session vm`、driver 的 `Acde.attach({session: 'vm', vmDir})`; 连上的 `Acde` 的 `vm` 是那台客户机的 `Machine`, 留证、时间线、拖放、DevTools 转发都经它): 不读会话文件,
 经 `acde vm` 那台客户机的 acdevd 开 `C` 隧道 (`Devd.socket()`, 内容为空: acdevd 先连客户机代理, 再找 logind 活动会话的管家调试套接字
 `/run/user/<uid>/acde/dev.sock`, 见 `docs/agents/devd.md`; 活动会话就是屏幕上的会话, 没人登录时是登录页会话, 页面名 `greeter`, 见 `docs/agents/vm.md`), 在隧道上建 `DevClient` (`DevClient.over`, 收任何 `Duplex`), 先发
 `{type: 'hello', role: 'dev'}`, 之后和宿主同样一行一个 JSON. 会话记录是 `Sessions.guest()` (`endpoint` 为 `vm`, `pid` 0, `desktop` 为 `vm`);
@@ -193,7 +193,7 @@
   **`--vm`**: 用例跑在 `acde vm` 客户机里登录着的会话里, 不起 `acde dev`. 开跑前经 acdevd 以 root 跑一段脚本 (`src/vm/guest.ts`):
   从 logind 取 seat0 活动会话的用户和 HOME, 用 `chpasswd` 把密码设成 `acde test --password` (默认 `dopame-dev`, 给锁屏页的用例),
   `faillock --user <用户> --reset`; 没有活动会话时报错. 一次只跑一个文件, 所有用例接同一个会话 (`Acde.attach({session: 'vm'})`),
-  `home` 是那个用户的 HOME (设置里的 `guestHome` 传给测试进程), acde 不替用例清它; 用例开头自己清状态. 不能和 `--desktop`、`--headed` 同用.
+  `home` 是那个用户的 HOME (设置里的 `guest` 带着 `home` 和客户机目录 `vmDir` 传给测试进程, 测试进程用 `vmDir` 连客户机), acde 不替用例清它; 用例开头自己清状态. 不能和 `--desktop`、`--headed` 同用.
   测的是客户机里已经装好的东西, 宿主上不需要 acde 工程: 测试文件 (或目录) 不在任何 acde 工程里时, 工程按它自己所在的目录 (给的是目录时就是
   那个目录) 算, 其余用默认值; 在工程里时照常用工程 (`TestRunner.suites` 的 `standalone`). 宿主模式仍要求工程.
   **汇总** (一行, `TestRunner.summary`): `acde test: N tests in M files: P passed, F failed[, S not run (skipped, todo, or not

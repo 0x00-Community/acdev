@@ -1,4 +1,5 @@
 import type { ConsoleEntry, DevPage, RequestEntry } from '../driver/types.ts'
+import type { Machine } from '../vm/machine.ts'
 import * as Guest from './guest.ts'
 import * as HostLog from './hostlog.ts'
 
@@ -159,6 +160,7 @@ export function list(value: string | undefined): string[] | undefined {
 
 export interface Session extends Scene {
   readonly guest: boolean
+  readonly vm: Machine | null
   readonly session: { readonly pid: number; readonly endpoint: string }
 }
 
@@ -167,7 +169,7 @@ export function hostLog(acde: Pick<Session, 'session'>): string {
 }
 
 export async function collect(acde: Session, window: Window, filter: Filter = {}): Promise<Timeline> {
-  const guest = acde.guest ? await Guest.guestRunner() : null
+  const guest = acde.vm ? Guest.guestRunner(acde.vm) : null
   return gather({ scene: acde, guest, hostLog: hostLog(acde), window }, filter)
 }
 

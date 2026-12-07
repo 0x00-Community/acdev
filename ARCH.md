@@ -206,16 +206,19 @@ acdev 是 Dopame 的开发仓库, 目标是多平台模拟器. 它由三块组�
 `OVMF_*` 名字都得在它的清单里, 且只出现在清单列出的文件里; 清单里的每一项也必须还在, 换掉一个就在同一个提交里删掉它; `npm/test/` 里只许读清单里的测试开关.
 清单分下面几类.
 
-### acde vm: 还没换 (#25)
+### acde vm (#25): 换成参数的和还读的
 
 `acde vm` 的设置在 #25 换成了参数: `ACDEV_VM_ARCH` → `start` / `fetch` 的 `--arch` (目录记下上次 `start` 的架构, 见
 [vm/host.md](docs/agents/vm/host.md)), `ACDEV_VM_CPUS` / `ACDEV_VM_MEMORY` → `start --cpus N` / `--memory SIZE`, `ACDEV_VM_TRANSPORT` →
 `start --transport`, `ACDEV_VM_DIST` → `fetch --dist URL`, `ACDEV_VM_PASSWORD` → `provision` / `login` / `smoke` 和 `acde test --vm` 的
-`--password` (`Machine` 的第一个参数 `VmSettings`, `command.ts` 的 `vmSettings` 按子命令收和查). 下面这些还读; 右列是要换成的参数.
+`--password` (`Machine` 的第一个参数 `VmSettings`, `command.ts` 的 `vmSettings` 按子命令收和查); `ACDEV_VM_DIR` → `--vm-dir DIR`, `acde vm`
+的每个子命令都收, 碰客户机的命令 (带 `--session vm` 的那些、`acde mcp --session vm`、`acde push`、`acde devtools`, `acde test` 带 `--vm`) 也收, 不配
+`--session vm` / `--vm` 时报错. 进程里客户机由 `Machine` 代表: `Acde.attach({session: 'vm', vmDir})` 建它, `Acde.vm` 带着它, 留证
+(`guestCapture`)、时间线 (`guestRunner`)、拖放 (`stageInGuest`)、DevTools 转发 (`Forward.open`) 都用它, 不再各自 `new Machine()`;
+`acde test --vm` 把目录放进测试设置 (`E2eSettings.guest.vmDir`) 交给每个测试进程. 下面这些还读; 右列是要换成的参数.
 
 | 变量 | 读的地方 | 换成 |
 | --- | --- | --- |
-| `ACDEV_VM_DIR` | `npm/src/vm/machine.ts`、`scripts/vm.sh` | `--vm-dir DIR` (`acde vm` 和碰客户机的命令) |
 | `ACDEV_QEMU_DIR` | `npm/src/vm/host.ts` | `acde vm --qemu-dir DIR` |
 | `ACDEVTOOL` | `npm/src/vm/binary.ts` | `acde vm --acdevtool PATH` |
 | `OVMF_CODE` / `OVMF_VARS` | `npm/src/vm/host.ts`、`machine.ts` | `acde vm start --ovmf-code PATH --ovmf-vars PATH` |

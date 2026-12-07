@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { DevtoolsBrowser } from './devtools-browser.ts'
 import { Acde } from './driver/acde.ts'
+import type { Machine } from './vm/machine.ts'
 
 export interface Endpoint {
   readonly port: number
@@ -39,6 +40,7 @@ export interface Lookup {
 export interface DevtoolsOptions {
   readonly window?: string
   readonly session?: number | 'vm'
+  readonly vmDir?: string
   readonly cwd?: string
   readonly env?: Readonly<Record<string, string>>
   readonly say: (line: string) => void
@@ -171,6 +173,7 @@ export class Devtools {
   static async run(options: DevtoolsOptions): Promise<number> {
     const acde = await Acde.attach({
       ...(options.session !== undefined && { session: options.session }),
+      ...(options.vmDir !== undefined && { vmDir: options.vmDir }),
       ...(options.cwd !== undefined && { cwd: options.cwd }),
       ...(options.env !== undefined && { env: options.env }),
       say: options.say,
@@ -188,16 +191,19 @@ export class Devtools {
       lookup: options.lookup ?? Devtools.lookup(options.browser ?? null),
       ...(options.launch !== undefined && { launch: options.launch }),
     }
-    if (options.session === 'vm') return await Devtools.#guest(Devtools.portFor(Devtools.ports(answer), wanted), wanted, options, present)
+    if (acde.vm) return await Devtools.#guest(acde.vm, Devtools.portFor(Devtools.ports(answer), wanted), wanted, options, present)
     const endpoint = Devtools.endpoint(answer)
     const target = Devtools.pick(await Devtools.targets(endpoint), wanted, options.window ?? null)
     await Devtools.present(target, endpoint, present)
     return 0
   }
 
-  static async #guest(chosen: GuestPort, wanted: readonly string[], options: DevtoolsOptions, present: PresentOptions): Promise<number> {
+  static async #guest(
+    vm: Machine, chosen: GuestPort, wanted: readonly string[], options: DevtoolsOptions, present: PresentOptions,
+  ): Promise<number> {
     const { Forward } = await import('./vm/forward.ts')
-    const forward = await Forward.open(chosen.port)
+    const devd = vm.devd()
+    const forward = await Forward.open(chosen.port, (port) => devd.tcp(port))
     try {
       const endpoint = { port: forward.port }
       const targets = Devtools.through(await Devtools.targets(endpoint), forward.port)

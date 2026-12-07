@@ -27,6 +27,8 @@ interface Args {
   readonly lists: ReadonlyMap<string, readonly string[]>
 }
 
+const SESSION = ['session', 'vm-dir']
+
 class Cli {
   static readonly SPECS: Readonly<Record<string, Spec>> = {
     new: {
@@ -49,40 +51,40 @@ class Cli {
       repeats: Settings.repeats(Settings.RUNTIME),
     },
     doctor: { args: [0, 1], switches: ['json', 'online', 'fix', 'yes'] },
-    webs: { args: [0, 0], flags: ['session'] },
-    eval: { args: [2, 2], flags: ['session'] },
-    shot: { args: [1, 1], flags: ['session', 'output', 'ref', 'rect'] },
-    inspect: { args: [0, 0], flags: ['session', 'window', 'find'], switches: ['all', 'offscreen'] },
-    query: { args: [1, 1], flags: ['session', 'window', 'ref', 'limit'] },
-    act: { args: [2, 3], flags: ['session'] },
-    input: { args: [2, 2], flags: ['session'] },
-    console: { args: [0, 0], flags: ['session', 'web', 'level', 'since'], switches: ['follow'] },
-    network: { args: [0, 0], flags: ['session', 'web', 'since'], switches: ['follow', 'failed'] },
-    screen: { args: [0, 0], flags: ['session', 'output', 'ref', 'rect'] },
-    open: { args: [1, 2], flags: ['session'] },
-    appearance: { args: [0, 0], flags: ['session', 'reduced-transparency', 'glass-level'], switches: ['dark', 'light'] },
-    pointer: { args: [2, 2], flags: ['session'] },
-    render: { args: [0, 0], flags: ['session', 'web', 'window'], switches: ['json'] },
-    hit: { args: [2, 2], flags: ['session'], switches: ['json'] },
-    explain: { args: [1, 1], flags: ['session'], switches: ['json'] },
-    push: { args: [0, 1], flags: ['session'], switches: ['reset'] },
-    timeline: { args: [0, 0], flags: ['session', 'since', 'until', 'source', 'kind', 'window'], switches: ['json'] },
-    choose: { args: [1, Infinity], flags: ['session'], switches: ['cancel', 'checked'] },
-    drop: { args: [2, Infinity], flags: ['session', 'at'] },
-    permissions: { args: [0, 0], flags: ['session'] },
-    allow: { args: [0, 2], flags: ['session'], switches: ['all'] },
-    deny: { args: [0, 2], flags: ['session'], switches: ['all'] },
-    revoke: { args: [2, 2], flags: ['session'] },
-    action: { args: [2, 3], flags: ['session'] },
-    call: { args: [2, 3], flags: ['session'] },
-    approvals: { args: [0, 2], flags: ['session'] },
-    evidence: { args: [0, 1], flags: ['session', 'output', 'since', 'stuck'] },
-    wait: { args: [1, 3], flags: ['session', 'timeout', 'window', 'web', 'quiet', 'app', 'ref', 'selector'], switches: ['focused', 'gone'] },
-    stop: { args: [0, 0], flags: ['session'] },
-    devtools: { args: [0, 1], flags: ['session', 'browser'] },
+    webs: { args: [0, 0], flags: [...SESSION] },
+    eval: { args: [2, 2], flags: [...SESSION] },
+    shot: { args: [1, 1], flags: [...SESSION, 'output', 'ref', 'rect'] },
+    inspect: { args: [0, 0], flags: [...SESSION, 'window', 'find'], switches: ['all', 'offscreen'] },
+    query: { args: [1, 1], flags: [...SESSION, 'window', 'ref', 'limit'] },
+    act: { args: [2, 3], flags: [...SESSION] },
+    input: { args: [2, 2], flags: [...SESSION] },
+    console: { args: [0, 0], flags: [...SESSION, 'web', 'level', 'since'], switches: ['follow'] },
+    network: { args: [0, 0], flags: [...SESSION, 'web', 'since'], switches: ['follow', 'failed'] },
+    screen: { args: [0, 0], flags: [...SESSION, 'output', 'ref', 'rect'] },
+    open: { args: [1, 2], flags: [...SESSION] },
+    appearance: { args: [0, 0], flags: [...SESSION, 'reduced-transparency', 'glass-level'], switches: ['dark', 'light'] },
+    pointer: { args: [2, 2], flags: [...SESSION] },
+    render: { args: [0, 0], flags: [...SESSION, 'web', 'window'], switches: ['json'] },
+    hit: { args: [2, 2], flags: [...SESSION], switches: ['json'] },
+    explain: { args: [1, 1], flags: [...SESSION], switches: ['json'] },
+    push: { args: [0, 1], flags: [...SESSION], switches: ['reset'] },
+    timeline: { args: [0, 0], flags: [...SESSION, 'since', 'until', 'source', 'kind', 'window'], switches: ['json'] },
+    choose: { args: [1, Infinity], flags: [...SESSION], switches: ['cancel', 'checked'] },
+    drop: { args: [2, Infinity], flags: [...SESSION, 'at'] },
+    permissions: { args: [0, 0], flags: [...SESSION] },
+    allow: { args: [0, 2], flags: [...SESSION], switches: ['all'] },
+    deny: { args: [0, 2], flags: [...SESSION], switches: ['all'] },
+    revoke: { args: [2, 2], flags: [...SESSION] },
+    action: { args: [2, 3], flags: [...SESSION] },
+    call: { args: [2, 3], flags: [...SESSION] },
+    approvals: { args: [0, 2], flags: [...SESSION] },
+    evidence: { args: [0, 1], flags: [...SESSION, 'output', 'since', 'stuck'] },
+    wait: { args: [1, 3], flags: [...SESSION, 'timeout', 'window', 'web', 'quiet', 'app', 'ref', 'selector'], switches: ['focused', 'gone'] },
+    stop: { args: [0, 0], flags: [...SESSION] },
+    devtools: { args: [0, 1], flags: [...SESSION, 'browser'] },
     mcp: {
       args: [0, 0],
-      flags: ['session', ...Settings.flags(Settings.BUILD), ...Settings.flags(Settings.RUNTIME)],
+      flags: [...SESSION, ...Settings.flags(Settings.BUILD), ...Settings.flags(Settings.RUNTIME)],
       switches: [...Settings.switches(Settings.BUILD), ...Settings.switches(Settings.RUNTIME)],
       repeats: Settings.repeats(Settings.RUNTIME),
     },
@@ -93,7 +95,7 @@ class Cli {
         'image', 'share', 'wait', 'grep', 'lines', 'bin', 'run', 'profile', 'outputs', 'output',
         'acdes', 'acdes-bin', 'acdes-bins', 'system-agent-bin', 'manager-node', 'proxy-bin', 'libacde', 'dopame', 'harness', 'user',
         'audio', 'size', 'vga', 'resolution', '3d', 'btvirt', 'kernel-pkgs', 'pkgs', 'guest', 'arch', 'cpus', 'memory', 'transport',
-        'dist', 'password',
+        'dist', 'password', 'vm-dir',
       ],
       switches: [
         'fresh', 'from-iso', 'qcow2', 'headless', 'vnc', 'viewer', 'sdl', 'gtk', 'detach', 'force', 'follow', 'no-restart',
@@ -103,7 +105,7 @@ class Cli {
     test: {
       args: [0, Infinity],
       flags: [
-        'desktop', 'test-name-pattern', 'timeout', 'workers', 'retries', 'video', 'password', ...Settings.flags(Settings.BUILD),
+        'desktop', 'test-name-pattern', 'timeout', 'workers', 'retries', 'video', 'password', 'vm-dir', ...Settings.flags(Settings.BUILD),
         ...Settings.flags(Settings.TEST),
       ],
       switches: [
@@ -229,6 +231,14 @@ class Cli {
     if (followed !== null) return followed
     const { RetiredEnv } = await import('./env/retired.ts')
     for (const warning of RetiredEnv.warnings(command)) console.error(`acde: warning: ${warning}`)
+    if (flags.has('vm-dir')) {
+      if (!flags.get('vm-dir')) throw new Error(`${command}: --vm-dir needs the folder of the acde vm guest (acde ${command} --help)`)
+      const guest = command === 'vm' || (command === 'test' ? flags.has('vm') : flags.get('session') === 'vm')
+      if (!guest) {
+        throw new Error(`${command}: --vm-dir is the folder of the acde vm guest; it goes with ${command === 'test' ? '--vm' : '--session vm'} `
+          + `(acde ${command} --help)`)
+      }
+    }
     if (flags.has('sdk')) {
       const sdk = resolve(flags.get('sdk')!)
       if (!existsSync(join(sdk, 'package.json')))
@@ -246,7 +256,8 @@ class Cli {
       const window = args[0] !== undefined ? { window: args[0] } : {}
       const { Devtools } = await import('./devtools.ts')
       return await Devtools.run({
-        ...window, ...(session !== undefined && { session }), ...(flags.has('browser') && { browser: flags.get('browser')! }), say,
+        ...window, ...(session !== undefined && { session }), ...(flags.has('browser') && { browser: flags.get('browser')! }),
+        ...(flags.has('vm-dir') && { vmDir: flags.get('vm-dir')! }), say,
       })
     }
     if (command === 'test') {
@@ -280,6 +291,7 @@ class Cli {
         ...(flags.has('headed') && { headed: true }),
         ...(flags.has('vm') && { vm: true }),
         ...(flags.has('password') && { password: flags.get('password')! }),
+        ...(flags.has('vm-dir') && { vmDir: flags.get('vm-dir')! }),
         ...(flags.has('bail') && { bail: true }),
         ...(flags.has('last-failed') && { lastFailed: true }),
         ...(flags.has('trace') && { trace: true }),
@@ -312,6 +324,7 @@ class Cli {
       const { Mcp } = await import('./mcp.ts')
       return await Mcp.serve({
         ...(flags.has('session') && { session: Tools.pid(flags.get('session')!, command) }),
+        ...(flags.has('vm-dir') && { vmDir: flags.get('vm-dir')! }),
         ...(flags.has('acdev-win') && { acdevWin: resolve(flags.get('acdev-win')!) }),
         settings: [...Settings.argv(command, Settings.BUILD, { flags, lists }), ...Settings.argv(command, Settings.RUNTIME, { flags, lists })],
       })

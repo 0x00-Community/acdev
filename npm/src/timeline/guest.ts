@@ -1,4 +1,5 @@
 import { JOURNAL_MOST } from '../vm/logs.ts'
+import type { Machine } from '../vm/machine.ts'
 
 export interface Runner {
   run(argv: readonly string[]): Promise<string>
@@ -17,9 +18,8 @@ export interface JournalRow {
   readonly message: string
 }
 
-export async function guestRunner(): Promise<Runner> {
-  const { Machine } = await import('../vm/machine.ts')
-  const devd = new Machine().devd()
+export function guestRunner(vm: Machine): Runner {
+  const devd = vm.devd()
   return {
     run: async (argv) => {
       const out: Buffer[] = []

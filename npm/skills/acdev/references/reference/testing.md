@@ -52,7 +52,7 @@ class Acde {
     cwd?: string; env?: Record<string, string>; headless?: boolean
     timeout?: number; startTimeout?: number; force?: boolean; acdevWin?: string; args?: string[]
   }): Promise<Acde>
-  static attach(options?: { session?: number; cwd?: string; env?: Record<string, string>; timeout?: number }): Promise<Acde>
+  static attach(options?: { session?: number | 'vm'; vmDir?: string; cwd?: string; env?: Record<string, string>; timeout?: number }): Promise<Acde>
 
   readonly desktop: AppWindow
   readonly trace: Trace

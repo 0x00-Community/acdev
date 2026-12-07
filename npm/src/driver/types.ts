@@ -205,6 +205,7 @@ export interface WaitConsoleOptions {
 
 export interface AttachOptions {
   readonly session?: number | 'vm'
+  readonly vmDir?: string
   readonly cwd?: string
   readonly env?: Readonly<Record<string, string>>
   readonly timeout?: number
