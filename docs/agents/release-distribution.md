@@ -123,7 +123,9 @@ dist.ts 的 `--out`: `install.sh`、`install.ps1`、`install.md`、`latest` (版
 **客户机程序**: `acde vm` 找 acdevd、acdev-agent、acdevtool 用 `crateBinary` (`npm/src/vm/binary.ts`): 先看环境变量 (`ACDEV_DEVD`、`ACDEV_AGENT`、`ACDEVTOOL`),
 再看 launcher 的 `libexecBeside` 给的 `libexec/<名字>` (acdevd 按客户机架构取 `acdevd-<x86_64|aarch64>`), 最后用检出的构建产物或在检出里 `cargo build`.
 `libexecBeside` 只在 acde 跑在下面的命令行归档布局里时给路径 (`lib/acdev` 的上两级), 那是 1.x 安装器摆程序的地方; 现在的归档没有 `libexec/`, 安装器也不再摆,
-所以这一步实际找不到. 从 npm 装的 acde 不在检出里, 跑 `acde vm` 要靠这三个环境变量指向编好的程序; VM 的二进制以后由 npm 包 `@dopame/acdev-vm` 带 (#21、#25).
+所以这一步实际找不到. 从 npm 装的 acde 不在检出里, 于是: `acde vm start` 每次都要 `ACDEV_DEVD` (`installDevd` 先拿宿主上这份比对客户机里的,
+客户机里已有打包的 acdevd 也一样); `provision` 在 Linux 宿主上要 `ACDEV_AGENT`, 别的宿主上没有时只提示一句、包里不带代理; `ACDEVTOOL` 只在用到 acdevtool 时要
+(Windows 的转接和调窗口、`--viewer`、`vm view`). VM 的二进制以后由 npm 包 `@dopame/acdev-vm` 带 (#21、#25).
 Dopame 桌面包不随 acde 安装.
 
 命令行归档 `acdev-<版本>.tar.gz` 的顶层目录 `acdev-<版本>/` (`dist.ts` 的暂存树; 没有 `libexec/`, 二进制在各自的归档里; `bin/acdev` 只给发布工作流的冒烟测试和 `dist.test.ts` 用) 是:

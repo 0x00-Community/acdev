@@ -9,7 +9,7 @@ Synced with docs/agents on 2026-12-07
 - `qemu-system-x86_64`, `qemu-img` and UEFI firmware. acde looks in `ACDEV_QEMU_DIR`, then PATH, then the usual places per platform: on Linux only PATH (Debian/Ubuntu `qemu-system-x86 qemu-utils`; Arch `qemu-full`, or `qemu-base` plus the virtio display packages), with OVMF or QEMU's own firmware; on Windows the QEMU installer's folder or MSYS2; on macOS Homebrew or MacPorts.
 - For acceleration: on Linux read/write access to `/dev/kvm`. If WHPX or HVF fails to start, acde says why and falls back to emulation.
 - Intel Macs run the same x86_64 image; Apple silicon needs an aarch64 image, which is not published yet (pass one with `--image`).
-- acde's own programs for the guest: acdevd (the device daemon) and acdev-agent, built for musl Linux, and on the host acdevtool. Run from an acdev checkout, acde builds them there with cargo (on Linux hosts; elsewhere build them for the guest yourself). An acde installed from npm brings none of them yet, so point `ACDEV_DEVD`, `ACDEV_AGENT` and `ACDEVTOOL` at builds of them.
+- acde's own programs for the guest: acdevd (the device daemon) and acdev-agent, built for musl Linux, and on the host acdevtool. Run from an acdev checkout, acde builds them there with cargo (the guest programs only on Linux hosts; elsewhere build them for the guest yourself). An acde installed from npm brings none of them yet, so point the variables at builds: `ACDEV_DEVD` for every `acde vm start`; `ACDEV_AGENT` for `acde vm provision` (on a Linux host it is required, elsewhere the guest goes without the agent); `ACDEVTOOL` on Windows and for `--viewer` / `acde vm view`.
 
 ## Getting the system
 
