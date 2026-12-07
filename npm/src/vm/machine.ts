@@ -697,6 +697,7 @@ export class Machine {
           : 'systemctl is-active -q acdevd || systemctl restart acdevd')
       } else if (!has(Machine.DEVD, true)) {
         say(`installing ${guest.said} in the guest as acdevd`)
+        await Machine.#check(agent, `mkdir -p ${posix.dirname(Machine.DEVD)}`)
         await agent.write(`${Machine.DEVD}.new`, data)
         await agent.write(Machine.UNIT, Buffer.from(devdUnit(Machine.DEVD)))
         await Machine.#check(agent, `chmod 755 ${Machine.DEVD}.new && mv ${Machine.DEVD}.new ${Machine.DEVD} && rm -f ${Machine.LEGACY_DEVD} && `

@@ -12,7 +12,8 @@ import { displayOf, FIT_SIZE, fitsWindow, interruptedLine, runVm } from '../../s
 import { audioDriver, audioOf, gpuArgs, hardwareArgs, resolutionOf, vgaOf } from '../../src/vm/hardware.ts'
 import { Usb } from '../../src/vm/usb.ts'
 import { cleanup, collect, env, tmp } from '../helpers.ts'
-import { CLI } from './helpers.ts'
+import { CLI, reply, serve } from './helpers.ts'
+import type { GuestChecked } from '../../src/binaries/index.ts'
 import { fakeBinary, versionLine } from '../binaries/fake.ts'
 import { Versions } from '../../src/versions.ts'
 
@@ -176,6 +177,37 @@ describe('the QEMU command line', () => {
     expect(Machine.sameVersion('1.3.0', '1.3.0')).toBe('1.3.0')
     expect(() => Machine.sameVersion('1.2.9', '1.3.0')).toThrow("the guest's acdevd is acdev-vm 1.2.9, and this acde's acdev-vm is 1.3.0")
     expect(() => Machine.sameVersion('1.2.9', '1.3.0')).toThrow('acde vm provision puts the current one in')
+  })
+
+  test('the bootstrap acdevd goes in through the guest agent, into /usr/local/bin even where the image has none', async () => {
+    const dir = tmp()
+    const machine = new Machine({ ACDEV_VM_DIR: dir })
+    mkdirSync(machine.run, { recursive: true })
+    writeFileSync(machine.linkFile, `${JSON.stringify({ kind: 'tcp', port: 9 })}\n`)
+    const binary = join(dir, 'acdev-vm')
+    writeFileSync(binary, 'guest build')
+    const asked: string[] = []
+    const server = serve(machine.qga, (socket, message) => {
+      const args = (message['arguments'] ?? {}) as Record<string, unknown>
+      switch (message['execute']) {
+        case 'guest-sync': return reply(socket, args['id'])
+        case 'guest-exec':
+          asked.push((args['arg'] as string[])[1]!)
+          return reply(socket, { pid: 7 })
+        case 'guest-exec-status': return reply(socket, { exited: true, exitcode: 0 })
+        case 'guest-file-open':
+          asked.push(`open ${String(args['path'])}`)
+          return reply(socket, 9)
+        default: return reply(socket, {})
+      }
+    })
+    try {
+      const guest = { path: binary, said: 'acdev-vm 1.3.0', version: '1.3.0' } as GuestChecked
+      await expect(machine.installDevd(guest, () => undefined, 0)).rejects.toThrow('acdevd does not answer')
+    } finally {
+      server.close()
+    }
+    expect(asked.slice(1, 4)).toEqual(['mkdir -p /usr/local/bin', 'open /usr/local/bin/acdev-vm.new', `open ${Machine.UNIT}`])
   })
 
   test('a start that fails after QEMU is up stops that QEMU', async () => {
