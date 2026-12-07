@@ -16,6 +16,7 @@ import {
   SYSTEM_FIRMWARE, type Accel, type Guest, type Host, type Qemu,
 } from './host.ts'
 import { alive, Keeper, pidIn } from './keeper.ts'
+import type { VmState } from './loop.ts'
 import { makeCredentials, userOnly } from './tls.ts'
 import { CHECKOUT, TOOL, crateBinary } from './binary.ts'
 import { Devd, PORT, RelayTransport, SocketTransport, type Transport } from './devd.ts'
@@ -279,6 +280,11 @@ export class Machine {
     throw new Error(`vm: no guest is running from ${this.dir} (acde vm start)`)
   }
 
+  state(): VmState {
+    if (this.pid() !== null) return 'running'
+    return this.keeper.restarting() === null ? 'ended' : 'restarting'
+  }
+
   static restartingLine(dir: string, keeper: number): string {
     return `vm: the guest from ${dir} is restarting: it rebooted, and the keeper (pid ${keeper}) starts QEMU again; `
       + 'try again in a moment (acde vm wait waits for it)'
@@ -520,12 +526,39 @@ export class Machine {
       noteGraphics(this.run, options, lesser.status)
       tried = await this.#boot(qemu, options, preferred)
     }
-    if (tried.pid !== null) return tried.pid
-    if (preferred === 'tcg' || !new RegExp(preferred, 'i').test(tried.log)) throw new Error(`vm: qemu did not start: ${tried.log}`)
-    say(`${preferred.toUpperCase()} did not start (${firstLine(tried.log, new RegExp(preferred, 'i'))}): emulating (TCG), much slower`)
-    const fallback = await this.#boot(qemu, options, 'tcg')
-    if (fallback.pid !== null) return fallback.pid
-    throw new Error(`vm: qemu did not start: ${fallback.log}`)
+    let accel = preferred
+    if (tried.pid === null) {
+      if (preferred === 'tcg' || !new RegExp(preferred, 'i').test(tried.log)) throw new Error(`vm: qemu did not start: ${tried.log}`)
+      say(`${preferred.toUpperCase()} did not start (${firstLine(tried.log, new RegExp(preferred, 'i'))}): emulating (TCG), much slower`)
+      accel = 'tcg'
+      tried = await this.#boot(qemu, options, accel)
+      if (tried.pid === null) throw new Error(`vm: qemu did not start: ${tried.log}`)
+    }
+    await this.#openKeeper(tried.pid, accel, say)
+    return tried.pid
+  }
+
+  async #openKeeper(pid: number, accel: Accel, say: (line: string) => void): Promise<void> {
+    try {
+      say(`the keeper (acdev-vm keep, pid ${await this.keeper.open(this.acdevVm(), this.env)}) watches the guest; log ${this.keeper.log}`)
+    } catch (error) {
+      if (Keeper.needed(accel)) {
+        this.abandon(pid)
+        throw error
+      }
+      say(`${(error as Error).message.replace(/^vm: /, '')}; the guest runs without a keeper (acde vm keep opens one)`)
+    }
+  }
+
+  async closeView(): Promise<number | null> {
+    const pid = this.viewerPid()
+    if (pid !== null) {
+      process.kill(pid, 'SIGTERM')
+      for (const until = Date.now() + Machine.VIEWER_OPEN_MS; alive(pid) && Date.now() < until;) await new Promise((resolve) => setTimeout(resolve, 50))
+      if (alive(pid)) throw new Error(`vm: acdevtool view (pid ${pid}) did not end on SIGTERM`)
+    }
+    rmSync(this.#viewerPidFile, { force: true })
+    return pid
   }
 
   static wslg(env: NodeJS.ProcessEnv): boolean {
@@ -571,14 +604,6 @@ export class Machine {
     if (pid === null) {
       if (!child.exited()) Machine.#end(child.pid)
       return { pid: null, log: readFileSync(logFile, 'utf8').trim() }
-    }
-    if (Keeper.needed(accel)) {
-      try {
-        await this.keeper.open(this.acdevVm(), this.env)
-      } catch (error) {
-        this.abandon(pid)
-        throw error
-      }
     }
     return { pid, log: '' }
   }

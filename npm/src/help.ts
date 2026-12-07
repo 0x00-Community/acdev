@@ -558,7 +558,11 @@ export class Help {
           'fetch gets the newest Dopame OS x86_64 disk image: it downloads the published image, or, when the published ISO is '
             + 'newer, downloads the ISO and installs it into an image in a VM of its own (minutes; once per ISO). '
             + 'start boots it in the background under an overlay '
-            + 'disk (the image stays as it is) and waits until the guest is ready; stop powers it off; status, wait. '
+            + 'disk (the image stays as it is), opens the keeper (acdev-vm keep, which starts QEMU again after a guest reboot under '
+            + 'WHPX and logs QEMU\'s events) and waits until the guest is ready; QEMU, the keeper, the viewer and acde vm dev are peers: '
+            + 'each can end without ending the others, and each ends when the VM does; stop powers it off; status (running, '
+            + 'restarting or not running, and the keeper and viewer), wait. keep opens the keeper again, keep --close closes it '
+            + '(not under WHPX, where a reboot needs it). '
             + 'screenshot FILE.png takes the guest screen. start also puts acdevd, the device daemon (acdev-vm devd from the acdev-vm '
             + 'guest build of the same version as the host acdev-vm), in the guest; '
             + 'over vsock (Linux) or a forwarded port (elsewhere), with a fresh key each start, '
@@ -567,10 +571,11 @@ export class Help {
             + 'interactive terminal (a pty that follows the window size; exits with its code); logs [SOURCE] shows the '
             + 'journal, a systemd unit, a guest file or a --detach program\'s log (--follow, --grep); dev [DIR] builds the '
             + 'Cargo project in DIR on the host (its guest profile when it has one), pushes its binaries to /opt/acdev/bin, runs them and shows their output, '
-            + 'then builds, pushes and restarts again whenever a source file changes; push LOCAL [REMOTE] copies a file '
+            + 'then builds, pushes and restarts again whenever a source file changes (Ctrl+C ends it; it ends with the VM and waits '
+            + 'out a restart); push LOCAL [REMOTE] copies a file '
             + 'or directory in (default /opt/acdev/<name>); pull REMOTE [LOCAL] copies a guest file or directory out '
             + '(default ./<name>; into LOCAL/<name> when LOCAL is a directory); '
-            + 'view opens acde\'s own window again on a guest started with --viewer; '
+            + 'view opens acde\'s own window again on a guest started with --viewer, view --close closes it; '
             + 'mount mounts the --share directory at /mnt/acdev; console makes the guest kernel log to the serial '
             + 'port from the next boot; usb add IMAGE [--size SIZE] plugs a disk image in as a USB stick (a new image is made '
             + 'and formatted FAT, which needs mkfs.vfat or mkfs.exfat), usb remove [IMAGE or ID] pulls it (default: the last one), '
@@ -649,6 +654,7 @@ export class Help {
               + 'venus and virgl stop with the reason when the host cannot; with them --headless renders off screen (egl-headless) and vm '
               + 'screenshot cannot read the screen',
           },
+          { flag: '--close', about: 'keep, view: close the keeper or the viewer instead of opening it; the guest keeps running' },
           { flag: '--detach', about: 'run: in the background; prints its process group id' },
           { flag: '--force', about: 'kill: SIGKILL instead of SIGTERM' },
           { flag: '--follow', about: 'logs: keep showing new lines until Ctrl+C' },

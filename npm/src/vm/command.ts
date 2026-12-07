@@ -7,6 +7,7 @@ import { audioOf, resolutionOf, vgaOf, type Resolution } from './hardware.ts'
 import { graphicsAskedOf } from './gl.ts'
 import { Usb } from './usb.ts'
 import { describeEndpoint, WAIT_EVERY } from './channel.ts'
+import { Keeper } from './keeper.ts'
 import { Machine, type StartOptions, type Stopped } from './machine.ts'
 import { PROVISION_DIR, provisionOptions, provisionSources, stageProvision } from './provision.ts'
 import { guestHardware } from './guesthw.ts'
@@ -213,6 +214,10 @@ async function logs(machine: Machine, rest: readonly string[], flags: Flags): Pr
 
 async function dev(machine: Machine, rest: readonly string[], flags: Flags): Promise<number> {
   count('dev', rest, 0, 1, 'at most the Cargo project DIR')
+  if (flags.has('close')) {
+    throw new Error('vm dev --close: the debugger is not resident and keeps no pid file (#17): Ctrl+C in the acde vm dev that runs, '
+      + 'or SIGTERM to it, stops its program in the guest and ends it')
+  }
   machine.running()
   const bins = (flags.get('bin') ?? '').split(',').map((bin) => bin.trim()).filter(Boolean)
   const options = { dir: rest[0] ?? '.', bins, run: flags.get('run') ?? null, ...(flags.has('profile') && { profile: flags.get('profile')! }) }
@@ -222,10 +227,31 @@ async function dev(machine: Machine, rest: readonly string[], flags: Flags): Pro
   process.on('SIGINT', stop).on('SIGTERM', stop)
   say(`watching ${loop.dir}; Ctrl+C stops the program and ends`)
   try {
-    await loop.watch(stopped.signal)
+    await loop.watch(stopped.signal, () => machine.state())
   } finally {
     process.off('SIGINT', stop).off('SIGTERM', stop)
   }
+  return 0
+}
+
+async function keep(machine: Machine, rest: readonly string[], flags: Flags): Promise<number> {
+  count('keep', rest, 0, 0, 'no arguments')
+  if (flags.has('close')) {
+    if (Keeper.needed(machine.usedAccel() ?? 'tcg') && (machine.pid() !== null || machine.keeper.restarting() !== null)) {
+      throw new Error('vm keep --close: this guest runs under WHPX, where the keeper is required: without it a guest reboot ends QEMU '
+        + 'instead of starting it again')
+    }
+    const closed = await machine.keeper.close()
+    say(closed === null ? 'no keeper was open' : `closed the keeper (pid ${closed}); the guest keeps running`)
+    return 0
+  }
+  machine.running()
+  const open = machine.keeper.pid()
+  if (open !== null) {
+    say(`the keeper is already open (pid ${open}; log ${machine.keeper.log})`)
+    return 0
+  }
+  say(`the keeper (acdev-vm keep, pid ${await machine.keeper.open(machine.acdevVm(), machine.env)}) watches the guest; log ${machine.keeper.log}`)
   return 0
 }
 
@@ -355,11 +381,17 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
     say(`guest:${rest[0]} -> ${target} (${files} file${files === 1 ? '' : 's'})`)
     return 0
   },
-  async view(machine, rest) {
+  async view(machine, rest, flags) {
     count('view', rest, 0, 0, 'no arguments')
+    if (flags.has('close')) {
+      const closed = await machine.closeView()
+      say(closed === null ? 'acdevtool view was not open' : `closed acdevtool view (pid ${closed}); the guest keeps running`)
+      return 0
+    }
     say(`acdevtool view shows the guest (pid ${await machine.view()}; log ${machine.logs}/viewer.log)`)
     return 0
   },
+  keep,
   async mount(machine, rest) {
     count('mount', rest, 0, 0, 'no arguments')
     say(`guest:${Machine.SHARE} is ${await machine.mount()}`)

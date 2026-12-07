@@ -25,10 +25,11 @@ acde vm start                                  # 后台起客户机, 开一个�
 acde vm start --headless --share ~/acompositor/target/release
 acde vm start --viewer                         # 画面在 acdev 自己的窗口 (acdevtool view, QEMU 的 D-Bus 显示, 见 docs/agents/viewer.md)
 acde vm start --gtk                            # Linux 上换成 QEMU 的 gtk 窗口 (默认是 SDL); 客户机先按开窗时的小窗口起
-acde vm view                                   # 关掉之后再开一个 acdevtool view
+acde vm view                                   # 关掉之后再开一个 acdevtool view; acde vm view --close 关掉它, 客户机照跑
+acde vm keep                                   # 再开看守进程 (start 已开; 被杀或关掉之后); acde vm keep --close 关掉 (WHPX 下拒绝)
 acde vm start --outputs 2                      # 两个显示输出 (多屏验收), QEMU 窗口里每个输出一个标签页
 acde vm screenshot second.png --output 1       # 取第二个输出
-acde vm status                                 # 目录、镜像、KVM、客户机在不在跑、是否就绪、3D 走哪条路 (off / virgl / venus) 和原因
+acde vm status                                 # 目录、镜像、KVM、客户机在跑 / 重启中 / 没在跑、是否就绪、看守进程和 viewer 开没开、3D 走哪条路和原因
 acde vm run -- 'uname -a; systemctl is-active greetd'   # 退出码就是客户机里命令的退出码
 acde vm shell                                  # 交互终端 (root 的登录 shell); acde vm shell -- htop 只开一个程序
 acde vm logs 1234 --follow --grep error         # 跟着看 run --detach 那个进程组的输出, 只留含 error 的行
@@ -94,9 +95,16 @@ acde vm stop                                   # 让客户机自己关机 (acdev
 - 看守进程是 `acdev-vm keep` (Rust, [acdev-vm.md](acdev-vm.md)「看守进程」), JS 这边是 `npm/src/vm/keeper.ts` 的 `Keeper`:
   每次 `#boot` 把 QEMU 的命令行、额外环境变量 (`Machine.qemuEnv`, 只有 WSLg 下的 `GDK_BACKEND`)、`run` 目录、`logs/qemu.log`
   和看守进程的 QMP 端点写进 `run/keep.json` (`Keeper.write`). 每台客户机都开着看守进程的第二个 QMP (`keeper.sock`), 所以随时能开一个.
-  只有 WHPX 需要它 (`Keeper.needed`): QEMU 写出 pid 后 `Keeper.open` 分离地起 `acdev-vm keep run/keep.json`, 输出追加到
-  `logs/keeper.log`, 等它自己写出 `run/keeper.pid` (10 s, 起不来就收掉 QEMU 并报 keeper.log 的最后几行). KVM / HVF / TCG 下
-  QEMU 自己处理重启, 不起看守进程.
+  `start` 在 QEMU 起来后 (退回 TCG 的话按最后用的加速器) 在每个平台都开看守进程 (规范的表: 看守进程由 `acde vm start` 起; #25 的验收
+  「start 经 acdev-vm 起虚拟机」): `Keeper.open` 分离地起 `acdev-vm keep run/keep.json`, 输出追加到 `logs/keeper.log`, 等它自己写出
+  `run/keeper.pid` (10 s). 只有 WHPX 必需它 (`Keeper.needed`): 起不来就收掉 QEMU 并报 keeper.log 的最后几行; KVM / HVF / TCG 下 QEMU
+  自己处理重启, 看守进程只记 QEMU 的事件, 起不来只说一句, 客户机照跑.
+- 三个平级各自开关 (#25): `acde vm keep` 开看守进程 (客户机没在跑就报没在跑, 已经开着就说 pid), `acde vm keep --close` 关掉 (SIGTERM,
+  等它退出, 删掉 `keeper.pid`; WHPX 下客户机在跑或在重启时拒绝, 因为没有它重启就会结束 QEMU); `acde vm view` / `acde vm view --close`
+  开关 viewer (`Machine.closeView`: SIGTERM、等它退出、删掉 `viewer.pid`); 调试器 `acde vm dev` 是前台命令, 没有 pid 文件 (规范),
+  Ctrl+C 或 SIGTERM 关它, `--close` 报这个说法. 关掉哪一个都不碰另外两个和 QEMU. `acde vm dev` 每秒看一次虚拟机 (`Machine.state`:
+  `running` / `restarting` / `ended`): 结束了就说「the VM ended」退出; 在重启就等, 新 QEMU 起来后等 acdevd 应答, 再构建、推送、运行一遍
+  (新 QEMU 里原来的程序已经没了).
 - 重启: WHPX 带 `-action reboot=shutdown`, 客户机重启时 QEMU 发 `SHUTDOWN guest-reset` 后退出, 看守进程收到这个事件就写 `run/restarting`
   (内容是它的 pid; 赶在 QEMU 删掉 `qemu.pid` 之前), QEMU 退出后用同一条命令行分离地起 QEMU, 新 QEMU 写出 pid 后删掉标记. 间隙里 `Keeper.restarting()` 给出看守进程的 pid
   (标记里的进程死了就当没有), `running()` 报「is restarting … the keeper (pid N) starts QEMU again」而不是「没在跑」, `status` 写

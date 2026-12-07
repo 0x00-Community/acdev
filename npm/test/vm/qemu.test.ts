@@ -11,6 +11,7 @@ import { Keeper } from '../../src/vm/keeper.ts'
 import { displayOf, FIT_SIZE, fitsWindow, interruptedLine, runVm } from '../../src/vm/command.ts'
 import { audioDriver, audioOf, gpuArgs, hardwareArgs, resolutionOf, vgaOf } from '../../src/vm/hardware.ts'
 import { Usb } from '../../src/vm/usb.ts'
+import { DevLoop, type VmState } from '../../src/vm/loop.ts'
 import { cleanup, collect, env, tmp } from '../helpers.ts'
 import { CLI, reply, serve } from './helpers.ts'
 import type { GuestChecked } from '../../src/binaries/index.ts'
@@ -329,11 +330,56 @@ describe('the QEMU command line', () => {
     expect((await run(['status'])).stdout).toContain('guest: not running')
     expect((await run(['run', 'true'])).stderr).toContain(`no guest is running from ${dir}`)
     expect((await run(['view'])).stderr).toContain(`no guest is running from ${dir}`)
+    expect((await run(['view', '--close'])).stderr).toBe('acde vm: acdevtool view was not open\n')
+    expect((await run(['keep'])).stderr).toContain(`no guest is running from ${dir}`)
+    expect((await run(['keep', '--close'])).stderr).toBe('acde vm: no keeper was open\n')
+    expect((await run(['dev', '--close'])).stderr).toContain('vm dev --close: the debugger is not resident and keeps no pid file')
     expect((await run(['start', '--outputs', '0'])).stderr).toContain('--outputs 0: a whole number from 1 to 16')
     expect((await run(['start', '--outputs', '2.5'])).stderr).toContain('--outputs 2.5: a whole number from 1 to 16')
     expect((await run(['start', '--outputs', '2', '--viewer'])).stderr).toContain('--viewer shows only the first output')
     expect((await run(['screenshot', 'x.png', '--output', '1.5'])).stderr).toContain('--output 1.5: a whole number from 0 to 15')
     expect((await run(['start', '--headless', '--viewer'])).stderr).toContain('one of --headless, --vnc, --viewer, --sdl, --gtk, not --headless and --viewer')
+  })
+})
+
+describe('the peers of a VM', () => {
+  test('under WHPX the keeper cannot be closed while the guest runs or restarts; elsewhere and once the VM ended it can', async () => {
+    const dir = tmp()
+    const machine = new Machine({ ACDEV_VM_DIR: dir }, LINUX_X64)
+    mkdirSync(machine.run, { recursive: true })
+    writeFileSync(join(machine.run, 'qemu.pid'), `${process.pid}\n`)
+    writeFileSync(join(machine.run, 'accel'), 'whpx\n')
+    expect(machine.state()).toBe('running')
+    await expect(runVm(['keep'], new Map([['close', '']]), machine)).rejects.toThrow('this guest runs under WHPX, where the keeper is required')
+    expect(machine.keeperLine()).toBe('keeper: missing: under WHPX a guest reboot now ends QEMU instead of starting it again')
+    rmSync(join(machine.run, 'qemu.pid'))
+    writeFileSync(join(machine.run, 'restarting'), `${process.pid}\n`)
+    expect(machine.state()).toBe('restarting')
+    await expect(runVm(['keep'], new Map([['close', '']]), machine)).rejects.toThrow('where the keeper is required')
+    rmSync(join(machine.run, 'restarting'))
+    expect(machine.state()).toBe('ended')
+    expect(await runVm(['keep'], new Map([['close', '']]), machine)).toBe(0)
+    writeFileSync(join(machine.run, 'qemu.pid'), `${process.pid}\n`)
+    writeFileSync(join(machine.run, 'accel'), 'kvm\n')
+    expect(await runVm(['keep'], new Map([['close', '']]), machine)).toBe(0)
+    expect(machine.keeperLine()).toBe('keeper: not open (QEMU itself handles guest reboots here)')
+  })
+
+  test('acde vm dev ends when the VM ends, and after a restart waits for acdevd and runs again', async () => {
+    const said: string[] = []
+    let asked = 0
+    const devd = { version: async () => (++asked < 3 ? Promise.reject(new Error('refused')) : '1.3.0'), kill: async () => undefined }
+    const loop = new DevLoop(devd as unknown as Devd, { dir: tmp(), bins: [], run: null }, (line) => said.push(line))
+    const states: VmState[] = ['running', 'restarting', 'restarting', 'running', 'running', 'running', 'running', 'ended']
+    await loop.watch(new AbortController().signal, () => states.shift() ?? 'ended', 5)
+    const plain = said.map((line) => (line.includes('nothing runs') ? 'build failed' : line))
+    expect(plain).toEqual([
+      'build failed',
+      'the guest is restarting (a new QEMU under WHPX): building and running again once acdevd answers',
+      'build failed',
+      'the VM ended: acde vm dev ends with it',
+    ])
+    expect(asked).toBe(3)
   })
 })
 

@@ -13,6 +13,8 @@ export interface Executable {
   readonly path: string
 }
 
+export type VmState = 'running' | 'restarting' | 'ended'
+
 export interface LoopOptions {
   readonly dir: string
   readonly bins: readonly string[]
@@ -123,11 +125,31 @@ export class DevLoop {
     await this.devd.kill(pid).then(() => this.say(`stopped process group ${pid}`), () => undefined)
   }
 
-  async watch(stopped: AbortSignal): Promise<void> {
+  async watch(stopped: AbortSignal, vm: () => VmState = () => 'running', poll = POLL): Promise<void> {
     let seen = snapshot(this.dir)
     await this.cycle(stopped)
+    let away = false
     while (!stopped.aborted) {
-      await new Promise((tick) => setTimeout(tick, POLL))
+      await new Promise((tick) => setTimeout(tick, poll))
+      const state = vm()
+      if (state === 'ended') {
+        this.#pid = null
+        this.say('the VM ended: acde vm dev ends with it')
+        return
+      }
+      if (state === 'restarting') {
+        if (!away) this.say('the guest is restarting (a new QEMU under WHPX): building and running again once acdevd answers')
+        away = true
+        continue
+      }
+      if (away) {
+        away = false
+        this.#pid = null
+        if (!(await this.#answers(stopped, vm, poll))) continue
+        seen = snapshot(this.dir)
+        await this.cycle(stopped)
+        continue
+      }
       const now = snapshot(this.dir)
       if (now === seen || stopped.aborted) continue
       seen = now
@@ -135,5 +157,13 @@ export class DevLoop {
       await this.cycle(stopped)
     }
     await this.stop()
+  }
+
+  async #answers(stopped: AbortSignal, vm: () => VmState, poll: number): Promise<boolean> {
+    while (!stopped.aborted && vm() === 'running') {
+      if (await this.devd.version().then(() => true, () => false)) return true
+      await new Promise((tick) => setTimeout(tick, poll))
+    }
+    return false
   }
 }

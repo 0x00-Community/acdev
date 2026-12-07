@@ -5,6 +5,7 @@ import { monitor } from '../../src/vm/channel.ts'
 import { spawnDetached } from '../../src/vm/host.ts'
 import { alive } from '../../src/vm/keeper.ts'
 import { Machine } from '../../src/vm/machine.ts'
+import { runVm } from '../../src/vm/command.ts'
 import { cleanup, env, skipping, tmp } from '../helpers.ts'
 
 const ACDEV_VM = join(import.meta.dir, '../../../crates/acdev-vm/target/release/acdev-vm')
@@ -77,6 +78,14 @@ describe('acdev-vm keep, the real keeper, against a QEMU that resets once', () =
     expect(existsSync(join(machine.run, 'keeper.pid'))).toBe(false)
     expect(machine.pid()).toBe(second)
     expect(await machine.keeper.close()).toBeNull()
+
+    expect(await runVm(['keep'], new Map([['acdev-vm', ACDEV_VM]]), machine)).toBe(0)
+    const fromCli = machine.keeper.pid()
+    expect(fromCli).not.toBeNull()
+    started.push(fromCli!)
+    expect(await runVm(['keep'], new Map([['close', '']]), machine)).toBe(0)
+    expect(machine.keeper.pid()).toBeNull()
+    expect(machine.pid()).toBe(second)
 
     const next = await machine.keeper.open(ACDEV_VM, machine.env)
     started.push(next)

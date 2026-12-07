@@ -24,7 +24,8 @@ Downloads the newest published Dopame OS disk image (about 1.7 GB) and checks it
 ```sh
 acde vm start                 # in a window, and wait until the guest is ready
 acde vm start --headless      # no window; screenshots still work
-acde vm status                # what is there and whether the guest is ready
+acde vm status                # what is there, whether the guest runs, restarts or is off, and whether the keeper and viewer are open
+acde vm keep --close          # close the keeper (acde vm keep opens it again); the guest keeps running
 acde vm stop
 ```
 
