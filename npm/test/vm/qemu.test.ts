@@ -207,7 +207,20 @@ describe('the QEMU command line', () => {
     } finally {
       server.close()
     }
-    expect(asked.slice(1, 4)).toEqual(['mkdir -p /usr/local/bin', 'open /usr/local/bin/acdev-vm.new', `open ${Machine.UNIT}`])
+    expect(asked.slice(1, 5)).toEqual(['mkdir -p /usr/local/bin', 'open /usr/local/bin/acdev-vm.new', `open ${Machine.STAGED_UNIT}`, Machine.placeDevd(true)])
+  })
+
+  test('the bootstrap unit goes to /etc where it is writable, else (an image-managed /etc, as on NixOS) a runtime drop-in takes ExecStart', () => {
+    const fresh = Machine.placeDevd(true)
+    expect(fresh).toContain('mv /usr/local/bin/acdev-vm.new /usr/local/bin/acdev-vm')
+    expect(fresh).toContain('if [ -w /etc/systemd/system ]; then')
+    expect(fresh).toContain('mv /run/acdevd.service.acde /etc/systemd/system/acdevd.service')
+    expect(fresh).toContain(`printf '[Service]\nExecStart=\nExecStart=/usr/local/bin/acdev-vm devd\n' > ${Machine.DROP_IN}.new`)
+    expect(fresh.split('\n').at(-1)).toBe('if [ -n "$changed" ]; then systemctl restart acdevd; else systemctl is-active -q acdevd || systemctl restart acdevd; fi')
+    expect(fresh.split('\n')[1]).toBe('changed=1')
+    const kept = Machine.placeDevd(false)
+    expect(kept).not.toContain('acdev-vm.new')
+    expect(kept.split('\n')[1]).toBe('changed=')
   })
 
   test('a start that fails after QEMU is up stops that QEMU', async () => {

@@ -76,6 +76,8 @@ export class Machine {
   static readonly GPU = 'gpu0'
   static readonly MAX_OUTPUTS = 16
   static readonly UNIT = '/etc/systemd/system/acdevd.service'
+  static readonly STAGED_UNIT = '/run/acdevd.service.acde'
+  static readonly DROP_IN = '/run/systemd/system/acdevd.service.d/acde.conf'
 
   constructor(env: NodeJS.ProcessEnv = process.env, host: Host = HOST) {
     this.env = env
@@ -695,15 +697,15 @@ export class Machine {
         const stray = there.some((line) => line.endsWith(` ${Machine.DEVD}`) || line.endsWith(` ${Machine.LEGACY_DEVD}`))
         await Machine.#check(agent, stray ? `rm -f ${loose} ${Machine.UNIT} && systemctl daemon-reload && systemctl restart acdevd`
           : 'systemctl is-active -q acdevd || systemctl restart acdevd')
-      } else if (!has(Machine.DEVD, true)) {
-        say(`installing ${guest.said} in the guest as acdevd`)
-        await Machine.#check(agent, `mkdir -p ${posix.dirname(Machine.DEVD)}`)
-        await agent.write(`${Machine.DEVD}.new`, data)
-        await agent.write(Machine.UNIT, Buffer.from(devdUnit(Machine.DEVD)))
-        await Machine.#check(agent, `chmod 755 ${Machine.DEVD}.new && mv ${Machine.DEVD}.new ${Machine.DEVD} && rm -f ${Machine.LEGACY_DEVD} && `
-          + 'systemctl daemon-reload && systemctl enable acdevd >/dev/null 2>&1 && systemctl restart acdevd')
       } else {
-        await Machine.#check(agent, 'systemctl is-active -q acdevd || systemctl restart acdevd')
+        const fresh = !has(Machine.DEVD, true)
+        if (fresh) {
+          say(`installing ${guest.said} in the guest as acdevd`)
+          await Machine.#check(agent, `mkdir -p ${posix.dirname(Machine.DEVD)}`)
+          await agent.write(`${Machine.DEVD}.new`, data)
+        }
+        await agent.write(Machine.STAGED_UNIT, Buffer.from(devdUnit(Machine.DEVD)))
+        await Machine.#check(agent, Machine.placeDevd(fresh))
       }
     } finally {
       agent.close()
@@ -722,6 +724,28 @@ export class Machine {
         await new Promise((done) => setTimeout(done, 1_000))
       }
     }
+  }
+
+  static placeDevd(fresh: boolean): string {
+    const same = (a: string, b: string) => `[ "$(cat ${a})" = "$(cat ${b} 2>/dev/null)" ]`
+    const dropIn = `[Service]\nExecStart=\nExecStart=${Machine.DEVD} devd\n`
+    return [
+      'set -e',
+      `changed=${fresh ? 1 : ''}`,
+      ...(fresh ? [`chmod 755 ${Machine.DEVD}.new`, `mv ${Machine.DEVD}.new ${Machine.DEVD}`, `rm -f ${Machine.LEGACY_DEVD}`] : []),
+      `if [ -w ${posix.dirname(Machine.UNIT)} ]; then`,
+      `  if ${same(Machine.STAGED_UNIT, Machine.UNIT)}; then rm -f ${Machine.STAGED_UNIT}; else mv ${Machine.STAGED_UNIT} ${Machine.UNIT}; changed=1; fi`,
+      '  systemctl daemon-reload',
+      '  systemctl enable acdevd >/dev/null 2>&1',
+      'else',
+      `  rm -f ${Machine.STAGED_UNIT}`,
+      `  mkdir -p ${posix.dirname(Machine.DROP_IN)}`,
+      `  printf '${dropIn}' > ${Machine.DROP_IN}.new`,
+      `  if ${same(`${Machine.DROP_IN}.new`, Machine.DROP_IN)}; then rm -f ${Machine.DROP_IN}.new; else mv ${Machine.DROP_IN}.new ${Machine.DROP_IN}; changed=1; fi`,
+      '  systemctl daemon-reload',
+      'fi',
+      'if [ -n "$changed" ]; then systemctl restart acdevd; else systemctl is-active -q acdevd || systemctl restart acdevd; fi',
+    ].join('\n')
   }
 
   static sameVersion(running: string, want: string): string {

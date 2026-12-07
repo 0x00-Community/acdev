@@ -136,7 +136,8 @@ acde vm stop                                   # 让客户机自己关机 (acdev
   `@dopame/acdev-vm-guest`; 从文件读版本行核对, 不对就在起 QEMU 之前报错; 见 `docs/agents/acdev-vm.md`). 客户机就绪后经 guest agent 核对 acdevd:
   acdev-guest-tools 装的 `/usr/bin/acdev-vm` 和这份客户机构建校验和相同时就用它 (若还留着下面这份引导用的, 删掉、`daemon-reload` 后重启 acdevd);
   否则装引导用的一份 (`/usr/local/bin/acdev-vm` 加 `/etc/systemd/system/acdevd.service`, `ExecStart=/usr/local/bin/acdev-vm devd`, 盖过包里的单元;
-  校验和不同才拷; 顺手删掉旧客户机的 `/usr/local/bin/acdevd`), 因为 provision 本身要经 acdevd 推文件、跑脚本. 最后问 acdevd 的版本, 和客户机构建的
+  `/etc` 只读时改放 `/run/systemd/system/acdevd.service.d/acde.conf` 换掉镜像单元的 `ExecStart`, 见 `acdev-vm.md`「客户机里」;
+  校验和不同才拷, 单元或附加配置变了、或者新拷了程序才重启 acdevd; 顺手删掉旧客户机的 `/usr/local/bin/acdevd`), 因为 provision 本身要经 acdevd 推文件、跑脚本. 最后问 acdevd 的版本, 和客户机构建的
   版本不同 (例如旧的 acdev-guest-tools 包先答) 就报错, 修法是 `acde vm provision`.
   单元开机自启, 起之前 `modprobe qemu_fw_cfg`; 包旧了 (acde 升级后还没重新 provision) 时也是引导的那份顶上, 重新 provision 后包里的接回来; 等它在调试通道上应答 (见 `docs/agents/devd.md`). vsock 时 QEMU 带 `vhost-vsock-pci`, 客户机的 CID 由
   `$ACDEV_VM_DIR` 的路径算出 (`Machine.cid()`, 3 起), 宿主要能读写 `/dev/vhost-vsock`. 宿主一侧经 `acdev-vm connect` 连 (记下的宿主 acdev-vm,
