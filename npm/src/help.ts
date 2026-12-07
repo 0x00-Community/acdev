@@ -561,7 +561,7 @@ export class Help {
           { flag: '--system-agent-bin FILE', about: 'provision: the acdes system-agent guest build (when the acdes PKGBUILD installs it)' },
           { flag: '--proxy-bin FILE', about: 'provision: the acdes system proxy (acdes-proxy) guest build when the acdes PKGBUILD installs it' },
           { flag: '--manager-node FILE', about: 'provision: the acdes manager Node-API module (libacde_manager_node.so) when the acdes PKGBUILD installs it' },
-          { flag: '--libacde DIR', about: 'provision: the libacde checkout (only its LICENSE)' },
+          { flag: '--libacde DIR', about: 'provision: use this checkout for the LICENSE; defaults to libacde or libacde-next beside acdes' },
           { flag: '--dopame DIR', about: 'provision: removed (it laid out only part of dopame); use --pkgs with the dopame package' },
           { flag: '--harness FILE', about: 'provision: the dopame-harness build' },
           { flag: '--user NAME', about: 'provision: the test user (default tester; password ACDEV_VM_PASSWORD, default dopame-dev)' },

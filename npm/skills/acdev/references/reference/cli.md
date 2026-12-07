@@ -230,6 +230,8 @@ A Dopame OS guest under QEMU: KVM on Linux, WHPX on Windows (enable the Windows 
 
 If an ISO or qcow2 download is interrupted, rerun the same `acdev vm fetch` command. It resumes when the image server supports HTTP ranges and verifies the SHA-256 of the entire file before using it.
 
+When provisioning from an acdes checkout, acdev uses the non-empty `LICENSE` from `--libacde DIR` or the sibling `libacde` or `libacde-next` checkout if the PKGBUILD needs it. If the PKGBUILD's `package()` fails, provision exits 3 before applying that staged acdes package or restarting greetd.
+
 If `acdev vm start` reports a missing QEMU firmware key over a forwarded port or socket, boot a guest image with `CONFIG_FW_CFG_SYSFS=y` or with `CONFIG_FW_CFG_SYSFS=m` and the `qemu_fw_cfg` module installed.
 
 `acdev vm wake` succeeds immediately if the guest is already awake. A paused guest or a failed QMP command produces an error.

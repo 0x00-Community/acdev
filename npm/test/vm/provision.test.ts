@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readlinkSync, rmSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readlinkSync, rmSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { cleanup, tmp } from '../helpers.ts'
 import {
@@ -20,7 +20,7 @@ describe('acdev vm provision', () => {
     const stage = stageProvision(sources)
     try {
       for (const file of ['provision.sh', 'acdes/PKGBUILD', 'acdes/src/target/release/acdes',
-        'acdes/src/acdes/packaging/arch/PKGBUILD', 'acdes/src/libacde/LICENSE', 'harness/dopame-harness']) {
+        'acdes/src/acdes/packaging/arch/PKGBUILD', 'harness/dopame-harness']) {
         expect(existsSync(join(stage, file))).toBe(true)
       }
       expect(readFileSync(join(stage, 'provision.sh'), 'utf8')).toBe(PROVISION_SCRIPT)
@@ -88,6 +88,69 @@ describe('acdev vm provision', () => {
       rmSync(withProxy, { recursive: true, force: true })
     }
     expect(provisionSources(new Map([['proxy-bin', '/p']])).proxyBin).toBe('/p')
+  })
+
+  test.each(['libacde', 'libacde-next'])('stages the real license requested by %s recipes', (name) => {
+    const root = tmp()
+    const repo = join(root, 'acdes')
+    const recipe = join(repo, 'packaging', 'arch', 'PKGBUILD')
+    mkdirSync(join(recipe, '..'), { recursive: true })
+    writeFileSync(recipe, 'package() { install "${srcdir}/' + name + '/LICENSE" "${pkgdir}/LICENSE"; }\n')
+    const binary = join(root, 'acdes-bin')
+    writeFileSync(binary, 'acdes')
+    const libacde = join(root, name)
+    const sources = { acdes: repo, acdesBin: binary, libacde: null, harness: null }
+    expect(() => stageProvision(sources)).toThrow(`missing ${name}/LICENSE`)
+
+    mkdirSync(libacde)
+    writeFileSync(join(libacde, 'LICENSE'), 'the license\n')
+    const stage = stageProvision(sources)
+    try {
+      expect(readFileSync(join(stage, 'acdes', 'src', name, 'LICENSE'), 'utf8')).toBe('the license\n')
+    } finally {
+      rmSync(stage, { recursive: true, force: true })
+    }
+
+    const given = join(root, 'explicit')
+    mkdirSync(given)
+    writeFileSync(join(given, 'LICENSE'), '')
+    expect(() => stageProvision({ ...sources, libacde: given })).toThrow(`missing ${name}/LICENSE`)
+    writeFileSync(join(given, 'LICENSE'), 'explicit license\n')
+    const explicit = stageProvision({ ...sources, libacde: given })
+    try {
+      expect(readFileSync(join(explicit, 'acdes', 'src', name, 'LICENSE'), 'utf8')).toBe('explicit license\n')
+    } finally {
+      rmSync(explicit, { recursive: true, force: true })
+    }
+  })
+
+  test.each([true, false])('package() only applies the archive and continues when its install commands succeed (%p)', (missing) => {
+    const here = tmp()
+    mkdirSync(join(here, 'acdes', 'src'), { recursive: true })
+    if (!missing) writeFileSync(join(here, 'acdes', 'src', 'fixture'), 'present\n')
+    writeFileSync(join(here, 'acdes', 'PKGBUILD'), [
+      'depends=()',
+      'package() {',
+      '  install -m 644 "$srcdir/fixture" "$pkgdir/fixture"',
+      '  echo "package continued"',
+      '}',
+    ].join('\n'))
+    const block = PROVISION_SCRIPT.slice(PROVISION_SCRIPT.indexOf('sockets=\n'), PROVISION_SCRIPT.indexOf('  systemd-sysusers\n'))
+      .replace('mktemp -d /var/tmp/acdev-acdes.XXXXXX', 'mktemp -d "$here/laid.XXXXXX"')
+    const script = ['set -euo pipefail', 'here=$1', 'step() { :; }', 'pacman() { :; }',
+      'tar() { if [ "$1" = -C ] && [ "$2" = / ]; then echo "archive applied"; fi; }',
+      block, 'fi', 'echo "would configure greetd"'].join('\n')
+    const run = Bun.spawnSync(['bash', '-c', script, 'fixture', here])
+    const stdout = run.stdout.toString()
+    if (missing) {
+      expect(run.exitCode, stdout).toBe(3)
+      expect(run.stderr.toString()).toContain('the acdes PKGBUILD package() failed')
+      expect(stdout).toBe('')
+    } else {
+      expect(run.exitCode, run.stderr.toString()).toBe(0)
+      expect(stdout.trim()).toBe('package continued\narchive applied\nwould configure greetd')
+    }
+    expect(readdirSync(here)).toEqual(['acdes'])
   })
 
   test('the script lays out acdes by package(), sets the user and greetd, and takes the defaults it is told', () => {

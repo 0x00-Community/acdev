@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { GUEST_PASSWORD, GUEST_PASSWORD_ENV } from './guest.ts'
@@ -87,6 +87,7 @@ export const PROVISION_SCRIPT = [
   '  step "acdes, laid out by its own PKGBUILD package()"',
   '  laid=$(mktemp -d /var/tmp/acdev-acdes.XXXXXX)',
   '  (',
+  '    trap \'if [ "$?" -ne 0 ]; then rm -rf "$laid" || true; echo "acdev provision: the acdes PKGBUILD package() failed" >&2; exit 3; fi\' EXIT',
   '    set +u',
   '    srcdir="$here/acdes/src" pkgdir="$laid"',
   '    unset CARGO_TARGET_DIR',
@@ -97,7 +98,7 @@ export const PROVISION_SCRIPT = [
   '      pacman -S --needed --noconfirm $missing >/dev/null || warn "could not install all of: $(echo $missing)"',
   '    fi',
   '    package',
-  '  ) || { rm -rf "$laid"; echo "acdev provision: the acdes PKGBUILD package() failed" >&2; exit 3; }',
+  '  )',
   '  tar -C "$laid" -cf - . | tar -C / -xpf - --no-overwrite-dir || { rm -rf "$laid"; echo "acdev provision: laying acdes onto / failed" >&2; exit 3; }',
   `  sockets=$(find "$laid/usr/lib/systemd/system" -maxdepth 1 -name '*.socket' -printf '%f\\n' 2>/dev/null | sort || true)`,
   '  rm -rf "$laid"',
@@ -234,10 +235,18 @@ function stageAcdes(stage: string, sources: ProvisionSources): void {
   if (missing.length > 0) {
     throw new Error(`vm provision: this acdes PKGBUILD installs ${missing.join(', ')} from target/release: give --acdes-bins DIR with every program it builds`)
   }
-  const license = sources.libacde ? join(resolve(sources.libacde), 'LICENSE') : null
-  mkdirSync(join(src, 'libacde'), { recursive: true })
-  if (license && existsSync(license)) cpSync(license, join(src, 'libacde', 'LICENSE'))
-  else writeFileSync(join(src, 'libacde', 'LICENSE'), '')
+  const licenseDirs = new Set([...pkgbuild.matchAll(/\$\{?srcdir\}?\/(libacde(?:-next)?)\/LICENSE\b/g)].map(([, name]) => name!))
+  for (const name of licenseDirs) {
+    const other = name === 'libacde' ? 'libacde-next' : 'libacde'
+    const roots = sources.libacde ? [resolve(sources.libacde)] : [join(repo, '..', name), join(repo, '..', other)]
+    const license = roots.map((root) => join(root, 'LICENSE')).find((file) => {
+      const stat = statSync(file, { throwIfNoEntry: false })
+      return stat?.isFile() && stat.size > 0
+    })
+    if (!license) throw new Error(`vm provision: missing ${name}/LICENSE for the acdes PKGBUILD; give --libacde DIR with a non-empty LICENSE`)
+    mkdirSync(join(src, name), { recursive: true })
+    cpSync(license, join(src, name, 'LICENSE'))
+  }
 }
 
 export function pkgbuildReleases(pkgbuild: string): string[] {

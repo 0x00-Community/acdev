@@ -84,6 +84,9 @@ acdes 的 PKGBUILD 也装 `system-agent` (`cargo build --release --locked -p acd
 `$(_target)/release/<名字>` (`pkgbuildReleases`) 逐个核对, 缺哪个就在宿主上报错, 列出名字. acdes 以后再加程序, acdev 不用改, 只要构建方把它放进那个目录.
 `--acdes-bin` 和上面三个单项选项仍然认 (给了就盖掉目录里的同名文件), 留给旧的调用方.
 这些选项只配 `--acdes` (按检出里的 PKGBUILD 摆放) 用; 用 `--pkgs` 装制品站的 acdes 包时, 包里已经有这些文件, 不用给.
+许可证用 `--libacde DIR` 指定, 默认找 acdes 旁边的 `libacde` 或 `libacde-next`. 客户端按 PKGBUILD 用的路径暂存实际许可证;
+必需的许可证缺失或为空时, 在上传前报错. `package()` 按 Bash errexit 执行, 其中的安装命令失败就清理暂存目录并退出 3,
+此时还没把暂存的 acdes 文件铺到根目录, 也没重启 greetd.
 acdes 装好后 (`--acdes` 和 `--pkgs` 两条路一样, `ACDES_SERVICES`), provision 启用并 (重新) 启动系统总管 `acdes-system-agent` (以系统用户 `acdes-agent` 运行)
 和系统代理 `acdes-proxy`: acdes 的包把它们装好但不启用, 留给 os 打开 (PKGBUILD 的注释), 而 dopameos-20261114 镜像不打开; 不开时总管的风险审查和
 `network: proxy` 的 Agent 联网都用不了. 单元文件不在 (旧的 acdes) 就跳过; 启用或启动失败记一条 warning (provision 最后退出 4).
