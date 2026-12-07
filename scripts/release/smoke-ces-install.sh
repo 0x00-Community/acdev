@@ -36,3 +36,14 @@ test "$(head -n 1 "$scratch/version")" = "$version"
 runtime="$install/versions/$version/libexec/acdev"
 file -b "$runtime" | grep -E 'ELF 64-bit.*x86-64'
 "$runtime" --version | grep -F "acdev $version (contract level "
+
+printf '%s\n' 'console.log("CES runtime script executed")' > "$scratch/ok.mjs"
+printf '%s\n' 'throw new Error("CES runtime script failure")' > "$scratch/throw.mjs"
+HOME="$scratch/home" "$runtime" run "$scratch/ok.mjs" > "$scratch/script-ok" 2>&1
+grep -F 'CES runtime script executed' "$scratch/script-ok"
+code=0
+HOME="$scratch/home" "$runtime" run "$scratch/throw.mjs" || code=$?
+if [[ $code != 1 ]]; then
+  printf 'CES runtime run: expected status 1 from an uncaught exception, got %s\n' "$code" >&2
+  exit 1
+fi
