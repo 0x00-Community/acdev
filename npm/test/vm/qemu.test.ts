@@ -17,9 +17,12 @@ import { CLI } from './helpers.ts'
 
 afterAll(cleanup)
 
+const LINUX_X64 = { platform: 'linux', arch: 'x64' } as const
+const NATIVE_LINUX_X64 = process.platform === LINUX_X64.platform && process.arch === LINUX_X64.arch
+
 describe('the QEMU command line', () => {
   test('KVM, virtio display, keyboard and tablet, the serial log, the share', () => {
-    const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' })
+    const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, LINUX_X64)
     const args = machine.args({ display: 'none', share: '/srv/out' }, 'kvm').join(' ')
     for (const part of ['-accel kvm', '-device virtio-vga', '-device virtio-keyboard-pci', '-device virtio-tablet-pci',
       '-display none', `path=${machine.serial}`, `vhost-vsock-pci,guest-cid=${machine.cid()}`, 'local,path=/srv/out,mount_tag=acdev', 'file=/c.fd']) {
@@ -158,7 +161,7 @@ describe('the QEMU command line', () => {
   })
 
   test('--outputs N gives the display device N heads; one is the default', () => {
-    const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' })
+    const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, LINUX_X64)
     const one = machine.args({}, 'kvm').join(' ')
     expect(one).toContain('-device virtio-vga,id=gpu0 ')
     expect(one).not.toContain('max_outputs')
@@ -222,7 +225,7 @@ describe('the QEMU command line', () => {
     expect(() => Devd.checkVersion(fake('0.1.0'), Machine.ROOT)).toThrow(`or set ACDEV_DEVD to an acdevd ${want} binary`)
   })
 
-  test('a start that fails after QEMU is up stops that QEMU', async () => {
+  test.skipIf(!NATIVE_LINUX_X64)('a start that fails after QEMU is up stops that QEMU', async () => {
     const dir = tmp()
     const bin = join(dir, 'bin')
     mkdirSync(bin)
@@ -233,7 +236,7 @@ describe('the QEMU command line', () => {
     const vm = join(dir, 'vm')
     const started = await collect([process.execPath, CLI, 'vm', 'start', '--viewer', '--wait', '0', '--image', join(dir, 'image.qcow2')], {
       cwd: dir,
-      env: env({ ACDEV_VM_DIR: vm, ACDEVTOOL: join(dir, 'no-tool'), PATH: `${bin}:${process.env['PATH']}`,
+      env: env({ ACDEV_VM_DIR: vm, ACDEV_VM_ARCH: 'x86_64', ACDEV_QEMU_DIR: bin, ACDEVTOOL: join(dir, 'no-tool'),
         OVMF_CODE: join(dir, 'image.qcow2'), OVMF_VARS: join(dir, 'image.qcow2') }),
     })
     expect(started.code, started.out).toBe(1)
@@ -245,7 +248,7 @@ describe('the QEMU command line', () => {
     expect(existsSync(join(vm, 'run', 'qemu.pid'))).toBe(false)
   }, 60_000)
 
-  test('start checks acdevd\'s version before it starts QEMU', async () => {
+  test.skipIf(!NATIVE_LINUX_X64)('start checks acdevd\'s version before it starts QEMU', async () => {
     const dir = tmp()
     const bin = join(dir, 'bin')
     mkdirSync(bin)
@@ -256,7 +259,7 @@ describe('the QEMU command line', () => {
     writeFileSync(join(dir, 'image.qcow2'), '')
     const started = await collect([process.execPath, CLI, 'vm', 'start', '--headless', '--image', join(dir, 'image.qcow2')], {
       cwd: dir,
-      env: env({ ACDEV_VM_DIR: join(dir, 'vm'), ACDEV_DEVD: join(bin, 'acdevd-old'), PATH: `${bin}:${process.env['PATH']}`,
+      env: env({ ACDEV_VM_DIR: join(dir, 'vm'), ACDEV_VM_ARCH: 'x86_64', ACDEV_QEMU_DIR: bin, ACDEV_DEVD: join(bin, 'acdevd-old'),
         OVMF_CODE: join(dir, 'image.qcow2'), OVMF_VARS: join(dir, 'image.qcow2') }),
     })
     expect(started.code).toBe(1)
@@ -438,7 +441,7 @@ describe('emulated hardware', () => {
     ])
     expect(audioOf(undefined)).toBe('host')
     expect(() => audioOf('pa')).toThrow('--audio pa: one of host, none, wav')
-    const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' })
+    const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, LINUX_X64)
     const args = machine.args({ display: 'none', audioDriver: 'wav' }, 'kvm').join(' ')
     expect(args).toContain(`-audiodev wav,id=snd0,path=${join(machine.logs, 'audio.wav')}`)
     expect(args).toContain('-device qemu-xhci,id=xhci -global ICH9-LPC.disable_s3=0')

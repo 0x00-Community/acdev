@@ -121,16 +121,18 @@ describe('acdev vm provision', () => {
     expect(PROVISION_SCRIPT.slice(loop)).toContain('systemctl is-active --quiet "$unit" || warn "$unit is not listening"')
   })
 
-  test('laying out twice from scratch: the links package() makes replace the ones the last run left', () => {
+  test.skipIf(process.platform !== 'linux')('laying out twice from scratch: the links package() makes replace the ones the last run left', () => {
     const root = tmp()
     const lay = (target: string) => {
       const laid = join(root, `laid-${target.length}`)
       mkdirSync(join(laid, 'wants'), { recursive: true })
       symlinkSync(target, join(laid, 'wants', 'acdes-greeter-look.socket'))
       const tar = `tar -C "${laid}" -cf - . | tar -C "${join(root, 'slash')}" -xpf - --no-overwrite-dir`
-      return Bun.spawnSync(['bash', '-c', `set -euo pipefail; mkdir -p "${join(root, 'slash')}"; ${tar}`]).exitCode
+      const result = Bun.spawnSync(['bash', '-c', `set -euo pipefail; mkdir -p "${join(root, 'slash')}"; ${tar}`])
+      expect(result.exitCode, result.stderr.toString()).toBe(0)
     }
-    expect([lay('../old.socket'), lay('../acdes-greeter-look.socket')]).toEqual([0, 0])
+    lay('../old.socket')
+    lay('../acdes-greeter-look.socket')
     expect(readlinkSync(join(root, 'slash', 'wants', 'acdes-greeter-look.socket'))).toBe('../acdes-greeter-look.socket')
   })
 
