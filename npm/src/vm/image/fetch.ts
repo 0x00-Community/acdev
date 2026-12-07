@@ -17,8 +17,8 @@ const QCOW2 = /^[\w.-]+\.qcow2$/
 const ISO = /^[\w.-]+\.iso$/
 
 export function pinnedImage(guest: string, iso: string, from: FetchFrom): string {
-  if (guest !== 'x86_64') {
-    throw new Error(`vm: no ${guest} ISO for this acdev (Dopame OS ships x86_64 only so far); start with --image FILE, a ${guest} image you have`)
+  if (!iso.endsWith(`-${guest}.iso`)) {
+    throw new Error(`vm: no ${guest} ISO for this acdev; start with --image FILE, a ${guest} image you have`)
   }
   if (from === 'qcow2') {
     throw new Error(`vm fetch --qcow2: this acdev installs its pinned ISO ${iso} and has no published image; `
@@ -31,18 +31,15 @@ export async function newestImage(machine: Machine, latestQcow2: string, dist: s
   const pointer = `${dist}/${latestQcow2}`
   const qcow2 = from === 'iso' ? '' : (await text(pointer).catch(() => '')).trim()
   const guest = machine.guest
-  if (guest !== 'x86_64') {
-    if (QCOW2.test(qcow2) && qcow2.includes(guest)) return `${dist}/${qcow2}`
-    const hint = `start with --image FILE, a ${guest} image you have`
-    throw new Error(`vm: no ${guest} ISO or image on ${dist} (Dopame OS ships x86_64 only so far); ${hint}`)
-  }
-  const iso = from === 'qcow2' ? '' : (await text(`${dist}/latest`)).trim()
-  if (iso && !(ISO.test(iso) && iso.includes(guest))) throw new Error(`vm: ${dist}/latest names no ${guest} ISO (${iso})`)
-  if (from === 'iso' || (from === 'newest' && iso !== '' && isoIsNewer(iso, qcow2))) {
+  const latest = guest === 'aarch64' ? 'latest-aarch64' : 'latest'
+  const iso = from === 'qcow2' ? '' : (await text(`${dist}/${latest}`, guest === 'aarch64' && from === 'newest')).trim()
+  if ((iso || from === 'iso') && !(ISO.test(iso) && iso.includes(guest))) throw new Error(`vm: ${dist}/${latest} names no ${guest} ISO (${iso})`)
+  const matchingQcow2 = QCOW2.test(qcow2) && qcow2.includes(guest)
+  if (from === 'iso' || (from === 'newest' && iso !== '' && (!matchingQcow2 || isoIsNewer(iso, qcow2)))) {
     say(`the newest system on ${dist} is the ISO ${iso}${qcow2 ? ` (the image ${qcow2} is older)` : ''}`)
     return `${dist}/${iso}`
   }
-  if (!QCOW2.test(qcow2) || !qcow2.includes(guest)) throw new Error(`vm: ${pointer} names no ${guest} qcow2 image (${qcow2})`)
+  if (!matchingQcow2) throw new Error(`vm: ${pointer} names no ${guest} qcow2 image (${qcow2})`)
   return `${dist}/${qcow2}`
 }
 
@@ -92,8 +89,9 @@ export async function download(url: string, file: string, say: Say): Promise<voi
   say(`${basename(file)}: SHA-256 matches`)
 }
 
-export async function text(url: string): Promise<string> {
+export async function text(url: string, allowMissing = false): Promise<string> {
   const response = await fetch(url)
+  if (response.status === 404 && allowMissing) return ''
   if (!response.ok) throw new Error(`vm: ${url}: HTTP ${response.status}`)
   return response.text()
 }

@@ -20,8 +20,8 @@ function run(argv: string[], extra: Record<string, string>, cwd = ROOT) {
   return collect(argv, { cwd, env: env(extra) })
 }
 
-function dist(out: string, version: string, runtime?: string) {
-  const args = ['--api', API, '--sdk', SDK, '--version', version, '--out', out, ...(runtime ? ['--runtime', runtime] : [])]
+function dist(out: string, version: string, runtime?: string, ces = false) {
+  const args = ['--api', API, '--sdk', SDK, '--version', version, '--out', out, ...(runtime ? ['--runtime', runtime] : []), ...(ces ? ['--ces'] : [])]
   return run([process.execPath, 'scripts/dist.ts', ...args], {})
 }
 
@@ -145,6 +145,40 @@ describe.skipIf(NO_INSTALL_SH)('dist and install.sh', () => {
   afterAll(() => {
     server?.stop(true)
   })
+
+  test('a tagged CES installer installs its version without a latest pointer', async () => {
+    const version = '1.2.3-ces.3'
+    const ces = tmp()
+    const runtime = tmp()
+    runtimeFiles(runtime, version)
+    const made = await dist(ces, version, runtime, true)
+    expect(made.code, made.out).toBe(0)
+    const requested: string[] = []
+    const exact = Bun.serve({
+      hostname: '127.0.0.1', port: 0,
+      fetch(request) {
+        const path = new URL(request.url).pathname
+        requested.push(path)
+        if (!path.startsWith('/ces-3/')) return new Response('not found', { status: 404 })
+        const file = join(ces, version, path.slice('/ces-3/'.length))
+        return existsSync(file) ? new Response(Bun.file(file)) : new Response('not found', { status: 404 })
+      },
+    })
+    try {
+      const home = tmp()
+      const result = await run(['sh', join(ces, 'install.sh'), '--no-modify-path'], {
+        HOME: home, ACDEV_INSTALL: join(home, 'acdev'), ACDEV_DIST: `http://127.0.0.1:${exact.port}`,
+      }, home)
+      expect(result.code, result.out).toBe(0)
+      expect(result.out).toContain(`installed acdev ${version}`)
+      expect(requested).toContain('/ces-3/SHA256SUMS')
+      expect(requested).not.toContain('/latest')
+      expect(readFileSync(join(ces, 'install.ps1'), 'utf8')).toContain(`else { '${version}' }`)
+      expect(readFileSync(join(ces, 'install.md'), 'utf8')).toContain('/ces/acdev/ces-3/install.sh')
+    } finally {
+      exact.stop(true)
+    }
+  }, 150_000)
 
   test('the archive holds bin/acdev and lib/acdev (bundles, no sources) and lib/acde-api; checksums match', async () => {
     const tarball = join(out, '0.0.2', 'acdev-0.0.2.tar.gz')

@@ -175,9 +175,20 @@ if (addresses.length > 0) throw new Error(addresses.join('\n'))
 for (const file of ['install.sh', 'install.ps1', 'install.md']) {
   const source = join(INSTALLERS, file)
   if (values.ces) {
-    let script = readFileSync(source, 'utf8').replaceAll(Pkgs.ACDEV, distribution)
-    if (file === 'install.sh') script = script.replaceAll('$ACDEV_DIST/$version/', `$ACDEV_DIST/${tag}/`)
-    if (file === 'install.ps1') script = script.replaceAll('$dist/$Version/', `$dist/${tag}/`)
+    let script = readFileSync(source, 'utf8')
+      .replaceAll(`${Pkgs.ACDEV}/install.`, `${distribution}/${tag}/install.`)
+      .replaceAll(Pkgs.ACDEV, distribution)
+    if (file === 'install.sh') {
+      script = script.replace('  version=\n', `  version=${version}\n`)
+        .replaceAll('$ACDEV_DIST/$version/', `$ACDEV_DIST/${tag}/`)
+        .replaceAll('$ACDEV_DIST/install.', `$ACDEV_DIST/${tag}/install.`)
+    }
+    if (file === 'install.ps1') {
+      script = script.replace('[string]$Version = $env:ACDEV_VERSION,',
+        `[string]$Version = $(if ($env:ACDEV_VERSION) { $env:ACDEV_VERSION } else { '${version}' }),`)
+        .replaceAll('$dist/$Version/', `$dist/${tag}/`)
+        .replaceAll('$dist/install.', `$dist/${tag}/install.`)
+    }
     writeFileSync(join(out, file), script)
   } else {
     copyFileSync(source, join(out, file))

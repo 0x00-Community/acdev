@@ -10,13 +10,11 @@
 已有在跑的就报错. 同一目录同时只能有一台客户机, 起之前先 `acdev vm status`.
 
 `fetch` 取的系统 (`src/vm/image/fetch.ts`) 分两种来源:
-- **默认: 钉死的 CES ISO.** `Machine.ISO` 是这一版 acdev 对应的 CES Dopame OS ISO 的完整地址
-  (`https://dl.0x00.community/ces/iso/47510311070-1/dopameos-47510311070-1-x86_64.iso`, 前缀取 `Pkgs.BASE`), 约 4.3 GB. `fetch` 不读任何
-  `latest` / `latest-qcow2` 指针, 也不比时间戳 (这个名字没有时间戳), 直接下载这个 ISO 并从它装出 `images/dopameos-47510311070-1-x86_64.from-iso.qcow2`
-  (见下「从 ISO 装出镜像」). 理由: `ces` 是冻结的发布线, 下载站 `iso/` 下的指针跟着 main 的开发版走, 按指针取会装上和这一版不配套的系统.
-  换 ISO 就是改这个常量 (一个修复提交). 下载站没有 qcow2, 所以 `--qcow2` 没设 `ACDEV_VM_DIST` 时直接报错, 说去设它; `--from-iso` 和默认一样.
+- **默认: 钉死的 CES ISO.** x86_64 取 `ces/iso/47510311070-1/dopameos-47510311070-1-x86_64.iso`, ARM64 取
+  `ces/iso/23-1/dopameos-23-1-aarch64.iso`, 前缀取 `Pkgs.BASE`. `fetch` 直接下载并装成 `images/<ISO 名>.from-iso.qcow2`.
+  CES 的默认地址不读取 `iso/` 下的开发版指针. `--from-iso` 和默认一样, `--qcow2` 需要 `ACDEV_VM_DIST`.
 - **`ACDEV_VM_DIST`: 自己的镜像服务器.** 设了就照旧按那里的指针取最新的: 磁盘镜像是 `latest-qcow2` 指的那个, 没有或比 `latest` 指的 ISO 旧时从
-  ISO 装出来; `--from-iso` / `--qcow2` 强制走其中一条. 给有自己镜像服务器的人 (os CI 的产物、内网镜像), 末尾的 `/` 去掉.
+  ISO 装出来; ARM64 读 `latest-aarch64` 和 `latest-qcow2-aarch64`. `--from-iso` / `--qcow2` 强制走其中一条. 给有自己镜像服务器的人 (os CI 的产物、内网镜像), 末尾的 `/` 去掉.
 
 两种都由 `getImage` 拿完整地址下载: 边下边算 SHA-256, 和同地址加 `.sha256` 对不上就删掉报错. 下载先写 `<文件>.part`, 中断后再跑从头重下
 (不续传), 校验通过才改名; ISO 已经在 `images/` 里 (上次装机失败留下的, 只有校验过的才会在) 就不再下载. 镜像是 acinstall 整盘装好的系统 (UEFI、systemd-boot、

@@ -3,7 +3,7 @@ import { appendFileSync, copyFileSync, mkdirSync, openSync, renameSync, rmSync }
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { GuestAgent } from '../channel.ts'
-import { accelArgs, preferredAccel, spawnDetached, type Accel } from '../host.ts'
+import { accelArgs, guestDevices, preferredAccel, spawnDetached, type Accel } from '../host.ts'
 import type { Machine } from '../machine.ts'
 
 export const ACINSTALL = {
@@ -145,7 +145,10 @@ export class IsoInstall {
     copyFileSync(vars, join(work.dir, 'vars.fd'))
     try {
       this.#say(`booting ${iso} (the installer)`)
-      const accel = await this.#boot(['-drive', `file=${iso},media=cdrom,readonly=on,if=none,id=cd0`, '-device', 'ide-cd,drive=cd0,bootindex=0'])
+      const cd = work.guest === 'aarch64'
+        ? ['-device', 'virtio-scsi-pci,id=scsi0', '-device', 'scsi-cd,drive=cd0,bootindex=0']
+        : ['-device', 'ide-cd,drive=cd0,bootindex=0']
+      const accel = await this.#boot(['-drive', `file=${iso},media=cdrom,readonly=on,if=none,id=cd0`, ...cd])
       const target = await this.#install()
       const boot = await this.#exec(FIX_BOOT(target), 900_000)
       this.#note(boot)
@@ -185,14 +188,16 @@ export class IsoInstall {
   async #start(extra: string[], accel: Accel): Promise<boolean> {
     const work = this.#work
     const [code] = this.#machine.firmware()
+    const devices = guestDevices(work.guest, accel)
+    const arm = work.guest === 'aarch64'
     const args = [
-      '-name', 'acdev-install', '-machine', 'q35', ...accelArgs(accel),
-      '-smp', '4', '-m', '8G',
+      '-name', 'acdev-install', '-machine', devices.machine, ...accelArgs(accel, work.guest),
+      '-smp', '4', '-m', arm ? '4G' : '8G',
       '-drive', `if=pflash,format=raw,readonly=on,file=${code}`,
       '-drive', `if=pflash,format=raw,file=${join(work.dir, 'vars.fd')}`,
       '-drive', `file=${join(work.dir, 'disk.qcow2')},format=qcow2,if=none,id=hd0`, '-device', 'virtio-blk-pci,drive=hd0,bootindex=1',
       ...extra,
-      '-vga', 'std', '-display', 'none', '-nic', 'user,model=virtio-net-pci',
+      ...(arm ? ['-device', devices.gpu] : ['-vga', 'std']), '-display', 'none', '-nic', 'user,model=virtio-net-pci',
       '-chardev', `socket,path=${work.qga},server=on,wait=off,id=qga0`,
       '-device', 'virtio-serial', '-device', 'virtserialport,chardev=qga0,name=org.qemu.guest_agent.0',
       '-qmp', `unix:${work.qmp},server=on,wait=off`,

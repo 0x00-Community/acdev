@@ -500,7 +500,7 @@ export class Help {
         args: '<subcommand> [args]',
         summary: 'Run a Dopame OS guest under QEMU (KVM, WHPX or HVF)',
         about: [
-          'fetch gets this acdev\'s Dopame OS x86_64 system: it downloads the CES Dopame OS ISO acdev is pinned to and installs '
+          'fetch downloads the pinned CES Dopame OS ISO for the guest architecture and installs '
             + 'it into an image in a VM of its own (minutes; once per ISO); with ACDEV_VM_DIST set it takes the newest system on that '
             + 'image server instead (its published image, or its ISO when that is newer). '
             + 'start boots it in the background under an overlay '

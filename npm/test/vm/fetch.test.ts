@@ -48,9 +48,11 @@ describe('acdev vm fetch: the pinned CES ISO', () => {
     expect(isoIsNewer(`${PINNED}.iso`, 'dopameos-20261205T020004Z-x86_64.qcow2')).toBe(false)
   })
 
-  test('--qcow2 without ACDEV_VM_DIST and an aarch64 guest say what to do instead', () => {
+  test('each guest architecture has a pinned installer; --qcow2 still needs ACDEV_VM_DIST', () => {
     expect(() => pinnedImage('x86_64', Machine.ISO, 'qcow2')).toThrow(/no published image; set ACDEV_VM_DIST .*leave out --qcow2/)
     expect(() => pinnedImage('aarch64', Machine.ISO, 'newest')).toThrow(/no aarch64 ISO .*start with --image FILE/)
+    expect(pinnedImage('aarch64', Machine.ISO_ARM64, 'iso')).toBe(Machine.ISO_ARM64)
+    expect(imageName(Machine.ISO_ARM64)).toBe('dopameos-23-1-aarch64.from-iso.qcow2')
   })
 
   test('without ACDEV_VM_DIST no image server is asked; an installed pinned image is used as it is', async () => {
@@ -75,6 +77,22 @@ describe('acdev vm fetch: the pinned CES ISO', () => {
 })
 
 describe('acdev vm fetch: an image server in ACDEV_VM_DIST', () => {
+  test('ARM fetch reads the ARM ISO pointer and still accepts a qcow2-only server', async () => {
+    const root = tmp()
+    const qcow2 = 'dopameos-20261114T054429Z-aarch64.qcow2'
+    const iso = 'dopameos-20261122T062717Z-aarch64.iso'
+    writeFileSync(join(root, 'latest-qcow2-aarch64'), `${qcow2}\n`)
+    writeFileSync(join(root, 'latest'), 'dopameos-20261123T000000Z-x86_64.iso\n')
+    const server = serve(root)
+    servers.push(server)
+    const dist = `http://127.0.0.1:${server.port}`
+    const machine = new Machine({ ACDEV_VM_DIR: tmp() }, { platform: 'darwin', arch: 'arm64' })
+    expect(await newestImage(machine, 'latest-qcow2-aarch64', dist, 'newest', () => undefined)).toBe(`${dist}/${qcow2}`)
+    writeFileSync(join(root, 'latest-aarch64'), `${iso}\n`)
+    expect(await newestImage(machine, 'latest-qcow2-aarch64', dist, 'iso', () => undefined)).toBe(`${dist}/${iso}`)
+    expect(await newestImage(machine, 'latest-qcow2-aarch64', dist, 'newest', () => undefined)).toBe(`${dist}/${iso}`)
+  })
+
   test('the pointers still pick the newer of the published image and the ISO', async () => {
     const root = tmp()
     const qcow2 = 'dopameos-20261114T054429Z-x86_64.qcow2'

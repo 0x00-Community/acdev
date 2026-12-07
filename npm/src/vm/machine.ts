@@ -62,6 +62,7 @@ export function defaultLink(platform: NodeJS.Platform): Link['kind'] {
 
 export class Machine {
   static readonly ISO = `${Pkgs.BASE}/ces/iso/47510311070-1/dopameos-47510311070-1-x86_64.iso`
+  static readonly ISO_ARM64 = `${Pkgs.BASE}/ces/iso/23-1/dopameos-23-1-aarch64.iso`
   static readonly MOUNT_TAG = 'acdev'
   static readonly SHARE = '/mnt/acdev'
   readonly dir: string
@@ -194,7 +195,8 @@ export class Machine {
   async fetch(say: (line: string) => void, from: FetchFrom = 'newest'): Promise<string> {
     const dist = this.env['ACDEV_VM_DIST']?.replace(/\/+$/, '')
     mkdirSync(this.images, { recursive: true })
-    const url = dist ? await newestImage(this, Machine.latestName(this.guest), dist, from, say) : pinnedImage(this.guest, Machine.ISO, from)
+    const iso = this.guest === 'aarch64' ? Machine.ISO_ARM64 : Machine.ISO
+    const url = dist ? await newestImage(this, Machine.latestName(this.guest), dist, from, say) : pinnedImage(this.guest, iso, from)
     const name = imageName(url)
     const file = join(this.images, name)
     const work = () => new Machine({ ...this.env, ACDEV_VM_DIR: join(this.images, `.install-${name}`) }, this.host)
@@ -704,6 +706,7 @@ export class Machine {
           : 'systemctl is-active -q acdevd || systemctl restart acdevd')
       } else if (!has(Machine.DEVD, true)) {
         say('installing acdevd in the guest')
+        await Machine.#check(agent, `mkdir -p ${posix.dirname(Machine.DEVD)}`)
         await agent.write(`${Machine.DEVD}.new`, data)
         await agent.write(Machine.UNIT, Buffer.from(devdUnit(Machine.DEVD)))
         await Machine.#check(agent, `chmod 755 ${Machine.DEVD}.new && mv ${Machine.DEVD}.new ${Machine.DEVD} && `

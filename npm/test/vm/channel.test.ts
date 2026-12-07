@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, spyOn, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
@@ -6,12 +6,48 @@ import { Channel, GuestAgent, monitor } from '../../src/vm/channel.ts'
 import { Devd, encode, Frames, Kind, SocketTransport } from '../../src/vm/devd.ts'
 import { DEVD_LOGS, LineFilter, logCommand } from '../../src/vm/logs.ts'
 import { BIN, executables, profileFor, snapshot, startCommand } from '../../src/vm/loop.ts'
+import { Machine } from '../../src/vm/machine.ts'
 import { cleanup, tmp } from '../helpers.ts'
 import { serve, reply, Scripted, frame, u32 } from './helpers.ts'
 
 afterAll(cleanup)
 
 describe('the guest agent and QMP over their sockets', () => {
+  test('daemon installation creates the missing NixOS directory before opening the upload', async () => {
+    const dir = tmp()
+    const binary = join(dir, 'acdevd')
+    writeFileSync(binary, 'guest daemon fixture')
+    const machine = new Machine({ ACDEV_VM_DIR: dir, ACDEV_DEVD: binary }, { platform: 'linux', arch: 'x64' })
+    mkdirSync(machine.sockets, { recursive: true })
+    const source = spyOn(machine, 'devdBinary').mockReturnValue(binary)
+    const daemon = spyOn(machine, 'devd').mockReturnValue(new Devd(new Scripted(() => [frame(Kind.OK, Buffer.from('0.5.0'))])))
+    const opened: string[] = []
+    let prepared = false
+    const qga = serve(machine.qga, (socket, request) => {
+      const args = request['arguments'] as { id?: number; arg?: string[]; path?: string }
+      switch (request['execute']) {
+        case 'guest-sync': return reply(socket, args.id)
+        case 'guest-exec':
+          prepared ||= args.arg?.at(-1) === 'mkdir -p /usr/local/bin'
+          return reply(socket, { pid: 1 })
+        case 'guest-exec-status': return reply(socket, { exited: true, exitcode: 0 })
+        case 'guest-file-open':
+          if (!prepared) return socket.write('{"error":{"class":"GenericError","desc":"No such file or directory"}}\n')
+          opened.push(args.path ?? '')
+          return reply(socket, 1)
+        default: return reply(socket, {})
+      }
+    })
+    try {
+      expect(await machine.installDevd(() => undefined)).toBe('0.5.0')
+      expect(opened).toEqual(['/usr/local/bin/acdevd.new', '/etc/systemd/system/acdevd.service'])
+    } finally {
+      source.mockRestore()
+      daemon.mockRestore()
+      qga.close()
+    }
+  })
+
   test('guest-sync skips what an earlier client left; exec gives the exit code and output; write sends chunks', async () => {
     const dir = tmp()
     const written: Buffer[] = []
