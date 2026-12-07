@@ -27,7 +27,7 @@
 | 改 `acdev doctor` 的检查项、修法文字或 `--fix` (运行时的 GPU 由一次 `acdev-win serve --headless` 的就绪行得来) | [agents/acde-doctor.md](agents/acde-doctor.md) |
 | 改 `acdev dev`: 契约级别检查、stderr 过滤、监听重建、热重载、信号、一个工程一个会话、会话文件、dev IPC 连接 | [agents/acde-dev.md](agents/acde-dev.md) |
 | 改 `webs` / `eval` / `shot` / `inspect` / `act` 等会话命令、批准命令、devtools、driver、截图、trace、MCP 工具或 `acdev test` | [agents/devtools-driver-mcp.md](agents/devtools-driver-mcp.md) |
-| 打包, 改 `npm/scripts/dist.ts`、`scripts/release/install.sh` / `install.ps1`、npm 平台包与发布 (`scripts/release/npm-*.ts`)、launcher 或安装目录布局 | [agents/release-distribution.md](agents/release-distribution.md) |
+| 打包, 改 `npm/scripts/dist.ts`、`scripts/release/install.sh` / `install.ps1`、npm 平台包、发布与旧包弃用 (`scripts/release/npm-*.ts`)、launcher 或安装目录布局 | [agents/release-distribution.md](agents/release-distribution.md) |
 | 改 `npm/skills/acdev/`、`acdev skills`、`scripts/release/install.md`, 或对外行为变了要同步文档 | [agents/skills.md](agents/skills.md) |
 | 改命令行和运行时之间的东西: 清单校验、运行时命令行与环境变量、后端启动、Windows 后端契约 | [agents/contract-with-libacde.md](agents/contract-with-libacde.md) |
 | 跑或加命令行的测试, 在 Windows 上跑 `bun test` | [agents/cli-tests.md](agents/cli-tests.md) |

@@ -36,6 +36,8 @@ npm install -g acde
 
 `npm install -g acde@X.Y.Z` installs a specific version; running it again upgrades acde and acdev-win together. acde is wherever npm puts global commands (`npm prefix -g`). In a project you can also add it as a dev dependency (`npm install -D acde`) and run it as `npx acde`.
 
+The packages `@dopame/acdev` and `@dopame/acde` are older releases of this command line and are deprecated. Both install a command named `acde` too, so npm refuses to install acde over them: remove them first with `npm uninstall -g @dopame/acdev @dopame/acde`.
+
 ## macOS / Linux
 
 ```sh

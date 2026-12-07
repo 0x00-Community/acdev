@@ -4,7 +4,7 @@
 
 发布由 GitHub Actions 的 `.github/workflows/release.yaml` 做 (#14, 见下「发布工作流」). 下面记的是打包脚本 (`npm/scripts/dist.ts`、
 `scripts/release/pack.sh`)、上传脚本 (`scripts/release/publish.sh`)、安装器 (`scripts/release/install.sh`、`scripts/release/install.ps1`)、
-发布检查 (`scripts/release/release-guard.ts`)、npm 包 (`scripts/release/npm-*.ts`, 见下「npm 包」) 和安装后的目录布局.
+发布检查 (`scripts/release/release-guard.ts`)、npm 包 (`scripts/release/npm-*.ts`, 见下「npm 包」; 含旧包的弃用) 和安装后的目录布局.
 
 ## npm 包 (#23, #17 第 2 节「Packaging」)
 
@@ -47,6 +47,28 @@ acde 找二进制 (`acde-binaries.md`) 和发版用的是同一份, 两边不会
   - 发完再读回核对 integrity (最多 10 次, 隔 3 s). 预发布版本 (`x.y.z-…`) 用 tag `next`, 其余 `latest`; `--access public`.
   - `--registry`、`--userconfig` 都要明给, 不回落到 `~/.npmrc` 或 npmjs. 占位程序永远不发到 `https://registry.npmjs.org` (`--dry-run` 除外).
   - `--dry-run` 只读注册表、按顺序列出要发的包, 什么也不发.
+
+### 旧包标成弃用 (`scripts/release/npm-deprecate.ts`, #30, #17 第 2 节「Old packages」)
+
+`@dopame` 下以前发过的十个包, 等新包发出去之后用 `npm deprecate` 标成弃用, 每条消息说换成什么 (`retired()`):
+
+| 旧包 | 范围 | 消息指向 |
+| --- | --- | --- |
+| `@dopame/acdev` (0.1.x, `bin` 也叫 `acde`) | 全部版本 (`@*`) | npm 包 `acde`; 先 `npm uninstall -g @dopame/acdev`, 不然两个 `acde` 命令打架 |
+| `@dopame/acdev-<平台>` ×4 (darwin-arm64、darwin-x64、linux-x64、win32-x64) | 全部版本 | `@dopame/acdev-win-<平台>` 和 `@dopame/acdev-vm-<平台>`, 装 `acde` 就带上本机的 acdev-win |
+| `@dopame/acde` (0.0.x, `bin` 叫 `acde`) | `<1.3.0` | 同 `@dopame/acdev`; 只标 1.3.0 以下, #17 把 `@dopame/acde` 留作抢不到 `acde` 时的备用名 |
+| `@dopame/acde-<平台>` ×4 | 全部版本 | `@dopame/acdev-win-<平台>` |
+
+`@dopame/acde-api` 不在里面: 它是 SDK 的新名字 (#17 第 3 节「SDK published on npm」). npm 的范围算上预发布版本 (`0.0.0-stage` 也标上), 脚本自己的 `isBelow` 同样算.
+
+- **`bun scripts/release/npm-deprecate.ts --userconfig NPMRC [--registry URL] [--npm PATH] [--otp CODE]`** (`--registry` 默认 `https://registry.npmjs.org`):
+  先读注册表, `acde` 和所有 `@dopame/acdev-win-<平台>`、`@dopame/acdev-vm-<平台>` 都有了才动手, 缺一个就一个都不标, 报出缺哪些 (先跑 `npm-publish.ts`).
+  然后逐个跑 `npm deprecate <包>@<范围> <消息> --registry … --userconfig …` (要 2FA 时 `--otp`), 再读回: 范围里每个版本的 `deprecated` 都是这条消息才算完
+  (最多 10 次, 隔 3 s). 都已经是这条消息的跳过, 所以失败后可以整个重跑. `--userconfig` 同 `npm-publish.ts`, 不回落到 `~/.npmrc`.
+- `--dry-run` 只读注册表, 列出每个包要标的版本和对应的 `npm deprecate` 命令 (新包还没发时先说缺哪些), 什么也不改; `--print` 不连网, 只打十条命令.
+- 测试 `test/release/npm-deprecate.test.ts`: 假注册表和假 npm, 查十个包和消息、范围 (`@dopame/acde` 的 1.3.0 不动)、读回、重跑不再调 npm、新包没发时拒绝、dry run.
+  对真注册表只跑过 `--dry-run` (2026-12-07: 十个包都在, 新包都还没发), 没有真的标过.
+
 
 ## 发布工作流 (`.github/workflows/release.yaml`)
 
