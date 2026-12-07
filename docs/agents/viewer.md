@@ -14,8 +14,14 @@ usbredir (C 库)、qapi 等我们用不到的东西, 而我们只要五六个方
 
 1. `acde vm start --viewer` 给 QEMU `-display dbus,p2p=yes` (不注册到任何总线, 只接受经 QMP 交来的连接). 本机 Ubuntu 的 QEMU 8.2.2
    带这个后端 (`qemu-system-x86_64 -display help` 里有 `dbus`, 模块 `ui-dbus.so`).
-2. QEMU 起来后 acde 在后台 (`setsid`) 起 `acdevtool view --qmp <run/qmp.sock> --title …`, 输出写 `logs/viewer.log`. 关掉窗口只结束
-   viewer, 客户机照跑; `acde vm view` 再开一个.
+2. QEMU 起来后 acde 在后台 (`setsid`) 起 `acdevtool view --qmp <run/qmp.sock> --title … --pid-file run/viewer.pid`, 输出写 `logs/viewer.log`,
+   等它写出 pid 文件 (10 s, `Machine.view`; 起不来就报 viewer.log 的最后几行). viewer 自己写 pid 文件, 退出时删掉 (文件里还是它自己的
+   pid 才删); acde 只按这个文件和进程在不在认它开没开 (`status` 的 `viewer:` 行), 已经开着时 `acde vm view` 拒绝再开第二个.
+   viewer 是虚拟机的平级 (#17 第 2 节): 关掉窗口或杀掉它只结束 viewer, 客户机照跑; `acde vm view` 再开一个.
+   虚拟机结束时 viewer 自己退出: 一个线程读点对点 D-Bus 连接的消息 (`display.rs` `watch`), 连接断了 (QEMU 退出) 就发 `Event::Gone`,
+   事件循环退出. 客户机在 QEMU 里重启 (KVM / HVF / TCG) 时 D-Bus 显示不断, viewer 留着. WHPX 下重启会换一个 QEMU, 但 viewer 只在
+   unix 上有, 碰不到这种情形, 所以不做重连. 实测 (macOS, QEMU 11.1.4, TCG, `-device virtio-vga -display dbus,p2p=yes`): `system_reset` 后
+   viewer 还在, 杀掉 QEMU 后 viewer 记一行「the D-Bus display closed: the VM ended」退出并删掉 pid 文件.
 3. viewer 连 QMP: 读问候、`qmp_capabilities`; 建一对 Unix 套接字, 一端经 `getfd` 交给 QEMU (描述符走 `SCM_RIGHTS`, QMP 文字里只有名字
    `acdevtool`), 再 `add_client` (`protocol` 是 `@dbus-display`). 之后关掉 QMP 连接 (QMP 套接字一次只接一个客户端, 不能占着).
 4. 在自己那一端上建点对点 D-Bus 连接 (客户端一方), 对 `/org/qemu/Display1/Console_0` 调 `Console.RegisterListener`, 交另一对套接字的
@@ -70,7 +76,7 @@ usbredir (C 库)、qapi 等我们用不到的东西, 而我们只要五六个方
 ## 测试
 
 `cargo test` (在 `crates/acdevtool`): 键号换算、`Scanout` / `Update` 落到像素、缩放. 命令行一侧 `test/vm/qemu.test.ts`: `--viewer` 的 QEMU 参数、
-`ACDEVTOOL`、`view` 和参数冲突的报错. 窗口本身要在有图形环境的机器上起一台客户机看 ( 的验收).
+`ACDEVTOOL`、`view` 和参数冲突的报错; `acde vm view` 用一个假的 acdevtool 测 pid 文件、等它打开、第二个被拒、起不来时的报错、`status` 的说法. 窗口本身要在有图形环境的机器上起一台客户机看 ( 的验收).
 
 ## 构建依赖的代价
 

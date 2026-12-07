@@ -38,22 +38,43 @@ struct Args {
     qmp: PathBuf,
     title: String,
     outputs: Option<u32>,
+    pid_file: Option<PathBuf>,
+}
+
+struct PidFile(PathBuf);
+
+impl PidFile {
+    fn write(file: PathBuf) -> Result<PidFile, String> {
+        std::fs::write(&file, format!("{}\n", std::process::id())).map_err(|e| format!("acdevtool view: {}: {e}", file.display()))?;
+        Ok(PidFile(file))
+    }
+}
+
+impl Drop for PidFile {
+    fn drop(&mut self) {
+        let ours = std::fs::read_to_string(&self.0).is_ok_and(|text| text.trim() == std::process::id().to_string());
+        if ours {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
 }
 
 fn parse(args: &[String]) -> Result<Args, String> {
     let mut qmp = None;
     let mut title = String::from("acdev");
     let mut outputs = None;
+    let mut pid_file = None;
     let mut given = args.iter().cloned();
     while let Some(flag) = given.next() {
         match (flag.as_str(), given.next()) {
             ("--qmp", Some(path)) => qmp = Some(PathBuf::from(path)),
             ("--title", Some(text)) => title = text,
+            ("--pid-file", Some(path)) => pid_file = Some(PathBuf::from(path)),
             ("--outputs", Some(count)) => outputs = Some(count.parse().map_err(|_| format!("acdevtool view: --outputs {count}: a count"))?),
             _ => return Err(crate::USAGE.into()),
         }
     }
-    Ok(Args { qmp: qmp.ok_or(crate::USAGE)?, title, outputs })
+    Ok(Args { qmp: qmp.ok_or(crate::USAGE)?, title, outputs, pid_file })
 }
 
 #[cfg(target_os = "linux")]
@@ -82,6 +103,7 @@ fn run(args: &[String]) -> Result<(), String> {
     let stream = qmp::open_display(&args.qmp).map_err(|e| format!("acdevtool view: {}: {e}", args.qmp.display()))?;
     let frame = Arc::new(Mutex::new(display::Frame::default()));
     let display = display::connect(stream, frame.clone(), event_loop.create_proxy()).map_err(|e| format!("acdevtool view: D-Bus display: {e}"))?;
+    let _pid = args.pid_file.map(PidFile::write).transpose()?;
     let mut viewer = window::Viewer::new(args.title, frame, display.inputs.clone());
     event_loop.run_app(&mut viewer).map_err(|e| format!("acdevtool view: {e}"))?;
     drop(display);

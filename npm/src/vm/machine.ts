@@ -15,7 +15,7 @@ import {
   spawnDetached, tlsArgs,
   SYSTEM_FIRMWARE, type Accel, type Guest, type Host, type Qemu,
 } from './host.ts'
-import { Keeper } from './keeper.ts'
+import { alive, Keeper, pidIn } from './keeper.ts'
 import { makeCredentials, userOnly } from './tls.ts'
 import { CHECKOUT, TOOL, crateBinary } from './binary.ts'
 import { Devd, PORT, RelayTransport, SocketTransport, type Transport } from './devd.ts'
@@ -681,16 +681,46 @@ export class Machine {
     throw new Error(`vm: switching on displays 1 to ${outputs - 1} failed: ${failed}`)
   }
 
-  view(): number {
+  get #viewerPidFile(): string {
+    return join(this.run, 'viewer.pid')
+  }
+
+  viewerPid(): number | null {
+    const pid = pidIn(this.#viewerPidFile)
+    return pid !== null && alive(pid) ? pid : null
+  }
+
+  static readonly VIEWER_OPEN_MS = 10_000
+
+  async view(): Promise<number> {
     this.running()
     const display = join(this.run, 'display')
     if (!existsSync(display) || readFileSync(display, 'utf8').trim() !== 'viewer') {
       throw new Error('vm: the guest was started without --viewer (its screen is in QEMU\'s own window or none)')
     }
+    const open = this.viewerPid()
+    if (open !== null) throw new Error(`vm: acdevtool view already shows this guest (pid ${open})`)
+    rmSync(this.#viewerPidFile, { force: true })
     const viewer = this.#viewer()
-    const log = openSync(join(this.logs, 'viewer.log'), 'a')
+    const logFile = join(this.logs, 'viewer.log')
+    const log = openSync(logFile, 'a')
     const title = `acde: ${basename(this.dir)}`
-    return spawnDetached([viewer, 'view', '--qmp', this.#qmpSocket(), '--title', title], log, this.env, true).pid
+    const child = spawnDetached([viewer, 'view', '--qmp', this.#qmpSocket(), '--title', title, '--pid-file', this.#viewerPidFile], log, this.env, true)
+    closeSync(log)
+    for (const until = Date.now() + Machine.VIEWER_OPEN_MS; Date.now() < until && !child.exited();) {
+      if (this.viewerPid() === child.pid) return child.pid
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+    if (this.viewerPid() === child.pid) return child.pid
+    const said = readFileSync(logFile, 'utf8').trim().split('\n').slice(-3).join('\n')
+    throw new Error(`vm: acdevtool view did not open${said ? `: ${said}` : ''} (${logFile})`)
+  }
+
+  viewerLine(): string | null {
+    const display = join(this.run, 'display')
+    if (!existsSync(display) || readFileSync(display, 'utf8').trim() !== 'viewer') return null
+    const pid = this.viewerPid()
+    return pid === null ? 'viewer: closed' : `viewer: open (pid ${pid}; log ${join(this.logs, 'viewer.log')})`
   }
 
   async ready(seconds: number, say?: (line: string) => void): Promise<boolean> {

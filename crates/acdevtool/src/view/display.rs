@@ -46,6 +46,7 @@ pub enum Event {
     Cursor { width: u16, height: u16, hot_x: u16, hot_y: u16, rgba: Vec<u8> },
     Pointer(bool),
     Off,
+    Gone,
 }
 
 pub enum Input {
@@ -138,8 +139,22 @@ pub struct Display {
     pub inputs: mpsc::Sender<Input>,
 }
 
+fn watch(bus: Connection, events: EventLoopProxy<Event>) {
+    thread::spawn(move || {
+        for message in zbus::blocking::MessageIterator::from(&bus) {
+            if let Err(e) = message {
+                log::debug!("D-Bus display: {e}");
+                break;
+            }
+        }
+        log::info!("the D-Bus display closed: the VM ended");
+        let _ = events.send_event(Event::Gone);
+    });
+}
+
 pub fn connect(stream: UnixStream, frame: Arc<Mutex<Frame>>, events: EventLoopProxy<Event>) -> zbus::Result<Display> {
     let bus = Builder::async_io_unix_stream(stream).p2p().build()?;
+    watch(bus.clone(), events.clone());
     let (ours, theirs) = UnixStream::pair().map_err(zbus::Error::from)?;
     ConsoleProxyBlocking::new(&bus)?.register_listener((&theirs).into())?;
     drop(theirs);

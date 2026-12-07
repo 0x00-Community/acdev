@@ -180,6 +180,9 @@ impl ApplicationHandler<Event> for Viewer {
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: Event) {
+        if matches!(event, Event::Gone) {
+            return event_loop.exit();
+        }
         let Some(shown) = self.shown.as_mut() else { return };
         match event {
             Event::Resized => {
@@ -200,6 +203,7 @@ impl ApplicationHandler<Event> for Viewer {
                 self.frame.lock().unwrap().pixels.fill(0);
                 shown.window.request_redraw();
             }
+            Event::Gone => {}
         }
     }
 }

@@ -135,6 +135,35 @@ describe('the QEMU command line', () => {
     expect(() => crateBinary(Machine.ROOT, TOOL, { ACDEVTOOL: '/no/such/tool' })).toThrow('ACDEVTOOL=/no/such/tool: no such file')
   })
 
+  test('acde vm view starts acdevtool view detached with --pid-file run/viewer.pid, waits for it, and status tells open from closed', async () => {
+    const dir = tmp()
+    const tool = join(tmp(), 'acdevtool')
+    writeFileSync(tool, '#!/bin/sh\nwhile [ "$1" != --pid-file ]; do shift; done\necho $$ > "$2"\nexec sleep 30\n', { mode: 0o755 })
+    const quits = join(tmp(), 'acdevtool-quits')
+    writeFileSync(quits, '#!/bin/sh\necho "acdevtool view: no D-Bus display" >&2\nexit 1\n', { mode: 0o755 })
+    const machine = new Machine({ ACDEV_VM_DIR: dir, ACDEVTOOL: tool }, LINUX_X64)
+    mkdirSync(machine.run, { recursive: true })
+    mkdirSync(machine.logs, { recursive: true })
+    writeFileSync(join(machine.run, 'qemu.pid'), `${process.pid}\n`)
+    writeFileSync(join(machine.run, 'display'), 'window\n')
+    await expect(machine.view()).rejects.toThrow('started without --viewer')
+    expect(machine.viewerLine()).toBeNull()
+    writeFileSync(join(machine.run, 'display'), 'viewer\n')
+    expect(machine.viewerLine()).toBe('viewer: closed')
+    const pid = await machine.view()
+    try {
+      expect(readFileSync(join(machine.run, 'viewer.pid'), 'utf8').trim()).toBe(String(pid))
+      expect(machine.viewerLine()).toBe(`viewer: open (pid ${pid}; log ${join(machine.logs, 'viewer.log')})`)
+      await expect(machine.view()).rejects.toThrow(`acdevtool view already shows this guest (pid ${pid})`)
+    } finally {
+      process.kill(pid, 'SIGKILL')
+    }
+    for (let i = 0; i < 100 && machine.viewerPid() !== null; i++) await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(machine.viewerLine()).toBe('viewer: closed')
+    const failing = new Machine({ ACDEV_VM_DIR: dir, ACDEVTOOL: quits }, LINUX_X64)
+    await expect(failing.view()).rejects.toThrow('acdevtool view did not open: acdevtool view: no D-Bus display')
+  })
+
   test('--outputs N gives the display device N heads; one is the default', () => {
     const machine = new Machine({ ACDEV_VM_DIR: tmp(), OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, LINUX_X64)
     const one = machine.args({}, 'kvm').join(' ')

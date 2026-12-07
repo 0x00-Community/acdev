@@ -120,7 +120,7 @@ async function afterStart(machine: Machine, options: StartOptions, wait: number,
     await machine.switchOnOutputs()
     say(`displays 1 to ${outputs - 1} are switched on (QEMU's D-Bus display, no window)`)
   }
-  if (options.display === 'viewer') say(`acdevtool view shows the guest (pid ${machine.view()}; log ${machine.logs}/viewer.log)`)
+  if (options.display === 'viewer') say(`acdevtool view shows the guest (pid ${await machine.view()}; log ${machine.logs}/viewer.log)`)
   if (wait === 0 || guest === null) return 0
   say(`waiting up to ${wait} s for the guest agent (${machine.qga}); a line every ${WAIT_EVERY} s`)
   if (await machine.ready(wait, say)) {
@@ -165,6 +165,8 @@ async function status(machine: Machine, rest: readonly string[]): Promise<number
   }
   console.log(`guest: running (pid ${pid}), ${(await machine.ready(0)) ? 'ready' : 'not ready yet'}`)
   console.log(machine.keeperLine())
+  const viewer = machine.viewerLine()
+  if (viewer !== null) console.log(viewer)
   console.log(machine.graphics())
   const devd = await machine.devd().version().catch((error: Error) => `not answering (${error.message})`)
   console.log(`acdevd (over ${machine.describeLink()}): ${devd}`)
@@ -355,7 +357,7 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
   },
   async view(machine, rest) {
     count('view', rest, 0, 0, 'no arguments')
-    say(`acdevtool view shows the guest (pid ${machine.view()}; log ${machine.logs}/viewer.log)`)
+    say(`acdevtool view shows the guest (pid ${await machine.view()}; log ${machine.logs}/viewer.log)`)
     return 0
   },
   async mount(machine, rest) {

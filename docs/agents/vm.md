@@ -105,7 +105,8 @@ acde vm stop                                   # 让客户机自己关机 (acdev
   [vm/host.md](vm/host.md) 硬件加速一条.
 - `stop` 不碰看守进程: 客户机关机 (`SHUTDOWN` 原因不是 `guest-reset`) 或 QEMU 被杀, 看守进程自己记一行「the VM ended」退出并删掉
   `keeper.pid`. `start` 时上一台的看守进程还活着就拒绝 (只在 QEMU 刚退的一瞬间可能), 然后清掉 `keeper.pid`、`restarting`、`keep.json`.
-  `status` 多一行 `keeper:` (开着时的 pid 和日志; WHPX 下没开时说重启会结束 QEMU).
+  `status` 多一行 `keeper:` (开着时的 pid 和日志; WHPX 下没开时说重启会结束 QEMU); `--viewer` 起的客户机再多一行 `viewer:`
+  (`run/viewer.pid`, 见 [viewer.md](viewer.md)). 虚拟机结束时 viewer 也自己退出.
 - QMP、guest agent、看守进程的 QMP 三个端点每次 `start` 选好记在 `run/endpoints.json` (`Machine.newEndpoints`、`endpoints()`), 之后的命令照它连 (`Channel.open`
   接受 `{kind: 'unix', path}` 或 `{kind: 'tls', port, dir}`): unix 上是套接字目录 (`Machine.sockets`) 里的 `qmp.sock`、`qga.sock`、`keeper.sock`;
   Windows 上 QMP 和 guest agent 是两个空闲的 `127.0.0.1` 端口, 带双向验证的 TLS (证书在 `run/tls/`, `tls.ts`), 看守进程的 QMP 仍是
