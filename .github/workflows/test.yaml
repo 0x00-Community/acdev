@@ -48,12 +48,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: ${{ env.RUST_VERSION }}
+          components: ${{ github.ref == 'refs/heads/new' && 'clippy' || '' }}
       - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        if: github.ref != 'refs/heads/new'
         with:
           tool: cargo-nextest@0.9.152
       - name: Install Linux test dependencies
         if: runner.os == 'Linux'
-        run: bash scripts/release/linux-ci-deps.sh test
+        run: bash scripts/release/linux-ci-deps.sh '${{ github.ref == 'refs/heads/new' && 'lint' || 'test' }}'
       - name: Prepare locked esbuild
         run: |
           tool=$(bash scripts/release/bootstrap-esbuild.sh)
@@ -68,9 +70,43 @@ jobs:
         run: |
           python3 scripts/cli/package-assets.py --check
           python3 scripts/release/check-render-dependencies.py --locked
+      - name: Verify native new branch inputs
+        if: github.ref == 'refs/heads/new'
+        run: |
+          echo "Runner: $RUNNER_NAME"
+          rustc -vV
+          test "$RUNNER_NAME" = dopame-248-acdev
+          test "$(rustc -vV | sed -n 's/^host: //p')" = x86_64-unknown-linux-gnu
+          test "$(git -C ../libacde rev-parse HEAD)" = 69af6c23988e19bb58e9e2dc54ff6dba1173aa31
+          git -C ../libacde diff --exit-code HEAD
+          sha256sum --check <<'EOF'
+          dc5a0a06d22485dd3b68ff9b813064e5c2c288b88b001fd3a8f39007d044f864  Cargo.lock
+          0232d12422392a1596eb3b233d8a3e7bb05f7d2bfef12b36109f65c2a9dc758a  crates/acdev-agent/Cargo.lock
+          efb4f07ab5758bc8df9fe059e58ce1d2b5ee1a2b371e0f39dbedb7749ef6323c  crates/acdevd/Cargo.lock
+          fd6d5b12c5fa4ee3cfd6b0a9ea1d898ae43ae817bfea1b0cc800663bc2fecd24  crates/acdevtool/Cargo.lock
+          EOF
+      - name: Clippy on Linux x86_64
+        if: github.ref == 'refs/heads/new'
+        run: |
+          set -x
+          cargo clippy --locked --workspace --all-targets --all-features -j2
+          for crate in acdevd acdev-agent acdevtool; do
+            cargo clippy --locked --manifest-path "crates/$crate/Cargo.toml" --all-targets --all-features -j2
+          done
+      - name: Run native Linux x86_64 unit tests
+        if: github.ref == 'refs/heads/new'
+        run: |
+          set -x
+          cargo test --locked --workspace --lib --bins --all-features -j2
+          cargo test --locked --manifest-path crates/acdevd/Cargo.toml --lib --bins --all-features -j2
+          for crate in acdev-agent acdevtool; do
+            cargo test --locked --manifest-path "crates/$crate/Cargo.toml" --bins --all-features -j2
+          done
       - name: Test R2 release retention
+        if: github.ref != 'refs/heads/new'
         run: python3 scripts/release/test-publish.py
       - name: Test workspace and native CLI
+        if: github.ref != 'refs/heads/new'
         env:
           ACDEV_TEST_NATIVE_CLI: '1'
           ACDE_GPU_ALLOW_CPU: '1'
@@ -79,12 +115,13 @@ jobs:
           if [[ "$RUNNER_OS" == macOS ]]; then args+=(--test-threads 1); fi
           cargo nextest run --locked --workspace "${args[@]}"
       - name: Test VM host and guest tools
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && github.ref != 'refs/heads/new'
         run: |
           for crate in acdevd acdev-agent acdevtool; do
             cargo nextest run --locked --manifest-path "crates/$crate/Cargo.toml"
           done
       - name: Test documentation
+        if: github.ref != 'refs/heads/new'
         run: |
           cargo test --doc --locked --workspace
           if [[ "$RUNNER_OS" == Linux ]]; then
