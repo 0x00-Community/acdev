@@ -230,11 +230,16 @@ describe('the QEMU command line', () => {
     const bin = join(dir, 'bin')
     mkdirSync(bin)
     const script = (name: string, body: string) => writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 })
-    script('qemu-system-x86_64', 'while [ $# -gt 0 ]; do [ "$1" = -pidfile ] && echo $$ > "$2"; shift; done; exec sleep 60')
+    script('qemu-system-x86_64', [
+      'case "$1" in -display|-audiodev|-device) exit 0 ;; esac',
+      'while [ $# -gt 0 ]; do [ "$1" = -pidfile ] && echo $$ > "$2"; shift; done',
+      'exec sleep 60',
+    ].join('\n'))
     script('qemu-img', 'exit 0')
     writeFileSync(join(dir, 'image.qcow2'), '')
     const vm = join(dir, 'vm')
-    const started = await collect([process.execPath, CLI, 'vm', 'start', '--viewer', '--wait', '0', '--image', join(dir, 'image.qcow2')], {
+    const started = await collect([process.execPath, CLI, 'vm', 'start', '--viewer', '--3d', 'off', '--audio', 'none', '--wait', '0',
+      '--image', join(dir, 'image.qcow2')], {
       cwd: dir,
       env: env({ ACDEV_VM_DIR: vm, ACDEV_VM_ARCH: 'x86_64', ACDEV_QEMU_DIR: bin, ACDEVTOOL: join(dir, 'no-tool'),
         OVMF_CODE: join(dir, 'image.qcow2'), OVMF_VARS: join(dir, 'image.qcow2') }),
