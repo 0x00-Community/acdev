@@ -16,9 +16,9 @@ export class Forward {
     this.closed = new Promise((done) => server.once('close', () => done()))
   }
 
-  static async open(guest: number, opener?: Opener): Promise<Forward> {
+  static async open(guest: number, opener?: Opener, failed?: (error: unknown) => void): Promise<Forward> {
     const open = opener ?? (await Forward.#devd())
-    const server = createServer((socket) => Forward.#join(socket, open(guest)))
+    const server = createServer((socket) => Forward.#join(socket, open(guest), failed))
     await new Promise<void>((listening, failed) => {
       server.once('error', failed)
       server.listen(0, '127.0.0.1', () => {
@@ -37,7 +37,7 @@ export class Forward {
     return (port) => devd.tcp(port)
   }
 
-  static #join(socket: Socket, opening: Promise<Duplex>): void {
+  static #join(socket: Socket, opening: Promise<Duplex>, failed: ((error: unknown) => void) | undefined): void {
     socket.pause()
     socket.on('error', () => socket.destroy())
     opening.then(
@@ -49,7 +49,10 @@ export class Forward {
         tunnel.pipe(socket)
         socket.resume()
       },
-      () => socket.destroy(),
+      (error: unknown) => {
+        failed?.(error)
+        socket.destroy()
+      },
     )
   }
 

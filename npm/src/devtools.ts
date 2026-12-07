@@ -195,10 +195,19 @@ export class Devtools {
 
   static async #guest(chosen: GuestPort, wanted: readonly string[], options: DevtoolsOptions, present: PresentOptions): Promise<number> {
     const { Forward } = await import('./vm/forward.ts')
-    const forward = await Forward.open(chosen.port)
+    let failure: unknown
+    const forward = await Forward.open(chosen.port, undefined, (error) => { failure = error })
     try {
       const endpoint = { port: forward.port }
-      const targets = Devtools.through(await Devtools.targets(endpoint), forward.port)
+      const listed = await Devtools.targets(endpoint).catch((error: unknown) => {
+        if (!(failure instanceof Error)) throw error
+        const target = chosen.app ?? chosen.web ?? 'the selected page'
+        const hint = chosen.app && /connection refused/i.test(failure.message)
+          ? '. The app may have a separate network namespace from acdevd. Use acdev inspect --session vm or acdev eval with the app page. To debug the desktop, run acdev devtools desktop --session vm'
+          : ''
+        throw new Error(`cannot reach DevTools for ${target} on guest port ${chosen.port}: ${failure.message}${hint}`, { cause: failure })
+      })
+      const targets = Devtools.through(listed, forward.port)
       await Devtools.present(Devtools.pick(targets, wanted, options.window ?? null), endpoint, present)
     } catch (error) {
       forward.close()

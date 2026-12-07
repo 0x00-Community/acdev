@@ -605,9 +605,20 @@ export class Machine {
     + '(the picture lives in a GL texture), so it gives no picture; take it inside the guest instead: acdev screen --session vm -o FILE.png '
     + '(the session on the screen, through acompositor), or start with --3d off (or --headless, which is without 3D unless --3d virgl or venus)'
 
-  async wake(): Promise<void> {
+  async wake(): Promise<boolean> {
     this.running()
-    await monitor(this.qmp, 'system_wakeup')
+    const state = async () => (await monitor(this.qmp, 'query-status') as { status?: unknown } | null)?.status
+    const before = await state()
+    if (before === 'running') return false
+    if (before !== 'suspended') throw new Error(`vm wake: QEMU reports ${typeof before === 'string' ? before : 'no run state'}`)
+    try {
+      await monitor(this.qmp, 'system_wakeup')
+      return true
+    } catch (error) {
+      if (error instanceof Error && error.message === 'GenericError: Unable to wake up: guest is not in suspended state'
+          && await state().catch(() => null) === 'running') return false
+      throw error
+    }
   }
 
   usb(): Usb {

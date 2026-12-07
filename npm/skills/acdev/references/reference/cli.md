@@ -232,6 +232,10 @@ If an ISO or qcow2 download is interrupted, rerun the same `acdev vm fetch` comm
 
 If `acdev vm start` reports a missing QEMU firmware key over a forwarded port or socket, boot a guest image with `CONFIG_FW_CFG_SYSFS=y` or with `CONFIG_FW_CFG_SYSFS=m` and the `qemu_fw_cfg` module installed.
 
+`acdev vm wake` succeeds immediately if the guest is already awake. A paused guest or a failed QMP command produces an error.
+
+In a guest, DevTools can connect to pages with a debug port reachable from the guest daemon. If an isolated app's port is unreachable, use `acdev inspect --session vm` or `acdev eval WEB CODE --session vm` for that app. To debug the desktop, use `acdev devtools desktop --session vm`.
+
 ## Testing
 
 ```text

@@ -72,6 +72,8 @@
   宿主的回 `{port}`, `Devtools.ports` 两种都认; `Devtools.portFor` 按 web 名或应用 id 挑 (只有一个时就用它). 挑中的端口经
   `Forward` (`src/vm/forward.ts`) 转到宿主: 本机 `127.0.0.1` 上开一个随机端口, 每条连接开一条 `T` 隧道 (`Devd.tcp(port)`) 接过去;
   `/json/list` 经它读, 目标的 `webSocketDebuggerUrl` 改成本机端口 (`Devtools.through`), 再照常打开. 打开后命令不退出, 一直转发到 Ctrl+C.
+  如果客户机的应用在 acdevd 之外的网络命名空间, 转发只到 acdevd 自己的 loopback, 因而可能连不上该应用. 初次连接失败时保留隧道报错,
+  并标明应用和端口. 桌面的调试端口可达时仍可正常使用.
 - **`acdev devtools [web]`** (`src/devtools.ts` `Devtools`): 和其他会话命令一样挑会话, 发开发通道请求
   `devtools` (`Acde.devtools()`, 回 `{port}`, 旧的 acdert 另带 `token`), 读 `http://127.0.0.1:<port>/json/list`, 按 id 挑目标 (给了 web: 参数本身、
   它解析出的 web 名或窗口号, web 按名字、应用 id、窗口号、窗口标题 (先原样, 再不分大小写) 找; id 都不中再按目标标题找 (不分大小写,

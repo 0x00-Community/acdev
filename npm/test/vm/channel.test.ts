@@ -16,6 +16,46 @@ import { CLI, serve, reply, Scripted, frame, u32 } from './helpers.ts'
 
 afterAll(cleanup)
 
+const NOT_SUSPENDED = { class: 'GenericError', desc: 'Unable to wake up: guest is not in suspended state' }
+
+async function guestTool(args: readonly string[], answer: (request: Message) => Message, tcpError?: string) {
+  const dir = tmp()
+  const machine = new Machine({ ACDEV_VM_DIR: dir })
+  mkdirSync(machine.run, { recursive: true })
+  writeFileSync(machine.key, 'fixture-key\n')
+  const frames: string[] = []
+  const requests: Message[] = []
+  const server = createServer((socket) => {
+    const decoder = new Frames()
+    const handshake = (chunk: Buffer) => {
+      for (const got of decoder.push(chunk)) {
+        frames.push(`${got.kind}:${got.body.toString()}`)
+        if (got.kind === Kind.TCP && tcpError) socket.end(encode(Kind.ERROR, Buffer.from(tcpError)))
+        if (got.kind !== Kind.SOCKET) continue
+        socket.off('data', handshake)
+        Lines.read(socket, (request) => {
+          if (request['type'] !== 'request') return
+          requests.push(request)
+          Lines.write(socket, { type: 'response', id: request['id'], ...answer(request) })
+        })
+        socket.write(encode(Kind.OK))
+      }
+    }
+    socket.on('data', handshake)
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  writeFileSync(machine.linkFile, JSON.stringify({ kind: 'tcp', port: (server.address() as AddressInfo).port }))
+  try {
+    const result = await collect([process.execPath, CLI, ...args, '--session', 'vm'], {
+      env: env({ ACDEV_VM_DIR: dir, ACDEV_BROWSER: 'none' }),
+    })
+    return { ...result, frames, requests }
+  } finally {
+    server.close()
+  }
+}
+
 describe('the guest agent and QMP over their sockets', () => {
   test.each([false, true])('daemon installation prepares the writable upload directory (NixOS: %p)', async (nix) => {
     const dir = tmp()
@@ -182,6 +222,42 @@ describe('the guest agent and QMP over their sockets', () => {
         .toEqual({ got: 'screendump', args: { filename: '/x.png' } })
     } finally {
       server.close()
+    }
+  })
+
+  test.each([
+    ['already awake', { return: { running: true, status: 'running' } }, [], 0, 'already awake'],
+    ['suspended', { return: { running: false, status: 'suspended' } }, [{ return: {} }], 0, 'sent the wake-up'],
+    ['paused', { return: { running: false, status: 'paused' } }, [], 1, 'QEMU reports paused'],
+    ['query failure', { error: { class: 'GenericError', desc: 'status failed' } }, [], 1, 'status failed'],
+    ['wake failure', { return: { running: false, status: 'suspended' } },
+      [{ error: { class: 'GenericError', desc: 'wakeup is not supported' } }], 1, 'wakeup is not supported'],
+    ['guest wakes on its own', [{ return: { running: false, status: 'suspended' } }, { return: { running: true, status: 'running' } }],
+      [{ error: NOT_SUSPENDED }], 0, 'already awake'],
+  ] as const)('acdev vm wake handles %s', async (_label, status, wake, code, detail) => {
+    const dir = tmp()
+    const machine = new Machine({ ACDEV_VM_DIR: dir })
+    mkdirSync(machine.run, { recursive: true })
+    mkdirSync(machine.sockets, { recursive: true })
+    writeFileSync(join(machine.run, 'qemu.pid'), `${process.pid}\n`)
+    const commands: string[] = []
+    let queried = 0
+    const qmp = serve(machine.qmp, (socket, request) => {
+      if (request['execute'] === 'qmp_capabilities') return reply(socket, {})
+      const command = String(request['execute'])
+      commands.push(command)
+      const outcome = command === 'query-status' ? (Array.isArray(status) ? status[queried++] : status) : wake[0] ?? { error: NOT_SUSPENDED }
+      socket.write(`${JSON.stringify(outcome)}\n`)
+    }, '{"QMP":{"version":{}}}\n')
+    try {
+      const result = await collect([process.execPath, CLI, 'vm', 'wake'], { env: env({ ACDEV_VM_DIR: dir }) })
+      expect(result.code, result.out).toBe(code)
+      expect(result.out).toContain(detail)
+      const expected = wake.length ? ['query-status', 'system_wakeup'] : ['query-status']
+      if (Array.isArray(status)) expected.push('query-status')
+      expect(commands).toEqual(expected)
+    } finally {
+      qmp.close()
     }
   })
 
@@ -375,41 +451,39 @@ describe('the acdevd protocol, host side', () => {
     ['null result', { ok: true, result: null }, 1, 'acdev runtime answered with null'],
     ['unconfirmed result', { ok: true }, 1, 'acdev runtime answered with null'],
   ] as const)('acdev open --session vm handles %s and only submits once', async (_case, response, code, detail) => {
-    const dir = tmp()
-    const machine = new Machine({ ACDEV_VM_DIR: dir })
-    mkdirSync(machine.run, { recursive: true })
-    writeFileSync(machine.key, 'fixture-key\n')
-    const frames: string[] = []
-    const requests: Message[] = []
-    const server = createServer((socket) => {
-      const decoder = new Frames()
-      const handshake = (chunk: Buffer) => {
-        for (const got of decoder.push(chunk)) {
-          frames.push(`${got.kind}:${got.body.toString()}`)
-          if (got.kind !== Kind.SOCKET) continue
-          socket.off('data', handshake)
-          Lines.read(socket, (request) => {
-            if (request['type'] !== 'request') return
-            requests.push(request)
-            Lines.write(socket, { type: 'response', id: request['id'], ...response })
-          })
-          socket.write(encode(Kind.OK))
-        }
-      }
-      socket.on('data', handshake)
-    })
-    server.listen(0, '127.0.0.1')
-    await once(server, 'listening')
-    writeFileSync(machine.linkFile, JSON.stringify({ kind: 'tcp', port: (server.address() as AddressInfo).port }))
-    try {
-      const opened = await collect([process.execPath, CLI, 'open', 'pomodoro', '--session', 'vm'], { env: env({ ACDEV_VM_DIR: dir }) })
-      expect(opened.code, opened.out).toBe(code)
-      expect(opened.out).toContain(detail)
-      expect(frames).toEqual([`${Kind.AUTH}:fixture-key`, `${Kind.SOCKET}:`])
-      expect(requests).toEqual([{ type: 'request', id: 1, op: 'open', name: 'pomodoro' }])
-    } finally {
-      server.close()
-    }
+    const opened = await guestTool(['open', 'pomodoro'], () => response)
+    expect(opened.code, opened.out).toBe(code)
+    expect(opened.out).toContain(detail)
+    expect(opened.frames).toEqual([`${Kind.AUTH}:fixture-key`, `${Kind.SOCKET}:`])
+    expect(opened.requests).toEqual([{ type: 'request', id: 1, op: 'open', name: 'pomodoro' }])
+  })
+
+  test('acdev query --session vm can follow the focused app across guest processes', async () => {
+    const window = 'w4278190081'
+    const wrongPage = `the page of ${window} runs in another process: look at ${window} or act on its refs by themselves`
+    const query = await guestTool(['query', '#rest'], (request) =>
+      request['window'] === window
+        ? { ok: true, result: { window, count: 1, nodes: [{ ref: `${window}.3`, tag: 'button' }] } }
+        : { ok: false, error: wrongPage })
+    expect(query.code, query.out).toBe(0)
+    expect(query.stdout).toContain(`${window}.3`)
+    expect(query.requests.map((r) => [r['op'], r['window']])).toEqual([['query', undefined], ['query', window]])
+
+    const explicit = await guestTool(['query', '#rest', '--window', 'w9'], () => ({ ok: false, error: wrongPage }))
+    expect(explicit.code).toBe(1)
+    expect(explicit.stderr).toContain(wrongPage)
+    expect(explicit.requests.map((r) => r['window'])).toEqual(['w9'])
+  })
+
+  test('acdev devtools --session vm reports when the app CDP socket is unreachable from acdevd', async () => {
+    const devtools = await guestTool(['devtools', 'pomodoro'], (request) => {
+      if (request['op'] === 'devtools') return { ok: true, result: { ports: [{ port: 45243, web: 'pomodoro', app: 'pomodoro' }] } }
+      return { ok: true, result: { webs: [{ name: 'pomodoro', app: 'pomodoro', window: 42 }] } }
+    }, '127.0.0.1:45243: Connection refused (os error 111)')
+    expect(devtools.code).toBe(1)
+    expect(devtools.stderr).toContain('cannot reach DevTools for pomodoro on guest port 45243')
+    expect(devtools.stderr).toContain('Connection refused (os error 111)')
+    expect(devtools.stderr).toContain('network namespace')
   })
 
   test('a socket transport speaks the frames over a Unix socket', async () => {
