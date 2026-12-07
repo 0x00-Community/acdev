@@ -55,6 +55,8 @@ export interface StopWays {
 export type Link = { readonly kind: 'vsock' } | { readonly kind: 'unix'; readonly path: string } | { readonly kind: 'tcp'; readonly port: number }
 
 const LINKS = ['vsock', 'unix', 'tcp'] as const
+const FW_CFG_KEY = '/sys/firmware/qemu_fw_cfg/by_name/opt/acdev/key/raw'
+const NIX_PATH = 'export PATH=/run/current-system/sw/bin:/run/wrappers/bin:$PATH; '
 
 export function defaultLink(platform: NodeJS.Platform): Link['kind'] {
   return platform === 'linux' ? 'vsock' : 'tcp'
@@ -706,16 +708,19 @@ export class Machine {
     const sum = createHash('sha256').update(data).digest('hex')
     const agent = await GuestAgent.open(this.qga)
     try {
+      const link = this.link()
+      const forwarded = link.kind !== 'vsock'
+      const loadedFirmware = forwarded && await this.#requireFirmwareKey(agent, link)
+      const start = loadedFirmware ? 'systemctl restart acdevd' : 'systemctl is-active -q acdevd || systemctl restart acdevd'
       const nix = (await agent.exec('test -r /etc/os-release && . /etc/os-release && '
         + 'case " ${ID:-} ${ID_LIKE:-} " in *" nixos "*) exit 0 ;; *) exit 1 ;; esac', 30_000)).code === 0
       const paths = nix ? [Machine.NIX_DEVD, Machine.NIX_PACKAGED, Machine.PACKAGED] : [Machine.DEVD, Machine.PACKAGED]
       const there = (await agent.exec(`sha256sum ${paths.join(' ')} 2>/dev/null`, 30_000)).stdout.toString().split('\n')
       const has = (path: string, same: boolean) => there.some((line) => line.endsWith(` ${path}`) && line.startsWith(sum) === same)
       if (nix) {
-        const path = 'export PATH=/run/current-system/sw/bin:/run/wrappers/bin:$PATH; '
         const stop = (unit: string) => `if systemctl is-active -q ${unit}; then systemctl stop ${unit}; fi`
         if (has(Machine.NIX_PACKAGED, true) || has(Machine.PACKAGED, true)) {
-          await Machine.#check(agent, `${path}${stop(Machine.NIX_UNIT)} && (systemctl is-active -q acdevd || systemctl restart acdevd)`)
+          await Machine.#check(agent, `${NIX_PATH}${stop(Machine.NIX_UNIT)} && (${start})`)
         } else {
           if (!has(Machine.NIX_DEVD, true)) {
             say('installing acdevd in the guest')
@@ -723,20 +728,21 @@ export class Machine {
             await agent.write(`${Machine.NIX_DEVD}.new`, data)
             await Machine.#check(agent, `chmod 755 ${Machine.NIX_DEVD}.new && mv ${Machine.NIX_DEVD}.new ${Machine.NIX_DEVD}`)
           }
-          await Machine.#check(agent, `${path}(modprobe qemu_fw_cfg || true) && ${stop('acdevd')} && ${stop(Machine.NIX_UNIT)} && `
+          const load = forwarded ? '' : '(modprobe qemu_fw_cfg || true) && '
+          await Machine.#check(agent, `${NIX_PATH}${load}${stop('acdevd')} && ${stop(Machine.NIX_UNIT)} && `
             + `systemd-run --quiet --unit=${Machine.NIX_UNIT} --property=Restart=always `
             + `--setenv=PATH=/run/current-system/sw/bin:/run/wrappers/bin:/usr/bin:/bin ${Machine.NIX_DEVD} serve`)
         }
-        if (this.link().kind !== 'vsock') {
-          const forwarded = `-s 10.0.2.2/32 -d 10.0.2.15/32 -p tcp --dport ${PORT} -j ACCEPT`
-          await Machine.#check(agent, `${path}if systemctl is-active -q firewall && iptables -S nixos-fw >/dev/null 2>&1 `
+        if (forwarded) {
+          const rule = `-s 10.0.2.2/32 -d 10.0.2.15/32 -p tcp --dport ${PORT} -j ACCEPT`
+          await Machine.#check(agent, `${NIX_PATH}if systemctl is-active -q firewall && iptables -S nixos-fw >/dev/null 2>&1 `
             + `&& ip -o -4 addr show | grep -q ' 10\.0\.2\.15/'; then `
-            + `iptables -C nixos-fw ${forwarded} 2>/dev/null || iptables -I nixos-fw 1 ${forwarded}; fi`)
+            + `iptables -C nixos-fw ${rule} 2>/dev/null || iptables -I nixos-fw 1 ${rule}; fi`)
         }
       } else if (has(Machine.PACKAGED, true)) {
         const loose = there.some((line) => line.endsWith(` ${Machine.DEVD}`))
         await Machine.#check(agent, loose ? `rm -f ${Machine.DEVD} ${Machine.UNIT} && systemctl daemon-reload && systemctl restart acdevd`
-          : 'systemctl is-active -q acdevd || systemctl restart acdevd')
+          : start)
       } else if (!has(Machine.DEVD, true)) {
         say('installing acdevd in the guest')
         await Machine.#check(agent, `mkdir -p ${posix.dirname(Machine.DEVD)}`)
@@ -745,12 +751,27 @@ export class Machine {
         await Machine.#check(agent, `chmod 755 ${Machine.DEVD}.new && mv ${Machine.DEVD}.new ${Machine.DEVD} && `
           + 'systemctl daemon-reload && systemctl enable acdevd >/dev/null 2>&1 && systemctl restart acdevd')
       } else {
-        await Machine.#check(agent, 'systemctl is-active -q acdevd || systemctl restart acdevd')
+        await Machine.#check(agent, start)
       }
     } finally {
       agent.close()
     }
     return Machine.#sameVersion(await this.#devdVersion(seconds))
+  }
+
+  async #requireFirmwareKey(agent: GuestAgent, link: Link): Promise<boolean> {
+    const probe = `test -r ${FW_CFG_KEY}`
+    let result = await agent.exec(probe, 30_000)
+    if (result.code === 0) return false
+    if (result.code === 1) {
+      result = await agent.exec(`${NIX_PATH}modprobe qemu_fw_cfg >/dev/null 2>&1; ${probe}`, 30_000)
+      if (result.code === 0) return true
+      if (result.code === 1) {
+        throw new Error(`vm: acdevd over ${this.describeLink(link)} requires a readable QEMU firmware key at ${FW_CFG_KEY}. `
+          + 'Boot a guest image with CONFIG_FW_CFG_SYSFS built in (y), or with the qemu_fw_cfg module installed (m).')
+      }
+    }
+    throw new Error(`vm: could not check the guest firmware key: exit ${result.code}: ${result.stderr.toString().trim()}`)
   }
 
   async #devdVersion(seconds: number): Promise<string> {

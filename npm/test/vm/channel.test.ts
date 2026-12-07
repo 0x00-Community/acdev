@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, spyOn, test } from 'bun:test'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
@@ -51,6 +52,81 @@ describe('the guest agent and QMP over their sockets', () => {
         expect(commands.some((line) => line.includes('systemd-run --quiet --unit=acdev-ces-daemon.service'))).toBe(true)
         expect(commands.at(-1)).toContain('-s 10.0.2.2/32 -d 10.0.2.15/32 -p tcp --dport 5252 -j ACCEPT')
       }
+    } finally {
+      source.mockRestore()
+      daemon.mockRestore()
+      qga.close()
+    }
+  })
+
+  test.each([
+    ['builtin', 'tcp'],
+    ['module', 'unix'],
+    ['missing', 'tcp'],
+    ['missing', 'unix'],
+    ['probe error', 'tcp'],
+    ['daemon error', 'tcp'],
+    ['missing', 'vsock'],
+  ])('daemon startup handles %s firmware over %s', async (mode, kind) => {
+    const dir = tmp()
+    const binary = join(dir, 'acdevd')
+    const bytes = 'guest daemon fixture'
+    writeFileSync(binary, bytes)
+    const machine = new Machine({ ACDEV_VM_DIR: dir }, { platform: 'linux', arch: 'arm64' })
+    mkdirSync(machine.sockets, { recursive: true })
+    writeFileSync(machine.linkFile, JSON.stringify({ kind, port: 5252, path: join(dir, 'devd.sock') }))
+    const source = spyOn(machine, 'devdBinary').mockReturnValue(binary)
+    const daemon = spyOn(machine, 'devd').mockReturnValue(new Devd(new Scripted(() => [frame(Kind.OK, Buffer.from('0.5.0'))])))
+    const key = '/sys/firmware/qemu_fw_cfg/by_name/opt/acdev/key/raw'
+    const sum = createHash('sha256').update(bytes).digest('hex')
+    const commands: string[] = []
+    let command = ''
+    const qga = serve(machine.qga, (socket, request) => {
+      const args = request['arguments'] as { id?: number; arg?: string[] }
+      switch (request['execute']) {
+        case 'guest-sync': return reply(socket, args.id)
+        case 'guest-exec':
+          command = args.arg?.at(-1) ?? ''
+          commands.push(command)
+          return reply(socket, { pid: 1 })
+        case 'guest-exec-status': {
+          const result = (exitcode: number, stdout = '', stderr = '') => reply(socket, {
+            exited: true, exitcode, 'out-data': Buffer.from(stdout).toString('base64'), 'err-data': Buffer.from(stderr).toString('base64'),
+          })
+          if (command.includes('/etc/os-release')) return result(1)
+          if (command.startsWith('sha256sum ')) return result(1, `${sum}  /usr/bin/acdevd\n`)
+          if (command.startsWith('systemctl') && mode === 'daemon error') return result(3, '', 'acdevd unit failed')
+          if (command.includes(key)) {
+            if (mode === 'probe error') return result(126, '', 'could not run the guest shell')
+            if (mode === 'missing' || (mode === 'module' && !command.includes('modprobe'))) return result(1)
+          }
+          return result(0)
+        }
+        default: return socket.write('{"error":{"class":"Unexpected","desc":"unexpected request"}}\n')
+      }
+    })
+    try {
+      const result = machine.installDevd(() => undefined)
+      if (kind !== 'vsock' && mode === 'missing') {
+        await expect(result).rejects.toThrow('CONFIG_FW_CFG_SYSFS')
+        expect(commands.some((line) => line.includes('systemctl'))).toBe(false)
+        expect(daemon).not.toHaveBeenCalled()
+      } else if (mode === 'probe error') {
+        await expect(result).rejects.toThrow('could not run the guest shell')
+        expect(daemon).not.toHaveBeenCalled()
+      } else if (mode === 'daemon error') {
+        await expect(result).rejects.toThrow('acdevd unit failed')
+        expect(daemon).not.toHaveBeenCalled()
+      } else {
+        expect(await result).toBe('0.5.0')
+        expect(daemon).toHaveBeenCalledTimes(1)
+      }
+      const probes = commands.filter((line) => line.includes(key))
+      expect(probes).toHaveLength(kind === 'vsock' ? 0 : mode === 'module' || mode === 'missing' ? 2 : 1)
+      for (const probe of probes) expect(probe).toContain(`test -r ${key}`)
+      const load = commands.filter((line) => line.includes('modprobe qemu_fw_cfg'))
+      expect(load).toHaveLength(kind !== 'vsock' && (mode === 'module' || mode === 'missing') ? 1 : 0)
+      if (mode === 'module') expect(commands.at(-1)).toBe('systemctl restart acdevd')
     } finally {
       source.mockRestore()
       daemon.mockRestore()

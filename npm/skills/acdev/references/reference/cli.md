@@ -230,6 +230,8 @@ A Dopame OS guest under QEMU: KVM on Linux, WHPX on Windows (enable the Windows 
 
 If an ISO or qcow2 download is interrupted, rerun the same `acdev vm fetch` command. It resumes when the image server supports HTTP ranges and verifies the SHA-256 of the entire file before using it.
 
+If `acdev vm start` reports a missing QEMU firmware key over a forwarded port or socket, boot a guest image with `CONFIG_FW_CFG_SYSFS=y` or with `CONFIG_FW_CFG_SYSFS=m` and the `qemu_fw_cfg` module installed.
+
 ## Testing
 
 ```text

@@ -190,7 +190,9 @@ Intel Mac 跑 x86_64 客户机 (和 Linux、Windows 同一份镜像); Apple 芯�
 - 串口是 PL011, 客户机里叫 `ttyAMA0`: `acdev vm console` 写 `console=ttyAMA0,115200`.
 - 其余设备 (virtio 盘、网卡、键盘、平板、virtio-serial 的 guest agent、两个 PCIe 根端口、`-fw_cfg` 的密钥、Linux 宿主上的
   `vhost-vsock-pci`) 写法不变: virt 也有 `pcie.0`; fw_cfg 在 virt 上走 MMIO, 客户机的 `qemu_fw_cfg` 驱动从设备树或 ACPI 找到它,
-  `/sys/firmware/qemu_fw_cfg/by_name/…` 路径一样〔推论, 未在 aarch64 客户机上看过〕.
+  `/sys/firmware/qemu_fw_cfg/by_name/…` 路径一样. 用转发端口或套接字连 acdevd 时, 宿主先通过 QGA 检查密钥节点能否读取.
+  只有节点不可读才尝试加载 `qemu_fw_cfg` 并复查, 加载后重启已安装的 acdevd. 节点仍不可读就报错, 客户机内核需要
+  `CONFIG_FW_CFG_SYSFS=y`, 或 `CONFIG_FW_CFG_SYSFS=m` 并随镜像安装该模块.
 - CPU 特性检查只对 x86_64 做.
 - acdevd 要 aarch64 的: 宿主架构和客户机不同 (或不是 Linux) 时必须设 `ACDEV_DEVD` (`--target aarch64-unknown-linux-musl`, 或在 aarch64
   Linux 上编).
