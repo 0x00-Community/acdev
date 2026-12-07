@@ -13,7 +13,6 @@
 | `ACDEV_VM_MEMORY` | How much memory `acde vm start` gives the guest, in QEMU's form (`8G`, `4096M`); default `8G` |
 | `ACDEV_VM_DIST` | Where `acde vm fetch` downloads the guest disk images from; default `https://dl.0x00.community/agentcomputer/dopameos` |
 | `ACDEV_VM_PASSWORD` | The password `acde vm provision` and `acde test --vm` set for the guest's test user; default `dopame-dev` |
-| `ACDEV_DEVD` | The acdevd binary (the device daemon) `acde vm start` puts in the guest; when the file is not there, acde stops with an error. Default: built from the acdev checkout's `crates/acdevd` (Linux hosts only); an acde installed from npm has none, so set this |
 | `CI` | When set, `toHaveScreenshot` does not write new baselines; a missing baseline fails right away |
 | `NO_COLOR` | Set and not empty: no color in acde's output |
 | `FORCE_COLOR` | Set and not `0` or `false`: color even when the output is not a terminal |
@@ -42,6 +41,7 @@ acde reads none of these any more; each is an argument now. When one is still se
 | `ACDEV_INSTALL` | Nothing: an installed acde finds its install directory from where it runs |
 | `ACDEV_ELECTRON_LOAD_ADDONS=1` | `--load-addons` on the commands that build |
 | `ACDE_GPU_ALLOW_CPU=1` | Nothing: acdev-win draws on a software adapter (lavapipe, WARP) by itself when the machine has no GPU |
+| `ACDEV_DEVD`, `ACDEV_AGENT` | `acde vm start --guest PATH`, `acde vm provision --guest PATH`: one acdev-vm guest build is both, of the host acdev-vm's version |
 
 ## App backends
 

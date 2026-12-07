@@ -7,7 +7,6 @@ import {
 import { createServer } from 'node:net'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, posix, resolve } from 'node:path'
-import { libexecBeside } from 'acde/launcher'
 import { Pkgs } from '../pkgs.ts'
 import { GuestAgent, monitor, type ExecResult } from './channel.ts'
 import { stopDiagnostics } from './logs.ts'
@@ -15,9 +14,10 @@ import {
   accelArgs, bundledFirmware, clearSockets, findQemu, guestArch, guestDevices, HOST, Keeper, missingFeatures, preferredAccel, spawnDetached,
   SYSTEM_FIRMWARE, type Accel, type Guest, type Host, type Kept, type Qemu,
 } from './host.ts'
-import { CHECKOUT, TOOL, crateBinary, crateDir, crateVersion } from './binary.ts'
+import { CHECKOUT, TOOL, crateBinary } from './binary.ts'
 import { Devd, PORT, RelayTransport, SocketTransport, type Transport } from './devd.ts'
-import { AGENT, devdUnit } from './guesttools/index.ts'
+import { GUEST_BINARY, devdUnit } from './guesttools/index.ts'
+import { Binaries, Finder, type Checked, type GuestChecked } from '../binaries/index.ts'
 import { audioDriver, gpuArgs, hardwareArgs, type Audio, type AudioDriver, type Resolution, type Vga } from './hardware.ts'
 import { Usb } from './usb.ts'
 import { getImage, newestImage, type FetchFrom } from './image/fetch.ts'
@@ -69,8 +69,9 @@ export class Machine {
   readonly host: Host
   readonly guest: Guest
   static readonly ROOT = CHECKOUT
-  static readonly DEVD = '/usr/local/bin/acdevd'
-  static readonly PACKAGED = '/usr/bin/acdevd'
+  static readonly DEVD = '/usr/local/bin/acdev-vm'
+  static readonly PACKAGED = GUEST_BINARY
+  static readonly LEGACY_DEVD = '/usr/local/bin/acdevd'
   static readonly HOTPLUG = ['rp1', 'rp2'] as const
   static readonly GPU = 'gpu0'
   static readonly MAX_OUTPUTS = 16
@@ -132,6 +133,35 @@ export class Machine {
 
   get key(): string {
     return join(this.run, 'key')
+  }
+
+  get #hostFile(): string {
+    return join(this.run, 'acdev-vm')
+  }
+
+  #hostVm: Checked | null = null
+
+  useHost(host: Checked, record: boolean): void {
+    this.#hostVm = host
+    if (!record) return
+    mkdirSync(this.run, { recursive: true })
+    writeFileSync(this.#hostFile, `${host.path}\n`)
+  }
+
+  hostVm(): Checked {
+    if (this.#hostVm === null) throw new Error('vm: acde checked no host acdev-vm for this command')
+    return this.#hostVm
+  }
+
+  acdevVm(): string {
+    if (this.#hostVm !== null) return this.#hostVm.path
+    if (existsSync(this.#hostFile)) {
+      const recorded = readFileSync(this.#hostFile, 'utf8').trim()
+      if (recorded && existsSync(recorded)) return recorded
+    }
+    const found = Finder.find('acdev-vm', undefined, Binaries.options())
+    if (found.path !== null) return found.path
+    throw new Error(`vm: no acdev-vm for the vsock link (${this.dir} records none that still exists): ${found.reason}: ${found.fix}`)
   }
 
   get linkFile(): string {
@@ -237,7 +267,7 @@ export class Machine {
   #transport(link: Link): Transport {
     if (link.kind === 'unix') return new SocketTransport({ path: link.path })
     if (link.kind === 'tcp') return new SocketTransport({ host: '127.0.0.1', port: link.port })
-    return new RelayTransport(Devd.binary(Machine.ROOT, this.env, this.guest), this.cid())
+    return new RelayTransport(this.acdevVm(), this.cid())
   }
 
   static kvm(): boolean {
@@ -646,39 +676,6 @@ export class Machine {
     return { target, files: await this.devd().pull(remote, target) }
   }
 
-  #native(): boolean {
-    return this.host.platform === 'linux' && guestArch(this.host) === this.guest
-  }
-
-  agentBinary(): string | null {
-    const wanted = { ...AGENT, installed: `${AGENT.name}-${this.guest}` }
-    if (this.#native()) {
-      const libacde = join(Machine.ROOT, '..', 'vendor', 'libacde-next')
-      if (!this.env[AGENT.variable] && existsSync(crateDir(Machine.ROOT, 'acdev-agent')) && !existsSync(join(libacde, 'wire'))) {
-        throw new Error(`vm: acdev-agent builds against ${libacde}, which has no wire/: git submodule update --init, or set ${AGENT.variable}`)
-      }
-      return crateBinary(Machine.ROOT, wanted, this.env)
-    }
-    const given = this.env[AGENT.variable] || libexecBeside(wanted.installed)
-    return given && existsSync(given) ? given : null
-  }
-
-  devdBinary(): string {
-    if (this.#native()) {
-      const binary = Devd.binary(Machine.ROOT, this.env, this.guest)
-      Devd.checkVersion(binary, Machine.ROOT)
-      return binary
-    }
-    const shipped = libexecBeside(Devd.shipped(this.guest))
-    const given = this.env['ACDEV_DEVD'] || (shipped !== null && existsSync(shipped) ? shipped : '')
-    if (!given || !existsSync(given)) {
-      throw new Error(`vm: no acdevd for the guest (Linux ${this.guest}) in the install's libexec: set ACDEV_DEVD to one; `
-        + 'on Linux, cargo build --release '
-        + `in crates/acdevd (or --target ${this.guest}-unknown-linux-musl elsewhere); this host cannot run or build it for the guest`)
-    }
-    return given
-  }
-
   async checkCpu(): Promise<void> {
     if (this.guest !== 'x86_64') return
     const cpuinfo = await this.exec('cat /proc/cpuinfo', 60_000)
@@ -689,23 +686,23 @@ export class Machine {
     }
   }
 
-  async installDevd(say: (line: string) => void, seconds = 30): Promise<string> {
-    const binary = this.devdBinary()
-    const data = readFileSync(binary)
+  async installDevd(guest: GuestChecked, say: (line: string) => void, seconds = 30): Promise<string> {
+    const data = readFileSync(guest.path)
     const sum = createHash('sha256').update(data).digest('hex')
+    const loose = `${Machine.DEVD} ${Machine.LEGACY_DEVD}`
     const agent = await GuestAgent.open(this.qga)
     try {
-      const there = (await agent.exec(`sha256sum ${Machine.DEVD} ${Machine.PACKAGED} 2>/dev/null`, 30_000)).stdout.toString().split('\n')
+      const there = (await agent.exec(`sha256sum ${Machine.DEVD} ${Machine.PACKAGED} ${Machine.LEGACY_DEVD} 2>/dev/null`, 30_000)).stdout.toString().split('\n')
       const has = (path: string, same: boolean) => there.some((line) => line.endsWith(` ${path}`) && line.startsWith(sum) === same)
       if (has(Machine.PACKAGED, true)) {
-        const loose = there.some((line) => line.endsWith(` ${Machine.DEVD}`))
-        await Machine.#check(agent, loose ? `rm -f ${Machine.DEVD} ${Machine.UNIT} && systemctl daemon-reload && systemctl restart acdevd`
+        const stray = there.some((line) => line.endsWith(` ${Machine.DEVD}`) || line.endsWith(` ${Machine.LEGACY_DEVD}`))
+        await Machine.#check(agent, stray ? `rm -f ${loose} ${Machine.UNIT} && systemctl daemon-reload && systemctl restart acdevd`
           : 'systemctl is-active -q acdevd || systemctl restart acdevd')
       } else if (!has(Machine.DEVD, true)) {
-        say('installing acdevd in the guest')
+        say(`installing ${guest.said} in the guest as acdevd`)
         await agent.write(`${Machine.DEVD}.new`, data)
         await agent.write(Machine.UNIT, Buffer.from(devdUnit(Machine.DEVD)))
-        await Machine.#check(agent, `chmod 755 ${Machine.DEVD}.new && mv ${Machine.DEVD}.new ${Machine.DEVD} && `
+        await Machine.#check(agent, `chmod 755 ${Machine.DEVD}.new && mv ${Machine.DEVD}.new ${Machine.DEVD} && rm -f ${Machine.LEGACY_DEVD} && `
           + 'systemctl daemon-reload && systemctl enable acdevd >/dev/null 2>&1 && systemctl restart acdevd')
       } else {
         await Machine.#check(agent, 'systemctl is-active -q acdevd || systemctl restart acdevd')
@@ -713,7 +710,7 @@ export class Machine {
     } finally {
       agent.close()
     }
-    return Machine.#sameVersion(await this.#devdVersion(seconds))
+    return Machine.sameVersion(await this.#devdVersion(seconds), guest.version)
   }
 
   async #devdVersion(seconds: number): Promise<string> {
@@ -729,11 +726,10 @@ export class Machine {
     }
   }
 
-  static #sameVersion(running: string): string {
-    const want = crateVersion(Machine.ROOT, 'acdevd')
-    if (want !== null && running !== want) {
-      throw new Error(`vm: the guest runs acdevd ${running}, this acde needs ${want}. ${Devd.rebuild(Machine.ROOT, want)}; `
-        + 'acde vm start then installs it in the guest')
+  static sameVersion(running: string, want: string): string {
+    if (running !== want) {
+      throw new Error(`vm: the guest's acdevd is acdev-vm ${running}, and this acde's acdev-vm is ${want} (an older acdev-guest-tools `
+        + 'package in the guest answers first): acde vm provision puts the current one in')
     }
     return running
   }

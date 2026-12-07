@@ -71,7 +71,7 @@ describe('acde push', () => {
       '/var/lib/acdev/overlay/notes/backend/server.js', '/var/lib/acdev/overlay/notes/package.json',
       '/var/lib/acdev/overlay/notes/push.json', '/var/lib/acdev/overlay/notes/web/index.js',
     ])
-    expect(fresh.ran.at(-1)).toEqual(['/usr/bin/acdev-agent', 'overlay', 'mount', 'notes', '--reload', 'notes'])
+    expect(fresh.ran.at(-1)).toEqual(['/usr/bin/acdev-vm', 'agent', 'overlay', 'mount', 'notes', '--reload', 'notes'])
     expect(said.some((line) => line.includes('the backend changed (backend/server.js)'))).toBe(true)
     const kept = JSON.stringify({ files: { ...stamps(dir), 'web/old.js': [1, 1] } })
     const again = new FakeGuest(kept)
@@ -81,7 +81,8 @@ describe('acde push', () => {
   })
 
   test('provision takes the pushed packages away before it installs', () => {
-    expect(PROVISION_SCRIPT).toContain('/usr/bin/acdev-agent overlay reset')
+    expect(PROVISION_SCRIPT).toContain('agent="/usr/bin/acdev-vm agent"')
+    expect(PROVISION_SCRIPT).toContain('$agent overlay reset')
     expect(PROVISION_SCRIPT.indexOf('overlay reset')).toBeLessThan(PROVISION_SCRIPT.indexOf('the packages from --pkgs'))
   })
 })

@@ -7,16 +7,16 @@ import { Forward } from '../../src/vm/forward.ts'
 import { guestPassword, loginGuest, LoginRefused, prepareGuest, stageInGuest } from '../../src/vm/guest.ts'
 import { connect } from 'node:net'
 import { cleanup, collect, env, tmp } from '../helpers.ts'
-import { CLI, IMAGE, QEMU, devLoop } from './helpers.ts'
+import { ACDEV_VM, CLI, GUEST_BUILD, IMAGE, QEMU, devLoop } from './helpers.ts'
 
 afterAll(cleanup)
 
-describe('a real guest (ACDEV_VM_TEST_IMAGE, QEMU and KVM)', () => {
+describe('a real guest (ACDEV_VM_TEST_IMAGE, QEMU and KVM, the checkout\'s acdev-vm host and x86_64 guest builds)', () => {
   test.skipIf(!QEMU)('start --headless, acdevd ready; run, push, detach, logs, kill, shell, dev loop, wrong key, screenshot, pull; stop', async () => {
     const dir = tmp()
     const run = (args: string[]) => collect([process.execPath, CLI, 'vm', ...args], { cwd: dir, env: env({ ACDEV_VM_DIR: dir }) })
     try {
-      const started = await run(['start', '--headless', '--image', IMAGE])
+      const started = await run(['start', '--headless', '--image', IMAGE, '--acdev-vm', ACDEV_VM, '--guest', GUEST_BUILD])
       expect(started.code, started.out).toBe(0)
       expect(started.stderr).toContain('answers over')
       const ran = await run(['run', '--', 'echo hello; exit 3'])

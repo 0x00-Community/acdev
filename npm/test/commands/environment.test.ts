@@ -23,8 +23,6 @@ const RETIRED = 'npm/src/env/retired.ts'
 const vm = (...files: string[]): Allowed => ({ why: 'vm', files })
 
 const ALLOWED: Readonly<Record<string, Allowed>> = {
-  ACDEV_AGENT: vm('npm/src/vm/command.ts', 'npm/src/vm/guesttools/index.ts'),
-  ACDEV_DEVD: vm('npm/src/vm/devd.ts', 'npm/src/vm/machine.ts'),
   ACDEVTOOL: vm('npm/src/vm/binary.ts'),
   ACDEV_QEMU_DIR: vm('npm/src/help.ts', 'npm/src/vm/host.ts'),
   ACDEV_VM_ARCH: vm('npm/src/vm/host.ts', 'npm/src/vm/machine.ts'),
@@ -68,6 +66,7 @@ const ALLOWED: Readonly<Record<string, Allowed>> = {
     'ACDE_DEBUG_DIR', 'ACDE_FRAME_STYLE', 'ACDE_GPU_CACHE_DIR', 'ACDE_HEADLESS', 'ACDE_HOST_DUMP', 'ACDE_HOST_FAULT', 'ACDE_HUD',
     'ACDE_NO_VSYNC', 'ACDE_PAINT_VERIFY', 'ACDE_PATH', 'ACDE_PROFILE_DIR', 'ACDE_PROFILE_SECONDS', 'ACDE_SCALE', 'ACDE_SIZE',
     'ACDE_WEB_FPS', 'ACDEV_JS_DIR', 'ACDEV_DEBUG', 'ACDEV_BROWSER', 'ACDEV_BUNDLER', 'ACDEV_ELECTRON_LOAD_ADDONS', 'ACDEV_SDK', 'ACDEV_INSTALL', 'ACDE_STORAGE', 'ACDE_GPU_ALLOW_CPU',
+    'ACDEV_DEVD', 'ACDEV_AGENT',
   ].map((name) => [name, { why: 'retired', files: [RETIRED] } satisfies Allowed])),
 }
 

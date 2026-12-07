@@ -3,9 +3,9 @@ import { lstatSync, readdirSync } from 'node:fs'
 import { join, posix, relative, resolve, sep } from 'node:path'
 import type { Built } from '../package.ts'
 import { Devd, type PushFile } from '../vm/devd.ts'
+import { agentCommand } from '../vm/guesttools/index.ts'
 
 export const OVERLAY = '/var/lib/acdev/overlay'
-export const AGENT = '/usr/bin/acdev-agent'
 export const RECORD = 'push.json'
 
 export type Stamps = Readonly<Record<string, readonly [number, number]>>
@@ -77,7 +77,7 @@ async function before(guest: Guest, remote: string): Promise<Stamps> {
 }
 
 export async function reset(guest: Guest, name: string | null, say: (line: string) => void): Promise<number> {
-  const code = await guest.run([AGENT, 'overlay', 'reset', ...(name ? [name] : [])], say)
+  const code = await guest.run(agentCommand('overlay', 'reset', ...(name ? [name] : [])), say)
   if (code === 0) say(`push: the pushed files of ${name ?? 'every package'} are gone; the installed package shows again`)
   return code
 }
@@ -92,7 +92,7 @@ export async function push(guest: Guest, built: Built, source: string, say: (lin
   if (gone.length) await guest.run(['/bin/rm', '-f', '--', ...gone.map((path) => posix.join(remote, path))])
   await guest.push([...sent, { path: posix.join(remote, RECORD), mode: 0o644, data: kept }])
   say(`push: ${sent.length} changed file(s) of ${built.id} sent, ${gone.length} removed`)
-  const code = await guest.run([AGENT, 'overlay', 'mount', built.id, ...reloads(built)], say)
+  const code = await guest.run(agentCommand('overlay', 'mount', built.id, ...reloads(built)), say)
   if (code !== 0) return code
   const moved = backend(send)
   if (!moved.length) return 0

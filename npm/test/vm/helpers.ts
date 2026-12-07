@@ -65,7 +65,11 @@ export const u32 = (value: number) => {
 }
 
 export const IMAGE = process.env['ACDEV_VM_TEST_IMAGE'] ?? ''
+const BUILT = join(import.meta.dir, '../../../crates/acdev-vm/target')
+export const ACDEV_VM = join(BUILT, 'release', 'acdev-vm')
+export const GUEST_BUILD = join(BUILT, 'x86_64-unknown-linux-musl', 'release', 'acdev-vm')
 export const QEMU = which('qemu-system-x86_64') !== null && Machine.kvm() && IMAGE !== '' && existsSync(IMAGE)
+  && existsSync(ACDEV_VM) && existsSync(GUEST_BUILD)
 
 export async function devLoop(vmDir: string): Promise<string[]> {
   const project = join(vmDir, 'hello')

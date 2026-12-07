@@ -50,6 +50,8 @@ export class RetiredEnv {
     },
     { name: 'ACDEV_BUNDLER', commands: BUILDS, instead: 'pass --bundler vite|bun' },
     { name: 'ACDEV_ELECTRON_LOAD_ADDONS', commands: BUILDS, instead: 'pass --load-addons' },
+    { name: 'ACDEV_DEVD', commands: ['vm'], instead: 'pass --guest PATH, an acdev-vm guest build of the same version as the host acdev-vm' },
+    { name: 'ACDEV_AGENT', commands: ['vm'], instead: 'pass --guest PATH: acdev-vm agent is in the same guest build as acdevd' },
     {
       name: 'ACDE_GPU_ALLOW_CPU',
       commands: SESSIONS,

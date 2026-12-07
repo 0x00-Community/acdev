@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { GUEST_PASSWORD, GUEST_PASSWORD_ENV } from './guest.ts'
 import { GUEST_HARDWARE, HW_DIR, hardwareFiles, type GuestHardware } from './guesthw.ts'
-import { SUDO_SCRIPT, TOOLS_SCRIPT, stageTools, type ToolBinaries, type ToolsBuild } from './guesttools/index.ts'
+import { GUEST_BINARY, SUDO_SCRIPT, TOOLS_SCRIPT, agentCommand, stageTools, type ToolBinaries, type ToolsBuild } from './guesttools/index.ts'
 import { KERNEL_SCRIPT, PKGS_SCRIPT, stageKernel, stagePkgs } from './kernelpkgs.ts'
 
 export interface ProvisionSources {
@@ -67,9 +67,11 @@ export const PROVISION_SCRIPT = [
   'done',
   'pacman -Q greetd >/dev/null 2>&1 || { echo "acdev provision: greetd is not installed" >&2; exit 3; }',
   '',
-  'if [ -x /usr/bin/acdev-agent ]; then',
+  'agent=',
+  `if [ -x ${GUEST_BINARY} ]; then agent="${agentCommand().join(' ')}"; elif [ -x /usr/bin/acdev-agent ]; then agent=/usr/bin/acdev-agent; fi`,
+  'if [ -n "$agent" ]; then',
   '  step "taking away what acde push put over the packages"',
-  '  /usr/bin/acdev-agent overlay reset >/dev/null || warn "acdev-agent overlay reset failed: pushed files may cover the new packages"',
+  '  $agent overlay reset >/dev/null || warn "the agent could not reset the overlay: pushed files may cover the new packages"',
   'fi',
   ...KERNEL_SCRIPT,
   ...PKGS_SCRIPT,

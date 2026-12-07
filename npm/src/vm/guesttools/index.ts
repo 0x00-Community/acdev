@@ -1,25 +1,27 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import type { CrateBinary } from '../binary.ts'
 import { GUEST_HARDWARE, HW_DIR, hardwareFiles } from '../guesthw.ts'
 
 export const TOOLS = 'acdev-guest-tools'
 
-export const AGENT: CrateBinary = { crate: 'acdev-agent', name: 'acdev-agent', variable: 'ACDEV_AGENT', shared: 'rust' }
+export const GUEST_BINARY = '/usr/bin/acdev-vm'
+
+export function agentCommand(...args: string[]): string[] {
+  return [GUEST_BINARY, 'agent', ...args]
+}
 
 export const DEV_SUDOERS = '/etc/sudoers.d/acdev-dev'
 
 export const SUDO_SCRIPT = 'acdev-dev-sudo'
 
 export const LEGACY = [
-  '/usr/local/bin/acdevd', '/etc/systemd/system/acdevd.service',
+  '/usr/local/bin/acdev-vm', '/usr/local/bin/acdevd', '/etc/systemd/system/acdevd.service',
   ...Object.keys(hardwareFiles(GUEST_HARDWARE).scripts).map((script) => `/usr/local/bin/${script}`),
   ...Object.keys(hardwareFiles(GUEST_HARDWARE).units).map((unit) => `/etc/systemd/system/${unit}`),
 ] as const
 
 export interface ToolBinaries {
-  readonly devd: string
-  readonly agent: string | null
+  readonly guest: string
 }
 
 export interface ToolsBuild {
@@ -35,8 +37,9 @@ After=local-fs.target network.target
 
 [Service]
 ExecStartPre=-/usr/bin/modprobe qemu_fw_cfg
-ExecStart=${exec} serve
+ExecStart=${exec} devd
 Restart=always
+SyslogIdentifier=acdevd
 
 [Install]
 WantedBy=multi-user.target
@@ -50,7 +53,7 @@ After=systemd-logind.service acdevd.service
 
 [Service]
 ExecStartPre=-/usr/bin/modprobe qemu_fw_cfg
-ExecStart=/usr/bin/acdev-agent serve
+ExecStart=${GUEST_BINARY} agent
 Restart=always
 RestartSec=1
 SyslogIdentifier=acdev-agent
@@ -87,7 +90,7 @@ const SUDO = [
 export const NEEDS = ['gdb'] as const
 
 export const TOOLS_SCRIPT = [
-  `step "${TOOLS} $(cat "$here/tools/version"): acdevd, acdev-agent, the simulated hardware, the test sudo rules"`,
+  `step "${TOOLS} $(cat "$here/tools/version"): acdev-vm (acdevd and acdev-agent), the simulated hardware, the test sudo rules"`,
   `for pkg in ${NEEDS.join(' ')}; do`,
   '  pacman -Q "$pkg" >/dev/null 2>&1 || pacman -S --noconfirm --needed "$pkg" >/dev/null \\',
   '    || warn "could not install $pkg (acde evidence --stuck then has no user stacks)"',
@@ -101,12 +104,8 @@ export const TOOLS_SCRIPT = [
   `if pacman -U --noconfirm --overwrite '*' "$here/tools/${TOOLS}.pkg.tar" >/dev/null; then`,
   '  systemctl daemon-reload',
   '  systemctl enable acdevd >/dev/null 2>&1 || warn "could not enable acdevd"',
-  '  if [ -x /usr/bin/acdev-agent ]; then',
-  '    systemctl enable acdev-agent >/dev/null 2>&1 || warn "could not enable acdev-agent"',
-  '    systemctl restart acdev-agent || warn "acdev-agent did not start"',
-  '  else',
-  `    note "this ${TOOLS} has no acdev-agent, so the host reaches the session through the manager's dev.sock"`,
-  '  fi',
+  '  systemctl enable acdev-agent >/dev/null 2>&1 || warn "could not enable acdev-agent"',
+  '  systemctl restart acdev-agent || warn "acdev-agent did not start"',
   'else',
   `  warn "could not install ${TOOLS}"`,
   'fi',
@@ -128,7 +127,7 @@ export function pkginfo({ version, arch, builddate }: ToolsBuild, size: number):
     `pkgname = ${TOOLS}`,
     `pkgbase = ${TOOLS}`,
     `pkgver = ${pkgver(version)}-1`,
-    'pkgdesc = acde\'s tools in the guests it starts: acdevd, acdev-agent, the simulated hardware, the test sudo rules',
+    'pkgdesc = acde\'s tools in the guests it starts: acdev-vm (acdevd and acdev-agent), the simulated hardware, the test sudo rules',
     'url = https://github.com/0x00-Community/acdev',
     `builddate = ${builddate}`,
     'packager = acdev',
@@ -142,12 +141,9 @@ export function pkginfo({ version, arch, builddate }: ToolsBuild, size: number):
 
 export function stageTools(stage: string, binaries: ToolBinaries, build: ToolsBuild): void {
   const root = join(stage, 'tools', 'root')
-  let size = put(root, 'usr/bin/acdevd', readFileSync(binaries.devd), 0o755)
-  size += put(root, 'usr/lib/systemd/system/acdevd.service', devdUnit('/usr/bin/acdevd'), 0o644)
-  if (binaries.agent) {
-    size += put(root, 'usr/bin/acdev-agent', readFileSync(binaries.agent), 0o755)
-    size += put(root, 'usr/lib/systemd/system/acdev-agent.service', AGENT_UNIT, 0o644)
-  }
+  let size = put(root, GUEST_BINARY.slice(1), readFileSync(binaries.guest), 0o755)
+  size += put(root, 'usr/lib/systemd/system/acdevd.service', devdUnit(GUEST_BINARY), 0o644)
+  size += put(root, 'usr/lib/systemd/system/acdev-agent.service', AGENT_UNIT, 0o644)
   const { scripts, units } = hardwareFiles(GUEST_HARDWARE)
   for (const [name, text] of Object.entries(scripts)) size += put(root, `${HW_DIR.slice(1)}/${name}`, text, 0o755)
   for (const [name, text] of Object.entries(units)) size += put(root, `usr/lib/systemd/system/${name}`, text, 0o644)

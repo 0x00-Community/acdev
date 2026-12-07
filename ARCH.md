@@ -216,8 +216,6 @@ acdev 是 Dopame 的开发仓库, 目标是多平台模拟器. 它由三块组�
 | `ACDEV_VM_DIST` | `npm/src/vm/machine.ts` | `acde vm fetch --dist URL` |
 | `ACDEV_VM_PASSWORD` | `npm/src/vm/guest.ts` (`acde vm provision` 和 `acde test --vm`) | `--password` (两处) |
 | `ACDEV_QEMU_DIR` | `npm/src/vm/host.ts` | `acde vm --qemu-dir DIR` |
-| `ACDEV_DEVD` | `npm/src/vm/devd.ts`、`machine.ts` | `acde vm start --devd PATH` |
-| `ACDEV_AGENT` | `npm/src/vm/guesttools/index.ts`、`command.ts` | `acde vm provision --agent PATH` |
 | `ACDEVTOOL` | `npm/src/vm/binary.ts` | `acde vm --acdevtool PATH` |
 | `OVMF_CODE` / `OVMF_VARS` | `npm/src/vm/host.ts`、`machine.ts` | `acde vm start --ovmf-code PATH --ovmf-vars PATH` |
 | `ACDEV_VIEWER_DEBUG` / `ACDEV_VIEWER_WAYLAND` | `crates/acdevtool/src/view/mod.rs` | `acdevtool view --debug` / `--wayland` (`acde vm` 起它时传) |
@@ -259,7 +257,7 @@ node, `ACDEV_TEST_API` 是发版测试打包的 SDK, `ACDEV_VM_TEST_IMAGE` 是�
 `npm/src/env/retired.ts` 列着以前读、现在不读的变量和代替它们的参数; 还设着时用过它的命令打一行 warning 再照常跑 (不拒绝, 留着旧变量的脚本和 CI 照样能跑).
 运行时设置 (`ACDE_PATH`、`ACDE_SIZE`、`ACDE_STORAGE` …) 是 `acde dev` / `test` / `mcp` 的参数 (`npm/src/session/settings.ts`, 原样交给 `acdev-win serve`);
 `ACDEV_DEBUG` → `--debug`, `ACDEV_BROWSER` → `--browser`, `ACDEV_BUNDLER` / `ACDEV_ELECTRON_LOAD_ADDONS` → `--bundler` / `--load-addons`,
-`ACDEV_SDK` → `--sdk`, `ACDE_STORAGE` (卸载) → `acde uninstall --storage`; `ACDEV_INSTALL` 和 `ACDE_GPU_ALLOW_CPU` 没有代替的 (安装目录从 acde 所在的位置算,
+`ACDEV_SDK` → `--sdk`, `ACDE_STORAGE` (卸载) → `acde uninstall --storage`, `ACDEV_DEVD` / `ACDEV_AGENT` → `acde vm start|provision --guest` (一个 acdev-vm 客户机构建); `ACDEV_INSTALL` 和 `ACDE_GPU_ALLOW_CPU` 没有代替的 (安装目录从 acde 所在的位置算,
 acdev-win 没有 GPU 时自己用软件适配器). 不再有的内部变量: `ACDEV_HOST_RUNTIME`、`ACDEV_FOLLOWED` (看进程自己的运行时)、`ACDEV_TEST_*` / `ACDE_TEST_DESKTOP`
 (preload)、`ACDEV_CI_TOOLCHAINS` (`build-target.sh --toolchains`).
 
@@ -271,6 +269,6 @@ acdev-win 没有 GPU 时自己用软件适配器). 不再有的内部变量: `AC
 - 平台识别: `WSL_DISTRO_NAME`.
 - 终端与区域: `TERM`、`LANG`、`NO_COLOR`、`FORCE_COLOR`.
 - 包管理器和运行时: `npm_config_user_agent`、`npm_config_registry`、`NODE_ENV`、`PORT` / `HOST` / `BUN_PORT` / `NODE_PORT` (后端监听)、`ELECTRON_NO_ASAR`.
-- 构建: `CARGO_TARGET_DIR` (`acde vm` 找本地构建的客户机程序)、QEMU 的 `RENDER_SERVER_EXEC_PATH`.
+- 构建: `CARGO_TARGET_DIR` (`acde vm` 找本地构建的 acdevtool)、QEMU 的 `RENDER_SERVER_EXEC_PATH`.
 - 日志: `JOURNAL_STREAM` (`crates/acdev-agent`, systemd 设的).
 - CI: `CI`.

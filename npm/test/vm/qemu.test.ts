@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, join } from 'node:path'
 import { relayed } from '../../src/vm/channel.ts'
 import { Devd } from '../../src/vm/devd.ts'
-import { TOOL, crateBinary, crateVersion } from '../../src/vm/binary.ts'
+import { TOOL, crateBinary } from '../../src/vm/binary.ts'
 import {
   accelArgs, bundledFirmware, clearSockets, findQemu, guestArch, guestDevices, Keeper, missingFeatures, preferredAccel, qemuDirs,
 } from '../../src/vm/host.ts'
@@ -13,10 +13,16 @@ import { audioDriver, audioOf, gpuArgs, hardwareArgs, resolutionOf, vgaOf } from
 import { Usb } from '../../src/vm/usb.ts'
 import { cleanup, collect, env, tmp } from '../helpers.ts'
 import { CLI } from './helpers.ts'
+import { fakeBinary, versionLine } from '../binaries/fake.ts'
+import { Versions } from '../../src/versions.ts'
 
 afterAll(cleanup)
 
 const LINUX_X64 = { platform: 'linux', arch: 'x64' } as const
+
+function hostVm(dir: string): string {
+  return fakeBinary(join(dir, 'host', 'acdev-vm'), { said: versionLine('acdev-vm', Versions.acde()) })
+}
 
 describe('the QEMU command line', () => {
   test('KVM, virtio display, keyboard and tablet, the serial log, the share', () => {
@@ -153,51 +159,23 @@ describe('the QEMU command line', () => {
     expect(args).toContain('-device pcie-root-port,id=rp2,bus=pcie.0,chassis=12,slot=12')
   })
 
-  test('acdevd: ACDEV_DEVD, then CARGO_TARGET_DIR, then logs/cargo-target/acdev-devd above, then the crate\'s target', () => {
-    const base = tmp()
-    const root = join(base, 'repo', 'npm')
-    const wanted = { crate: 'acdevd', name: 'acdevd', variable: 'ACDEV_DEVD', shared: 'acdev-devd' }
-    const place = (dir: string) => {
-      mkdirSync(join(dir, 'release'), { recursive: true })
-      writeFileSync(join(dir, 'release', 'acdevd'), '')
-      return join(dir, 'release', 'acdevd')
-    }
-    const own = place(join(base, 'repo', 'crates', 'acdevd', 'target'))
-    expect(crateBinary(root, wanted, {})).toBe(own)
-    const shared = place(join(base, 'logs', 'cargo-target', 'acdev-devd'))
-    expect(crateBinary(root, wanted, {})).toBe(shared)
-    const configured = place(join(base, 'elsewhere'))
-    expect(crateBinary(root, wanted, { CARGO_TARGET_DIR: join(base, 'elsewhere') })).toBe(configured)
-    expect(crateBinary(root, wanted, { CARGO_TARGET_DIR: join(base, 'elsewhere'), ACDEV_DEVD: own })).toBe(own)
-  })
-
-  test('an install\'s libexec comes right after the variable: acdevd-<guest arch>, acdevtool', () => {
+  test('an install\'s libexec comes right after ACDEVTOOL for acdevtool', () => {
     const base = tmp()
     const root = join(base, 'repo', 'npm')
     const libexec = join(base, 'install', 'libexec')
     mkdirSync(libexec, { recursive: true })
-    for (const name of ['acdevd-aarch64', 'acdevtool']) writeFileSync(join(libexec, name), '')
+    writeFileSync(join(libexec, 'acdevtool'), '')
     const beside = (name: string) => join(libexec, name)
-    const devd = { crate: 'acdevd', name: 'acdevd', variable: 'ACDEV_DEVD', installed: Devd.shipped('aarch64') }
-    expect(Devd.shipped('x86_64')).toBe('acdevd-x86_64')
-    expect(crateBinary(root, devd, {}, beside)).toBe(join(libexec, 'acdevd-aarch64'))
-    expect(crateBinary(root, devd, { ACDEV_DEVD: CLI }, beside)).toBe(CLI)
     expect(crateBinary(root, TOOL, {}, beside)).toBe(join(libexec, 'acdevtool'))
+    expect(crateBinary(root, TOOL, { ACDEVTOOL: CLI }, beside)).toBe(CLI)
     rmSync(join(libexec, 'acdevtool'))
     expect(() => crateBinary(root, TOOL, {}, beside)).toThrow('vm: no acdevtool')
   })
 
-  test('an acdevd of another version is refused before it goes into the guest', () => {
-    const dir = tmp()
-    const fake = (version: string) => {
-      const path = join(dir, `acdevd-${version}`)
-      writeFileSync(path, `#!/bin/sh\necho "acdevd ${version}"\n`, { mode: 0o755 })
-      return path
-    }
-    const want = crateVersion(Machine.ROOT, 'acdevd')!
-    expect(() => Devd.checkVersion(fake(want), Machine.ROOT)).not.toThrow()
-    expect(() => Devd.checkVersion(fake('0.1.0'), Machine.ROOT)).toThrow(`is acdevd 0.1.0, this acde needs ${want}. Rebuild it: cd `)
-    expect(() => Devd.checkVersion(fake('0.1.0'), Machine.ROOT)).toThrow(`or set ACDEV_DEVD to an acdevd ${want} binary`)
+  test('a guest acdevd of another version than the host acdev-vm is refused, with the way to put the current one in', () => {
+    expect(Machine.sameVersion('1.3.0', '1.3.0')).toBe('1.3.0')
+    expect(() => Machine.sameVersion('1.2.9', '1.3.0')).toThrow("the guest's acdevd is acdev-vm 1.2.9, and this acde's acdev-vm is 1.3.0")
+    expect(() => Machine.sameVersion('1.2.9', '1.3.0')).toThrow('acde vm provision puts the current one in')
   })
 
   test('a start that fails after QEMU is up stops that QEMU', async () => {
@@ -220,9 +198,12 @@ describe('the QEMU command line', () => {
       ACDEV_VM_DIR: vm, ACDEV_VM_ARCH: 'x86_64', ACDEV_QEMU_DIR: bin, ACDEVTOOL: join(dir, 'no-tool'),
       OVMF_CODE: image, OVMF_VARS: image, STARTED: started,
     }), LINUX_X64)
+    const host = hostVm(dir)
     const messages = spyOn(console, 'error').mockImplementation(() => {})
     try {
-      await expect(runVm(['start'], new Map([['viewer', ''], ['wait', '0'], ['image', image]]), machine)).rejects.toThrow('ACDEVTOOL=')
+      const flags = new Map([['viewer', ''], ['wait', '0'], ['image', image], ['acdev-vm', host]])
+      await expect(runVm(['start'], flags, machine)).rejects.toThrow('ACDEVTOOL=')
+      expect(readFileSync(join(vm, 'run', 'acdev-vm'), 'utf8')).toBe(`${host}\n`)
       const pid = Number(readFileSync(started, 'utf8').trim())
       expect(messages).toHaveBeenCalledWith(`acde vm: stopped qemu (pid ${pid}): the start did not finish`)
       await new Promise((done) => setTimeout(done, 200))
@@ -235,22 +216,26 @@ describe('the QEMU command line', () => {
     }
   }, 60_000)
 
-  test('start checks acdevd\'s version before it starts QEMU', async () => {
+  test('start checks the guest build against the host acdev-vm before it starts QEMU', async () => {
     const dir = tmp()
     const bin = join(dir, 'bin')
     mkdirSync(bin)
     const script = (name: string, body: string) => writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 })
     script('qemu-system-x86_64', 'touch "$QEMU_RAN"')
     script('qemu-img', 'exit 0')
-    script('acdevd-old', 'echo "acdevd 0.0.1"')
     const image = join(dir, 'image.qcow2')
     writeFileSync(image, '')
     const machine = new Machine(env({
-      ACDEV_VM_DIR: join(dir, 'vm'), ACDEV_VM_ARCH: 'x86_64', ACDEV_DEVD: join(bin, 'acdevd-old'), ACDEV_QEMU_DIR: bin,
+      ACDEV_VM_DIR: join(dir, 'vm'), ACDEV_VM_ARCH: 'x86_64', ACDEV_QEMU_DIR: bin,
       OVMF_CODE: image, OVMF_VARS: image, QEMU_RAN: join(dir, 'qemu-ran'),
     }), LINUX_X64)
-    await expect(runVm(['start'], new Map([['headless', ''], ['image', image]]), machine))
-      .rejects.toThrow('is acdevd 0.0.1, this acde needs')
+    const guest = join(dir, 'acdev-vm-old')
+    writeFileSync(guest, Buffer.concat([Buffer.alloc(64), Buffer.from(versionLine('acdev-vm', '1.2.0', { target: 'x86_64-unknown-linux-musl' }))]))
+    const flags = new Map([['headless', ''], ['image', image], ['acdev-vm', hostVm(dir)], ['guest', guest]])
+    await expect(runVm(['start'], flags, machine)).rejects.toThrow('is acdev-vm 1.2.0, and the host\'s acdev-vm')
+    expect(existsSync(join(dir, 'qemu-ran'))).toBe(false)
+    await expect(runVm(['start'], new Map([['headless', ''], ['image', image], ['acdev-vm', join(dir, 'none')]]), machine))
+      .rejects.toThrow('acdev-vm')
     expect(existsSync(join(dir, 'qemu-ran'))).toBe(false)
   })
 
@@ -332,7 +317,6 @@ describe('hosts other than Linux (only the parts that run here)', () => {
     expect(machine.linkKind()).toBe('tcp')
     await expect(machine.start({ share: 'C:\\src' }, () => undefined)).rejects.toThrow('use acde vm push')
     await expect(machine.start({ display: 'viewer' }, () => undefined)).rejects.toThrow('Linux only for now')
-    expect(() => machine.devdBinary()).toThrow('no acdevd for the guest (Linux x86_64)')
   })
 
   test('acdevtool relay: ACDEVTOOL, then CARGO_TARGET_DIR, then the crate\'s target; its failure ends the stream, not acdev', async () => {

@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  Binaries, Binary, BinaryProblem, Finder, flagsOf, platformKey, row, VersionCache, type CheckOptions, type Machine,
+  Binaries, Binary, BinaryProblem, Finder, flagsOf, GuestBuilds, platformKey, row, VersionCache, type CheckOptions, type Machine,
 } from '../../src/binaries/index.ts'
 import { cleanup, tmp, WINDOWS } from '../helpers.ts'
 import { fakeBinary, localTarget, versionLine } from './fake.ts'
@@ -211,6 +211,77 @@ describe.skipIf(WINDOWS)('checking a binary before it starts', () => {
     await Binaries.require('acdev-win', undefined, options(root, { cache }))
     const refused = await refusal(Binaries.require('acdev-win', undefined, options(root, { cache, version: '1.3.1' })))
     expect(refused.reason).toEndWith('is 1.3.0, and acde 1.3.1 runs acdev-win 1.3.1 only')
+  })
+})
+
+describe('the acdev-vm guest build', () => {
+  const host = { path: '/opt/acdev-vm', version: '1.3.0' }
+  const guest = (dir: string, name: string, said: string | null) => {
+    const path = join(dir, name)
+    const filler = Buffer.alloc(4096, 0x7f)
+    writeFileSync(path, said === null ? filler : Buffer.concat([filler, Buffer.from(said), Buffer.alloc(16), filler]))
+    return path
+  }
+  const musl = (arch: string, version = '1.3.0', protocol = 1) => versionLine('acdev-vm', version, { target: `${arch}-unknown-linux-musl`, protocol })
+
+  test('its version line is read from the file, a static string the host cannot run', () => {
+    const dir = tmp()
+    expect(GuestBuilds.stamp(readFileSync(guest(dir, 'x', musl('x86_64'))))).toEqual({
+      name: 'acdev-vm', version: '1.3.0', level: 1, minLevel: 1, protocol: 1, target: 'x86_64-unknown-linux-musl',
+    })
+    expect(GuestBuilds.stamp(readFileSync(guest(dir, 'none', null)))).toBeNull()
+  })
+
+  test.skipIf(WINDOWS)('--guest comes first; else the guest package next to acde', () => {
+    const { root } = installed()
+    expect(GuestBuilds.find('x86_64', 'g/acdev-vm', { root, version: '1.3.0', cwd: '/work' }))
+      .toEqual({ arch: 'x86_64', path: join('/work', 'g/acdev-vm'), source: 'argument', from: '--guest' })
+    expect(() => GuestBuilds.find('x86_64', '', { root, version: '1.3.0' })).toThrow('--guest needs the path of an acdev-vm guest build')
+    expect(() => GuestBuilds.find('x86_64', undefined, { root, version: '1.3.0' }))
+      .toThrow('the acdev-vm guest build for x86_64 is not installed: no @dopame/acdev-vm-guest')
+    const next = installed()
+    const flat = join(next.top, 'node_modules', '@dopame', 'acdev-vm-guest')
+    mkdirSync(flat, { recursive: true })
+    writeFileSync(join(flat, 'package.json'), JSON.stringify({ name: '@dopame/acdev-vm-guest', version: '1.3.0' }))
+    expect(GuestBuilds.find('aarch64', undefined, { root: next.root, version: '1.3.0' }))
+      .toEqual({ arch: 'aarch64', path: join(flat, 'bin', 'acdev-vm-aarch64'), source: 'package', from: '@dopame/acdev-vm-guest' })
+  })
+
+  test.skipIf(WINDOWS)('a guest package nested under @dopame/acdev-vm (a global npm install) is found through it', () => {
+    const { top, root } = installed()
+    const umbrella = join(top, 'node_modules', '@dopame', 'acdev-vm')
+    const nested = join(umbrella, 'node_modules', '@dopame', 'acdev-vm-guest')
+    mkdirSync(nested, { recursive: true })
+    writeFileSync(join(umbrella, 'package.json'), JSON.stringify({ name: '@dopame/acdev-vm', version: '1.3.0' }))
+    writeFileSync(join(nested, 'package.json'), JSON.stringify({ name: '@dopame/acdev-vm-guest', version: '1.3.0' }))
+    expect(GuestBuilds.find('aarch64', undefined, { root, version: '1.3.0' }))
+      .toEqual({ arch: 'aarch64', path: join(nested, 'bin', 'acdev-vm-aarch64'), source: 'package', from: '@dopame/acdev-vm-guest' })
+  })
+
+  test('from the checkout the fix says how to build it', () => {
+    const checkout = join(import.meta.dir, '../..')
+    expect(() => GuestBuilds.find('aarch64', undefined, { root: checkout, version: '1.3.0' }))
+      .toThrow('cd crates/acdev-vm && cargo build --release --target aarch64-unknown-linux-musl')
+  })
+
+  test('only a build for this guest, of this protocol and of the host acdev-vm\'s version goes in', async () => {
+    const dir = tmp()
+    const lookup = { root: installed().root, version: '1.3.0' }
+    const found = (path: string, arch: 'x86_64' | 'aarch64' = 'x86_64') => ({ arch, path, source: 'argument' as const, from: '--guest' })
+    const good = GuestBuilds.check(found(guest(dir, 'good', musl('x86_64'))), host, lookup)
+    expect(good.said).toBe(musl('x86_64'))
+    expect(good.version).toBe('1.3.0')
+    const why = async (path: string, arch: 'x86_64' | 'aarch64' = 'x86_64') => refusal(Promise.resolve().then(() => GuestBuilds.check(found(path, arch), host, lookup)))
+    expect((await why(join(dir, 'missing'))).reason).toBe(`--guest ${join(dir, 'missing')}: no such file`)
+    expect((await why(dir)).reason).toBe(`the acdev-vm guest build at ${dir} is not a file`)
+    expect((await why(guest(dir, 'plain', null))).reason).toEndWith('carries no acdev-vm version line (an older or another program)')
+    expect((await why(guest(dir, 'arm', musl('aarch64')))).reason).toEndWith('is built for aarch64-unknown-linux-musl, and the x86_64 guest needs x86_64-unknown-linux-musl')
+    expect((await why(guest(dir, 'gnu', versionLine('acdev-vm', '1.3.0', { target: 'aarch64-unknown-linux-gnu' })), 'aarch64')).reason)
+      .toEndWith('and the aarch64 guest needs aarch64-unknown-linux-musl')
+    expect((await why(guest(dir, 'p2', musl('x86_64', '1.3.0', 2)))).reason).toEndWith('speaks protocol 2, and acde 1.3.0 speaks 1')
+    const old = await why(guest(dir, 'old', musl('x86_64', '1.2.0')))
+    expect(old.reason).toEndWith('is acdev-vm 1.2.0, and the host\'s acdev-vm (/opt/acdev-vm) is 1.3.0: acde puts only the guest build of the same version into the guest')
+    expect(old.fix).toStartWith('change the --guest argument; cd crates/acdev-vm && cargo build')
   })
 })
 

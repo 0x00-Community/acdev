@@ -12,6 +12,7 @@ import { Machine, type StartOptions, type Stopped } from './machine.ts'
 import { PROVISION_DIR, provisionOptions, provisionSources, stageProvision } from './provision.ts'
 import { guestHardware } from './guesthw.ts'
 import { Versions } from '../versions.ts'
+import { Binaries, GuestBuilds, type GuestChecked } from '../binaries/index.ts'
 import { guestPassword, LOGIN_USER, LoginRefused, loginGuest } from './guest.ts'
 import * as Smoke from './smoke/index.ts'
 import { Acde } from '../driver/acde.ts'
@@ -81,7 +82,8 @@ async function start(machine: Machine, rest: readonly string[], flags: Flags): P
     resolution: resolutionOf(flags.get('resolution')),
   }
   const wait = seconds(flags.get('wait'))
-  if (wait !== 0) machine.devdBinary()
+  await useHost(machine, flags)
+  const guest = wait === 0 ? null : guestBuild(machine, flags)
   const pid = await machine.start(options, say)
   say(`qemu is running (pid ${pid}); serial log ${machine.serial}`)
   const interrupted = () => {
@@ -90,7 +92,7 @@ async function start(machine: Machine, rest: readonly string[], flags: Flags): P
   }
   process.once('SIGINT', interrupted)
   try {
-    return await afterStart(machine, options, wait)
+    return await afterStart(machine, options, wait, guest)
   } catch (error) {
     machine.abandon(pid)
     say(`stopped qemu (pid ${pid}): the start did not finish`)
@@ -100,22 +102,31 @@ async function start(machine: Machine, rest: readonly string[], flags: Flags): P
   }
 }
 
+async function useHost(machine: Machine, flags: Flags): Promise<void> {
+  machine.useHost(await Binaries.require('acdev-vm', flags.get('acdev-vm')), true)
+}
+
+function guestBuild(machine: Machine, flags: Flags): GuestChecked {
+  const lookup = Binaries.options()
+  return GuestBuilds.check(GuestBuilds.find(machine.guest, flags.get(GuestBuilds.FLAG), lookup), machine.hostVm(), lookup)
+}
+
 export function interruptedLine(pid: number): string {
   return `stopped waiting; qemu (pid ${pid}) keeps running: acde vm wait to wait on, acde vm status, acde vm stop`
 }
 
-async function afterStart(machine: Machine, options: StartOptions, wait: number): Promise<number> {
+async function afterStart(machine: Machine, options: StartOptions, wait: number, guest: GuestChecked | null): Promise<number> {
   const outputs = options.outputs ?? 1
   if (options.display === 'none' && outputs > 1) {
     await machine.switchOnOutputs()
     say(`displays 1 to ${outputs - 1} are switched on (QEMU's D-Bus display, no window)`)
   }
   if (options.display === 'viewer') say(`acdevtool view shows the guest (pid ${machine.view()}; log ${machine.logs}/viewer.log)`)
-  if (wait === 0) return 0
+  if (wait === 0 || guest === null) return 0
   say(`waiting up to ${wait} s for the guest agent (${machine.qga}); a line every ${WAIT_EVERY} s`)
   if (await machine.ready(wait, say)) {
     await machine.checkCpu()
-    say(`the guest is ready; acdevd ${await machine.installDevd(say)} answers over ${machine.describeLink()}`)
+    say(`the guest is ready; acdevd ${await machine.installDevd(guest, say)} answers over ${machine.describeLink()}`)
     fitWindow(machine, options)
     return 0
   }
@@ -319,8 +330,10 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
     const sources = provisionSources(flags)
     machine.running()
     const options = provisionOptions(flags)
-    const binaries = { devd: machine.devdBinary(), agent: machine.agentBinary() }
-    if (!binaries.agent) say("vm provision: no acdev-agent for this guest (ACDEV_AGENT, or the install's libexec): the package goes in without it")
+    await useHost(machine, flags)
+    const guest = guestBuild(machine, flags)
+    say(`the package carries ${guest.said} (${guest.path})`)
+    const binaries = { guest: guest.path }
     const build = { version: Versions.acde(), arch: machine.guest, builddate: Math.floor(Date.now() / 1000) }
     const stage = stageProvision(sources, guestHardware(flags), { binaries, build })
     try {
@@ -391,12 +404,16 @@ const INTERNAL: Readonly<Record<string, Handler>> = {
   },
 }
 
-export function runVm(args: readonly string[], flags: Flags, machine?: Machine): Promise<number> {
+const RECORDS_HOST: ReadonlySet<string> = new Set(['start', 'provision'])
+
+export async function runVm(args: readonly string[], flags: Flags, machine?: Machine): Promise<number> {
   const [sub = '', ...rest] = args
   const handler = Object.hasOwn(HANDLERS, sub) ? HANDLERS[sub]! : Object.hasOwn(INTERNAL, sub) ? INTERNAL[sub]! : null
   if (!handler) {
     throw new Error(`vm: ${sub ? `unknown subcommand ${JSON.stringify(sub)}` : 'a subcommand'}: `
       + `${Object.keys(HANDLERS).join(', ')} (acde vm --help)`)
   }
-  return handler(machine ?? new Machine(), rest, flags)
+  const target = machine ?? new Machine()
+  if (flags.has('acdev-vm') && !RECORDS_HOST.has(sub)) target.useHost(await Binaries.require('acdev-vm', flags.get('acdev-vm')), false)
+  return await handler(target, rest, flags)
 }

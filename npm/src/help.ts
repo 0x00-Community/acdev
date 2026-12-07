@@ -451,7 +451,7 @@ export class Help {
         summary: 'Swap a package\'s new JS into the guest, no install',
         about: [
           'Builds the project in dir (default .) as acde build does and sends the files changed since the last push (by size '
-            + 'and time) to /var/lib/acdev/overlay/<package> in the guest; acdev-agent binds that folder over the installed package '
+            + 'and time) to /var/lib/acdev/overlay/<package> in the guest; the guest agent (acdev-vm agent) binds that folder over the installed package '
             + '(a new one goes to /usr/local/share/acde/packages) and reloads its apps and desktop. What pacman installed stays.',
           'A changed manifest (the acde part of package.json) is refused: install the package instead. A changed backend '
             + '(backend/, services/) is sent but runs only after the session restarts. push.json in that folder names the commit '
@@ -559,7 +559,8 @@ export class Help {
             + 'newer, downloads the ISO and installs it into an image in a VM of its own (minutes; once per ISO). '
             + 'start boots it in the background under an overlay '
             + 'disk (the image stays as it is) and waits until the guest is ready; stop powers it off; status, wait. '
-            + 'screenshot FILE.png takes the guest screen. start also puts acdevd, the device daemon, in the guest; '
+            + 'screenshot FILE.png takes the guest screen. start also puts acdevd, the device daemon (acdev-vm devd from the acdev-vm '
+            + 'guest build of the same version as the host acdev-vm), in the guest; '
             + 'over vsock (Linux) or a forwarded port (elsewhere), with a fresh key each start, '
             + 'run COMMAND runs a command as root in the guest, streams its output and exits with its code '
             + '(--detach: in the background, its output in a log; kill PID stops it); shell [COMMAND] opens an '
@@ -585,7 +586,12 @@ export class Help {
         ],
         options: [
           { flag: '--headless', about: 'start: no window (screenshots still work)' },
-          { ...VM_BINARY, about: `${VM_BINARY.about}; checked when given` },
+          { ...VM_BINARY, about: `${VM_BINARY.about}; start and provision need it, the other subcommands check it when given` },
+          {
+            flag: '--guest PATH',
+            about: 'start, provision: the acdev-vm guest build (static musl, for the guest\'s architecture) that goes into the guest; it must be '
+              + 'the version of the host acdev-vm (default: the @dopame/acdev-vm-guest package)',
+          },
           { flag: '--vnc', about: 'start: a VNC display on 127.0.0.1:5900 instead of a window' },
           {
             flag: '--outputs N',

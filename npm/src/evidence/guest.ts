@@ -1,3 +1,4 @@
+import { agentCommand } from '../vm/guesttools/index.ts'
 import { journalSince } from '../vm/logs.ts'
 
 export async function guestJournal(since: Date): Promise<string> {
@@ -23,15 +24,14 @@ export interface StuckReport {
   readonly targets: readonly StuckTarget[]
 }
 
-export const AGENT = '/usr/bin/acdev-agent'
 
 export function stuckArgs(wanted: readonly string[], seconds: number): string[] {
-  return [AGENT, 'stuck', '--stalled', '--within', String(Math.max(1, Math.floor(seconds))), ...wanted]
+  return agentCommand('stuck', '--stalled', '--within', String(Math.max(1, Math.floor(seconds))), ...wanted)
 }
 
 export function stuckReport(stdout: string): StuckReport {
   const report = JSON.parse(stdout) as Partial<StuckReport>
-  if (!Array.isArray(report.targets)) throw new Error(`acdev-agent stuck answered no targets: ${stdout.slice(0, 200)}`)
+  if (!Array.isArray(report.targets)) throw new Error(`acdev-vm agent stuck answered no targets: ${stdout.slice(0, 200)}`)
   return { targets: report.targets }
 }
 
@@ -44,7 +44,7 @@ export async function guestStuck(wanted: readonly string[], seconds: number): Pr
     stderr: (chunk) => err.push(chunk),
   })
   const said = Buffer.concat(err).toString().trim()
-  const hint = ' (a guest without acdev-guest-tools has no acdev-agent: acde vm provision)'
-  if (code !== 0) throw new Error(`${AGENT} stuck exited with ${code}${said ? `: ${said}` : hint}`)
+  const hint = ' (a guest without acdev-guest-tools has no acdev-vm agent: acde vm provision)'
+  if (code !== 0) throw new Error(`${agentCommand('stuck').join(' ')} exited with ${code}${said ? `: ${said}` : hint}`)
   return stuckReport(Buffer.concat(out).toString())
 }

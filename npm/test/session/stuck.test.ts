@@ -13,9 +13,9 @@ const report: StuckReport = {
 }
 
 describe('evidence of a stuck page', () => {
-  test('asks acdev-agent for the named pages and those marked not answering, within the time left', () => {
-    expect(stuckArgs(['files', '1234'], 39.7)).toEqual(['/usr/bin/acdev-agent', 'stuck', '--stalled', '--within', '39', 'files', '1234'])
-    expect(stuckArgs([], 0.2)).toEqual(['/usr/bin/acdev-agent', 'stuck', '--stalled', '--within', '1'])
+  test('asks acdev-vm agent for the named pages and those marked not answering, within the time left', () => {
+    expect(stuckArgs(['files', '1234'], 39.7)).toEqual(['/usr/bin/acdev-vm', 'agent', 'stuck', '--stalled', '--within', '39', 'files', '1234'])
+    expect(stuckArgs([], 0.2)).toEqual(['/usr/bin/acdev-vm', 'agent', 'stuck', '--stalled', '--within', '1'])
     expect(stuckReport('{"targets":[]}')).toEqual({ targets: [] })
     expect(() => stuckReport('{"oops":1}')).toThrow('no targets')
   })

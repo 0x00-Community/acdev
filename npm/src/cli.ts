@@ -92,7 +92,7 @@ class Cli {
       flags: [
         'image', 'share', 'wait', 'grep', 'lines', 'bin', 'run', 'profile', 'outputs', 'output',
         'acdes', 'acdes-bin', 'acdes-bins', 'system-agent-bin', 'manager-node', 'proxy-bin', 'libacde', 'dopame', 'harness', 'user',
-        'audio', 'size', 'vga', 'resolution', '3d', 'btvirt', 'kernel-pkgs', 'pkgs',
+        'audio', 'size', 'vga', 'resolution', '3d', 'btvirt', 'kernel-pkgs', 'pkgs', 'guest',
       ],
       switches: [
         'fresh', 'from-iso', 'qcow2', 'headless', 'vnc', 'viewer', 'sdl', 'gtk', 'detach', 'force', 'follow', 'no-restart',
@@ -286,10 +286,7 @@ class Cli {
       })
     }
     if (command === 'skills') return (await import('./skills.ts')).Skills.run(args, flags)
-    if (command === 'vm') {
-      if (flags.has('acdev-vm')) await Cli.binary('acdev-vm', flags)
-      return (await import('./vm/command.ts')).runVm(args, flags)
-    }
+    if (command === 'vm') return (await import('./vm/command.ts')).runVm(args, flags)
     if (command === 'push') return (await import('./push/index.ts')).run(args, flags)
     if (command === 'uninstall') {
       const { Uninstall } = await import('./uninstall.ts')
