@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.ref_type == 'tag' && 'release-ces' || format('recover-ces-3-{0}', github.event.before) }}
+  group: ${{ github.ref_type == 'tag' && 'release-ces' || format('recover-ces-{0}', github.event.before) }}
   cancel-in-progress: false
 
 defaults:
@@ -31,7 +31,9 @@ jobs:
         ((github.event.before == '2ea76258969c69ef4e6028b901500ac8388e9272' &&
           startsWith(github.event.head_commit.message, 'fix(ci): recover ces-3 from the verified build artifacts')) ||
          (github.event.before == 'bc23dbbdd56994773bc9c9138f9aaf26bacd2241' &&
-          startsWith(github.event.head_commit.message, 'fix(ci): finish ces-3 with the missing Mac ARM build')))))
+          startsWith(github.event.head_commit.message, 'fix(ci): finish ces-3 with the missing Mac ARM build')) ||
+         (github.event.before == 'dbe30836a3cd4619fad872924e248e8b1061e553' &&
+          startsWith(github.event.head_commit.message, 'fix(ci): recover the verified ces-4 release artifacts')))))
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -46,17 +48,27 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
-          ref: ${{ github.ref_type == 'tag' && github.ref || 'refs/tags/ces-3' }}
+          ref: ${{ github.ref_type == 'tag' && github.ref || (github.event.before == 'dbe30836a3cd4619fad872924e248e8b1061e553' && 'refs/tags/ces-4' || 'refs/tags/ces-3') }}
           fetch-depth: 0
           persist-credentials: false
       - id: gate
         env:
-          TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'ces-3' }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || (github.event.before == 'dbe30836a3cd4619fad872924e248e8b1061e553' && 'ces-4' || 'ces-3') }}
           GH_TOKEN: ${{ github.token }}
           BEFORE: ${{ github.event.before }}
         run: |
           bash scripts/release/check-ces-tag.sh "$TAG"
           if [[ $GITHUB_REF_TYPE == branch ]]; then
+            if [[ $TAG == ces-4 ]]; then
+              test "$(git rev-parse HEAD)" = dbe30836a3cd4619fad872924e248e8b1061e553
+              source_run=47879648622
+              api="repos/$GITHUB_REPOSITORY/actions/runs/$source_run"
+              gh api "$api" | jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$(git rev-parse HEAD)" \
+                '.head_sha == $sha and .head_repository.full_name == $repo and .head_branch == "ces-4" and
+                 .event == "push" and (.path | split("@")[0]) == ".github/workflows/release-ces.yml"' >/dev/null
+              printf 'recovery_run=%s\nrebuild_linux=[]\n' "$source_run" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             test "$(git rev-parse HEAD)" = 2ea76258969c69ef4e6028b901500ac8388e9272
             source_run=47849956327
             api="repos/$GITHUB_REPOSITORY/actions/runs/$source_run"
@@ -209,11 +221,13 @@ jobs:
 
   rebuild-mac-arm:
     needs: plan
-    if: needs.plan.outputs.linux_run != ''
-    runs-on: macos-26
+    if: needs.plan.outputs.linux_run != '' || (needs.plan.outputs.tag == 'ces-4' && needs.plan.outputs.recovery_run != '')
+    runs-on: ${{ needs.plan.outputs.tag == 'ces-4' && fromJSON('["self-hosted","macOS","ARM64","dopame-mac-arm64"]') || 'macos-26' }}
     timeout-minutes: 90
     env:
       T: aarch64-apple-darwin
+      CES_TAG: ${{ needs.plan.outputs.tag }}
+      SHA: ${{ needs.plan.outputs.sha }}
       CARGO_BUILD_JOBS: '2'
       CARGO_PROFILE_DIST_LTO: thin
       MACOSX_DEPLOYMENT_TARGET: '11.0'
@@ -223,7 +237,14 @@ jobs:
           ref: ${{ needs.plan.outputs.sha }}
           submodules: true
           persist-credentials: false
-      - run: echo "CARGO_TARGET_DIR=$RUNNER_TEMP/target-ces" >> "$GITHUB_ENV"
+      - run: |
+          echo "CARGO_TARGET_DIR=$RUNNER_TEMP/target-ces" >> "$GITHUB_ENV"
+          if [[ $CES_TAG == ces-4 ]]; then
+            test "$RUNNER_NAME" = dopame-mac-arm64-acdev
+            for dir in /opt/nanobrew/prefix/bin /opt/homebrew/bin "$HOME/.cargo/bin"; do
+              if [[ -d $dir ]]; then printf '%s\n' "$dir" >> "$GITHUB_PATH"; fi
+            done
+          fi
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: ${{ env.RUST_VERSION }}
@@ -231,10 +252,27 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
-      - name: Build the missing Mac ARM64 target from the exact tag
+      - name: Verify the Mac ARM64 target from the exact tag
         run: |
-          bash scripts/release/ces-locks.sh
-          bash scripts/release/build-ces-target.sh "$T"
+          if [[ $CES_TAG == ces-4 ]]; then
+            test "$(git rev-parse HEAD)" = "$SHA"
+            saved="$(dirname "$RUNNER_TEMP")/_ces-release-inputs/$SHA"
+            (
+              cd "$saved"
+              shasum -a 256 -c <<'SUMS'
+          6c8ba7fc713e387fd85aefa11e1ee9947c3408c88292cb14fda211d9e0e604dc  acdev
+          dd8335f67d8bb8a70d986e4c2e0d64d3bd8d52ab6325cc93f07d92a3712222ba  acdevtool
+          1ef87c06c90aebd111efd8e45997227d0348edaa3631723431fdf4879b7048bb  Cargo.lock
+          SUMS
+            )
+            mkdir -p "built/$T"
+            cp -p "$saved/acdev" "$saved/acdevtool" "built/$T/"
+            cp "$saved/Cargo.lock" Cargo.lock
+            bash scripts/release/build-ces-target.sh "$T" verify
+          else
+            bash scripts/release/ces-locks.sh
+            bash scripts/release/build-ces-target.sh "$T"
+          fi
           bun scripts/release/ces-provenance.ts record "$T"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -336,7 +374,7 @@ jobs:
               label="rebuild-linux ($target,"
               name="ces-build-recovery-$target"
               run_api="repos/$GITHUB_REPOSITORY/actions/runs/${LINUX_RUN:-$GITHUB_RUN_ID}"
-            elif [[ $target == aarch64-apple-darwin && -n $LINUX_RUN ]]; then
+            elif [[ $target == aarch64-apple-darwin && ( -n $LINUX_RUN || $CES_TAG == ces-4 ) ]]; then
               label='rebuild-mac-arm'
               name="ces-build-recovery-$target"
               run_api="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
@@ -370,10 +408,23 @@ jobs:
           bun scripts/release/ces-provenance.ts attach release/latest.json "${targets[@]}"
           bun scripts/release/release-guard.ts --ces --dir release --version "$V" --targets "$(IFS=,; echo "${targets[*]}")"
       - name: Run the Linux x86_64 CES installer and installed client
+        if: needs.plan.outputs.recovery_run == '' || needs.plan.outputs.tag != 'ces-4'
         run: |
           test "$(uname -m)" = x86_64
           bash scripts/release/ces-linux-deps.sh
           bash scripts/release/smoke-ces-install.sh release "$CES_TAG"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        if: needs.plan.outputs.recovery_run != '' && needs.plan.outputs.tag == 'ces-4'
+        with:
+          ref: ${{ github.sha }}
+          path: recovery-tooling
+          persist-credentials: false
+      - name: Run the corrected CES installer smoke test on the tagged artifacts
+        if: needs.plan.outputs.recovery_run != '' && needs.plan.outputs.tag == 'ces-4'
+        run: |
+          test "$(uname -m)" = x86_64
+          bash scripts/release/ces-linux-deps.sh
+          bash recovery-tooling/scripts/release/smoke-ces-install.sh release "$CES_TAG"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ces-release

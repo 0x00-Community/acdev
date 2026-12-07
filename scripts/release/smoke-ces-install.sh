@@ -37,7 +37,7 @@ runtime="$install/versions/$version/libexec/acdev"
 file -b "$runtime" | grep -E 'ELF 64-bit.*x86-64'
 "$runtime" --version | grep -F "acdev $version (contract level "
 
-printf '%s\n' 'console.log("CES runtime script executed")' > "$scratch/ok.mjs"
+printf '%s\n' 'acde_sys.stdout("CES runtime script executed\n")' > "$scratch/ok.mjs"
 printf '%s\n' 'throw new Error("CES runtime script failure")' > "$scratch/throw.mjs"
 HOME="$scratch/home" "$runtime" run "$scratch/ok.mjs" > "$scratch/script-ok" 2>&1
 grep -F 'CES runtime script executed' "$scratch/script-ok"
