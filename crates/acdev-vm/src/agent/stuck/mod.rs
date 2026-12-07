@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use crate::agent::Agent;
+use crate::agent::state::Agent;
 
 const WEBS_MOST: Duration = Duration::from_secs(3);
 const SS_MOST: Duration = Duration::from_secs(5);

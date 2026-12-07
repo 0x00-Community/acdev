@@ -3,9 +3,9 @@ resolver = "3"
 # crates/*: the host window. The runtime library is libacde (library name acde), the submodule vendor/libacde-next
 # (0x00-Community/libacde at a pinned commit), a workspace of its own
 members = ["crates/*"]
-# npm/: the acde CLI (bun), not built as a member; vendor/: the libacde-next submodule; crates/acdevd, crates/acdev-agent
-# (the guest's, built for musl) and crates/acdevtool: workspaces of their own
-exclude = ["npm", "vendor", "crates/acdevd", "crates/acdev-agent", "crates/acdevtool"]
+# npm/: the acde CLI (bun), not built as a member; vendor/: the libacde-next submodule; crates/acdev-vm
+# (host and guest roles, the guest build for musl) and crates/acdevtool: workspaces of their own
+exclude = ["npm", "vendor", "crates/acdev-vm", "crates/acdevtool"]
 
 [workspace.package]
 version = "1.3.0"

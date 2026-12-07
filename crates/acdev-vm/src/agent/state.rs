@@ -5,10 +5,10 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use crate::journal;
-use crate::link::{self, Link};
-use crate::ops::action::Operations;
-use crate::screen::{Job, Screen};
+use crate::agent::journal;
+use crate::agent::link::{self, Link};
+use crate::agent::ops::action::Operations;
+use crate::agent::screen::{Job, Screen};
 
 pub type Writer = Arc<Mutex<UnixStream>>;
 type Watchers = Arc<Mutex<Vec<Writer>>>;

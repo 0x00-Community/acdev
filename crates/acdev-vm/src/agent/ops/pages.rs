@@ -3,7 +3,7 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 
 use super::Line;
-use crate::agent::Agent;
+use crate::agent::state::Agent;
 
 const WAIT: Duration = Duration::from_millis(1500);
 

@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use crate::agent::Agent;
+use crate::agent::state::Agent;
 
 type Line = Result<Value, String>;
 

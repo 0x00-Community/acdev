@@ -1,6 +1,6 @@
 use acde_wire::acompositor::desktop::acompositor_desktop_v1::Event;
 
-use crate::journal;
+use crate::agent::journal;
 
 pub(super) fn journal(event: &Event) {
     let n = |v: &dyn ToString| v.to_string();

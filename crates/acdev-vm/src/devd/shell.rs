@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::Duration;
 
-use crate::frame;
+use super::frame;
 
 unsafe extern "C" {
     fn posix_openpt(flags: i32) -> i32;
@@ -182,7 +182,7 @@ pub fn run(body: &[u8], mut reader: UnixStream, writer: UnixStream) -> io::Resul
         }
     }
     if !finished.load(Ordering::SeqCst) {
-        crate::serve::end_group(pid, SIGHUP, &finished);
+        super::serve::end_group(pid, SIGHUP, &finished);
     }
     waiter.join().unwrap_or(Ok(()))
 }

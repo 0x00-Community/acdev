@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use serde_json::{Map, Value, json};
 
-use crate::agent::{Agent, Writer, write_line};
+use crate::agent::state::{Agent, Writer, write_line};
 
 const CANCEL_WAIT: Duration = Duration::from_secs(30);
 

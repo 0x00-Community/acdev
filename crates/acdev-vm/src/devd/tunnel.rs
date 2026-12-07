@@ -5,9 +5,9 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::thread;
 
-use acdevd::seat::active_uid;
+use crate::guest::seat::active_uid;
 
-use crate::frame;
+use super::frame;
 
 pub struct Sockets {
     patterns: Vec<String>,
@@ -132,13 +132,13 @@ pub fn copy(mut from: impl Read, mut to: impl Write) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::serve::{Settings, handle};
+    use crate::devd::serve::{Settings, handle};
     use std::os::unix::net::UnixListener;
 
     const KEY: &[u8] = b"s3cret";
 
     fn scratch(name: &str) -> PathBuf {
-        let dir = crate::serve::scratch_path(&format!("tunnel-{name}"));
+        let dir = crate::devd::serve::scratch_path(&format!("tunnel-{name}"));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::canonicalize(dir).unwrap()
     }

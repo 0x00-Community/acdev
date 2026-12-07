@@ -27,7 +27,7 @@ pub struct Link {
 }
 
 pub fn manager_socket() -> Result<PathBuf, String> {
-    let uid = acdevd::seat::active_uid().ok_or("logind names no active session")?;
+    let uid = crate::guest::seat::active_uid().ok_or("logind names no active session")?;
     let dir = Path::new(USERS).join(&uid);
     let entries = std::fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let mut found: Vec<PathBuf> = entries.flatten().map(|e| e.path()).filter(|p| p.to_str().is_some_and(|p| p.ends_with(MANAGER))).collect();

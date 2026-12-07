@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 
-use crate::agent::{Agent, Writer, write_line};
-use crate::ops;
+use crate::agent::ops;
+use crate::agent::state::{Agent, Writer, write_line};
 
 pub const SOCKET: &str = "/run/acdev/agent.sock";
 
@@ -19,7 +19,7 @@ pub fn serve(path: &Path, agent: &Arc<Agent>) -> Result<(), String> {
     _ = std::fs::remove_file(path);
     let listener = UnixListener::bind(path).map_err(at)?;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).map_err(at)?;
-    log::info!("acdev's agent {} listens at {}", env!("CARGO_PKG_VERSION"), path.display());
+    log::info!("acdev's agent {} listens at {}", crate::version::VERSION, path.display());
     for stream in listener.incoming() {
         match stream {
             Ok(stream) => {

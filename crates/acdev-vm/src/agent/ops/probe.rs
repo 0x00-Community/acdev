@@ -2,8 +2,8 @@ use serde_json::{Value, json};
 
 use super::aim::Shown;
 use super::{Line, relay};
-use crate::agent::Agent;
-use crate::screen::{Aim, Job};
+use crate::agent::screen::{Aim, Job};
+use crate::agent::state::Agent;
 
 fn told(answer: Result<Value, String>) -> Value {
     answer.unwrap_or_else(|error| json!({ "error": error }))

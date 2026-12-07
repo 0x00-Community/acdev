@@ -1,53 +1,47 @@
-mod agent;
 mod host;
 mod journal;
 mod link;
 mod ops;
 mod overlay;
 mod screen;
+mod state;
 mod stuck;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use acdevd::key;
 use serde_json::{Value, json};
 
-const USAGE: &str = "usage: acdev-agent serve [--socket PATH]   (in a guest acdev started: the dev socket's line protocol, default /run/acdev/agent.sock)
-       acdev-agent overlay mount NAME [--reload APP]... [--desktop]   (acdev push: bind /var/lib/acdev/overlay/NAME on the package, reload)
-       acdev-agent overlay reset [NAME]   (unbind and delete the overlays, or the one of NAME)
-       acdev-agent stuck [--stalled] [--within SECONDS] [NAME|PID]...   (threads, kernel and user stacks, fds and sockets of stuck pages, as JSON)
-       acdev-agent --version";
+use crate::guest::key;
 
-fn agent() -> Result<std::sync::Arc<agent::Agent>, String> {
-    let key = key::load(key::FW_CFG).ok_or_else(|| format!("acdev-agent: no key at {}: it runs only in a guest acdev started", key::FW_CFG))?;
-    let key = String::from_utf8(key).map_err(|_| format!("acdev-agent: the key at {} is not text", key::FW_CFG))?;
-    Ok(agent::Agent::new(key))
+pub const USAGE: &str = "acdev-vm agent [--socket PATH]
+       acdev-vm agent overlay mount NAME [--reload APP]... [--desktop]
+       acdev-vm agent overlay reset [NAME]
+       acdev-vm agent stuck [--stalled] [--within SECONDS] [NAME|PID]...";
+
+fn agent() -> Result<std::sync::Arc<state::Agent>, String> {
+    let key = key::load(key::FW_CFG).ok_or_else(|| format!("acdev-vm agent: no key at {}: it runs only in a guest acde started", key::FW_CFG))?;
+    let key = String::from_utf8(key).map_err(|_| format!("acdev-vm agent: the key at {} is not text", key::FW_CFG))?;
+    Ok(state::Agent::new(key))
 }
 
 fn serve(args: &[String]) -> Result<(), String> {
     let path = match args {
         [] => PathBuf::from(host::SOCKET),
         [flag, path] if flag == "--socket" => PathBuf::from(path),
-        _ => return Err(USAGE.into()),
+        _ => return Err(crate::usage()),
     };
     let agent = agent()?;
     agent.clone().follow();
     host::serve(&path, &agent)
 }
 
-fn main() -> ExitCode {
+pub fn main(args: &[String]) -> ExitCode {
     journal::start();
-    let args: Vec<String> = std::env::args().skip(1).collect();
     let done = match args.first().map(String::as_str) {
-        Some("serve") => serve(&args[1..]),
         Some("overlay") => overlay(&args[1..]),
         Some("stuck") => stuck(&args[1..]),
-        Some("--version") => {
-            println!("acdev-agent {}", env!("CARGO_PKG_VERSION"));
-            Ok(())
-        }
-        _ => Err(USAGE.into()),
+        _ => serve(args),
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,
@@ -63,9 +57,9 @@ fn reloads(args: &[String]) -> Result<Vec<Value>, String> {
     let mut rest = args.iter();
     while let Some(flag) = rest.next() {
         match flag.as_str() {
-            "--reload" => asked.push(json!({ "action": "reload", "app": rest.next().ok_or_else(|| USAGE.to_string())? })),
+            "--reload" => asked.push(json!({ "action": "reload", "app": rest.next().ok_or_else(|| crate::usage())? })),
             "--desktop" => asked.push(json!({ "action": "reload" })),
-            _ => return Err(USAGE.into()),
+            _ => return Err(crate::usage()),
         }
     }
     Ok(asked)
@@ -82,7 +76,7 @@ fn overlay(args: &[String]) -> Result<(), String> {
             done
         }
         [action, only @ ..] if action == "reset" && only.len() <= 1 => json!({ "reset": overlay::reset(only.first().map(String::as_str))? }),
-        _ => return Err(USAGE.into()),
+        _ => return Err(crate::usage()),
     };
     println!("{done}");
     Ok(())
@@ -95,7 +89,7 @@ fn stuck(args: &[String]) -> Result<(), String> {
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--stalled" => stalled = true,
-            "--within" => within = rest.next().and_then(|s| s.parse().ok()).map(std::time::Duration::from_secs).ok_or_else(|| USAGE.to_string())?,
+            "--within" => within = rest.next().and_then(|s| s.parse().ok()).map(std::time::Duration::from_secs).ok_or_else(|| crate::usage())?,
             _ => wanted.push(arg.clone()),
         }
     }

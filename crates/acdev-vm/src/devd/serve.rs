@@ -11,11 +11,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use crate::frame::{self, Frame};
-use crate::{shell, tunnel};
-use acdevd::key;
+use super::frame::{self, Frame};
+use super::{shell, tunnel};
+use crate::guest::key;
 
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+use crate::version::VERSION;
 
 unsafe extern "C" {
     fn kill(pid: i32, sig: i32) -> i32;

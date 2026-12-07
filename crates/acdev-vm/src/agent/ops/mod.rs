@@ -7,8 +7,8 @@ mod probe;
 use serde_json::{Map, Value, json};
 
 use self::aim::Shown;
-use crate::agent::{Agent, Writer};
-use crate::screen::Job;
+use crate::agent::screen::Job;
+use crate::agent::state::{Agent, Writer};
 
 type Line = Result<Value, String>;
 
@@ -42,7 +42,7 @@ fn stuck(agent: &Agent, request: &Value) -> Value {
         .map(|t| t.iter().filter_map(|v| v.as_str().map(String::from).or_else(|| v.as_u64().map(|n| n.to_string()))).collect())
         .unwrap_or_default();
     let within = std::time::Duration::from_secs(request["within"].as_u64().unwrap_or(60));
-    crate::stuck::report(Some(agent), &wanted, request["stalled"] == true, within)
+    crate::agent::stuck::report(Some(agent), &wanted, request["stalled"] == true, within)
 }
 
 fn respond(asked: &Value, line: Line) -> Value {

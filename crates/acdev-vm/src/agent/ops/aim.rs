@@ -1,7 +1,7 @@
 use serde_json::Value;
 
-use crate::agent::Agent;
-use crate::screen::Aim;
+use crate::agent::screen::Aim;
+use crate::agent::state::Agent;
 
 const DESKTOP: &str = "desktop";
 
