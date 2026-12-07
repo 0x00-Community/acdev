@@ -103,7 +103,7 @@ jobs:
           overwrite: true
 
   registry:
-    needs: [plan, build]
+    needs: [plan, pack]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -134,8 +134,8 @@ jobs:
           CARGO_REGISTRY_TOKEN: ${{ steps.registry-auth.outputs.token }}
         run: bash scripts/release/publish-ces-crates.sh
 
-  r2:
-    needs: [plan, build, registry]
+  pack:
+    needs: [plan, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -167,6 +167,33 @@ jobs:
           targets=(x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-pc-windows-msvc aarch64-apple-darwin x86_64-apple-darwin)
           bun scripts/release/ces-provenance.ts attach release/latest.json "${targets[@]}"
           bun scripts/release/release-guard.ts --ces --dir release --version "$V" --targets "$(IFS=,; echo "${targets[*]}")"
+      - name: Run the Linux x86_64 CES installer and installed client
+        run: |
+          test "$(uname -m)" = x86_64
+          bash scripts/release/ces-linux-deps.sh
+          bash scripts/release/smoke-ces-install.sh release "$CES_TAG"
+      - uses: actions/upload-artifact@ea165f8d65b6f580449e92b4886f43607fa02 # v4
+        with:
+          name: ces-release
+          path: release/
+          if-no-files-found: error
+          overwrite: true
+
+  r2:
+    needs: [plan, pack, registry]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CES_TAG: ${{ needs.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: ces-release
+          path: release
       - name: Write and verify only immutable CES version objects
         env:
           R2_BUCKET: ${{ vars.R2_BUCKET }}
