@@ -4,10 +4,12 @@ version = "0.1.0"
 edition = "2024"
 license = "AGPL-3.0-only"
 description = "acdev's agent in the guest: the dev socket's line protocol over the session manager's dev hooks and a dev-level acompositor connection"
-publish = false
+publish = ["crates-io"]
+repository = "https://github.com/0x00-Community/acdev"
+include = ["/src/**"]
 
 [target.'cfg(target_os = "linux")'.dependencies]
-acdevd = { path = "../acdevd" }
+acdevd = { path = "../acdevd", version = "=0.5.0" }
 acde-wire = { version = "=1.2.0", features = ["acompositor"] }
 acde-scene = "=0.1.0-git.69e5dd9"
 log = "0.4"

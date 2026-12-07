@@ -1,11 +1,11 @@
 [package]
 name = "acde-hostwin"
-version = "2.0.4"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Native host windows and platform integration for the acdev runtime"
-publish.workspace = true
+publish = ["crates-io"]
 include = ["/src/**"]
 
 [dependencies]

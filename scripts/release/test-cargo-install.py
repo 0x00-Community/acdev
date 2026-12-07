@@ -1,12 +1,14 @@
-"""Install both packaged crates locally and exercise the binaries after removing their sources."""
+"""Install the packaged crates locally and exercise the binaries after removing their sources."""
 
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tarfile
 from tempfile import TemporaryDirectory
+import tomllib
 
 
 def test(stage, archives):
@@ -16,8 +18,12 @@ def test(stage, archives):
         for crate in archives:
             with tarfile.open(crate) as archive:
                 archive.extractall(src, filter="data")
-        app, = src.glob("acdev-*")
-        host, = src.glob("acde-hostwin-*")
+        app, = (path for path in src.iterdir() if re.fullmatch(r"acdev-\d+\.\d+\.\d+", path.name))
+        overrides = []
+        for package in sorted(src.iterdir()):
+            if package != app:
+                name = tomllib.loads((package / "Cargo.toml").read_text())["package"]["name"]
+                overrides.extend(["--config", f"patch.crates-io.{name}.path={json.dumps(str(package))}"])
         with tarfile.open(app / "scripts/cli/assets.tar.gz") as assets:
             expected_sdk = {
                 item.name.removeprefix("lib/acde-api/"): assets.extractfile(item).read()
@@ -26,7 +32,7 @@ def test(stage, archives):
             schema = assets.extractfile("lib/acdev/templates/config.schema.json").read()
         subprocess.run([
             "cargo", "install", "--debug", "--root", prefix, "--path", app,
-            "--config", f"patch.crates-io.acde-hostwin.path={json.dumps(str(host))}",
+            *overrides,
         ], cwd=src, check=True)
 
     env = {k: v for k, v in os.environ.items() if not k.startswith("ACDEV_")}
@@ -55,11 +61,14 @@ def test(stage, archives):
     script.write_text("acde_sys.stdout('runtime-ok')")
     assert run("acde", "run", script) == "runtime-ok"
     assert run("acdev", "run", script) == "runtime-ok"
+    version = json.loads(expected_sdk["package.json"])["version"]
+    assert run("acdev", "--version").startswith(f"acdev {version}")
+    assert {file.name for file in (prefix / "bin").iterdir()} == {f"acdev{suffix}", f"acde{suffix}"}
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        sys.exit("usage: test-cargo-install.py <acdev.crate> <acde-hostwin.crate>")
+    if len(sys.argv) < 3:
+        sys.exit("usage: test-cargo-install.py <acdev.crate> <dependency.crate>...")
     with TemporaryDirectory(prefix="acdev cargo install ") as directory:
         test(Path(directory), sys.argv[1:])
     print("Standalone Cargo installation passed")

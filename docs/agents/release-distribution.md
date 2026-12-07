@@ -117,20 +117,19 @@ LICENSE                           CLI 许可证
 
 ## crates.io
 
-根工作区发布两个包。先在仓库根跑 `cargo package --workspace`，Cargo 会在本机临时索引中解析同批的
-`acde-hostwin`，并从 crates.io 解析精确版本的 libacde。它会解开两个归档重新构建。
-根包通过 `include_str!` 使用的安装脚本也要进归档。增加 CLI 模板或构建输入时同步检查 `cargo package -p acdev --list`。
+2.1.0 的标签只对应 crates.io 发布，R2 工作流跳过该标签。先发布工具库 `acdevd`、`acdev-agent` 和 `acdevtool`（其中
+`acdev-agent` 依赖 `acdevd`），再发布独立工作区 `crates/cli/Cargo.toml` 的 `acdev-cli`。根工作区发布
+`acde-hostwin`、`acdev`，按这个顺序。运行时从 crates.io 解析精确版本的 libacde；本批使用 1.2.0。
+增加 CLI 模板或构建输入时同步检查 `cargo package -p acdev --list`。
 
-发布顺序是 `acde-hostwin`、`acdev`。用空安装目录运行
-`cargo install --locked --root "$prefix" --version '=2.0.0' acdev`，从仓库以外运行安装的程序，
+用空安装目录运行 `cargo install --locked --root "$prefix" --version '=2.1.0' acdev`，从仓库以外运行安装的程序，
 检查 `--version`、应用目录里的 `check` 和 `run` 执行的模块输出。v2 包图里的裸模块导入要检查结果文本：
-运行时可能在打印未处理异常之后以 0 退出。无 Node/Bun 的源码安装也要通过。标签与 R2 安装包仍按上面的流程验证。
+运行时可能在打印未处理异常之后以 0 退出。无 Node/Bun 的源码安装也要通过。
 
 Cargo 安装两个程序到同一 `bin/`：`acdev` 调用旁边的 `acde cli`，`acde` 是运行时。
-两者都不需要安装源目录。模板、schema、SDK 和 check 校验器嵌在运行时里。SDK 清单版本跟 R2 的 SDK 一样取本次发布版本。
-修改模板、SDK 子模块或 validator 输入后，指定锁定版本的 `ACDEV_ESBUILD` 并运行
+两者都不需要安装源目录。模板、schema、SDK 和 check 校验器嵌在运行时里。SDK 清单取本次发布版本。
+修改模板、SDK 或 validator 输入后，指定锁定版本的 `ACDEV_ESBUILD` 并运行
 `python3 scripts/cli/package-assets.py`，提交生成的两份压缩资源。`--check` 校验解压后的内容。
 
-从 Cargo 归档验证本地安装（默认 target 目录）：`cargo package --workspace` 之后运行
-`python3 scripts/release/test-cargo-install.py target/package/acdev-2.0.0.crate target/package/acde-hostwin-2.0.0.crate`。
-测试只把 hostwin 指向同批归档，在删除解包目录后验证命令行。
+从 Cargo 归档验证本地安装时，把本批的归档都传给 `python3 scripts/release/test-cargo-install.py <acdev.crate> <dependency.crate>...`。
+测试从归档构建，并在删除解包目录后验证命令行。

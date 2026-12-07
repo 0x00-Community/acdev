@@ -4,11 +4,10 @@ members = ["crates/*"]
 exclude = ["npm", "crates/cli"]
 
 [workspace.package]
-version = "2.0.7"
+version = "2.1.0"
 license = "AGPL-3.0-only"
 edition = "2024"
 repository = "https://github.com/0x00-Community/acdev"
-publish = false
 
 [workspace.dependencies]
 libacde = "=1.2.0"
@@ -20,7 +19,7 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Developer CLI and native host runtime for Dopame OS applications"
-publish.workspace = true
+publish = ["crates-io"]
 include = ["/src/**", "/scripts/pm/install.mjs", "/scripts/cli/build.mjs", "/scripts/cli/assets.tar.gz", "/scripts/cli/check.mjs.gz", "/scripts/release/esbuild/acde.lock", "/LICENSE", "/README.md"]
 # the build script lives in src/ so the repository root stays small
 build = "src/build.rs"
@@ -38,7 +37,7 @@ name = "native_cli"
 path = "npm/test/native_cli.rs"
 
 [dependencies]
-acdev-cli = { path = "crates/cli", features = ["guest-tools", "host-tools"] }
+acdev-cli = { path = "crates/cli", version = "=2.1.0", features = ["guest-tools", "host-tools"] }
 clap = { version = "4", default-features = false, features = ["std", "help", "usage", "error-context", "string"] }
 flate2 = "1"
 getrandom = "0.4"
@@ -46,7 +45,7 @@ ctrlc = { version = "3", features = ["termination"] }
 sha2 = "0.11"
 tar = "0.4"
 libacde.workspace = true
-acde-hostwin = { path = "crates/hostwin", version = "=2.0.4" }
+acde-hostwin = { path = "crates/hostwin", version = "=2.1.0" }
 # doctor.rs: draws a test frame on the GPU
 log = "0"
 serde = { version = "1", features = ["derive"] }

@@ -4,7 +4,9 @@ version = "0.1.0"
 edition = "2024"
 license = "AGPL-3.0-only"
 description = "acdev's host helper: relay (stdin and stdout to a Unix socket, for Windows where Node cannot reach one), view (the window on a QEMU guest's D-Bus display) and fit (resize QEMU's window on Windows once, so the guest gets its size)"
-publish = false
+publish = ["crates-io"]
+repository = "https://github.com/0x00-Community/acdev"
+include = ["/src/**"]
 
 [dependencies]
 log = "0.4"
