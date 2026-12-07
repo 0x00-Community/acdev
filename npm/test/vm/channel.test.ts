@@ -1,15 +1,18 @@
 import { afterAll, describe, expect, spyOn, test } from 'bun:test'
 import { createHash } from 'node:crypto'
+import { once } from 'node:events'
 import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
+import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
+import { Lines, type Message } from '../../src/session/ipc.ts'
 import { Channel, GuestAgent, monitor } from '../../src/vm/channel.ts'
 import { Devd, encode, Frames, Kind, SocketTransport } from '../../src/vm/devd.ts'
 import { DEVD_LOGS, LineFilter, logCommand } from '../../src/vm/logs.ts'
 import { BIN, executables, profileFor, snapshot, startCommand } from '../../src/vm/loop.ts'
 import { Machine } from '../../src/vm/machine.ts'
-import { cleanup, tmp } from '../helpers.ts'
-import { serve, reply, Scripted, frame, u32 } from './helpers.ts'
+import { cleanup, collect, env, tmp } from '../helpers.ts'
+import { CLI, serve, reply, Scripted, frame, u32 } from './helpers.ts'
 
 afterAll(cleanup)
 
@@ -361,6 +364,52 @@ describe('the acdevd protocol, host side', () => {
     const refused = new Scripted(() => [frame(Kind.ERROR, Buffer.from('a tunnel needs a key'))])
     await expect(new Devd(refused).tcp(9222)).rejects.toThrow('acdevd: a tunnel needs a key')
     expect(refused.sent).toEqual([frame(Kind.TCP, port)])
+  })
+
+  test.each([
+    ['CES success', { ok: true, text: 'opened pomodoro', app: 'pomodoro' }, 0, 'opened pomodoro'],
+    ['CES refusal', { ok: false, text: 'open: nothing named pomodoro' }, 1, 'open: nothing named pomodoro'],
+    ['structured success', { ok: true, result: { ok: true, text: 'opened pomodoro' } }, 0, 'opened pomodoro'],
+    ['structured refusal', { ok: true, result: { ok: false, text: 'open: refused' } }, 1, 'open: refused'],
+    ['protocol error', { ok: false, error: 'permission denied', text: 'opened pomodoro' }, 1, 'permission denied'],
+    ['null result', { ok: true, result: null }, 1, 'acdev runtime answered with null'],
+    ['unconfirmed result', { ok: true }, 1, 'acdev runtime answered with null'],
+  ] as const)('acdev open --session vm handles %s and only submits once', async (_case, response, code, detail) => {
+    const dir = tmp()
+    const machine = new Machine({ ACDEV_VM_DIR: dir })
+    mkdirSync(machine.run, { recursive: true })
+    writeFileSync(machine.key, 'fixture-key\n')
+    const frames: string[] = []
+    const requests: Message[] = []
+    const server = createServer((socket) => {
+      const decoder = new Frames()
+      const handshake = (chunk: Buffer) => {
+        for (const got of decoder.push(chunk)) {
+          frames.push(`${got.kind}:${got.body.toString()}`)
+          if (got.kind !== Kind.SOCKET) continue
+          socket.off('data', handshake)
+          Lines.read(socket, (request) => {
+            if (request['type'] !== 'request') return
+            requests.push(request)
+            Lines.write(socket, { type: 'response', id: request['id'], ...response })
+          })
+          socket.write(encode(Kind.OK))
+        }
+      }
+      socket.on('data', handshake)
+    })
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    writeFileSync(machine.linkFile, JSON.stringify({ kind: 'tcp', port: (server.address() as AddressInfo).port }))
+    try {
+      const opened = await collect([process.execPath, CLI, 'open', 'pomodoro', '--session', 'vm'], { env: env({ ACDEV_VM_DIR: dir }) })
+      expect(opened.code, opened.out).toBe(code)
+      expect(opened.out).toContain(detail)
+      expect(frames).toEqual([`${Kind.AUTH}:fixture-key`, `${Kind.SOCKET}:`])
+      expect(requests).toEqual([{ type: 'request', id: 1, op: 'open', name: 'pomodoro' }])
+    } finally {
+      server.close()
+    }
   })
 
   test('a socket transport speaks the frames over a Unix socket', async () => {

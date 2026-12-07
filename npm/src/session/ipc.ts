@@ -13,6 +13,7 @@ export interface RequestOptions {
 }
 
 interface Waiting {
+  readonly op: string
   readonly resolve: (value: unknown) => void
   readonly reject: (error: Error) => void
   readonly update: ((update: unknown) => void) | undefined
@@ -144,7 +145,7 @@ export class DevClient {
         fail(new Error(`timed out: acdev runtime did not answer "${op}" within ${Math.round(timeoutMs! / 1000)} s`))
       }
       const timer = timeoutMs === null ? undefined : setTimeout(late, timeoutMs)
-      this.#waiting.set(id, { resolve, reject: fail, update: options.update, timer })
+      this.#waiting.set(id, { op, resolve, reject: fail, update: options.update, timer })
       Lines.write(this.#socket, { ...args, type: 'request', id, op })
     })
   }
@@ -169,7 +170,10 @@ export class DevClient {
     if (message['type'] !== 'response' || !waiting) return
     clearTimeout(waiting.timer)
     this.#waiting.delete(id as number)
-    if (message['ok'] === true) waiting.resolve(message['result'] ?? null)
+    if (waiting.op === 'open' && !Object.hasOwn(message, 'result') && !Object.hasOwn(message, 'error')
+        && typeof message['ok'] === 'boolean' && typeof message['text'] === 'string') {
+      waiting.resolve({ ok: message['ok'], text: message['text'] })
+    } else if (message['ok'] === true) waiting.resolve(message['result'] ?? null)
     else waiting.reject(RequestError.of(message))
   }
 

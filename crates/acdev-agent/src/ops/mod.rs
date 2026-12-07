@@ -18,7 +18,7 @@ pub fn answer(agent: &Agent, writer: &Writer, request: &Value) -> Value {
         "devtools" => devtools(agent),
         "call" => agent.hook("call", json!({ "service": request["target"], "method": request["method"], "args": request["params"] })),
         "action" => action::action(agent, writer, request),
-        "open" => agent.hook("act", opening(request)),
+        "open" => open_result(agent.hook("act", opening(request))),
         "appearance" => agent.hook("act", appearance(request)),
         "console" | "network" if request["pages"] == true => pages::gather(agent, request),
         "screen" | "pointer" | "clipboard" | "drop" | "shot" | "input" | "window" => {
@@ -72,6 +72,10 @@ fn opening(request: &Value) -> Value {
         given.insert("app".into(), name.clone());
     }
     Value::Object(given)
+}
+
+fn open_result(line: Line) -> Line {
+    line.map(|result| json!({ "ok": true, "result": result }))
 }
 
 fn appearance(request: &Value) -> Value {
@@ -139,5 +143,15 @@ mod tests {
         assert_eq!(opening(&open), json!({ "action": "open", "app": "notes", "path": "/tmp/a" }));
         let look = json!({ "type": "request", "id": 2, "op": "appearance", "scheme": "dark" });
         assert_eq!(appearance(&look), json!({ "action": "appearance", "scheme": "dark" }));
+    }
+
+    #[test]
+    fn open_keeps_the_manager_result_separate_from_transport_status() {
+        for result in [json!({ "ok": true, "text": "opened notes", "app": "notes" }), json!({ "ok": false, "text": "no app notes" })] {
+            let expected = json!({ "type": "response", "id": 9, "ok": true, "result": result });
+            assert_eq!(respond(&json!(9), open_result(Ok(result))), expected);
+        }
+        let failed = respond(&json!(9), open_result(Err("manager refused".into())));
+        assert_eq!(failed, json!({ "type": "response", "id": 9, "ok": false, "error": "manager refused" }));
     }
 }
