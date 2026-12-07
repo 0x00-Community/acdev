@@ -32,5 +32,7 @@ install=$scratch/install
 HOME="$scratch/home" ACDEV_INSTALL="$install" ACDEV_DIST="http://127.0.0.1:$port" \
   sh "$release/install.sh" --no-modify-path
 "$install/bin/acdev" --version | tee "$scratch/version"
-grep -F "acdev $version" "$scratch/version"
-"$install/bin/acdev" runtime --version | grep -F "acdev $version"
+test "$(head -n 1 "$scratch/version")" = "$version"
+runtime="$install/versions/$version/libexec/acdev"
+file -b "$runtime" | grep -E 'ELF 64-bit.*x86-64'
+"$runtime" --version | grep -F "acdev $version (contract level "
