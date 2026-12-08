@@ -7,7 +7,7 @@ The installer sets up acdev (the CLI, the project templates, and the SDK) togeth
 Give your agent this prompt:
 
 ```text
-Install acdev CES 1.2.3-ces.6 on this machine with `curl -fsSL https://dl.0x00.community/ces/acdev/ces-6/install.sh | sh` (on Windows, in PowerShell: `irm https://dl.0x00.community/ces/acdev/ces-6/install.ps1 | iex`), then run `acdev skills install` for yourself and `acdev doctor`, and report what is ready and what is missing.
+Install acdev CES 1.2.3-ces.7 on this machine with `curl -fsSL https://dl.0x00.community/ces/acdev/ces-7/install.sh | sh` (on Windows, in PowerShell: `irm https://dl.0x00.community/ces/acdev/ces-7/install.ps1 | iex`), then run `acdev skills install` for yourself and `acdev doctor`, and report what is ready and what is missing.
 ```
 
 The installer is this CES release's own (each CES release has its own under `https://dl.0x00.community/ces/acdev/ces-N/`); `https://dl.0x00.community/acdev/install.sh` installs the newest acdev release, which is not a CES build. See [Coding agents](../guide/agents.md).
@@ -36,7 +36,7 @@ acdev itself is JavaScript; these are the platforms the runtime is built for (`a
 ## macOS / Linux
 
 ```sh
-curl -fsSL https://dl.0x00.community/ces/acdev/ces-6/install.sh | sh
+curl -fsSL https://dl.0x00.community/ces/acdev/ces-7/install.sh | sh
 ```
 
 This installs into `~/.acdev` (change it with `ACDEV_INSTALL`) and adds `~/.acdev/bin` to PATH in the startup files of every shell on the machine, once each, and lists them: `~/.profile` (sh, dash, ksh and login shells), `~/.bashrc` and an existing `~/.bash_profile` or `~/.bash_login` (bash), `~/.zshrc` and `~/.zprofile` (zsh), `~/.config/fish/conf.d/acdev.fish` (fish), `~/.cshrc` and an existing `~/.tcshrc` (csh, tcsh), and nushell's `env.nu`. In the sh-family files the line adds `~/.acdev/bin` only when PATH doesn't have it yet, so a shell that reads several of them (a login zsh reads `.zprofile` and `.zshrc`) has it once; an unguarded line from an earlier install is replaced in place. Before each download it prints the file's name and size; in a terminal it shows a progress bar; after each one, and also when its output is captured (a coding agent, CI), it prints the file's size and that its SHA-256 matches. A download that stalls (under 1 KB/s for 30 seconds) is retried twice, then the installer stops and installs nothing.
@@ -44,7 +44,7 @@ This installs into `~/.acdev` (change it with `ACDEV_INSTALL`) and adds `~/.acde
 To leave your startup files alone:
 
 ```sh
-curl -fsSL https://dl.0x00.community/ces/acdev/ces-6/install.sh | sh -s -- --no-modify-path
+curl -fsSL https://dl.0x00.community/ces/acdev/ces-7/install.sh | sh -s -- --no-modify-path
 ```
 
 To install a specific version: `sh -s -- --version X.Y.Z`.
@@ -54,7 +54,7 @@ To install a specific version: `sh -s -- --version X.Y.Z`.
 In PowerShell:
 
 ```powershell
-irm https://dl.0x00.community/ces/acdev/ces-6/install.ps1 | iex
+irm https://dl.0x00.community/ces/acdev/ces-7/install.ps1 | iex
 ```
 
 This installs into `%USERPROFILE%\.acdev` and adds it to your user `Path`. Like the macOS / Linux installer, it shows each download's progress (size, speed, time left) in a terminal, prints the size and SHA-256 check of each file, and gives up on a download that receives nothing for 30 seconds after three tries. If you turned progress off (`$ProgressPreference = 'SilentlyContinue'`), it stays off.
@@ -65,9 +65,9 @@ In the classic Windows console (powershell.exe or cmd.exe started on their own),
 
 ```powershell
 $env:ACDEV_VERSION = 'X.Y.Z'; $env:ACDEV_NO_MODIFY_PATH = '1'
-irm https://dl.0x00.community/ces/acdev/ces-6/install.ps1 | iex
+irm https://dl.0x00.community/ces/acdev/ces-7/install.ps1 | iex
 
-& ([scriptblock]::Create((irm https://dl.0x00.community/ces/acdev/ces-6/install.ps1))) -Version X.Y.Z -NoModifyPath
+& ([scriptblock]::Create((irm https://dl.0x00.community/ces/acdev/ces-7/install.ps1))) -Version X.Y.Z -NoModifyPath
 ```
 
 ## With npm
@@ -125,7 +125,7 @@ The runtime renders pages on the GPU and wants a working one (Metal on macOS, Di
 
 ### Install the runtime by hand
 
-Use this only when the installer cannot set up the runtime, for example without access to `https://dl.0x00.community/` from the machine. The result is the runtime binary, `acdev` (`acdev.exe` on Windows); set `ACDEV_RUNTIME` to its path (`~/.acdev-runtime/acdev` in the commands below). The runtime is released together with acdev; this CES release's files are in `https://dl.0x00.community/ces/acdev/ces-6/`. A release has:
+Use this only when the installer cannot set up the runtime, for example without access to `https://dl.0x00.community/` from the machine. The result is the runtime binary, `acdev` (`acdev.exe` on Windows); set `ACDEV_RUNTIME` to its path (`~/.acdev-runtime/acdev` in the commands below). The runtime is released together with acdev; this CES release's files are in `https://dl.0x00.community/ces/acdev/ces-7/`. A release has:
 
 | File | What it is |
 | --- | --- |
@@ -149,7 +149,7 @@ On macOS or Linux, paste the lines below, with `target` set for your platform (t
 (
 target=aarch64-apple-darwin
 ext=xz
-base=https://dl.0x00.community/ces/acdev/ces-6
+base=https://dl.0x00.community/ces/acdev/ces-7
 sha256() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
 mkdir -p ~/.acdev-runtime && cd ~/.acdev-runtime
 curl -fsSLO "$base/acdevrt-$target.tar.$ext" -O "$base/SHA256SUMS"
@@ -169,7 +169,7 @@ On Windows, in PowerShell:
 ```powershell
 & {
   $ProgressPreference = 'SilentlyContinue'
-  $base = 'https://dl.0x00.community/ces/acdev/ces-6'
+  $base = 'https://dl.0x00.community/ces/acdev/ces-7'
   $dir = "$env:USERPROFILE\.acdev-runtime"
   New-Item -ItemType Directory -Force $dir | Out-Null
   $files = @('acdevrt-x86_64-pc-windows-msvc.tar.gz')
