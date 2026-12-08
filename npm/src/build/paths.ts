@@ -127,13 +127,16 @@ export class BuildPaths {
     })
   }
 
-  /** whether backend.files ship `rel` (a project-relative path) or a directory holding it */
+  /**
+   * whether backend.files ship anything at `rel` (a project-relative path): `rel` itself, a directory holding it, or
+   * a path below it (code in src/db that reads ./migrations, with src/db/migrations shipped)
+   */
   static shipped(rel: string, files: readonly string[]): boolean {
     const norm = (p: string) => p.split(/[\\/]+/).filter((s) => s !== '' && s !== '.').join('/')
     const want = norm(rel)
     return files.some((f) => {
       const have = norm(f)
-      return have === '' || want === have || want.startsWith(`${have}/`)
+      return have === '' || want === have || want.startsWith(`${have}/`) || have.startsWith(`${want}/`)
     })
   }
 

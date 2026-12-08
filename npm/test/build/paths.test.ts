@@ -99,7 +99,7 @@ describe('build-machine paths in a backend bundle', () => {
     } finally {
       console.error = error
     }
-    expect(said).toContain('warning: backend: the code reads files relative to src/server/, which backend.files do not ship')
+    expect(said).toContain('warning: backend: code in src/server/ uses its own directory, and backend.files ship nothing there')
     expect(said).toContain('note: backend: node_modules/captcha reads files next to itself; its files are copied in')
   })
 
@@ -137,5 +137,7 @@ describe('build-machine paths in a backend bundle', () => {
     expect(BuildPaths.packageOf(dir, join(dir, 'src/server'))).toBeNull()
     expect(BuildPaths.shipped('src/views/a', ['./src/views/'])).toBe(true)
     expect(BuildPaths.shipped('src/viewsx', ['src/views'])).toBe(false)
+    expect(BuildPaths.shipped('src/db', ['src/db/migrations/sqlite'])).toBe(true)
+    expect(BuildPaths.shipped('src/db', ['src/dbx/migrations'])).toBe(false)
   })
 })
