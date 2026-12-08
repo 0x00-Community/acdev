@@ -145,6 +145,15 @@ jobs:
           ref: ${{ needs.plan.outputs.sha }}
           submodules: true
           persist-credentials: false
+      - name: Drop the nested submodules a reused workspace kept
+        # a self-hosted runner keeps its workspace, and main's tests there check out libacde's own submodules at main's
+        # pins; checkout updates only the top level, so they would stay and leave the CES SDK dirty
+        if: runner.environment == 'self-hosted'
+        shell: bash
+        run: |
+          if git -C vendor/libacde-next config --get-regexp '^submodule\.' > /dev/null; then
+            git -C vendor/libacde-next submodule deinit --all --force
+          fi
       - name: Configure the release target directory
         run: |
           target_dir="$RUNNER_TEMP/target-ces"
@@ -247,6 +256,15 @@ jobs:
           ref: ${{ needs.plan.outputs.sha }}
           submodules: true
           persist-credentials: false
+      - name: Drop the nested submodules a reused workspace kept
+        # a self-hosted runner keeps its workspace, and main's tests there check out libacde's own submodules at main's
+        # pins; checkout updates only the top level, so they would stay and leave the CES SDK dirty
+        if: runner.environment == 'self-hosted'
+        shell: bash
+        run: |
+          if git -C vendor/libacde-next config --get-regexp '^submodule\.' > /dev/null; then
+            git -C vendor/libacde-next submodule deinit --all --force
+          fi
       - run: |
           echo "CARGO_TARGET_DIR=$RUNNER_TEMP/target-ces" >> "$GITHUB_ENV"
           if [[ $CES_TAG == ces-4 ]]; then
