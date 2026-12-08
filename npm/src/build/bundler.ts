@@ -7,6 +7,7 @@ import acdeVite from './vite-plugin.ts'
 import { InlineStyles } from './inline-styles.ts'
 import { napiAddons, shipAddons } from './natives.ts'
 import { BuildPaths } from './paths.ts'
+import { UmdMains } from './umd.ts'
 import { PackageManager } from '../pm.ts'
 import { Runtime } from '../session/runtime.ts'
 
@@ -469,7 +470,7 @@ export class BunBundler extends Bundler {
           build.onResolve({ filter: /^acde-server\.mjs$/ }, () => ({ path: Bundler.ENTRY, namespace: 'acde-server' }))
           build.onLoad({ filter: /.*/, namespace: 'acde-server' }, () => ({ contents: wrapper, loader: 'js' }))
         },
-      }],
+      }, UmdMains.plugin()],
     })
     Bundler.check('backend', result)
   }
