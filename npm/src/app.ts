@@ -10,7 +10,7 @@ import type {
 } from '@acde/api'
 import { API_LEVEL, Manifest, type ConfiguredService } from './manifest/index.ts'
 import { Bundler, type PublicRules } from './build/bundler.ts'
-import { CONFIGS } from './configs.ts'
+import { CONFIGS, idOf } from './configs.ts'
 import { Frameworks, type Output } from './build/frameworks.ts'
 import { unloadableAddons } from './build/natives.ts'
 import { contains } from './paths.ts'
@@ -139,13 +139,7 @@ export class Project {
   }
 
   static idOf(name: string): string | null {
-    const id = name
-      .replace(/^@[^/]*\//, '')
-      .toLowerCase()
-      .replace(/[^a-z0-9-]+/g, '-')
-      .replace(/-+/g, '-')
-      .replace(/^-|-$/g, '')
-    return id || null
+    return idOf(name)
   }
 
   static idProblem(id: string): string | null {

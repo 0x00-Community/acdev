@@ -33,7 +33,7 @@ The test function receives:
 
 | Name | What it is |
 | --- | --- |
-| `app` | For an app project, its window (`AppWindow`); for a desktop project, `null` |
+| `app` | For an app project, its window (`AppWindow`); for a desktop project, `null`. With `--vm`, the window of the project's app in the guest session (waited for like any window), or `null` when the tests are outside an app project |
 | `acde` | The whole session (`Acde`): open apps, take screenshots, emulate, fake requests, and more |
 | `home` | This test's temporary `HOME` |
 | `settings` | The settings for this run |
@@ -252,7 +252,7 @@ await app.addInitScript('window.testing = true')  // runs before the page's own 
 await app.reload()
 ```
 
-`size` and `localStorage` need the `app` fixture, so they work in an app project, not with `--desktop`.
+`size` and `localStorage` need the `app` fixture, so they work in an app project, not with `--desktop`. With `--vm` they are refused: the app already runs in the guest session, and `acdev test` sets up only a window it starts itself.
 
 ## Approvals
 

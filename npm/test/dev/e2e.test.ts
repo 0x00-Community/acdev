@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, spyOn, test } from 'bun:test'
 import {
   existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync,
 } from 'node:fs'
@@ -10,6 +10,7 @@ import { TestRunner } from '../../src/e2e/runner.ts'
 import { E2e } from '../../src/e2e/settings.ts'
 import { TestTsconfig } from '../../src/e2e/tsconfig.ts'
 import { Png } from '../../src/driver/png.ts'
+import { Sessions, type Session } from '../../src/session/sessions.ts'
 import { cleanup, standIn } from '../helpers.ts'
 
 const CLI = join(import.meta.dir, '../../src/cli.ts')
@@ -452,3 +453,71 @@ describe('acdev test --vm needs no acde project on the host', () => {
   })
 })
 
+
+describe('the app fixture with --vm is the project\'s window in the guest session', () => {
+  const settings = (dir: string, guestHome: string | null) => ({ ...E2e.read({}, dir), dirs: [dir], guestHome })
+  const guest = (session = Sessions.guest()) =>
+    Object.assign(Object.create(Acde.prototype) as Acde, { session }) as Acde & { session: Session }
+
+  test('an app project gives its window by the app id from its config', async () => {
+    const { E2eRun } = await import('../../src/e2e/index.ts')
+    const dir = mkdtempSync(join(tmpdir(), 'acde-vm-app-'))
+    try {
+      writeFileSync(join(dir, 'acde.config.jsonc'), '{ "type": "app", "id": "ledger", "entry": "index.html" }')
+      const app = E2eRun.app(guest(), settings(dir, '/home/tester'))
+      expect(app?.match).toEqual({ app: 'ledger' })
+      expect(String(app)).toBe('window(app "ledger")')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('a test run in the guest gets that window as app, and size or localStorage are refused there', async () => {
+    const { E2eRun } = await import('../../src/e2e/index.ts')
+    const dir = mkdtempSync(join(tmpdir(), 'acde-vm-run-'))
+    const closed: boolean[] = []
+    const acde = Object.assign(guest(), { trace: { screenshots: false }, close: async () => { closed.push(true) } })
+    const attach = spyOn(Acde, 'attach').mockImplementation(async () => acde)
+    const keep = spyOn(E2eRun, 'keep').mockImplementation(async () => 'evidence: not taken in this test')
+    try {
+      writeFileSync(join(dir, 'acde.config.jsonc'), '{ "type": "app", "id": "ledger" }')
+      const run = { ...settings(dir, '/home/tester'), results: join(dir, 'results') }
+      let seen: unknown = 'not run'
+      await E2eRun.run('gets the window', ({ app }) => { seen = app?.match ?? null }, run, 10_000, {}, join(dir, 'results', 'a'))
+      expect(seen).toEqual({ app: 'ledger' })
+      expect(attach).toHaveBeenCalledWith({ session: 'vm' })
+      const refused = E2eRun.run('sets up', () => undefined, run, 10_000, { size: [800, 600] }, join(dir, 'results', 'b'))
+      await expect(refused).rejects.toThrow('with --vm the app runs in the guest session')
+      expect(closed).toHaveLength(2)
+    } finally {
+      attach.mockRestore()
+      keep.mockRestore()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('a desktop project, or tests outside any project, have no app window', async () => {
+    const { E2eRun } = await import('../../src/e2e/index.ts')
+    const dir = mkdtempSync(join(tmpdir(), 'acde-vm-desktop-'))
+    try {
+      expect(E2eRun.app(guest(), settings(dir, '/home/tester'))).toBeNull()
+      writeFileSync(join(dir, 'acde.config.jsonc'), '{ "type": "desktop", "id": "shell" }')
+      expect(E2eRun.app(guest(), settings(dir, '/home/tester'))).toBeNull()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('on the host the fixture still comes from the session acdev dev started', async () => {
+    const { E2eRun } = await import('../../src/e2e/index.ts')
+    const dir = mkdtempSync(join(tmpdir(), 'acde-host-app-'))
+    try {
+      writeFileSync(join(dir, 'acde.config.jsonc'), '{ "type": "app", "id": "ledger" }')
+      const host = { ...Sessions.guest(), pid: 1, endpoint: 'socket', desktop: null, apps: ['calc'] }
+      expect((E2eRun.app(guest(host), settings(dir, null)))?.match).toEqual({ app: 'calc' })
+      expect(E2eRun.app(guest({ ...host, desktop: 'shell' }), settings(dir, null))).toBeNull()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})

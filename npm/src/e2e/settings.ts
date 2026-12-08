@@ -1,6 +1,7 @@
 import { appendFileSync, existsSync, readFileSync, statSync } from 'node:fs'
-import { join, resolve } from 'node:path'
-import { CONFIGS } from '../configs.ts'
+import { basename, join, resolve } from 'node:path'
+import { CONFIGS, idOf } from '../configs.ts'
+import { Jsonc } from '../session/runtime.ts'
 import { devOut, slug, up } from '../paths.ts'
 
 export interface E2eSettings {
@@ -101,6 +102,23 @@ export class E2e {
     const lines = existsSync(marks) ? readFileSync(marks, 'utf8').split('\n') : []
     const count = (kind: string) => lines.filter((line) => line === kind).length
     return count('registered') > 0 && count('selected') === 0 && count('ran') === 0
+  }
+
+  // The app an app project's config names (its id, or the one made from its name); null for a desktop project or
+  // a directory without a config.
+  static appOf(dir: string): string | null {
+    const file = CONFIGS.map((name) => join(dir, name)).find((path) => existsSync(path))
+    if (file === undefined) return null
+    const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined)
+    try {
+      const config = Jsonc.parse(readFileSync(file, 'utf8')) as { type?: unknown; id?: unknown; name?: unknown } | null
+      if (config?.type !== 'app') return null
+      const pkg = join(dir, 'package.json')
+      const named = existsSync(pkg) ? text((Jsonc.parse(readFileSync(pkg, 'utf8')) as { name?: unknown } | null)?.name) : undefined
+      return text(config.id) ?? idOf(text(config.name) ?? named ?? basename(resolve(dir)))
+    } catch {
+      return null
+    }
   }
 
   static project(from: string): string | null {

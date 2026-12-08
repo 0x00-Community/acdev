@@ -22,7 +22,7 @@ test('adds a task', async ({ app }) => {
 
 | Fixture | What it is |
 | --- | --- |
-| `app` | the app's window (for a desktop project, `null`) |
+| `app` | the app's window (for a desktop project, `null`; with `--vm`, the project's app window in the guest session) |
 | `acdev` | the whole session: open apps, take screenshots, emulate, fake requests |
 | `home` | this test's temporary home folder |
 | `settings` | the run's settings |
