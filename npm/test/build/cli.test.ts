@@ -206,7 +206,14 @@ describe('backends', () => {
     const refused = await cli(['check'], dir)
     expect(refused.code).toBe(1)
     expect(refused.stderr).toContain('../elsewhere is outside the project')
-    expect(refused.stderr).toContain('no nope (backend.files')
+    // a path not there yet may be made by the project's own build step: check warns, build still stops
+    writeFileSync(join(dir, 'acde.config.jsonc'), config(['migrations', 'vendor']))
+    const checked = await cli(['check'], dir)
+    expect(checked.code, checked.stderr).toBe(0)
+    expect(checked.stderr).toContain('no vendor yet (backend.files in acde.config.jsonc): acdev build fails unless it is there by then')
+    const stopped = await cli(['build', '--out', out], dir)
+    expect(stopped.code).toBe(1)
+    expect(stopped.stderr).toContain('no vendor (backend.files')
   })
 
   test('entry "/": the backend renders the pages, public/ is still served at the app root', async () => {

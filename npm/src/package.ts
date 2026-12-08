@@ -117,9 +117,9 @@ export class AppPackage {
 
   #configFindings(): Findings {
     const project = this.project!
-    const errors = project.check()
+    const { errors, warnings: pending } = project.findings('check')
     const apps = this.#configApps()
-    if (!apps) return { errors, warnings: [] }
+    if (!apps) return { errors, warnings: pending }
     const config = project.config
     const configured = config.type === 'desktop' ? Manifest.configServices(config.services) : []
     const services = typeof configured === 'string' ? [] : configured
@@ -133,7 +133,7 @@ export class AppPackage {
     }
     const findings = Manifest.check(manifest, () => true, () => true)
     const sdk = this.sdkWarning()
-    return { errors: [...errors, ...findings.errors], warnings: [...findings.warnings, ...(sdk ? [sdk] : [])] }
+    return { errors: [...errors, ...findings.errors], warnings: [...pending, ...findings.warnings, ...(sdk ? [sdk] : [])] }
   }
 
   sdkWarning(): string | null {

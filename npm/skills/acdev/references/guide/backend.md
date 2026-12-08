@@ -96,7 +96,7 @@ The bundle sits in `backend/` where its source sits in the project: `server.ts` 
 { "backend": { "entry": "src/server.ts", "files": ["migrations", "bin/redis-server"] } }
 ```
 
-Read them relative to the backend's own file, so the same code works in the project and once built: `join(import.meta.dir, '../migrations')`. Not `process.cwd()`: the working directory is the app's data directory. A file outside the project, or one that doesn't exist, fails `acdev check`. `acdev build` warns when `backend/` grows past 100 MB.
+Read them relative to the backend's own file, so the same code works in the project and once built: `join(import.meta.dir, '../migrations')`. Not `process.cwd()`: the working directory is the app's data directory. A file outside the project fails `acdev check`. One that doesn't exist yet only warns there (`no vendor yet (backend.files in …)`), since the project's own build step often makes it (a vendor tree, a runtime, archives); `acdev build`, `acdev install` and `acdev dev` stop on it. `acdev build` warns when `backend/` grows past 100 MB.
 
 ## Running
 

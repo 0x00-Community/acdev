@@ -156,7 +156,15 @@ export class Project {
   }
 
   check(): string[] {
+    return this.findings('build').errors
+  }
+
+  // What acdev check reports ('check') and what stops a build ('build'). They differ in one thing: a backend.files path
+  // that is not there yet is often made by the project's own build step (a vendor tree, a runtime, archives), so
+  // acdev check only warns about it; acdev build, install and dev still stop on it.
+  findings(at: 'check' | 'build'): { errors: string[]; warnings: string[] } {
     const errors: string[] = []
+    const warnings: string[] = []
     const need = (path: string | undefined, what: string) => {
       if (path !== undefined && !existsSync(resolve(this.dir, path)))
         errors.push(`no ${path} (${what} in ${this.from})`)
@@ -176,9 +184,9 @@ export class Project {
       try {
         // next build traces what its server loads into .next/standalone; acdev build checks that, not every dependency
         const framework = this.framework
-        if (framework) return framework === 'next' ? errors : [...errors, ...unloadableAddons(this.dir)]
+        if (framework) return { errors: framework === 'next' ? errors : [...errors, ...unloadableAddons(this.dir)], warnings }
       } catch (error) {
-        return [...errors, (error as Error).message]
+        return { errors: [...errors, (error as Error).message], warnings }
       }
       if (this.#server(config.backend)) errors.push(...unloadableAddons(this.dir))
       if (config.backend) {
@@ -188,7 +196,8 @@ export class Project {
           errors.push(`backend.localPorts in ${this.from}: ${problem}`)
         for (const file of config.backend.files ?? []) {
           if (!contains(this.dir, resolve(this.dir, file))) errors.push(`backend.files in ${this.from}: ${file} is outside the project`)
-          else need(file, 'backend.files')
+          else if (at === 'build' || existsSync(resolve(this.dir, file))) need(file, 'backend.files')
+          else warnings.push(`no ${file} yet (backend.files in ${this.from}): acdev build fails unless it is there by then`)
         }
       }
       if (!Project.rendered(config.entry)) need(config.entry ?? 'index.html', 'entry')
@@ -196,7 +205,7 @@ export class Project {
         errors.push(`entry ${JSON.stringify(config.entry)} in ${this.from}: an entry ending in / means the backend renders the pages, and it is "/"`)
       else if (!this.#server(config.backend))
         errors.push(`entry "/" in ${this.from} means the backend renders the pages, but there is no backend (server.ts, or "backend": { "entry": … })`)
-      return errors
+      return { errors, warnings }
     }
     need(config.entry ?? 'index.html', 'entry')
     const services = Manifest.configServices(config.services)
@@ -206,7 +215,7 @@ export class Project {
       need(app.entry, `apps ${app.id}: entry`)
       icon(app.icon, `apps ${app.id}: icon`)
     }
-    return errors
+    return { errors, warnings }
   }
 
   async build(out: string, options: BuildOptions = {}): Promise<BuiltPackage> {
