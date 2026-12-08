@@ -24,6 +24,8 @@ mod platform;
 mod pm;
 #[path = "cli/sdk.rs"]
 mod sdk;
+#[path = "cli/update.rs"]
+mod update;
 #[path = "cli/vm/mod.rs"]
 mod vm;
 

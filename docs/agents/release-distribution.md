@@ -116,6 +116,25 @@ LICENSE                           CLI 许可证
 - **launcher**: Unix 和 Windows 入口分别执行 `libexec/acde cli` 和 `libexec\acde.exe cli`, 传递全部参数和退出码。`ACDEV_RUNTIME` 可用于显式指定运行时, `ACDEV_CLI_ROOT` 指向当前版本的 `lib/acdev`。
 - musl 的 libacde 在 Alpine 上编 (`-C target-feature=-crt-static`, 动态链接 Alpine 的库).
 
+## acdev update (`src/cli/update.rs`)
+
+原生命令, 不经 JS 脚本 (要终端提问、继承 stdio 跑安装器). 按 `current_exe` (规范化后) 认装法 (`source`):
+
+- 安装器: 程序在 `<根>/versions/<版本>/{bin,libexec}/` 下、旁边有 `lib/acdev`. 最新版看 `$ACDEV_DIST/latest.json` 的 `version`;
+  下 `install.sh` (Windows `install.ps1`), SHA-256 和 `latest.json` 的 `installers` 对上才在临时目录里跑
+  `sh install.sh --version V --no-modify-path` (Windows `powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -Version V -NoModifyPath`),
+  环境给 `ACDEV_DIST` 和 `ACDEV_INSTALL=<根>`: 根从程序路径推出, 不读环境里的 `ACDEV_INSTALL`, 免得装进另一个目录. 指名的版本先查 `$ACDEV_DIST/<V>/SHA256SUMS` 在不在.
+  `latest.json` 没有 `installers` (这个字段之前的版本) 就拒绝, 给出手动装一次的命令.
+- `cargo install`: `<根>/bin/` 旁的 `.crates.toml` / `.crates2.json` 里有 `"acdev `. 最新版取 crates.io 稀疏索引 (`ACDEV_CRATES_INDEX`, 默认
+  `https://index.crates.io/ac/de/acdev`) 里没撤回、不是预发布的最大版本 (2.1.0、2.1.1 只发了 crates.io), 跑 `cargo install --locked --root <根> --version =V acdev`.
+- 检出 (`target/` 上一级有 `Cargo.toml`) 和别的布局: 不动, 说怎么更新.
+
+下载用 `curl` (同 `vm/fetch.rs` 的参数, 认 `file://`, 测试用它代替下载站); 404 和 `file://` 找不到算「没有」. 版本比较用 `deno_semver`.
+`acdev new`、`check`、`build` 开始前 `update::notice()`: 一天最多一次 (`$XDG_DATA_HOME/acdev/update-check.json`, Windows `%LOCALAPPDATA%\acdev\`, 先写时间再查, 离线也不会每次都查),
+curl 最多 1.5 s, 有新版在 stderr 打一行; `CI`、`ACDEV_NO_UPDATE_CHECK=1`、stderr 不是终端、检出或别的布局都不查. 放在命令之前,
+是因为 check / build 的脚本以 `acde_sys.exit` (即 `std::process::exit`) 结束, 命令之后的东西不会跑.
+测试: 模块里的单元测试 (布局、版本、索引、安装器核对与确认、节流) 和 `npm/test/release/installed.py` 的 `exercise_update` (从本地分发装好后 `--check`、拒绝、篡改的安装器、指名版本、更新到最新).
+
 ## crates.io
 
 2.1.0 和 2.1.1 的标签只对应 crates.io 发布, R2 工作流跳过这两个标签. 首次发布时先发工具库 `acdevd`、`acdev-agent` 和 `acdevtool`（其中

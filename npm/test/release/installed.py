@@ -131,9 +131,42 @@ def exercise(stage, binary):
             assert (home / ".profile").read_text().count("# acdev") == 1
             assert not (current / "libexec/acde").exists()
             assert all(path.is_file() and not path.is_symlink() for path in (current / "bin").iterdir())
+            exercise_update(stage, cli, current, prefix, env, pack, dist, last)
+
+
+def exercise_update(stage, cli, current, prefix, env, pack, dist, last):
+    plain = {k: v for k, v in env.items() if k not in {"ACDEV_INSTALL", "CI", "ACDEV_NO_UPDATE_CHECK"}}
+
+    def update(*args, code=0):
+        proc = subprocess.run([str(cli), "update", *args], cwd=stage, env=plain, text=True, capture_output=True,
+                              stdin=subprocess.DEVNULL)
+        assert proc.returncode == code, (proc.returncode, proc.stdout, proc.stderr)
+        return proc.stdout + proc.stderr
+
+    def at(version):
+        return current.resolve() == (prefix / "versions" / version).resolve()
+
+    assert "is the newest" in update("--check")
+    pack("1.8.4")
+    pack("99.0.0")
+    assert "no terminal to ask on" in update("1.8.4", code=3)
+    assert at(last)
+    script = dist / "install.sh"
+    saved = script.read_bytes()
+    script.write_bytes(saved + b"\n")
+    assert "not running it" in update("1.8.4", "--yes", code=1)
+    assert at(last)
+    script.write_bytes(saved)
+    assert "no acdev 1.9.0 at" in update("1.9.0", "--yes", code=1)
+    update("1.8.4", "--yes")
+    assert at("1.8.4")
+    assert "acdev 99.0.0 is out" in update("--check", code=4)
+    update("--yes")
+    assert at("99.0.0")
+    assert not (Path(env["HOME"]) / ".acdev").exists()
 
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="installed acdev ") as temp:
         exercise(Path(temp).resolve(), Path(sys.argv[1]).resolve())
-    print("Installed SDK, upgrade and rollback checks passed")
+    print("Installed SDK, upgrade, rollback and acdev update checks passed")

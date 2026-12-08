@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 
-use crate::{arguments, build, check, new, pm, runtime, sdk, vm};
+use crate::{arguments, build, check, new, pm, runtime, sdk, update, vm};
 
 const USAGE: &str = "\
 Usage: acdev <command> [options]
@@ -13,6 +13,7 @@ Usage: acdev <command> [options]
   build [dir] [options]          Build an application package
   sdk [show|update] [dir]        Inspect or update the project's SDK
   pm <lock|install|fetch|cache>  Manage project dependencies
+  update [version] [--check]     Update acdev to the newest release
   run <file> [args...]           Run a script in acde
   vm <command>                   Manage a Dopame OS guest
   daemon <command>               Serve the guest transport or connect by vsock
@@ -82,7 +83,7 @@ pub(crate) fn run(args: &[OsString], platform: acde::Shared) -> i32 {
         .subcommand(arguments::forward("version").hide(true))
         .subcommand(new::command())
         .subcommand(sdk_command());
-    for name in ["check", "build", "vm", "pm", "run", "runtime"] {
+    for name in ["check", "build", "vm", "pm", "run", "runtime", "update"] {
         command = command.subcommand(arguments::forward(name));
     }
     let normalized = sdk_path_argument(args);
@@ -127,9 +128,19 @@ pub(crate) fn run(args: &[OsString], platform: acde::Shared) -> i32 {
             println!("{}", acde::program_version("acdev", env!("CARGO_PKG_VERSION")));
             0
         }
-        "new" => new::run(flags),
-        "check" => arguments::with_text("acdev check", rest, |args| check::run(args, platform)),
-        "build" => arguments::with_text("acdev build", rest, |args| build::run(args, platform)),
+        "new" => {
+            update::notice();
+            new::run(flags)
+        }
+        "check" => arguments::with_text("acdev check", rest, |args| {
+            update::notice();
+            check::run(args, platform)
+        }),
+        "build" => arguments::with_text("acdev build", rest, |args| {
+            update::notice();
+            build::run(args, platform)
+        }),
+        "update" => arguments::with_text("acdev update", rest, update::run),
         "sdk" => match flags.subcommand() {
             Some(("update", flags)) if flags.get_flag("help") => {
                 println!("{SDK_UPDATE_HELP}");

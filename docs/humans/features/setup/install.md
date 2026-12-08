@@ -47,7 +47,7 @@ The installer runs as your user. On Linux, unpacking the runtime requires `zstd`
 
 ## Updating and checking
 
-Run the installer again to upgrade. Use `acdev --version` and `acde --version` to check the installed CLI and runtime.
+Run `acdev update` to move to the newest release: it uses the installer for an install the installer made, and `cargo install` for one cargo made, and asks before it changes anything (`--yes` does not ask; `acdev update --check` only says whether a newer one is out). Releases before `acdev update` came out cannot be updated to with it: run the installer again for those. Use `acdev --version` and `acde --version` to check the installed CLI and runtime.
 
 ## For developers
 

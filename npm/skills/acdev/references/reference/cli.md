@@ -14,9 +14,26 @@ These are all the commands of acdev 2.x (2.1.1); `acdev help <command>` and `acd
 | `acdev run <file> [args...]` | Run a JavaScript module in acde; exit code 1 after an uncaught error |
 | `acdev vm <command>` | Manage a Dopame OS guest |
 | `acdev runtime app <package>`, `acdev runtime desktop <id\|path>`, `acdev runtime doctor [--json]` | Run a built app or desktop in acdev runtime; check the runtime and GPU |
+| `acdev update [version] [--check] [--yes]` | Update acdev to the newest release, or to `version`, the way it was installed (see [acdev update](#acdev-update)) |
 | `acdev help [command]`, `acdev --version` | Help and version |
 
 In place of the 1.x commands: `acdev dev` is `acdev build` then `acdev runtime app ./.acde` (a desktop: `acdev runtime desktop ./.acde`), without watching or reloading; `acdev doctor` is `acdev runtime doctor`. `acdev test`, `acdev install`, `acdev uninstall`, `acdev skills`, `acdev mcp` and the session commands have no 2.x counterpart.
+
+### acdev update
+
+```text
+acdev update [version] [--check] [--yes]
+```
+
+Updates acdev to the newest release, or to `version`, the way it was installed:
+
+- **Installer** (`~/.acdev`, or wherever `ACDEV_INSTALL` put it): the newest release is the one `$ACDEV_DIST/latest.json` names. acdev downloads `install.sh` (`install.ps1` on Windows), runs it only when its SHA-256 is the one `latest.json` gives, and runs it with `--version <version> --no-modify-path` into the install this acdev runs from. A named version must have a release directory (`$ACDEV_DIST/<version>/SHA256SUMS`). Releases before acdev update have no installer SHA-256 in `latest.json`; acdev update refuses them and prints the installer command to run by hand once.
+- **cargo install**: the newest release is the newest on crates.io that is not yanked; acdev runs `cargo install --locked --root <root> --version =<version> acdev`.
+- **A checkout** (`target/…`) or any other layout: it changes nothing and says how to update.
+
+It says what it will run and asks first; `--yes` does not ask. With no terminal to ask in and no `--yes` it changes nothing and exits with code 3. `--check` changes nothing: it prints `acdev <version> is out; this is <version>. run acdev update` and exits with code 4, or `acdev <version> is the newest` and exits with 0. Already the newest, or already `version`: it says so and exits with 0. Other exit codes: 1 for an error (download, checksum, the installer or cargo failing), 2 for a wrong argument. It downloads with `curl`.
+
+`acdev new`, `acdev check` and `acdev build` ask the same question at most once a day (the time of the last check is in `$XDG_DATA_HOME/acdev/update-check.json`, `%LOCALAPPDATA%\acdev` on Windows), waiting at most 1.5 s, and print `acdev: acdev <version> is out; this is <version>. run acdev update` on stderr. They never install anything, and they do not check when `CI` is set, with `ACDEV_NO_UPDATE_CHECK=1`, when stderr is not a terminal, or for an acdev that runs from a checkout.
 
 ## acdev 1.x
 

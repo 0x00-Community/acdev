@@ -14,6 +14,7 @@
 | `acdev run <文件> [参数...]` | 在 acde 里跑一个 JavaScript 模块, 未捕获的错误退出码 1 | `src/cli/arguments.rs` (`script`) |
 | `acdev vm <命令>` | Dopame OS 客户机 | `src/cli/vm/` |
 | `acdev runtime [参数...]` | 直接调运行时: `app <包>`、`desktop <id\|路径>`、`doctor [--json]`、`run` 等 | `src/main.rs` |
+| `acdev update [版本] [--check] [--yes]` | 按装法把 acdev 更新到最新版或指定版本 (见 `release-distribution.md` 的「acdev update」); 退出码 0 完成、1 错误、2 参数错、3 没确认 (非终端无 `--yes`)、4 `--check` 有新版; `new`、`check`、`build` 开始前一天最多提示一次 | `src/cli/update.rs` |
 | `acdev daemon` / `agent` / `tool` | 客户机传输、客户机里的开发请求、主机侧 VM 显示与套接字工具 | `crates/cli` |
 
 1.x 的 `dev` 对应 `acdev build && acdev runtime app ./.acde` (不监听、不重载); `doctor` 对应 `acdev runtime doctor`; `install`、`uninstall`、`test`、`skills`、`mcp` 和会话工具在 2.x 没有对应命令。
