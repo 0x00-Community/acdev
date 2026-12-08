@@ -60,10 +60,10 @@ framework you like) packaged with a manifest, and it runs as a real desktop app 
 ## 🚀⏱️ Zero to desktop in 30 seconds
 
 ```sh
-# 📦 install acdev CES 1.2.3-ces.9 (Linux / macOS)
-curl -fsSL https://dl.0x00.community/ces/acdev/ces-9/install.sh | sh
+# 📦 install acdev CES 1.2.3-ces.10 (Linux / macOS)
+curl -fsSL https://dl.0x00.community/ces/acdev/ces-10/install.sh | sh
 # 🪟 Windows (PowerShell)
-irm https://dl.0x00.community/ces/acdev/ces-9/install.ps1 | iex
+irm https://dl.0x00.community/ces/acdev/ces-10/install.ps1 | iex
 # (https://dl.0x00.community/acdev/install.sh installs the newest acdev release, which is not a CES build)
 # ⬆️ later: acdev update moves it to the newest CES release (from ces-9 on; install ces-9 by hand once)
 

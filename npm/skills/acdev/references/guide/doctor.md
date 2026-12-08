@@ -57,7 +57,7 @@ No runtime:
 
 ```text
 error  runtime: acdev dev needs the Dopame runtime (libexec/acdev of an install) and found none: no /Users/me/.acdev/versions/X.Y.Z/libexec/acdev, which the acdev installer puts there: run the installer again, or set ACDEV_RUNTIME to the runtime binary (target/release/acdev of an acdev checkout)
-       fix: run the installer again: curl -fsSL https://dl.0x00.community/ces/acdev/ces-9/install.sh | sh (it puts the acdev runtime that pairs with acdev next to it)
+       fix: run the installer again: curl -fsSL https://dl.0x00.community/ces/acdev/ces-10/install.sh | sh (it puts the acdev runtime that pairs with acdev next to it)
 ```
 
 A runtime that does not start reports why: a missing system library (`it exited with code 127: … error while loading shared libraries: …`), a file that is not executable (`EACCES`), or on macOS a binary that a download left in quarantine, with `xattr -d com.apple.quarantine <path>` as the fix.
