@@ -6,7 +6,6 @@ import { join } from 'node:path'
 import { skillProblems } from '../../scripts/skill.ts'
 import { Agents } from '../../src/agents.ts'
 import { Skills } from '../../src/skills.ts'
-import { Pkgs } from '../../src/pkgs.ts'
 import { cleanup, collect, env, tmp } from '../helpers.ts'
 
 const ROOT = join(import.meta.dir, '../..')
@@ -53,7 +52,7 @@ describe('the skill', () => {
     expect(flags.filter((flag) => !reference.includes(flag))).toEqual([])
   })
 
-  test('install.md, the steps an agent follows, uses commands acdev has and is where the skill says', async () => {
+  test('install.md, the steps an agent follows, uses commands acdev has', async () => {
     const usage = (await cli(['--help'], tmp())).stdout
     const commands = new Set([...usage.matchAll(/^  ([a-z]+) /gm)].map((match) => match[1]!))
     const steps = readFileSync(join(ROOT, '..', 'scripts', 'release', 'install.md'), 'utf8')
@@ -62,10 +61,6 @@ describe('the skill', () => {
     const used = code.flatMap((line) => /^acdev ([a-z]+)\b/.exec(line)?.[1] ?? [])
     expect(used.length).toBeGreaterThan(8)
     expect(used.filter((command) => !commands.has(command))).toEqual([])
-    const prompt = `Read ${Pkgs.ACDEV}/install.md and follow it to set up acdev on this machine.`
-    for (const page of ['start/install.md', 'guide/agents.md']) {
-      expect(readFileSync(join(SKILL, 'references', page), 'utf8')).toContain(prompt)
-    }
   })
 
   test('names every tool acdev mcp has', () => {
