@@ -87,6 +87,7 @@ const FROM: Readonly<Record<NonNullable<FoundRuntime['from']>, string>> = {
 
 export class Doctor {
   static readonly DIST = Pkgs.ACDEV
+  static readonly CES_DIST = `${Pkgs.BASE}/ces/acdev`
   static readonly HELP_MS = 10_000
   static readonly RUNTIME_MS = 60_000
   static readonly SESSION_MS = 3_000
@@ -432,9 +433,10 @@ export class Doctor {
     return Doctor.ok('skill', 'agent skill', `current in ${placed.map(({ place }) => Skills.at(place)).join(', ')}`)
   }
 
-  static async latest(env: NodeJS.ProcessEnv = process.env): Promise<Check> {
+  static async latest(env: NodeJS.ProcessEnv = process.env, current: string = Versions.acde()): Promise<Check> {
+    const ces = /^\d+\.\d+\.\d+-ces\.(\d+)(-.+)?$/.exec(current)
+    if (ces) return Doctor.latestCes(current, Number(ces[1]) + (ces[2] ? 0 : 1))
     const base = (env['ACDEV_DIST'] || Doctor.DIST).replace(/\/+$/, '')
-    const current = Versions.acde()
     let latest: string
     try {
       const response = await fetch(`${base}/latest`, { signal: AbortSignal.timeout(Doctor.ONLINE_MS) })
@@ -446,8 +448,27 @@ export class Doctor {
     }
     if (Versions.newer(latest, current))
       return Doctor.warn('latest', 'latest release', `acdev ${latest} is out; this is ${current}`, Doctor.installer(env))
-    const relation = latest === current ? 'the latest release' : `newer than the latest release (${latest})`
+    const relation = Versions.compare(latest, current) === 0 ? 'the latest release' : `newer than the latest release (${latest})`
     return Doctor.ok('latest', 'latest release', `acdev ${current} is ${relation}`)
+  }
+
+  // A CES build follows the CES channel, which has no "latest": each release is ces/acdev/ces-N/, so the question is
+  // whether the next one (for a candidate of ces.N, ces-N itself) is there.
+  static async latestCes(current: string, next: number): Promise<Check> {
+    const tag = `ces-${next}`
+    const url = `${Doctor.CES_DIST}/${tag}/release.json`
+    let version: unknown
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(Doctor.ONLINE_MS) })
+      if (response.status === 404) return Doctor.ok('latest', 'latest release', `acdev ${current} is the latest CES release (no ${tag} yet)`)
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      version = ((await response.json()) as { version?: unknown }).version
+      if (typeof version !== 'string' || !/^\d+\.\d+\.\d+/.test(version)) throw new Error('it names no version')
+    } catch (error) {
+      return Doctor.warn('latest', 'latest release', `could not read ${url}: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    const install = process.platform === 'win32' ? `irm ${Doctor.CES_DIST}/${tag}/install.ps1 | iex` : `curl -fsSL ${Doctor.CES_DIST}/${tag}/install.sh | sh`
+    return Doctor.warn('latest', 'latest release', `acdev ${version} (${tag}) is out; this is ${current}`, `run its installer: ${install}`)
   }
 
   static fromNpm(home: string = Doctor.home()): boolean {

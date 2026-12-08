@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, spyOn, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -337,6 +337,44 @@ describe('acdev doctor', () => {
       `       fix: ${Doctor.installer({})}`,
       'acdev doctor: no errors, 2 warnings',
     ])
+  })
+
+  test('versions follow semantic versioning: a prerelease such as a CES build comes before its release', () => {
+    expect(Versions.newer('1.2.3', '1.2.3-ces.5')).toBe(true)
+    expect(Versions.newer('1.2.3-ces.5', '1.2.3')).toBe(false)
+    expect(Versions.newer('1.2.3-ces.10', '1.2.3-ces.9')).toBe(true)
+    expect(Versions.newer('1.2.4-ces.1', '1.2.3')).toBe(true)
+    expect(Versions.newer('1.0.0-alpha.1', '1.0.0-alpha')).toBe(true)
+    expect(Versions.newer('1.0.0-alpha', '1.0.0-1'), 'a number comes before a word').toBe(true)
+    expect(Versions.compare('1.2.3+build.7', '1.2.3')).toBe(0)
+  })
+
+  test('--online: a CES build asks the CES channel for the next release, the others the latest release', async () => {
+    const asked: string[] = []
+    let answer = (url: string): Response => new Response('', { status: url.endsWith('/acdev/latest') ? 200 : 404 })
+    const fetched = spyOn(globalThis, 'fetch').mockImplementation((async (input: string | URL | Request) => {
+      const url = String(input)
+      asked.push(url)
+      return answer(url)
+    }) as typeof fetch)
+    try {
+      expect(await Doctor.latest({}, '1.2.3-ces.5')).toEqual(Doctor.ok('latest', 'latest release', 'acdev 1.2.3-ces.5 is the latest CES release (no ces-6 yet)'))
+      expect(asked).toEqual([`${Doctor.CES_DIST}/ces-6/release.json`])
+      answer = () => Response.json({ version: '1.2.3-ces.6', tag: 'ces-6' })
+      const out = await Doctor.latest({}, '1.2.3-ces.5')
+      expect(out.status).toBe('warn')
+      expect(out.summary).toBe('acdev 1.2.3-ces.6 (ces-6) is out; this is 1.2.3-ces.5')
+      expect(out.fix).toContain(`${Doctor.CES_DIST}/ces-6/install`)
+      asked.length = 0
+      await Doctor.latest({}, '1.2.3-ces.6-rc1')
+      expect(asked, 'a candidate for ces.6 looks for ces-6 itself').toEqual([`${Doctor.CES_DIST}/ces-6/release.json`])
+      answer = () => new Response('1.2.3\n')
+      expect((await Doctor.latest({ ACDEV_DIST: 'http://dist.test' }, '1.2.3-beta.1')).summary).toBe('acdev 1.2.3 is out; this is 1.2.3-beta.1')
+      expect((await Doctor.latest({ ACDEV_DIST: 'http://dist.test' }, '1.2.3')).summary).toBe('acdev 1.2.3 is the latest release')
+      expect(asked.at(-1)).toBe('http://dist.test/latest')
+    } finally {
+      fetched.mockRestore()
+    }
   })
 
   test('helpers: versions compare by number; inside is about whole path segments', () => {
