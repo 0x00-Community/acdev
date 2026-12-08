@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { BunBundler } from '../../src/build/bundler.ts'
+import { BunBundler, ViteBundler, type Bundler } from '../../src/build/bundler.ts'
 import { UmdMains } from '../../src/build/umd.ts'
 import { cleanup, tmp } from '../helpers.ts'
 
@@ -86,4 +86,25 @@ describe('a package whose main is TypeScript UMD output', () => {
       '{ "name": "jsonc", "main": "./lib/esm/impl/format.js", "module": "./lib/esm/main.js" }')
     expect(new UmdMains().instead(join(dir, 'node_modules/jsonc/lib/esm/impl/format.js'))).toBeNull()
   })
+})
+
+// a project with Vite installed, for ViteBundler to load it from
+const VITE = join(import.meta.dir, '../fixtures/fetch-backend')
+
+// grist: the server starts under `if (import.meta.main)`; reached through the wrapper's import it was folded away
+test.each(['bun', 'vite'] as const)('the %s backend entry is the main module, its imports are not', async (name) => {
+  const dir = join(tmp(), `main-${name}`)
+  write(dir, {
+    'lib.ts': 'export const libMain = import.meta.main\n',
+    'server.ts': "import { libMain } from './lib.ts'\nexport const started: string[] = []\n" +
+      "if (import.meta.main) started.push('entry')\nif (libMain) started.push('lib')\n" +
+      'export default { fetch: () => new Response(started.join()) }\n',
+  })
+  for (const dev of [false, true]) {
+    const out = join(tmp(), `main-${name}-${dev}`)
+    const bundler: Bundler = name === 'bun' ? new BunBundler() : new ViteBundler(VITE)
+    await bundler.backend({ entry: join(dir, 'server.ts'), out, dir, splitting: false, dev })
+    const app = await import(join(out, 'server.js'))
+    expect(await (await app.default.fetch()).text()).toBe('entry')
+  }
 })
