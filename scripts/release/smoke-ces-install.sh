@@ -60,9 +60,18 @@ cat "$scratch/check"
 grep -Fx "acdev $version is the newest CES release" "$scratch/check"
 HOME="$scratch/home" ACDEV_CES_DIST="$mirror" "$install/bin/acdev" update "$tag" --yes | grep -Fx "acdev $version is already $tag"
 
-# and from the release before it, installed from the download site, to this one (releases before ces-9 have no acdev
-# update; ces-10 is the first whose previous release has it)
+# and from the newest release published before it, installed from the download site, to this one (a release is
+# published once its release.json is up, and a tag whose run never finished has none; releases before ces-9 have no
+# acdev update)
 previous=$(( ${tag#ces-} - 1 ))
+while (( previous >= 9 )); do
+  code=$(curl -sS --retry 3 -o /dev/null -w '%{http_code}' "https://dl.0x00.community/ces/acdev/ces-$previous/release.json")
+  case $code in
+    200) break ;;
+    404) echo "ces-$previous: not published"; previous=$(( previous - 1 )) ;;
+    *) echo "GET ces-$previous/release.json returned HTTP $code" >&2; exit 1 ;;
+  esac
+done
 if (( previous < 9 )); then
   echo "acdev update from ces-$previous: skipped, ces-$previous has no acdev update"
   exit 0
