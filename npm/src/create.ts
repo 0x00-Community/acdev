@@ -68,13 +68,16 @@ export class Creator {
     }
   }
 
-  static vacant(dir: string): string | undefined {
+  // An id given with --id is checked where it is used; without one, the id comes from the directory's name.
+  static vacant(dir: string, id?: string): string | undefined {
     if (!dir.trim()) return 'a directory, please'
     if (existsSync(dir) && readdirSync(dir).some((name) => name !== '.git'))
       return `${dir} is not empty: pick another name, such as ${Creator.#free(dir)}`
-    const id = Creator.idOf(dir)
-    const problem = Project.idProblem(id)
-    if (problem) return `${JSON.stringify(id)} is no id: ${problem}`
+    if (id !== undefined) return undefined
+    const derived = Creator.idOf(dir)
+    if (!derived) return `${JSON.stringify(basename(resolve(dir)))} gives no id (lowercase letters, digits and -): give one with --id`
+    const problem = Project.idProblem(derived)
+    if (problem) return `${JSON.stringify(derived)} is no id: ${problem}; give one with --id`
     return undefined
   }
 
@@ -93,7 +96,7 @@ export class Creator {
             message: 'Project directory',
             placeholder: 'my-app',
             defaultValue: 'my-app',
-            validate: (v) => Creator.vacant(v || 'my-app'),
+            validate: (v) => Creator.vacant(v || 'my-app', given.id),
           }),
         ))
       let template = given.template
@@ -162,7 +165,7 @@ export class Creator {
     const id = options.id ?? Creator.idOf(dir)
     const label = options.label || id
     Creator.checkBackend(starter, options.backend)
-    const problem = Creator.vacant(dir)
+    const problem = Creator.vacant(dir, options.id)
     if (problem) throw new Error(problem)
     const unusable = Project.idProblem(id)
     if (unusable) throw new Error(`id ${JSON.stringify(id)}: ${unusable}`)
