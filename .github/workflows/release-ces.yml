@@ -47,6 +47,9 @@ jobs:
       recovery_run: ${{ steps.gate.outputs.recovery_run }}
       rebuild_linux: ${{ steps.gate.outputs.rebuild_linux }}
       linux_run: ${{ steps.gate.outputs.linux_run }}
+      mac_arm_runner: ${{ steps.runners.outputs.mac_arm }}
+      windows_runner: ${{ steps.runners.outputs.windows }}
+      mac_x86_runner: ${{ steps.runners.outputs.mac_x86 }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -105,6 +108,32 @@ jobs:
               printf 'linux_run=%s\n' "$linux_run" >> "$GITHUB_OUTPUT"
             fi
           fi
+      - name: Choose the build runners
+        id: runners
+        env:
+          # a fine-grained token that can only read this repository's administration (runner status); GITHUB_TOKEN
+          # cannot see self-hosted runners
+          GH_TOKEN: ${{ secrets.CES_RUNNER_STATUS_TOKEN }}
+        run: |
+          mac='["self-hosted","macOS","ARM64","dopame-mac-arm64"]'
+          lan='["self-hosted","Linux","X64","dopame-linux-x64"]'
+          online=unknown
+          if [[ -n $GH_TOKEN ]]; then
+            online=$(gh api "repos/$GITHUB_REPOSITORY/actions/runners" \
+              --jq '[.runners[] | select(.status == "online") | .name] | join(" ")') ||
+              { echo "::warning::cannot read the runner status; using the Mac and GitHub's runners"; online=unknown; }
+          else
+            echo "::notice::no CES_RUNNER_STATUS_TOKEN; using the Mac and GitHub's runners"
+          fi
+          # the Mac builds Apple ARM unless it is known to be offline; .248 cross-builds Windows and Intel macOS when it
+          # is known to be online; GitHub's runners build whatever they do not
+          if [[ $online == unknown || " $online " == *" dopame-mac-arm64-acdev "* ]]; then mac_arm=$mac; else mac_arm='"macos-26"'; fi
+          if [[ $online != unknown && " $online " == *" dopame-248-acdev "* ]]; then
+            windows=$lan mac_x86=$lan
+          else
+            windows='"windows-2025"' mac_x86='"macos-15-intel"'
+          fi
+          printf 'mac_arm=%s\nwindows=%s\nmac_x86=%s\n' "$mac_arm" "$windows" "$mac_x86" | tee -a "$GITHUB_OUTPUT"
 
   build:
     needs: plan
@@ -120,13 +149,13 @@ jobs:
             runner: ubuntu-24.04-arm
             targets: aarch64-unknown-linux-gnu,aarch64-unknown-linux-musl
           - target: x86_64-pc-windows-msvc
-            runner: windows-2025
+            runner: ${{ fromJSON(needs.plan.outputs.windows_runner) }}
             targets: x86_64-pc-windows-msvc
           - target: aarch64-apple-darwin
-            runner: [self-hosted, macOS, ARM64, dopame-mac-arm64]
+            runner: ${{ fromJSON(needs.plan.outputs.mac_arm_runner) }}
             targets: aarch64-apple-darwin
           - target: x86_64-apple-darwin
-            runner: macos-15-intel
+            runner: ${{ fromJSON(needs.plan.outputs.mac_x86_runner) }}
             targets: x86_64-apple-darwin
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 180
@@ -155,22 +184,17 @@ jobs:
           fi
       - name: Configure the release target directory
         run: |
+          if [[ $RUNNER_ENVIRONMENT == self-hosted ]]; then
+            # the Mac and .248 keep their Cargo home, toolchains and target directory between releases (RUNNER_TEMP is
+            # emptied for every job) and leave half their cores to the rest; hosted runners use all of theirs
+            bash scripts/release/ces-runner.sh
+            exit 0
+          fi
           target_dir="$RUNNER_TEMP/target-ces"
           if [[ $RUNNER_OS == Windows ]]; then target_dir=$(cygpath -am "$target_dir"); fi
-          if [[ $T == aarch64-apple-darwin ]]; then
-            test "$RUNNER_NAME" = dopame-mac-arm64-acdev
-            # the runner is a shared Mac: keep its target directory between releases (RUNNER_TEMP is emptied for every
-            # job), and leave it cores for the rest; hosted runners use all of theirs
-            target_dir="${XDG_CACHE_HOME:-$HOME/.cache}/acdev-ci/$RUNNER_NAME/target-ces"
-            mkdir -p "$target_dir"
-            echo "CARGO_BUILD_JOBS=2" >> "$GITHUB_ENV"
-            for dir in /opt/nanobrew/prefix/bin /opt/homebrew/bin "$HOME/.cargo/bin"; do
-              if [[ -d $dir ]]; then printf '%s\n' "$dir" >> "$GITHUB_PATH"; fi
-            done
-          fi
           echo "CARGO_TARGET_DIR=$target_dir" >> "$GITHUB_ENV"
       - name: Install Linux release dependencies
-        if: runner.os == 'Linux'
+        if: contains(matrix.target, '-linux-')
         run: |
           bash scripts/release/ces-linux-deps.sh
           sudo -n apt-get install -y -q --no-install-recommends lld
