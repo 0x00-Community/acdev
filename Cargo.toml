@@ -25,7 +25,7 @@ license.workspace = true
 build = "src/build.rs"
 
 [dependencies]
-libacde = "=1.1.1-ces.5"
+libacde = "=1.1.1-ces.7"
 acde-scene = "=0.1.0-git.69e5dd9"
 acde-hostwin = { path = "crates/hostwin", version = "=1.2.3-ces.8" }
 # doctor.rs: draws a test frame on the GPU
