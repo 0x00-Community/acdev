@@ -23,7 +23,8 @@ export interface StuckReport {
   readonly targets: readonly StuckTarget[]
 }
 
-export const AGENT = '/usr/bin/acdev-agent'
+// By name, found on the PATH of acdevd: NixOS has none of /bin/cat, /usr/bin/acdev-agent and the like.
+export const AGENT = 'acdev-agent'
 
 export function stuckArgs(wanted: readonly string[], seconds: number): string[] {
   return [AGENT, 'stuck', '--stalled', '--within', String(Math.max(1, Math.floor(seconds))), ...wanted]

@@ -325,9 +325,9 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
     const stage = stageProvision(sources, guestHardware(flags), { binaries, build })
     try {
       const devd = machine.devd()
-      await devd.run(['/bin/rm', '-rf', PROVISION_DIR])
+      await devd.run(['rm', '-rf', PROVISION_DIR])
       await machine.push(stage, PROVISION_DIR)
-      const argv = ['/bin/bash', `${PROVISION_DIR}/provision.sh`, options.user, options.password, options.restart ? '1' : '0']
+      const argv = ['bash', `${PROVISION_DIR}/provision.sh`, options.user, options.password, options.restart ? '1' : '0']
       return await devd.run(argv, { stdout: (chunk) => process.stdout.write(chunk), stderr: (chunk) => process.stderr.write(chunk) })
     } finally {
       rmSync(stage, { recursive: true, force: true })

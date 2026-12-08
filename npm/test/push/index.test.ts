@@ -30,7 +30,7 @@ class FakeGuest implements Guest {
   }
   async run(argv: readonly string[], out?: (text: string) => void): Promise<number> {
     this.ran.push([...argv])
-    if (argv[0] === '/bin/cat') {
+    if (argv[0] === 'cat') {
       if (this.record === null) return 1
       out?.(this.record)
     }
@@ -71,13 +71,13 @@ describe('acdev push', () => {
       '/var/lib/acdev/overlay/notes/backend/server.js', '/var/lib/acdev/overlay/notes/package.json',
       '/var/lib/acdev/overlay/notes/push.json', '/var/lib/acdev/overlay/notes/web/index.js',
     ])
-    expect(fresh.ran.at(-1)).toEqual(['/usr/bin/acdev-agent', 'overlay', 'mount', 'notes', '--reload', 'notes'])
+    expect(fresh.ran.at(-1)).toEqual(['acdev-agent', 'overlay', 'mount', 'notes', '--reload', 'notes'])
     expect(said.some((line) => line.includes('the backend changed (backend/server.js)'))).toBe(true)
     const kept = JSON.stringify({ files: { ...stamps(dir), 'web/old.js': [1, 1] } })
     const again = new FakeGuest(kept)
     await push(again, built(dir), dir, () => {})
     expect(again.pushed.map((f) => f.path)).toEqual(['/var/lib/acdev/overlay/notes/push.json'])
-    expect(again.ran).toContainEqual(['/bin/rm', '-f', '--', '/var/lib/acdev/overlay/notes/web/old.js'])
+    expect(again.ran).toContainEqual(['rm', '-f', '--', '/var/lib/acdev/overlay/notes/web/old.js'])
   })
 
   test('provision takes the pushed packages away before it installs', () => {

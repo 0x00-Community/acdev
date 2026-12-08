@@ -5,7 +5,8 @@ import type { Built } from '../package.ts'
 import { Devd, type PushFile } from '../vm/devd.ts'
 
 export const OVERLAY = '/var/lib/acdev/overlay'
-export const AGENT = '/usr/bin/acdev-agent'
+// By name, found on the PATH of acdevd: NixOS has none of /bin/cat, /usr/bin/acdev-agent and the like.
+export const AGENT = 'acdev-agent'
 export const RECORD = 'push.json'
 
 export type Stamps = Readonly<Record<string, readonly [number, number]>>
@@ -67,7 +68,7 @@ export function record(source: string, files: Stamps, at = new Date()): PushReco
 
 async function before(guest: Guest, remote: string): Promise<Stamps> {
   const chunks: string[] = []
-  if (await guest.run(['/bin/cat', posix.join(remote, RECORD)], (chunk) => chunks.push(chunk)) !== 0) return {}
+  if (await guest.run(['cat', posix.join(remote, RECORD)], (chunk) => chunks.push(chunk)) !== 0) return {}
   const text = chunks.join('')
   try {
     return (JSON.parse(text) as Partial<PushRecord>).files ?? {}
@@ -89,7 +90,7 @@ export async function push(guest: Guest, built: Built, source: string, say: (lin
   const all = Devd.files(built.dir, remote)
   const sent = all.filter((file) => send.includes(posix.relative(remote, file.path)))
   const kept = Buffer.from(`${JSON.stringify(record(resolve(source), now), null, 2)}\n`)
-  if (gone.length) await guest.run(['/bin/rm', '-f', '--', ...gone.map((path) => posix.join(remote, path))])
+  if (gone.length) await guest.run(['rm', '-f', '--', ...gone.map((path) => posix.join(remote, path))])
   await guest.push([...sent, { path: posix.join(remote, RECORD), mode: 0o644, data: kept }])
   say(`push: ${sent.length} changed file(s) of ${built.id} sent, ${gone.length} removed`)
   const code = await guest.run([AGENT, 'overlay', 'mount', built.id, ...reloads(built)], say)

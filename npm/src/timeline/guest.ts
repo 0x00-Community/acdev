@@ -33,7 +33,7 @@ export async function guestRunner(): Promise<Runner> {
 
 export async function measure(guest: Runner, now: () => number = Date.now): Promise<Clock> {
   const sent = now()
-  const said = (await guest.run(['/bin/date', '+%s%N'])).trim()
+  const said = (await guest.run(['date', '+%s%N'])).trim()
   const back = now()
   const guestMs = Number(BigInt(said) / 1_000_000n)
   return { offsetMs: guestMs - (sent + back) / 2, roundTripMs: back - sent }
