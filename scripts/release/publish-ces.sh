@@ -28,6 +28,10 @@ jq -e --arg version "$version" --arg tag "$tag" --arg base "$base/" --rawfile su
   ) | from_entries)
 ' "$manifest" >/dev/null || fail 'invalid CES manifest'
 (cd "$dir" && sha256sum -c SHA256SUMS) || fail 'local checksum mismatch'
+for file in install.sh install.ps1; do
+  [ "$(jq -r --arg file "$file" '.installers[$file] // ""' "$manifest")" = "$(sha256sum "$release/$file" | cut -d' ' -f1)" ] ||
+    fail "the manifest's installers checksum does not match $file"
+done
 
 r2() {
   printf 'user = "%s:%s"\n' "$R2_ACCESS_KEY_ID" "$R2_SECRET_ACCESS_KEY" |

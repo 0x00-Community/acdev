@@ -205,6 +205,7 @@ describe.skipIf(NO_INSTALL_SH)('dist and install.sh', () => {
     const head = (await run(['git', 'rev-parse', 'HEAD'], {})).stdout.trim()
     expect(JSON.parse(readFileSync(join(out, 'latest.json'), 'utf8'))).toEqual({
       version: '0.0.2', tag: 'v0.0.2', commit: head, sdk: SDK, base: `${Pkgs.ACDEV}/0.0.2/`, files: readdirSync(join(out, '0.0.2')).sort(),
+      installers: { 'install.sh': sha256(join(out, 'install.sh')), 'install.ps1': sha256(join(out, 'install.ps1')) },
     })
   }, 300_000)
 

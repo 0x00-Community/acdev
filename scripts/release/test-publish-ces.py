@@ -62,6 +62,7 @@ class PublishCes(unittest.TestCase):
             (release / "latest.json").write_text(json.dumps({
                 "tag": "ces-1", "version": version, "commit": "a" * 40,
                 "base": "https://dl.0x00.community/ces/acdev/ces-1/",
+                "installers": {name: hashlib.sha256(name.encode()).hexdigest() for name in ("install.sh", "install.ps1")},
                 "libacde": {
                     "name": "libacde", "version": "1.1.1-ces.3", "checksum": "b" * 64,
                     "source": "registry+https://github.com/rust-lang/crates.io-index", "sdkCommit": "c" * 40,
@@ -91,6 +92,14 @@ class PublishCes(unittest.TestCase):
             (objects / archive).write_bytes(b"existing object")
             self.assertNotEqual(publish().returncode, 0)
             self.assertEqual((objects / archive).read_bytes(), b"existing object")
+
+            # an installer that is not the one the manifest names stops the publish before anything is written
+            (objects / archive).unlink()
+            (release / "install.sh").write_text("changed after the manifest")
+            changed = publish()
+            self.assertNotEqual(changed.returncode, 0)
+            self.assertIn("installers checksum does not match install.sh", changed.stderr)
+            self.assertFalse((objects / archive).exists())
 
 
 if __name__ == "__main__":

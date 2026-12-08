@@ -88,7 +88,12 @@ function release(plant: Plant[] = [], tamper = false, runtimeMember = ''): strin
 }
 
 function latest(files: string[]) {
-  return { version: VERSION, tag: `v${VERSION}`, commit: 'a'.repeat(40), sdk: VERSION, base: `${Pkgs.ACDEV}/${VERSION}/`, files }
+  const installers = { 'install.sh': sha256('sh'), 'install.ps1': sha256('ps1') }
+  return { version: VERSION, tag: `v${VERSION}`, commit: 'a'.repeat(40), sdk: VERSION, base: `${Pkgs.ACDEV}/${VERSION}/`, files, installers }
+}
+
+function sha256(text: string): string {
+  return createHash('sha256').update(text).digest('hex')
 }
 
 function guard(out: string): { code: number | null; out: string } {
@@ -116,6 +121,20 @@ describe('release guard', () => {
     expect(made.out).toContain(`latest.json: tag ${VERSION}, not v${VERSION}`)
     expect(made.out).toContain('latest.json: commit abc123 is not a full sha')
     expect(made.out).toContain(`latest.json: base ${Pkgs.ACDEV}/, not ${Pkgs.ACDEV}/${VERSION}/`)
+  }, 180_000)
+
+  test("fails when latest.json's installers checksums are missing or not the installers'", () => {
+    const out = release()
+    const files = readdirSync(join(out, VERSION)).sort()
+    writeFileSync(join(out, 'install.sh'), 'changed after the checksum')
+    let made = guard(out)
+    expect(made.code).toBe(1)
+    expect(made.out).toContain("install.sh: not the checksum latest.json's installers names")
+    const { installers: _, ...without } = latest(files)
+    writeFileSync(join(out, 'latest.json'), JSON.stringify(without))
+    made = guard(out)
+    expect(made.code).toBe(1)
+    expect(made.out).toContain('latest.json: installers names not exactly install.sh and install.ps1')
   }, 180_000)
 
   test('fails on a file in the release that is not on the allow-list', () => {

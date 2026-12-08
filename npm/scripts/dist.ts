@@ -167,8 +167,6 @@ const files = readdirSync(dir).filter((file) => !file.startsWith('.')).sort()
 const distribution = values.ces ? `${Pkgs.BASE}/ces/acdev` : Pkgs.ACDEV
 const tag = values.ces ? `ces-${version.slice('1.2.3-ces.'.length)}` : `v${version}`
 const prefix = values.ces ? tag : version
-const latest = { version, tag, commit, sdk: sdkVersion, base: `${distribution}/${prefix}/`, files }
-writeFileSync(join(out, 'latest.json'), `${JSON.stringify(latest, null, 2)}\n`)
 const scripts = ['install.sh', 'install.ps1'].map((file) => readFileSync(join(INSTALLERS, file), 'utf8'))
 const addresses = Pkgs.scriptProblems(scripts[0]!, scripts[1]!)
 if (addresses.length > 0) throw new Error(addresses.join('\n'))
@@ -194,6 +192,12 @@ for (const file of ['install.sh', 'install.ps1', 'install.md']) {
     copyFileSync(source, join(out, file))
   }
 }
+// installers: what acdev update checks an installer against before it runs it (the installers sit beside SHA256SUMS,
+// which lists only the version directory)
+const installers = Object.fromEntries(['install.sh', 'install.ps1']
+  .map((file) => [file, createHash('sha256').update(readFileSync(join(out, file))).digest('hex')]))
+const latest = { version, tag, commit, sdk: sdkVersion, base: `${distribution}/${prefix}/`, files, installers }
+writeFileSync(join(out, 'latest.json'), `${JSON.stringify(latest, null, 2)}\n`)
 console.log(`${tarball}\n${sum}`)
 
 function headCommit(): string {

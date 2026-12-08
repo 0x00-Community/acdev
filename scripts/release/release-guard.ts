@@ -73,6 +73,7 @@ if (problems.length === 0) {
     sdk?: string
     base?: string
     files?: string[]
+    installers?: Record<string, string>
     libacde?: Record<string, unknown> & { artifacts?: Record<string, string> }
   }
   if (manifest.version !== version) problems.push(`latest.json says ${manifest.version}, the release is ${version}`)
@@ -81,6 +82,14 @@ if (problems.length === 0) {
   if (!/^[0-9a-f]{40}$/.test(manifest.commit ?? '')) problems.push(`latest.json: commit ${manifest.commit} is not a full sha`)
   const base = `${values.ces ? `${Pkgs.BASE}/ces/acdev/${tag}` : `${Pkgs.ACDEV}/${version}`}/`
   if (manifest.base !== base) problems.push(`latest.json: base ${manifest.base}, not ${base}`)
+  const installers = ['install.sh', 'install.ps1']
+  if (JSON.stringify(Object.keys(manifest.installers ?? {}).sort()) !== JSON.stringify([...installers].sort())) {
+    problems.push(`latest.json: installers names not exactly ${installers.join(' and ')}`)
+  }
+  for (const file of installers) {
+    const hash = createHash('sha256').update(readFileSync(join(dir, file))).digest('hex')
+    if (manifest.installers?.[file] !== hash) problems.push(`${file}: not the checksum latest.json's installers names`)
+  }
   const shipped = readdirSync(join(dir, version)).sort()
   if (JSON.stringify([...(manifest.files ?? [])].sort()) !== JSON.stringify(shipped)) {
     problems.push('latest.json does not list exactly the files of the version directory')
