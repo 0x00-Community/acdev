@@ -20,7 +20,7 @@ import { ACTIONS } from '../../src/driver/acde.ts'
 import type { AppPackage } from '../../src/package.ts'
 import { PackageManager } from '../../src/pm.ts'
 import { Tools } from '../../src/tools.ts'
-import { cleanup, collect, env, fakePm, tmp, WINDOWS } from '../helpers.ts'
+import { apartFromMemoryNotes, cleanup, collect, env, fakePm, tmp, WINDOWS } from '../helpers.ts'
 
 const CLI = join(import.meta.dir, '../../src/cli.ts')
 const APP = join(import.meta.dir, '../fixtures/app')
@@ -59,7 +59,7 @@ describe('acdev build', () => {
   })
 
   test('exits 0', () => {
-    expect(built.stderr).toBe('')
+    expect(apartFromMemoryNotes(built.stderr)).toBe('')
     expect(built.code).toBe(0)
   })
 
@@ -151,7 +151,7 @@ describe('backends', () => {
   test('bun:sqlite stays an import; Bun.file / Bun.write pass', async () => {
     const out = join(tmp(), 'out')
     const built = await cli(['build', '--out', out], SQLITE_APP)
-    expect(built.stderr).toBe('')
+    expect(apartFromMemoryNotes(built.stderr)).toBe('')
     expect(built.code).toBe(0)
     const js = readFileSync(join(out, 'backend/server.js'), 'utf8')
     expect(js).toMatch(/from\s*["']bun:sqlite["']/)
@@ -170,7 +170,7 @@ describe('backends', () => {
     )
     const out = join(dir, '.acde')
     const built = await cli(['build', '--out', out], dir)
-    expect(built.stderr).toBe('')
+    expect(apartFromMemoryNotes(built.stderr)).toBe('')
     expect(built.code).toBe(0)
     expect(readFileSync(join(out, 'backend/server.js'), 'utf8')).toMatch(/from\s*["'](node:)?http["']/)
     expect(await answer(out, '/')).toBe('hi')
@@ -195,7 +195,7 @@ describe('backends', () => {
     writeFileSync(join(dir, 'bin/tool'), '#!/bin/sh\necho ok\n', { mode: 0o755 })
     const out = join(dir, '.acde')
     const built = await cli(['build', '--out', out], dir)
-    expect(built.stderr).toBe('')
+    expect(apartFromMemoryNotes(built.stderr)).toBe('')
     expect(built.code).toBe(0)
     const manifest = JSON.parse(readFileSync(join(out, 'package.json'), 'utf8'))
     expect(manifest.acde.apps[0].backend.entry).toBe('/app/files/backend/src/server.js')
@@ -228,7 +228,7 @@ describe('backends', () => {
     writeFileSync(join(dir, 'public/robots.txt'), 'nothing\n')
     const out = join(dir, '.acde')
     const built = await cli(['build', '--out', out], dir)
-    expect(built.stderr).toBe('')
+    expect(apartFromMemoryNotes(built.stderr)).toBe('')
     expect(built.code).toBe(0)
     const manifest = JSON.parse(readFileSync(join(out, 'package.json'), 'utf8'))
     expect(manifest.acde.apps[0]).toMatchObject({ id: 'rendered', entry: '/app/rendered/', backend: { entry: '/app/rendered/backend/server.js', port: 3000 } })

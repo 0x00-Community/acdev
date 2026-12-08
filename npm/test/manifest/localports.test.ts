@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { EPHEMERAL_PORTS, localPortRefused, localPortsProblems } from '../../src/manifest/localports.ts'
-import { cleanup, collect, env, tmp } from '../helpers.ts'
+import { apartFromMemoryNotes, cleanup, collect, env, tmp } from '../helpers.ts'
 
 const CLI = join(import.meta.dir, '../../src/cli.ts')
 const cli = (args: string[], cwd: string) => collect([process.execPath, CLI, ...args], { cwd, env: env({}) })
@@ -38,7 +38,7 @@ describe('backend.localPorts', () => {
     writeFileSync(join(dir, 'acde.config.jsonc'), config([27017]))
     const out = join(dir, '.acde')
     const built = await cli(['build', '--out', out], dir)
-    expect(built.stderr).toBe('')
+    expect(apartFromMemoryNotes(built.stderr)).toBe('')
     expect(built.code).toBe(0)
     const manifest = JSON.parse(readFileSync(join(out, 'package.json'), 'utf8'))
     expect(manifest.acde.apps[0].backend).toMatchObject({ port: 3000, localPorts: [27017] })

@@ -7,7 +7,7 @@ import type { Subprocess } from 'bun'
 import { which } from '../../launcher.mjs'
 import { BunBundler, ViteBundler, type Bundler } from '../../src/build/bundler.ts'
 import { Runtime } from '../../src/session/runtime.ts'
-import { cleanup, collect, env, inetSockets, line, skipping, tmp, WINDOWS } from '../helpers.ts'
+import { apartFromMemoryNotes, cleanup, collect, env, inetSockets, line, skipping, tmp, WINDOWS } from '../helpers.ts'
 
 const FIXTURE = join(import.meta.dir, '../fixtures/fetch-backend')
 
@@ -236,7 +236,7 @@ describe('acdev build with Vite (as on Node.js; here ACDEV_BUNDLER=vite on bun, 
     cpSync(join(import.meta.dir, '../fixtures/app'), dir, { recursive: true })
     symlinkSync(MODULES, join(dir, 'node_modules'), WINDOWS ? 'junction' : 'dir')
     const result = await build(dir)
-    expect(result.stderr).toBe('')
+    expect(apartFromMemoryNotes(result.stderr)).toBe('')
     expect(result.code).toBe(0)
     const html = readFileSync(join(result.out, 'web/index.html'), 'utf8')
     const urls = [...html.matchAll(/\b(?:src|href)="(\/[^"]*)"/g)].map((m) => m[1]!)

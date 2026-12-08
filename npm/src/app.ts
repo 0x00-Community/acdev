@@ -243,6 +243,24 @@ export class Project {
     }
   }
 
+  // The apps of the project known before a build to have a backend (their own server, or a backend that renders the
+  // pages), with the heapMb they ask for: on a Dopame desktop it also sizes the backend's box (AppPackage.memoryNotes).
+  // A framework's own server is known only once it is built; acdev build notes those from what it built.
+  backendMemory(): { id: string; heapMb: unknown }[] {
+    try {
+      const config = this.config
+      if (config.type === 'app') {
+        const backend = this.#server(config.backend) !== undefined || Project.rendered(config.entry)
+        return backend && config.backend !== false ? [{ id: this.id, heapMb: config.heapMb }] : []
+      }
+      return (config.apps ?? [])
+        .filter((app) => this.#server(app.backend) !== undefined)
+        .map((app) => ({ id: app.id, heapMb: app.heapMb }))
+    } catch {
+      return []
+    }
+  }
+
   // The iframes acdev check can see before a build: those in each entry page and in the public directory's pages,
   // which the build copies beside it. A path counts as packaged when public or the entry's own directory has that file
   // (the bundler may carry it); acdev build checks again against the files it really packaged.

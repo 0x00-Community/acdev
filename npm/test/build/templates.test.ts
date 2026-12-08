@@ -7,7 +7,7 @@ import acdeVite, { STANDALONE_FILE, standalone } from '../../src/build/vite-plug
 import type { Plugin as VitePlugin } from 'vite'
 import { AppPackage } from '../../src/package.ts'
 import { Jsonc } from '../../src/session/runtime.ts'
-import { cleanup, collect, env, tmp } from '../helpers.ts'
+import { apartFromMemoryNotes, cleanup, collect, env, tmp } from '../helpers.ts'
 
 const CLI = join(import.meta.dir, '../../src/cli.ts')
 const TEMPLATES = join(import.meta.dir, '../../templates')
@@ -97,11 +97,11 @@ describe('templates at contract level 1', () => {
       const own = config(dir)
       if (own['type'] === 'app') expectLevel1App(own, 'starter')
       const checked = await cli(['check'], dir)
-      expect(checked.stderr).toBe('')
+      expect(apartFromMemoryNotes(checked.stderr)).toBe('')
       expect(checked.code).toBe(0)
       const out = join(tmp(), 'out')
       const built = await cli(['build', '--out', out], dir)
-      expect(built.stderr).toBe('')
+      expect(apartFromMemoryNotes(built.stderr)).toBe('')
       expect(built.code).toBe(0)
       const manifest = JSON.parse(readFileSync(join(out, 'package.json'), 'utf8')).acde as PackageManifest
       expect(manifest.apiLevel).toBe(API_LEVEL)

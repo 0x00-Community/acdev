@@ -78,6 +78,14 @@ Node 上 `node` 跑. 配置写了 `entry` 时不认 Vite 和 `build` 脚本 (`Fr
   再对每个 iframe 页面单独调一次 `page`, 产物放在主页面旁边的同一相对路径 (`base` 和输出目录都加上子目录), `src` 原样不改.
   页面必须在主页面所在目录及其下, 否则构建失败 (`<src> in <页面>: the page of an <iframe> is built beside the app's page, …`);
   `/` 开头的、带协议的、`srcdoc` 不管 (前者照 public 和后端的规则).
+- **后端内存** (`AppPackage.memoryNotes`): acdes 给应用的后端盒子 (kind App, 后端连同它起的服务) 的 `memory.max` 是 `max(4 × heapMb, 512 MiB)`,
+  小于 App 的上限 (内置 4 GiB, 管理员的 limits 表可改) 才用, 否则就是上限; `memory.high` 是 max 的 90%; 窗口的盒子不受它限 (acdes ces
+  `crates/manager/src/server/apps/boxed/mod.rs` 的 `limits`, `HEAP_FACTOR`、`LEAST_MEMORY`; 上限 `crates/run/src/limits.rs`; heapMb 缺省或小于 32 时
+  registry.rs 取 256, 取整). 默认 256 就是 1 GiB, 跑数据库、搜索、消息队列的后端不够 (novu 要 `"heapMb": 640` 即 2.5 GiB), 1024 以上后端不再多拿.
+  `acdev check` 和 `acdev build` (不含 dev 的重建) 对每个有后端的应用打一行 `note:`, 不是警告, 不改退出码; check 用 `Project.backendMemory`
+  (自己的服务器文件或 entry `/`), build 用产物清单里有 `backend` 的应用. `acdev dev` 不限: 后端是运行时的子进程, 在起它的 shell 的
+  cgroup 里 (Linux, 有头无头都一样), 所以 dev 里的内存用量说明不了在 Dopame 桌面上够不够; 要在 Dopame 上试, 看盒子 cgroup 的
+  `memory.events` (`high`) 和 `memory.peak`. dev 自己是否也限或提示, 留给 new (TODO-dopame-new.md).
 - **iframe 警告** (`build/iframes.ts`): iframe 里只能显示应用自己打进包的文件或 `srcdoc`, 没有后端也没有网络, 别的都是 "Failed to fetch".
   `Iframes.sources` 找页面里字面的 `<iframe src>` (有 `srcdoc` 的不算) 和脚本里字面的 `<名字含 frame>.src = '…'`; `Iframes.warnings` 把 `src` 按页面 URL
   (`http://acde.local` + 资源前缀 + 相对路径) 解析, 别的源 (http/https) 或者同源但没有包内文件对应的路径给警告; `about:`、`data:`、`blob:`、空的不管.

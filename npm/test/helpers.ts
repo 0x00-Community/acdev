@@ -206,3 +206,11 @@ export async function until<T>(what: string, get: () => T | null | undefined | f
     await Bun.sleep(20)
   }
 }
+
+// acdev check and build note the memory an app's backend gets on a Dopame desktop (AppPackage.memoryNotes); tests that
+// expect nothing else on stderr take those lines out (test/build/memory.test.ts checks their text)
+const MEMORY_NOTE = /^note: app "[^"\n]*": on a Dopame desktop its backend and the services it starts get [^\n]*\n/gm
+
+export function apartFromMemoryNotes(stderr: string): string {
+  return stderr.replace(MEMORY_NOTE, '')
+}

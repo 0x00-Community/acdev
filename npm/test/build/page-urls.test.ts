@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { cleanup, collect, env, tmp, WINDOWS } from '../helpers.ts'
+import { apartFromMemoryNotes, cleanup, collect, env, tmp, WINDOWS } from '../helpers.ts'
 
 const CLI = join(import.meta.dir, '../../src/cli.ts')
 const MODULES = join(import.meta.dir, '../../node_modules')
@@ -97,7 +97,7 @@ describe('a URL starting with / that is no file is left to the backend', () => {
         'api.ts': 'export default { fetch: () => new Response("b") }\n',
         ...files,
       }), bundler)
-      expect(served.stderr.split('\n').filter((line) => line && !VITE_LEAVES.some((note) => line.includes(note)))).toEqual([])
+      expect(apartFromMemoryNotes(served.stderr).split('\n').filter((line) => line && !VITE_LEAVES.some((note) => line.includes(note)))).toEqual([])
       expect(served.code).toBe(0)
       const html = readFileSync(join(served.web, 'index.html'), 'utf8')
       expect(html).toContain('<script src="/b/sync.js"></script>')

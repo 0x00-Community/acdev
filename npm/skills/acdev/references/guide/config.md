@@ -33,7 +33,7 @@ A project's config lives in `acde.config.jsonc` at its root (`acde.config.json` 
 | `mimeTypes` | File types the app can open, e.g. `["text/markdown", "image/*"]`; see [Opening apps](open.md#files-and-links) |
 | `schemes` | URL schemes of the links the app can open, lowercase and without the colon, e.g. `["mailto"]` |
 | `requests` | Kinds of request the app accepts from other apps' `open()`, e.g. `["show-image"]`; see [Opening apps](open.md#apps) |
-| `heapMb` | JS heap limit per window, in MB; defaults to 256, minimum 32 |
+| `heapMb` | JS heap limit per window, in MB; defaults to 256, minimum 32. On a Dopame desktop it also sets the memory of the app's backend: 4 × `heapMb`, at least 512 MiB, at most 4 GiB (see [Memory](backend.md#memory)) |
 | `backend` | The backend: `false` for none, or `{ "entry": "server.ts", "port": 3000 }`. Detected automatically by default; see [Backend](backend.md) |
 | `public` | Directory of static files copied as is; defaults to `public` |
 | `name` / `version` | Package name and version; taken from `package.json` by default |

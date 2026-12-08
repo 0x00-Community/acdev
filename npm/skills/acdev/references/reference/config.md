@@ -38,7 +38,7 @@ type AcdeConfig = AppConfig | DesktopConfig
 | `mimeTypes` | string[] | `[]` | `type/subtype` or `type/*` |
 | `schemes` | string[] | `[]` | URL schemes of links the app opens: `[a-z][a-z0-9+.-]*`, no colon, not `file` |
 | `requests` | string[] | `[]` | Request kinds the app accepts from `open()`: `[a-z][a-z0-9-]*`, not `open-file` or `open-link` |
-| `heapMb` | number | 256 | JS heap limit per window, ≥ 32 |
+| `heapMb` | number | 256 | JS heap limit per window, ≥ 32; on a Dopame desktop also the backend's memory, 4 × `heapMb` (512 MiB to 4 GiB; see [Memory](../guide/backend.md#memory)) |
 | `backend` | `false` \| `{entry?, port?}` | Detected automatically | See [Backend](../guide/backend.md) |
 
 `Framework`: `auto` `none` `next` `nuxt` `sveltekit` `astro` `react-router` `remix` `angular` `vite` `cra` `script`.

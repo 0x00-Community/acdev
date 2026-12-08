@@ -114,6 +114,32 @@ export class AppPackage {
     return Iframes.warnings(pages, (path) => AppPackage.asset(dir, manifest, path) !== null)
   }
 
+  // acdes gives an app's backend box (the backend and the services it starts) 4 × heapMb of memory, at least 512 MiB and
+  // at most the app cap of 4 GiB (crates/manager boxed limits; heapMb is 256 when missing or below 32). acdev dev does not.
+  static readonly BOX_HEAP_FACTOR = 4
+  static readonly BOX_LEAST = 512 * 2 ** 20
+  static readonly BOX_MOST = 4 * 2 ** 30
+
+  static memoryNotes(apps: readonly { id: string; heapMb: unknown }[]): string[] {
+    const size = (bytes: number) =>
+      bytes < 2 ** 30 ? `${bytes / 2 ** 20} MiB` : `${Number((bytes / 2 ** 30).toFixed(2))} GiB`
+    return apps.map(({ id, heapMb }) => {
+      const heap = Math.floor(Manifest.heapMb(heapMb, Manifest.HEAP_MB))
+      const wanted = Math.max(heap * 2 ** 20 * AppPackage.BOX_HEAP_FACTOR, AppPackage.BOX_LEAST)
+      const at = `app ${JSON.stringify(id)}: on a Dopame desktop its backend and the services it starts get`
+      if (wanted >= AppPackage.BOX_MOST)
+        return `${at} ${size(AppPackage.BOX_MOST)} of memory, the most there is (heapMb ${heap}; above 1024 it only raises each window's JS heap)`
+      const rule = wanted === AppPackage.BOX_LEAST ? 'at least 512 MiB' : `4 × heapMb ${heap}`
+      return `${at} ${size(wanted)} of memory (${rule}); raise heapMb for a backend that needs more. acdev dev does not limit it`
+    })
+  }
+
+  static #backends(manifest: PackageManifest): { id: string; heapMb: unknown }[] {
+    return (manifest.apps ?? [])
+      .filter((app) => typeof app === 'object' && app !== null && !!(app as { backend?: unknown }).backend)
+      .map((app) => ({ id: String(app.id), heapMb: (app as { heapMb?: unknown }).heapMb }))
+  }
+
   get kind(): string {
     return this.project ? `${this.project.config.type} (${this.project.from})` : 'package'
   }
@@ -124,7 +150,7 @@ export class AppPackage {
     return {
       errors: [...new Set([...findings.errors, ...imports.errors])],
       warnings: [...new Set(findings.warnings)],
-      notes: imports.notes,
+      notes: [...imports.notes, ...AppPackage.memoryNotes(this.manifest ? AppPackage.#backends(this.manifest) : this.project!.backendMemory())],
     }
   }
 
@@ -251,6 +277,7 @@ export class AppPackage {
     const verify = (dir: string, acde: PackageManifest) => AppPackage.#throw(AppPackage.check(dir, acde))
     const built = await this.project!.build(out, { ...options, verify })
     AppPackage.#throw({ errors: AppPackage.linksLeaving(out), warnings: [] })
+    if (!options.dev) AppPackage.#throw({ errors: [], warnings: [], notes: AppPackage.memoryNotes(AppPackage.#backends(built.acde)) })
     const desktops = (built.acde.desktops ?? []).map((d) => d.id)
     const apps = built.acde.apps.map((app) => app.id)
     return { dir: out, id: this.project!.id, desktops, apps, level: AppPackage.#level(built.acde) }

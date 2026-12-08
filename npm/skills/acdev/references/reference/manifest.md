@@ -60,7 +60,7 @@ A package the runtime refuses is not in the app list or the desktop list. Rebuil
 | `capabilities` | System capabilities; see below |
 | `optional` | Names from `capabilities` the app can run without |
 | `services` | Names of the desktop services the app uses |
-| `heapMb` | Defaults to 256, minimum 32 |
+| `heapMb` | Defaults to 256, minimum 32. The JS heap of each window; on a Dopame desktop the backend's box also gets 4 × `heapMb` of memory, at least 512 MiB, at most 4 GiB |
 | `size` | `[width, height]`, defaults to 800 × 600 |
 | `multiple` | Defaults to `false` |
 | `frame` | Defaults to `true` |
