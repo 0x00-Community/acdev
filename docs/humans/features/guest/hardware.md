@@ -2,7 +2,7 @@
 
 Synced with docs/agents on 2026-11-24
 
-Some features of Dopame OS only make sense with hardware: plugging a USB stick, sleeping and waking, two screens, joining a Wi-Fi network with a password, pairing Bluetooth, running on battery. The acdev guest simulates each of these, so they can be tested (by hand or by `acdev test --vm`) without a real laptop. Sound, USB and sleep come from QEMU; Wi-Fi, Bluetooth and the battery are made inside the guest with the kernel's simulation modules, and are on by default after `acdev vm provision`.
+Some features of Dopame OS only make sense with hardware: plugging a USB stick, sleeping and waking, two screens, joining a Wi-Fi network with a password, pairing Bluetooth, running on battery. The acdev guest simulates each of these, so they can be tested (by hand, or in acdev 1.x by `acdev test --vm`) without a real laptop. Sound, USB and sleep come from QEMU; Wi-Fi, Bluetooth and the battery are made inside the guest with the kernel's simulation modules, and are on by default after `acdev vm provision`.
 
 ## Sound
 

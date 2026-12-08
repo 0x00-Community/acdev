@@ -9,7 +9,7 @@ acdev 是 Dopame 的开发仓库, 方向是多平台模拟器. 本仓库有三�
 运行时库是子模块 `vendor/libacde-next` 里的 libacde, Dopame OS 上的系统态运行时是 acdes.
 
 `acdev runtime` 在 Linux / Windows / macOS 的别人桌面里开宿主原生窗口, 跑一个应用 (`acdev runtime app <id>`) 或一个桌面
-(`acdev runtime desktop <id|包目录>`); `acdev dev` 拉起的就是它. `acdev` 找运行时的顺序: `ACDEV_RUNTIME`, 装在 acdev 旁边的, PATH 上的 (`npm/src/cli.ts`).
+(`acdev runtime desktop <id|包目录>`). 2.x 的 `acdev runtime` 由同一个原生二进制执行 (`src/cli/dispatch.rs` 的 `runtime`, 转给 `src/main.rs`). 1.x 的 `acdev dev` 拉起它, 找运行时的顺序是 `ACDEV_RUNTIME`, 装在 acdev 旁边的, PATH 上的 (`npm/src/cli.ts`).
 
 ## 仓库结构
 

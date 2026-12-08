@@ -5,7 +5,8 @@ The Dopame OS desktop is itself an acde project: a web page that fills the scree
 ```sh
 acdev new my-desktop --template desktop
 cd my-desktop
-acdev dev
+acdev build
+acdev runtime desktop ./.acde
 ```
 
 ## Configuration
@@ -155,11 +156,12 @@ A system app imports only what it declares: `import 'acde:session'` without `"se
 
 ## Developing in a desktop
 
-While developing an app, you can also run it inside a desktop:
+While developing an app, you can also run it inside a desktop. Build both, then put the app's package on `ACDE_PATH` (the folders the runtime looks in for packages, before the package directory) and run the desktop:
 
 ```sh
-acdev dev ./my-app --desktop ./my-desktop
-acdev dev ./my-app --desktop dopame
+acdev build ./my-app
+acdev build ./my-desktop
+ACDE_PATH="$PWD/my-app/.acde" acdev runtime desktop ./my-desktop/.acde
 ```
 
-See [acdev dev](dev.md).
+`acdev runtime desktop dopame` runs the installed Dopame desktop instead (see [Install](../start/install.md#install-the-dopame-desktop)). In acdev 1.x this was `acdev dev ./my-app --desktop ./my-desktop` (or `--desktop dopame`); see [acdev dev](dev.md).

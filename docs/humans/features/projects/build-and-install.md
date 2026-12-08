@@ -1,5 +1,7 @@
 # Checking, building and installing
 
+> acdev 2.x (2.1.1) has `acdev check` and `acdev build`, but no `acdev install` or `acdev uninstall`. Run a built package with `acdev build` then `acdev runtime app ./.acde` (a desktop: `acdev runtime desktop ./.acde`). Where this page describes `install`, `uninstall` or `dev`, it describes acdev 1.x.
+
 Synced with docs/agents on 2026-11-24
 
 The runtime reads only **packages**: a folder whose `package.json` carries the manifest in its `acde` field. `acde.config.jsonc` is read only when building, and becomes that manifest. These commands turn a project into a package and put it where a session finds it.
@@ -64,6 +66,8 @@ acdev uninstall com.example.app --yes --data
 `uninstall` removes what `install` put there (for a link, only the link). It says what it will remove and asks; it stops if a running `acdev dev` uses the package. The apps' data (storage, backend data) stays unless you pass `--data` (in a terminal it asks; `--keep-data` keeps it without asking). Exit codes: 1 an `acdev dev` uses it or a wrong argument, 2 not installed, 3 not confirmed.
 
 ## acdev push (into the emulator)
+
+acdev 1.x only. In 2.x (2.1.1), `acdev vm push LOCAL [REMOTE]` copies a file or folder into the guest, to `/opt/acdev/` when no `REMOTE` is given; it does not lay a build over the installed package.
 
 ```sh
 acdev push --session vm            # this project into the running acdev vm guest

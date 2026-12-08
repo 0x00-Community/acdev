@@ -1,5 +1,7 @@
 # acdev new (`src/create.ts`, `src/pm.ts`)
 
+> 只记录 1.x 的 `src/create.ts`（源码仍在，2.x 不调用）。2.x 的 `acdev new` 是 `src/cli/new.rs`：模板只有 `html`（默认）和 `desktop`，`--backend` 加 `server.ts`，`--pm` 默认 `acdev`，默认跑 `acdev pm lock` 和 `acdev pm install`，脚本只写 `build`、`check` 和 `dev`（`acdev build && acdev runtime app ./.acde`，桌面是 `runtime desktop`）。
+
 > 路径相对 CLI 包根 `npm/`。
 
 - 在终端里 (stdin、stdout 都是 TTY, 没给 `--yes`) 用 @clack/prompts 问缺的 (`Creator.ask`): 目录 (默认 `my-app`, 非空或算不出 id 当场提示)、

@@ -4,7 +4,28 @@
 
 2.0 的仓库验证见 [CLI 测试](cli-tests.md)。
 
+## 2.x 命令（2.1.1）
+
+`src/cli/dispatch.rs` 的命令就是全部: `new`、`check`、`build`、`sdk`、`pm`（`lock` / `install` / `fetch` / `cache`）、`run`、`vm`、`runtime`、`help`，另有 `daemon`、`agent`、`tool`（客户机与 VM 用）。其余命令一律 `unsupported()`：
+`acdev: "<命令>" is not implemented in the native CLI (acdev help lists supported commands)`，退出码 1。1.x 的 `dev`、`test`、`doctor`、`install`、`uninstall`、`skills`、`mcp` 和会话工具（`webs`、`inspect`、`shot` 等）都在其中。
+
+不装 bun 和 Node 的开发流程:
+
+| 要做 | 2.x 命令 |
+| --- | --- |
+| 建工程 | `acdev new <目录> [--template html\|desktop] [--backend] --yes`（`--pm` 默认 `acdev`，自动跑 `acdev pm lock` 和 `acdev pm install`） |
+| 加依赖 | 改 package.json 的 `dependencies` / `devDependencies`，再 `acdev pm lock`、`acdev pm install`（没有 `add`） |
+| 检查、构建 | `acdev check`、`acdev build`（esbuild 是 `acdev pm` 装的原生二进制或 `ACDEV_ESBUILD`） |
+| 运行 | `acdev build && acdev runtime app ./.acde`（桌面: `acdev runtime desktop ./.acde`），即生成的 `dev` 脚本；不监听、不重载 |
+| 后端 | `server.ts` 导出 `fetch(request)`，跑在 acde 上，不监听端口；`acdev build` 拒绝 `bun:` / `node:` 导入 |
+| 测试 | 没有 `acdev test`。测试脚本用 esbuild 打成一个模块后 `acdev run`，抛错即退出码 1（见 `docs/humans/features/develop/testing.md`「Tests in acdev 2.x」） |
+| 查环境 | `acdev runtime doctor [--json]` |
+
+`acdev new` 生成的脚本只有 `build`、`check`、`dev`，不生成 `test`。
+
 ## 1.x 实现记录
+
+以下各节记录 1.x（bun / Node 上的 TypeScript CLI）的实现，2.x 没有这些命令。
 
 > 路径相对 CLI 包根 `npm/`。
 
@@ -13,7 +34,7 @@ acdev 的开发者 CLI, 是本仓库的 `npm/` 子包 (原 acde-cli 仓库, 连�
 (跨平台调试) 和 acdes (Dopame OS 的会话); acdev 建工程、构建、装包, `acdev dev` 拉起 acdev runtime. 运行时的一切 (清单、`acde:` 模块、后端怎么跑、
 窗口模型、dev IPC 的 op) 以仓库根 `AGENTS.md` 的第一原则和 libacde 的 `docs/agents/runtime/`、`docs/agents/web/` 为准, 这里只写工具.
 
-## 工程与工具目录
+### 工程与工具目录
 
 在应用工程目录运行 `acdev check`、`acdev build` 和 `acdev dev`。从其他目录运行时，可传入工程路径。
 `acdev new` 在指定目录生成应用源码、配置和依赖声明。框架模板保留框架原有脚本，并追加 `acde:check`、`acde:build` 和 `acde:dev`
@@ -44,7 +65,7 @@ source map 里的来源是相对输出文件的路径，同一层才不变，改
 安装后的可执行文件 `acdev` 与运行时 `acdev runtime` 在安装目录的 `bin/`，运行时的宿主文件在 `libexec/app/`，模板在 `lib/acdev/templates/`，
 软件开发工具包（Software Development Kit, SDK）在 `lib/acde-api/`。应用工程可以保留自己使用的 `bin/`、`templates/` 和 `packages/`。
 
-## bun 和 Node
+### bun 和 Node
 
 同一份代码两边都跑, 判断用 `Runtime.bun` (`src/session/runtime.ts`); `Bun.*`、`bun:*`、宏只能出现在 bun 专属的路径上.
 

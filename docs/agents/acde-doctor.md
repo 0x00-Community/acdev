@@ -1,5 +1,7 @@
 # acdev doctor (`src/doctor.ts`)
 
+> 只记录 1.x。源码仍在 `npm/src/`，但 2.x 的原生 CLI（`src/cli/dispatch.rs`）不调用它。2.1.1 没有 `acdev doctor`，只有运行时自检 `acdev runtime doctor [--json]`（`src/doctor.rs`，见下文「运行时自检」）。
+
 > 路径相对 CLI 包根 `npm/`。
 
 一条命令查完「`acdev dev` 为什么起不来」的常见原因, 每项 `ok` / `warn` / `error` / `skip` 加一条 `fix`. 原则: **和 `acdev dev` 用同一份逻辑, 不另写一套**,

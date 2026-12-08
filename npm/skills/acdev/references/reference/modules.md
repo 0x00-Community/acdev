@@ -266,8 +266,8 @@ interface FinderPreview {
 
 ```ts
 interface AcdeOpen {
-  (app: string, request?: null, options?: OpenWindowOptions): Promise<{ window: number }>
-  <R extends AppRequest>(app: string, request: R, options?: OpenWindowOptions): Promise<{ window: number }>
+  (app: string, request?: null, options?: OpenWindowOptions): Promise<{ window: number; instance?: number; running?: boolean }>
+  <R extends AppRequest>(app: string, request: R, options?: OpenWindowOptions): Promise<{ window: number; instance?: number; running?: boolean }>
   (app: string, request: SystemRequest): Promise<Opened>
   (request: SystemRequest): Promise<Opened>
 }
@@ -278,11 +278,11 @@ type SystemRequest =
   | { kind: 'open-file'; handle?: FileSystemFileHandle | FileSystemDirectoryHandle; url?: string; root?: string; path?: string; file?: string | null }
   | { kind: 'open-link'; url: string }
 
-interface OpenWindowOptions { parent?: number; modal?: boolean }
+interface OpenWindowOptions { parent?: number; modal?: boolean; newWindow?: boolean }
 interface Opened { kind: 'acdev' | 'native'; id: string; window?: number }
 ```
 
-- `open(app)` and `open(app, request)` need the `open` capability to allow `app`. A request to an app must have a `kind` that the target lists in its `requests` (400 `untyped_request`, 409 `not_accepted`).
+- `open(app)` and `open(app, request)` need the `open` capability to allow `app`. When `app` already runs, its window is brought to the front and gets the request, and the result has `running: true`; `newWindow: true` opens another window instead, for an app whose config has `"multiple": true` (other apps ignore it). A request to an app must have a `kind` that the target lists in its `requests` (400 `untyped_request`, 409 `not_accepted`).
 - `open(request)` with a system request and no app needs `openFiles`: the system picks the app. With an app, the target must declare the file's type (`mimeTypes`) or the link's scheme (`schemes`).
 - A receiving app gets a file as `{ kind: 'open-file', handle }`; a system app that names shared places also gets `url`. Send a file with `handle` (one this page got from a picker, a drop, or a request) or, where the caller knows paths, with `url`.
 - A receiver types its own requests with `AppRequest<K, Fields>`: `type ShowImage = AppRequest<'show-image', { image: string }>`, then `self.on<ShowImage>('request', …)` narrows by `kind`. `SystemRequest` and `AppRequest` are also in `acde:window`'s `request` event (above).
@@ -544,7 +544,7 @@ Keyboard (model, layouts, options, Num Lock), mouse and touchpad settings, and t
 
 ## acde:display
 
-Needs `display`. Its errors are [`AcdeError`s](#errors). When `acdev dev` runs a desktop, the host window is the one display: its `id` is `host`, its size, scale and work area follow the window, and `configure`, brightness and the night light are refused. A single app under `acdev dev` has no `acde:display`.
+Needs `display`. Its errors are [`AcdeError`s](#errors). When acdev runtime runs a desktop in a host window (`acdev runtime desktop`), the host window is the one display: its `id` is `host`, its size, scale and work area follow the window, and `configure`, brightness and the night light are refused. A single app under `acdev dev` has no `acde:display`.
 
 ```ts
 interface AcdeDisplay {
@@ -572,7 +572,7 @@ interface AcdeSession {
 }
 ```
 
-`own()`: whether this is a real Dopame OS session (`false` in the host window of `acdev dev`). After `setLanguage`, pages receive `languagechange`.
+`own()`: whether this is a real Dopame OS session (`false` in the host window of acdev runtime). After `setLanguage`, pages receive `languagechange`.
 
 ## acde:desktops
 

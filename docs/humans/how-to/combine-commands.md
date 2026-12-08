@@ -1,5 +1,7 @@
 # How to combine the session commands
 
+> acdev 1.x only. acdev 2.x (2.1.1) has no dev session and none of the session commands on this page.
+
 Synced with docs/agents on 2026-11-24
 
 All of these work against a running `acdev dev` (found by the current directory) or, with `--session vm`, against the guest. Exact options are in each command's `--help` and in [devtools-driver-mcp.md](../../agents/devtools-driver-mcp.md).

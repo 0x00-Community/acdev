@@ -1,5 +1,7 @@
 # The dev session: acdev dev and the runtime window
 
+> acdev 2.x (2.1.1) has no `acdev dev`. Run a project with `acdev build` then `acdev runtime app ./.acde` (a desktop: `acdev runtime desktop ./.acde`); this is the generated `dev` script. It does not watch or reload: build and start it again after a change. The rest of this page describes the 1.x dev session.
+
 Synced with docs/agents on 2026-11-24
 
 `acdev dev` builds your project, runs it in **acdev runtime** (the debug runtime, with the same libacde as Dopame OS but in an ordinary window on Linux, Windows or macOS), and rebuilds and reloads what you change. Every inspection and test command then talks to this running session.

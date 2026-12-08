@@ -1,5 +1,7 @@
 # Screenshots, logs and diagnosis
 
+> acdev 1.x only. acdev 2.x (2.1.1) has no dev session and none of the commands on this page (`shot`, `console`, `network`, …). For the runtime's own checks run `acdev runtime doctor`.
+
 Synced with docs/agents on 2026-11-24
 
 When something looks wrong or a test fails, these commands show what the session is doing: pictures, the pages' console and network, what lies under a point, how a page is drawn, one merged timeline, and a folder of evidence to keep. They all take `--session` like the commands in [Looking at and driving a session](drive.md).

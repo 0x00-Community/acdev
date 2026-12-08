@@ -55,7 +55,7 @@ acdev vm stop                                   # 让客户机自己关机 (acde
 - `login [USER]` (`src/vm/guest.ts` `loginGuest`): 不按键登录. 密码 (`ACDEV_VM_PASSWORD`, 缺省 `dopame-dev`) 经 acdevd 推成 `/run/acdev-login-<随机>`
   (0600, 不上命令行), 以 root 跑 `faillock --user USER --reset` 和 `acdes greeter login USER < 文件`, 再删文件. acdes 那条命令只在 acdev 起的客户机里可用,
   交给正等着的登录页 (失败时再跑一次 `faillock --user USER --reset`, 不让自动登录的失败把账户锁住; greetd 的 PAM 一次错密码可能记不止一条), 最多等 30 s 到 logind 里有这个用户的会话 (acdes `docs/agents/packaging.md`「开发登录」). 退出码: 0 已登录 (本来就登录着也是 0), 1 密码错或没等到会话,
-  2 用法错或不是开发客户机 (旧 acdes 没有这条命令也落在 2 或 127), 3 没有正等着的登录页; acdev 把它们换成一句说明. `acdev test --vm` 开头先登录一次: 1 照旧报错,
+  2 用法错或不是开发客户机 (旧 acdes 没有这条命令也落在 2 或 127), 3 没有正等着的登录页; acdev 把它们换成一句说明. 1.x 的 `acdev test --vm` 开头先登录一次: 1 照旧报错,
   2、3、127 只说一句、接着照常找会话.
 - `smoke` (`src/vm/smoke/index.ts`): 几分钟内的冒烟检查, 依次: acdevd 回答 (最多 60 s) → 登录页 `greeter` 在 `webs` 里且 `eval 1` 回答 (最多 45 s) →
   `login` 登录 tester (回 1 时等 3 s 再试一次, 第二次成功算通过并注明是「客户机重启后第一次登录被拒」这个已知问题; 两次都被拒才失败) → 桌面页 `desktop` 不是 not answering 且
@@ -171,7 +171,7 @@ acdev vm stop                                   # 让客户机自己关机 (acde
   `vm logs`、`vm dev`.
 - `test/vm/qemu.test.ts`: QEMU 命令行的组成 (vsock 设备、端口转发、`-fw_cfg` 密钥、显示、`--viewer`); 不是 Linux 的宿主 (只测能在这里跑的部分); 模拟硬件.
 - `test/vm/provision.test.ts`: provision 的暂存与脚本.
-- `test/vm/guest.test.ts`: `acdev test --vm` 与客户机里的 DevTools 的宿主一侧、`vm stop`、往客户机会话里放文件, 和下面的真实客户机.
+- `test/vm/guest.test.ts` (1.x): `acdev test --vm` 与客户机里的 DevTools 的宿主一侧、`vm stop`、往客户机会话里放文件, 和下面的真实客户机.
 设了 `ACDEV_VM_TEST_IMAGE` (一个 qcow2), 且有 QEMU 和 `/dev/kvm` 时, 再在临时目录里起一台真实客户机 (`start --headless` 等到 acdevd
 应答、`run` 的输出与退出码、`push`、`--detach` 加 `kill` 和日志、`status`、错的密钥被拒、`screenshot`、`stop`), 约 20 s.
 设 `ACDEV_VM_TRANSPORT=tcp` 再跑一遍就是端口转发 (`unix` 要满足上面的条件, QEMU 8.2.2 不行). 守护进程自己的进程内测试在

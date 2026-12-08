@@ -1,5 +1,7 @@
 # MCP
 
+> acdev 1.x only. acdev 2.x (2.1.1) has no `acdev mcp`.
+
 `acdev mcp` is an [MCP](https://modelcontextprotocol.io) server over stdio. It gives AI agents the [debugging tools](tools.md) and more: an agent can start an `acdev dev` session itself, look at the screen, click buttons, read the console, and take screenshots, so it can build and verify your app.
 
 Agents can do all of this with the plain [debugging commands](tools.md) too, which need no setup; the [acdev skill](agents.md) teaches them how. Use MCP when your agent works better with tools than with a shell.

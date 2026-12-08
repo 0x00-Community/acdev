@@ -1,5 +1,7 @@
 # Debugging
 
+> acdev 1.x only. acdev 2.x (2.1.1) has no dev session and none of the commands on this page; they print "is not implemented in the native CLI".
+
 A set of commands connects to a running `acdev dev` session and lets you look at pages, run code, take screenshots, and click buttons. `acdev devtools` also opens the DevTools of Chrome or Edge on a page; see [DevTools](#devtools). Run them in another terminal:
 
 ```sh

@@ -1,8 +1,10 @@
 # Debugging inside the guest
 
+> acdev 2.x (2.1.1) has `acdev vm provision` and `acdev vm login`. The session commands with `--session vm`, `acdev push` and `acdev test --vm` on this page are acdev 1.x only.
+
 Synced with docs/agents on 2026-11-24
 
-Once a guest runs, acdev can set it up for testing, log a user in, and point every session command at the session on the guest's screen. Then `acdev inspect`, `act`, `screen`, `console`, `acdev test` and the MCP tools work on the real Dopame OS exactly as on your own `acdev dev`.
+Once a guest runs, acdev can set it up for testing, log a user in, and point every session command at the session on the guest's screen. In acdev 1.x, `acdev inspect`, `act`, `screen`, `console`, `acdev test` and the MCP tools then worked on the real Dopame OS exactly as on your own `acdev dev`.
 
 ## Setting the guest up: provision
 
@@ -64,6 +66,8 @@ When the desktop process restarts in the guest (a crash, a reload), pages are br
 The debug channel exists only in guests acdev started: acdev hands the guest a fresh key through QEMU's firmware configuration, which nothing inside the guest can fake. A production Dopame OS has no key, and acdes refuses the debug connection, screenshots of the lock page, the development login and audit explanations there.
 
 ## Trying your app on the real system
+
+In acdev 1.x:
 
 - `acdev push --session vm` lays a changed build of your project over the installed package and reloads it, without building a pacman package (see [Checking, building and installing](../projects/build-and-install.md)).
 - `acdev test --vm` runs your end-to-end tests in the logged-in session (see [End-to-end tests](../develop/testing.md)).

@@ -29,7 +29,7 @@ type AcdeConfig = AppConfig | DesktopConfig
 | `capabilities` | `Capabilities` | `{}` | System capabilities; see [Manifest](manifest.md#capabilities). A desktop service's name here is an error |
 | `optional` | string[] | `[]` | Names that are also in `capabilities`: the app runs without them and reaches them with a dynamic `import('acde:<name>')` |
 | `services` | string[] | `[]` | Desktop services the app uses, imported as `acde:<name>`; not the name of a system module |
-| `size` | `[number, number]` | `[800, 600]` | Content area in logical pixels, positive integers. When `acdev dev` runs the app alone, the size the host window opens at (the app fills it); not applied with `--headless` |
+| `size` | `[number, number]` | `[800, 600]` | Content area in logical pixels, positive integers. When acdev runtime runs the app alone (`acdev runtime app`), the size the host window opens at (the app fills it); not applied when headless |
 | `frame` | `boolean \| "overlay"` | `true` | System title bar; `false`: none; `"overlay"`: the window buttons float over the page (Window Controls Overlay) |
 | `window` | `{material?}` | | `material`: the window background material at start, a name or `{name, role?, group?, spacing?, overrides?, region?}`; see [Window material](../guide/window.md#window-material) |
 | `multiple` | boolean | `false` | Allow multiple windows |

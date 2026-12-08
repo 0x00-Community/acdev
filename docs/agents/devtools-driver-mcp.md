@@ -1,6 +1,6 @@
 # 开发工具、driver、MCP、e2e
 
-本文记录 1.x 的开发工具；2.0 的命令见 `acdev help`，仓库测试见 `docs/agents/cli-tests.md`。
+> 只记录 1.x。源码仍在 `npm/src/`，但 2.x 的原生 CLI（`src/cli/dispatch.rs`）不调用它。2.1.1 没有会话命令、driver、MCP 和 `acdev test`；2.x 的测试见 `docs/humans/features/develop/testing.md`「Tests in acdev 2.x」，仓库测试见 `cli-tests.md`。
 
 > 路径相对 CLI 包根 `npm/`。
 

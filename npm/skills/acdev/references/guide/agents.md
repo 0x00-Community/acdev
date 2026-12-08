@@ -1,5 +1,7 @@
 # Coding agents
 
+> acdev 2.x (2.1.1) has no `acdev skills` or `acdev mcp`; the skill ships with the install in `lib/acdev/skills/acdev/`. The rest of this page describes acdev 1.x.
+
 acdev ships a **skill**: instructions and reference files that teach a coding agent (Claude Code, Codex, Cursor, Gemini CLI, and any other that reads the [Agent Skills](https://agentskills.io) format) how to create, run, inspect, and test acde projects. The skill is part of the acdev archive, so it always describes the acdev you have installed. These docs are generated from the same files.
 
 ## Set up with one prompt

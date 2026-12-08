@@ -75,7 +75,7 @@ Run `acdev help` and `acde --version`. To check the graphics environment, use `a
 
 ## The runtime
 
-`acdev dev` and `acdev test` run your app in the runtime. The installer puts the runtime release that this acdev pairs with next to it, as the binary `libexec/acde` (`acde.exe` on Windows), checked against the release's `SHA256SUMS`. The pairing is recorded with each acdev release, so installing a specific version of acdev (the installer's `--version X.Y.Z`, or `-Version X.Y.Z` on Windows) installs the runtime that version pairs with. If the runtime cannot be installed (no build for your platform, a failed download or checksum), the installer installs nothing and keeps what you had.
+`acdev runtime` runs your app in the runtime (`acdev runtime app ./.acde` after `acdev build`). The installer puts the runtime release that this acdev pairs with next to it, as the binary `libexec/acde` (`acde.exe` on Windows), checked against the release's `SHA256SUMS`. The pairing is recorded with each acdev release, so installing a specific version of acdev (the installer's `--version X.Y.Z`, or `-Version X.Y.Z` on Windows) installs the runtime that version pairs with. If the runtime cannot be installed (no build for your platform, a failed download or checksum), the installer installs nothing and keeps what you had.
 
 acdev looks for the runtime in this order:
 
@@ -86,7 +86,7 @@ There is no other place: acdev does not look for a runtime built in a source che
 
 If the paired runtime is missing, rerun the installer or set `ACDEV_RUNTIME` to the matching executable.
 
-The runtime renders pages on the GPU and wants a working one (Metal on macOS, DirectX 12 on Windows, Vulkan on Linux). On Linux that means the hardware Vulkan driver of the machine's GPU (Mesa: `vulkan-intel` or `vulkan-radeon` on Arch, `mesa-vulkan-drivers` on Debian, Ubuntu and Fedora; NVIDIA: the vendor's driver). A software Vulkan driver (lavapipe, `llvmpipe` in `vulkaninfo`) is used only when no GPU driver is there: pages then render on the CPU and animate slowly, and `acdev runtime doctor` warns about it. In WSL the GPU's Vulkan driver is Dozen (Vulkan on Direct3D 12), which is not a conformant driver, so it is passed over for the software one unless `WGPU_ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER=1` is set. With no driver at all `acdev dev` fails at startup with a log line that begins `web layer unavailable:` and says `no usable Vulkan driver was found: install the GPU's Vulkan driver …`: install the driver and check that `vulkaninfo --summary` lists the GPU. `acdev runtime doctor` shows the same line as an error of its `gpu` check before you start anything.
+The runtime renders pages on the GPU and wants a working one (Metal on macOS, DirectX 12 on Windows, Vulkan on Linux). On Linux that means the hardware Vulkan driver of the machine's GPU (Mesa: `vulkan-intel` or `vulkan-radeon` on Arch, `mesa-vulkan-drivers` on Debian, Ubuntu and Fedora; NVIDIA: the vendor's driver). A software Vulkan driver (lavapipe, `llvmpipe` in `vulkaninfo`) is used only when no GPU driver is there: pages then render on the CPU and animate slowly, and `acdev runtime doctor` warns about it. In WSL the GPU's Vulkan driver is Dozen (Vulkan on Direct3D 12), which is not a conformant driver, so it is passed over for the software one unless `WGPU_ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER=1` is set. With no driver at all the runtime fails at startup with a log line that begins `web layer unavailable:` and says `no usable Vulkan driver was found: install the GPU's Vulkan driver …`: install the driver and check that `vulkaninfo --summary` lists the GPU. `acdev runtime doctor` shows the same line as an error of its `gpu` check before you start anything.
 
 ### Install the runtime by hand
 
@@ -161,30 +161,23 @@ To upgrade the runtime, run the same commands again. Check that it works with a 
 ```sh
 acdev new hello --template html --yes
 cd hello
-acdev dev
+acdev build
+acdev runtime app ./.acde
 ```
 
 ### Install the Dopame desktop
 
-On its own, `acdev dev` runs only your app. To run it inside Dopame's desktop (`acdev dev --desktop dopame`, `acdev test --desktop dopame`), acdev needs the `dopame` desktop package. acdev does not download it, and it is not published on the download site. `--desktop` takes either the id of an installed desktop package or a desktop project directory:
+On its own, `acdev runtime app` runs only your app. To run it inside Dopame's desktop, you need the `dopame` desktop package. acdev does not download it, and it is not published on the download site. In acdev 2.x (2.1.1) packages are installed by copying them into the package directory `$XDG_DATA_HOME/acde/packages` (by default `~/.local/share/acde/packages`; on Windows `%USERPROFILE%\.local\share\acde\packages`). If you were given a built `dopame/` package directory, copy it there as `dopame/` and run `acdev runtime desktop dopame` (the argument is an installed desktop's id, or a path to a built desktop that starts with `.` or `/`). Copy your app's built `.acde/` there too, as a directory named after the app's id.
 
-- with a Dopame checkout, install it once with `acdev install` in that checkout; it goes into the package directory `$XDG_DATA_HOME/acde/packages` (by default `~/.local/share/acde/packages`; on Windows `%USERPROFILE%\.local\share\acde\packages`), and `--desktop dopame` finds it there;
-- or pass the checkout itself: `acdev dev --desktop <path to the Dopame checkout>`;
-- if you were given a built `dopame/` package directory, copy it into the package directory as `dopame/`.
-
-Then, in your project:
-
-```sh
-acdev dev --desktop dopame
-```
+In acdev 1.x, `acdev install` in the Dopame checkout installed the desktop there, and `acdev dev --desktop dopame` (or `--desktop <path to the checkout>`) ran your project inside it.
 
 Your app is in the desktop's app list; open it from there. The desktop's assistant needs a program that is not part of this download, so the output has a warning about it (`no assistant`); everything else works. For where the runtime looks for packages, see [Local install](../guide/install.md#package-lookup).
 
 ## Upgrade and uninstall
 
-To upgrade, run the install command again; it upgrades the runtime too. Each version is installed in `~/.acdev/versions/<version>`, with its runtime in its `libexec`, and `~/.acdev/current` points to the one in use. The installer keeps the version it installs and the one it replaces, and removes older ones (about 100 MB each); a version a running program still uses (an `acdev dev` started from it) stays until the next install.
+To upgrade, run the install command again; it upgrades the runtime too. Each version is installed in `~/.acdev/versions/<version>`, with its runtime in its `libexec`, and `~/.acdev/current` points to the one in use. The installer keeps the version it installs and the one it replaces, and removes older ones (about 100 MB each); a version a running program still uses (a runtime started from it) stays until the next install.
 
-`acdev uninstall` removes installed apps and desktops, not acdev itself (see [Local install](../guide/install.md#uninstall)). To uninstall acdev, run `acdev skills remove` if you installed the skill, delete `~/.acdev`, and remove the `# acdev` lines the installer added to your shells' startup files (it listed them); on Windows remove `%USERPROFILE%\.acdev\current\bin` from your user `Path` and the user variable `ACDEV_INSTALL`. If you installed the runtime by hand or the desktop as above, also delete `~/.acdev-runtime` and remove the `ACDEV_RUNTIME` line.
+To uninstall acdev (acdev 1.x: run `acdev skills remove` first if you installed the skill), delete `~/.acdev`, and remove the `# acdev` lines the installer added to your shells' startup files (it listed them); on Windows remove `%USERPROFILE%\.acdev\current\bin` from your user `Path` and the user variable `ACDEV_INSTALL`. If you installed the runtime by hand or the desktop as above, also delete `~/.acdev-runtime` and remove the `ACDEV_RUNTIME` line.
 
 acdev and the runtime keep data outside the install directory. Delete these too to remove everything; otherwise a later install finds the old apps, desktops and their data again. The same paths are used on macOS; on Windows, without `XDG_*` variables, they are under `%USERPROFILE%` with the same names (`%USERPROFILE%\.local\share\acdev` and so on):
 
@@ -195,6 +188,6 @@ acdev and the runtime keep data outside the install directory. Delete these too 
 | `$XDG_CONFIG_HOME/acde` (`~/.config/acde`) | Approval decisions (`permissions.json`) |
 | `$XDG_CONFIG_HOME/acde-mimeapps.list` and `$XDG_CONFIG_HOME/acde-extensions.list` (`~/.config/…`) | The default app chosen for a file type or extension |
 | `$XDG_CACHE_HOME/acde` (`~/.cache/acde`) | Caches (only when `XDG_RUNTIME_DIR` is not set) |
-| `acde/devtools` under `~/Library/Caches` (macOS), `%LOCALAPPDATA%` (Windows) or `$XDG_CACHE_HOME` (`~/.cache`, Linux) | The browser profile that `acdev devtools` and F12 open DevTools in |
+| `acde/devtools` under `~/Library/Caches` (macOS), `%LOCALAPPDATA%` (Windows) or `$XDG_CACHE_HOME` (`~/.cache`, Linux) | The browser profile that 1.x `acdev devtools` and F12 opened DevTools in |
 
-On Windows, reinstalling the same version while `acdev dev` runs moves the files in use aside (`versions/<version>.old-…`); the installer says so, and removes them the next time it runs.
+On Windows, reinstalling the same version while the runtime runs moves the files in use aside (`versions/<version>.old-…`); the installer says so, and removes them the next time it runs.

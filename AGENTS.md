@@ -12,7 +12,7 @@ acdev 是 Dopame 的开发仓库, 方向是多平台模拟器: 内部用各平�
 
 - 开发者工具内置进 acdev, 不依赖 Chrome; 现在 `acdev devtools` 还借 Chrome / Edge 打开, 见 `docs/agents/devtools-driver-mcp.md`.
 - SDK `@acde/api` 在 libacde 的 `acde-api/`, 命令行以 `file:.acde-pm/libacde/acde-api` 引用; 清单规则在 libacde 的 `manifest/`, `npm/src/manifest/` 只是转出它的薄壳; Vite 插件在 `npm/src/build/vite-plugin.ts`.
-- 宿主窗口运行时的 `acde:` 一致性用 acde-RFC 的 `runner/` 验 (`acdev dev` 跑这个应用).
+- 宿主窗口运行时的 `acde:` 一致性用 acde-RFC 的 `runner/` 验 (`acdev build` 后 `acdev runtime app` 跑这个应用).
 
 ## 文件放哪
 

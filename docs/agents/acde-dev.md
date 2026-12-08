@@ -1,5 +1,7 @@
 # acdev dev (`src/dev.ts`, `src/session/ipc.ts`, `src/session/sessions.ts`)
 
+> 只记录 1.x。源码仍在 `npm/src/`，但 2.x 的原生 CLI（`src/cli/dispatch.rs`）不调用它。2.1.1 没有 `acdev dev`，对应做法是 `acdev build && acdev runtime app ./.acde`（桌面: `acdev runtime desktop ./.acde`），不监听、不重载。
+
 > 路径相对 CLI 包根 `npm/`。
 
 - 一个工程、没有 `--desktop`: 桌面工程起 `acdev runtime desktop <id>`, 应用起 `acdev runtime app <id>` (`--app` 挑). 几个工程或给了 `--desktop`: 都构建进

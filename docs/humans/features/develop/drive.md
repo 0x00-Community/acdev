@@ -1,5 +1,7 @@
 # Looking at and driving a session
 
+> acdev 1.x only. acdev 2.x (2.1.1) has no dev session and none of the session commands on this page (`webs`, `inspect`, `act`, `eval`, …); they print "is not implemented in the native CLI".
+
 Synced with docs/agents on 2026-11-24
 
 While a session runs, the session commands let you (or a coding agent) see the screen as text, click and type, run code in a page and answer the system's questions, all from the command line. The same tools exist as MCP tools and as the test library, so what you try by hand is what a test or an agent does.

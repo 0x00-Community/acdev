@@ -9,7 +9,7 @@ The 2.0 installer pairs the developer CLI `acdev` with the native runtime `acde`
 
 Create a static application with `acdev new my-app --template html --yes`, then run `acdev check my-app` and `acdev build my-app`. The desktop template uses `--template desktop`. Use `acdev run script.mjs` to execute a script. New projects use `acdev pm` by default, including when a different package manager launched the parent process.
 
-The reference material below includes the 1.x development tools. Use the command list from the installed version before following a guide that uses dev sessions, VM management, MCP, or end-to-end drivers.
+acdev 2.x (2.1.1) has these commands: `new`, `check`, `build`, `sdk`, `pm`, `run`, `vm`, `runtime`, and `help`. Any other command, including `acdev dev`, `acdev test`, `acdev doctor`, `acdev install`, and the session tools (`inspect`, `shot`, `eval`, ...), prints "is not implemented in the native CLI". Some references below still describe those 1.x tools; each such page says so at the top. Check `acdev help` before following one.
 
 ## What is not like a browser
 
@@ -19,10 +19,39 @@ The runtime has its own renderer and is not Chromium. Standard APIs follow the s
 - **Missing APIs**: Service Workers, `crypto.subtle`, OffscreenCanvas, fullscreen. WebGL 1 and 2 work, with some parts missing (see [Web compatibility](references/reference/web.md#rendering-and-canvas)). Dedicated workers (`new Worker(url, { type })`) and pointer lock work. `confirm()` returns `false` and `prompt()` returns `null`; build dialogs in the page.
 - **System access goes through `acde:` modules only** (`import { fs } from 'acde:fs'`), and only for capabilities the config requests. There is no global object. Importing a module that was not requested fails. See [Capabilities](references/guide/capabilities.md).
 - An app backend exports a default `fetch` handler and runs in acde. The page calls it with a same-origin `fetch('/api/…')`. See [Backend](references/guide/backend.md).
-- **Developer tools.** F12 in an `acdev dev` window or `acdev devtools` opens the DevTools of Chrome or Edge on the page, over the Chrome DevTools Protocol. See [acdev dev](references/guide/dev.md#devtools).
+- **Developer tools.** In 1.x, F12 in an `acdev dev` window or `acdev devtools` opened the DevTools of Chrome or Edge on the page, over the Chrome DevTools Protocol; 2.x has neither. See [acdev dev](references/guide/dev.md#devtools).
 - **Platforms differ.** An app that requires a capability the platform lacks does not start there; one that lists it as optional finds that `import('acde:<name>')` rejects. See [Platform support](references/reference/platforms.md).
 
 ## The working loop
+
+Create a project without prompts (`--yes` asks nothing; without it `acdev new` waits for answers in a terminal). `acdev new` runs `acdev pm lock` and `acdev pm install` for you. The templates are `html` (the default) and `desktop`; `--backend` adds a `server.ts` to an HTML app.
+
+```sh
+acdev new my-app --template html --label "My App" --yes
+cd my-app
+```
+
+Check and build, then run the built package in acdev runtime. This is what the generated `dev` script does. It does not watch for changes: build and start it again after an edit.
+
+```sh
+acdev check
+acdev build                        # the package in .acde/
+acdev runtime app ./.acde          # a desktop project: acdev runtime desktop ./.acde
+```
+
+Add a dependency by writing it into `dependencies` (or `devDependencies`) in package.json, then run `acdev pm lock` and `acdev pm install`. There is no `add` command. Commit the generated `acde.lock`, and use `acdev pm install --frozen-lockfile` in CI. Use `acdev pm fetch` to prefill the shared cache, `acdev pm cache` to find it, and `acdev pm install --offline` to install from that cache. The runtime follows each importing package's dependency map, including when two packages require different versions of the same dependency.
+
+An app backend (`server.ts`) exports a default `fetch` handler and runs in acde; it does not listen on a port. `acdev build` bundles it and rejects `bun:` and `node:` imports. Neither bun nor Node.js is needed to create, build, or run a project.
+
+There is no `acdev test` in 2.x. To check logic without a window, write a script that throws when a check fails and run it with `acdev run`: the exit status is 1 after an uncaught error or rejection, 0 otherwise. `acdev run` loads plain JavaScript modules, so bundle TypeScript or package imports with esbuild first. See [Testing](references/guide/testing.md#tests-in-acdev-2x).
+
+Run `acdev runtime doctor` when the runtime does not start.
+
+Before handing over: `acdev check`, `acdev build`, and the project's own check scripts, if it has any.
+
+## The 1.x working loop
+
+acdev 1.x (the bun/Node.js CLI) had a development session with tools to drive it. The commands below do not exist in 2.x; use them only with a 1.x installation.
 
 Create a project without prompts (`--yes` asks nothing; without it `acdev new` waits for answers in a terminal):
 
@@ -52,22 +81,18 @@ After a change, wait for the rebuild line in the `acdev dev` output, then check 
 
 Write end-to-end tests in `*.e2e.ts` with the Playwright-like API from `acdev/test`, and run them with `acdev test`: each test gets its own isolated headless session. See [Testing](references/guide/testing.md).
 
-Run `acdev pm install` in a project with a package.json to resolve and install its npm dependencies. Commit the generated `acde.lock`. Use `acdev pm lock` to update it and `acdev pm install --frozen-lockfile` in CI.
-Use `acdev pm fetch` to prefill the shared cache, `acdev pm cache` to find it, and `acdev pm install --offline` to install from that cache.
-Run scripts with `acdev run`. The runtime follows each importing package’s dependency map, including when two packages require different versions of the same dependency.
-
-Before handing over: `acdev check` (config and entry), `acdev build` (the package in `.acde/`), and `acdev test` if the project has tests.
+In 1.x, before handing over: `acdev check`, `acdev build`, and `acdev test` if the project had tests.
 
 ## Rules
 
 - Edit `acde.config.jsonc`, never the generated `.acde/package.json`.
 - Request a capability in the config before importing its module.
-- Declaring a capability grants it. Only the camera and the microphone (the first time a page calls `getUserMedia()`) and idle detection (`idleDetection`, when the page calls `IdleDetector.requestPermission()`) ask the user; the call waits for the answer: run `acdev permissions`, then `acdev allow` or `acdev deny`. Answering is the user's decision, and it is kept for the app: allow only what the user asked for or agreed to, and say what you allowed. See [Capabilities](references/guide/capabilities.md#camera-and-microphone).
+- Declaring a capability grants it. Only the camera and the microphone (the first time a page calls `getUserMedia()`) and idle detection (`idleDetection`, when the page calls `IdleDetector.requestPermission()`) ask the user; the call waits for the answer (in 1.x: `acdev permissions`, then `acdev allow` or `acdev deny`; 2.x has no such commands). Answering is the user's decision, and it is kept for the app: allow only what the user asked for or agreed to, and say what you allowed. See [Capabilities](references/guide/capabilities.md#camera-and-microphone).
 - In `acde:fs` a root is an id, not a path. `"fs": true` gives the app its own folder, the root `private`: keep the app's working files there. See [Files and folders](references/guide/files.md).
-- An app that lists `services` only runs in the desktop that provides them: `acdev dev` in the app project alone does not start it, `acdev dev --desktop <dir>` does. See [Services](references/guide/services.md).
+- An app that lists `services` only runs in the desktop that provides them: run that desktop (`acdev runtime desktop <its built package>`), not the app alone. See [Services](references/guide/services.md).
 - Keep `.acde/` out of git.
-- In scripts and tests, select elements by role and name (the semantic tree), not by coordinates.
-- An MCP server with the same tools is available as `acdev mcp`; the CLI commands above need no setup, so prefer them unless the user has set MCP up. See [MCP](references/guide/mcp.md).
+- In 1.x scripts and tests, select elements by role and name (the semantic tree), not by coordinates.
+- 1.x also had an MCP server, `acdev mcp`; 2.x has none. See [MCP](references/guide/mcp.md).
 
 ## References
 
@@ -91,13 +116,13 @@ Guides:
 - [Opening apps](references/guide/open.md): `acde:open`, default apps, file handlers
 - [Desktops](references/guide/desktop.md): writing a desktop instead of an app
 - [Services](references/guide/services.md): desktop services and the capabilities they provide
-- [acdev dev](references/guide/dev.md): what runs, reloading, several projects, `--desktop`
-- [Check the setup](references/guide/doctor.md): `acdev doctor`, what it checks, what to do about each finding, and what `--fix` repairs
-- [Debugging](references/guide/tools.md): `webs`, `eval`, `shot`, `screen`, `inspect`, `query`, `act`, `console`, `network`, `permissions`, `allow`, `deny`, `revoke`, and `devtools`
+- [acdev dev](references/guide/dev.md): running a project in 2.x; the 1.x dev session, reloading, several projects, `--desktop`
+- [Check the setup](references/guide/doctor.md): `acdev runtime doctor` in 2.x; 1.x `acdev doctor`, what it checks, what to do about each finding, and what `--fix` repairs
+- [Debugging](references/guide/tools.md): 1.x only: `webs`, `eval`, `shot`, `screen`, `inspect`, `query`, `act`, `console`, `network`, `permissions`, `allow`, `deny`, `revoke`, and `devtools`
 - [Coding agents](references/guide/agents.md): this skill, `acdev skills`, where it is installed
-- [MCP](references/guide/mcp.md): `acdev mcp` and its tools
-- [Testing](references/guide/testing.md): `acdev test`, locators, assertions, screenshots, traces
-- [Local install](references/guide/install.md): `acdev install`, `acdev uninstall`, where packages are looked up
+- [MCP](references/guide/mcp.md): 1.x only: `acdev mcp` and its tools
+- [Testing](references/guide/testing.md): tests in 2.x with `acdev run`; 1.x `acdev test`, locators, assertions, screenshots, traces
+- [Local install](references/guide/install.md): 1.x only: `acdev install`, `acdev uninstall`, where packages are looked up
 
 Reference:
 
@@ -106,7 +131,7 @@ Reference:
 - [Manifest](references/reference/manifest.md): the `acde` field of a built package
 - [acde: modules](references/reference/modules.md): signatures of every module
 - [Service API](references/reference/service.md): `ServiceFactory` and its context
-- [Testing API](references/reference/testing.md): fixtures, locators, assertions, settings
+- [Testing API](references/reference/testing.md): 1.x only: fixtures, locators, assertions, settings
 - [Web compatibility](references/reference/web.md): storage, network, what is unsupported
 - [Environment variables](references/reference/env.md): acdev, the runtime, app backends
 - [Platform support](references/reference/platforms.md): what works on macOS, Windows, Linux, and Dopame OS

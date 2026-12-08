@@ -12,7 +12,7 @@ import { open } from 'acde:open'
 const { window } = await open('viewer', { kind: 'show-image', image: '/photos/cat.png' })
 ```
 
-The second argument is a **request**: a structured-cloneable object with a `kind`, handed to the other app. `open('viewer')` without a request just opens the app (or brings its window to the front). Setting the `open` capability to `true` allows any app; a list allows only the apps listed.
+The second argument is a **request**: a structured-cloneable object with a `kind`, handed to the other app. `open('viewer')` without a request just opens the app, or brings its window to the front if it already runs. Setting the `open` capability to `true` allows any app; a list allows only the apps listed.
 
 The app being opened says which kinds of request it accepts in its config, and receives them through the `request` event:
 
@@ -30,9 +30,9 @@ self.on('request', (request) => {
 
 `requests` lists the app's own request kinds (lowercase words such as `show-image`). The runtime checks only the `kind`; the receiving app checks the rest of the object. An app with no `requests` accepts none.
 
-For a window opened for a request, the request is delivered once, to the first `request` handler only; a request that arrives before any handler is registered is held and delivered when one is. An app that is not `multiple` and already runs gets the request in its existing window.
+For a window opened for a request, the request is delivered once, to the first `request` handler only; a request that arrives before any handler is registered is held and delivered when one is. An app that already runs gets the request in its existing window, which is brought to the front, and `open` resolves with `running: true`. To open another window of an app that already runs, pass `{ newWindow: true }` as the third argument; this works only for an app whose config has `"multiple": true`, and other apps ignore it (see [A second window of your app](window.md#a-second-window-of-your-app)).
 
-`open(app, request, { parent, modal })` makes the new window a child of one of your own windows (`parent` is a window id, such as `self.id`), centered over it; `modal: true` keeps input away from the parent until the child closes.
+`open(app, request, { parent, modal })` (together with `newWindow` if the app may already run) makes the new window a child of one of your own windows (`parent` is a window id, such as `self.id`), centered over it; `modal: true` keeps input away from the parent until the child closes.
 
 What goes wrong:
 

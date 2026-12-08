@@ -75,7 +75,7 @@ await fs.writeFile(picked.id, 'export.txt', 'hello')
 
 `fs.roots` lists shared places by name: `desktop`, `documents`, `downloads`, `music`, `pictures`, `videos`. Anything else fails `acdev check`: `fs.roots "work" is not a shared place (desktop, documents, downloads, music, pictures, videos); any other folder is one the user picks (showDirectoryPicker() with "fs": true)`, and for a path, `fs.roots "~/Documents" is not a shared place: write "documents", the runtime finds that folder through the system (also when it was moved)`. `private` and picked folders come with every `fs` value and are not listed.
 
-Declaring a place is what gives the app access to it; the user is not asked. Under `acdev dev` the places are not your own folders but `~/.local/share/acdev/places/<name>` (`$XDG_DATA_HOME/acdev/places`), kept between sessions; `acdev test` gives every test empty ones. Each named place is then in `roots()` as `{ id: 'downloads', source: 'place', place: 'downloads', … }` and its `id` works as the first argument: `fs.list('downloads')`. When the folder does not exist on this machine, the root has `mode: 'unavailable'` and calls on it reject with `ENOENT`.
+Declaring a place is what gives the app access to it; the user is not asked. Under the 1.x `acdev dev` the places were not your own folders but `~/.local/share/acdev/places/<name>` (`$XDG_DATA_HOME/acdev/places`), kept between sessions, and `acdev test` gave every test empty ones. Each named place is then in `roots()` as `{ id: 'downloads', source: 'place', place: 'downloads', … }` and its `id` works as the first argument: `fs.list('downloads')`. When the folder does not exist on this machine, the root has `mode: 'unavailable'` and calls on it reject with `ENOENT`.
 
 ### Paths
 

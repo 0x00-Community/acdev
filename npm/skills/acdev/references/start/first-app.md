@@ -64,7 +64,7 @@ acdev check   # check the config and entry
 acdev build   # build into .acde/
 ```
 
-`.acde/` is the **package** the runtime understands: a directory with a `package.json` whose `acde` field is the **manifest** (what the package contains), plus the build output for the web pages and backend. To install the app into the Dopame desktop on your machine, use `acdev install`; see [Local install](../guide/install.md).
+`.acde/` is the **package** the runtime understands: a directory with a `package.json` whose `acde` field is the **manifest** (what the package contains), plus the build output for the web pages and backend. To have the Dopame desktop on your machine list the app, copy `.acde/` into the package directory as a folder named after the app id; see [Install](install.md#install-the-dopame-desktop). (acdev 1.x had `acdev install` for this; 2.x has no such command.)
 
 ## Next steps
 

@@ -1,5 +1,7 @@
 # acdev dev
 
+> acdev 2.x (2.1.1) has no `acdev dev`. Run a project with `acdev build` then `acdev runtime app ./.acde` (a desktop: `acdev runtime desktop ./.acde`); this is the generated `dev` script. It does not watch or reload: build and start it again after a change. The rest of this page describes the 1.x dev session.
+
 ```sh
 acdev dev
 ```

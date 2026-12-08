@@ -1,5 +1,7 @@
 # Checking the machine: acdev doctor
 
+> acdev 2.x (2.1.1) has no `acdev doctor`. Run `acdev runtime doctor` (add `--json` for machine-readable output); it checks the runtime and the GPU, the part described under "acdev runtime doctor" below. The rest of this page describes the 1.x `acdev doctor`.
+
 Synced with docs/agents on 2026-11-24
 
 `acdev doctor` answers "why does `acdev dev` not start here?" in one command. It runs the same code `acdev dev` runs (finding the runtime, probing it, checking the project), so what it reports is what `acdev dev` would run into. Every check prints one line, `ok`, `warn`, `error` or `skip`, and a `fix:` line under it when there is something to do.

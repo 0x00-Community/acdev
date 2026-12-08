@@ -1,6 +1,26 @@
 # CLI 命令、帮助、输出与退出码
 
-本文记录 1.x 的开发工具；2.0 的命令见 `acdev help`，仓库测试见 `docs/agents/cli-tests.md`。
+## 2.x 命令（2.1.1）
+
+命令表在 `src/cli/dispatch.rs`（`USAGE`），表外的命令走 `unsupported()`，打 `acdev: "<命令>" is not implemented in the native CLI (acdev help lists supported commands)`，退出码 1。
+
+| 命令 | 做什么 | 实现 |
+| --- | --- | --- |
+| `acdev new [目录] [--template html\|desktop] [--id] [--label] [--backend] [--pm acdev\|npm\|pnpm\|yarn] [--install\|--no-install] [--git] [--yes]` | 新建工程, 默认跑 `acdev pm lock` 和 `acdev pm install`; 脚本只写 `build`、`check`、`dev` | `src/cli/new.rs` |
+| `acdev check [目录]` | 查配置和入口 | `src/cli/check.rs` |
+| `acdev build [目录] [--out 目录]` | 构建成包 (默认 `.acde/`); 后端由 esbuild 打包, 拒绝 `bun:` / `node:` 导入 | `src/cli/build.rs`、`scripts/cli/build.mjs` |
+| `acdev sdk [show\|update] [目录]` | 看或更新工程的 SDK | `src/cli/sdk.rs` |
+| `acdev pm <lock\|install\|fetch\|cache>` | 依赖: 解析写 `acde.lock`、安装、预取进共享缓存、打印缓存位置 | `src/pm.rs` |
+| `acdev run <文件> [参数...]` | 在 acde 里跑一个 JavaScript 模块, 未捕获的错误退出码 1 | `src/cli/arguments.rs` (`script`) |
+| `acdev vm <命令>` | Dopame OS 客户机 | `src/cli/vm/` |
+| `acdev runtime [参数...]` | 直接调运行时: `app <包>`、`desktop <id\|路径>`、`doctor [--json]`、`run` 等 | `src/main.rs` |
+| `acdev daemon` / `agent` / `tool` | 客户机传输、客户机里的开发请求、主机侧 VM 显示与套接字工具 | `crates/cli` |
+
+1.x 的 `dev` 对应 `acdev build && acdev runtime app ./.acde` (不监听、不重载); `doctor` 对应 `acdev runtime doctor`; `install`、`uninstall`、`test`、`skills`、`mcp` 和会话工具在 2.x 没有对应命令。
+
+## 1.x 命令
+
+以下记录 1.x 的开发工具，仓库测试见 `docs/agents/cli-tests.md`。
 
 > 路径相对 CLI 包根 `npm/`。
 
@@ -81,7 +101,7 @@ SDK 只有声明, 没有 `load()`, 动态导入就是可选模块的写法).
 
 ## SDK 版本查询的原生入口
 
-2.0 的启动器将参数转给 `libexec/acde cli`，Windows 使用 `libexec/acde.exe cli`。`acdev sdk [目录]` 和 `acdev sdk show [目录]` 都使用 `src/cli/sdk.rs`，读取项目和配对 SDK 的清单。未实现的子命令（包括 `sdk update`）返回错误。
+2.0 的启动器将参数转给 `libexec/acde cli`，Windows 使用 `libexec/acde.exe cli`。`acdev sdk [目录]` 和 `acdev sdk show [目录]` 都使用 `src/cli/sdk.rs`，读取项目和配对 SDK 的清单。`acdev sdk update [目录] [--no-install]` 用 `sdk::update` 换成配对的 SDK，默认随后安装依赖。
 
 构建运行时后，在仓库根运行 `python3 npm/test/commands/native-sdk.py target/debug/acde`（Windows 使用对应的 exe）。
 测试在临时安装目录里启动对应平台的发行入口，PATH 里没有 Node 和 Bun。

@@ -1,5 +1,7 @@
 # Local install
 
+> acdev 1.x only. acdev 2.x (2.1.1) has no `acdev install` or `acdev uninstall`. Run a built package with `acdev build` then `acdev runtime app ./.acde` (a desktop: `acdev runtime desktop ./.acde`).
+
 `acdev dev` hands your app to the runtime only temporarily. To keep the app in the Dopame desktop on this machine:
 
 ```sh

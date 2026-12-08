@@ -94,5 +94,5 @@ These work as in browsers:
 - `alert()` is drawn inside the window; `confirm()` returns `false` and `prompt()` returns `null`.
 - There is no top layer: an open popover and a modal `<dialog>` get the highest `z-index` instead, so an ancestor's `transform`, `filter` or `contain` still clips them, and they have no `::backdrop`.
 - `navigator.userAgent` and `navigator.platform` say Linux on every system (`Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) acde/<version>` and `Linux x86_64`), and editing shortcuts use Ctrl everywhere, so an app behaves the same on every host. To know the real system, read `platform` from [`acde:capabilities`](../guide/capabilities.md#acdecapabilities).
-- Besides the [debugging tools](../guide/tools.md) and [MCP](../guide/mcp.md), `acdev dev` opens the DevTools of Chrome or Edge on a page (F12 in the window, or `acdev devtools`); see [acdev dev](../guide/dev.md#devtools).
+- In acdev 1.x, besides the [debugging tools](../guide/tools.md) and [MCP](../guide/mcp.md), `acdev dev` opened the DevTools of Chrome or Edge on a page (F12 in the window, or `acdev devtools`); see [acdev dev](../guide/dev.md#devtools). 2.x has none of these.
 - Pages have no security sandbox (there is no syscall-level isolation yet): don't run code you don't trust.

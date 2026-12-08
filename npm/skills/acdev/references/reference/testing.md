@@ -1,5 +1,7 @@
 # Testing API
 
+> acdev 1.x only: `acdev/test` and `acdev/driver` do not ship with acdev 2.x (2.1.1). For testing in 2.x see [Testing](../guide/testing.md#tests-in-acdev-2x).
+
 `acdev/test` exports `test`, `expect`, `describe`, `beforeAll`, `beforeEach`, `afterAll`, `afterEach`, and everything from `acdev/driver`, including the types (`Fixtures`, `AppWindow`, `Locator`, `Acde`, `E2eSettings` and the option and result types below; `import { type AppWindow } from 'acdev/test'`). `acdev/driver` depends only on `node:` modules, so you can use it on its own in Node.js / Bun scripts.
 
 ## test

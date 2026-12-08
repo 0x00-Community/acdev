@@ -62,13 +62,13 @@ libacde 直接回 `unsupported`), 内容在 `src/Info.plist`, `src/main.rs` 用 
 
 运行时可以就是一个 `.app` 的可执行文件 (`<名>.app/Contents/MacOS/<名>`): 包的 Info.plist 有 `AcdeDesktop` (桌面 id) 时, 第一个参数缺省或是标志
 (不是 `app`、`desktop`、`doctor`、`--version` 这类自己的命令) 就跑 `desktop <AcdeDesktop>` 加上给的标志, 丢掉旧 Finder 的 `-psn_*`.
-在 `main` 最前面、`acde::log::init` 和任何线程之前设好环境 (Finder 起的进程只有极少的环境变量), 相当于 `acdev dev` 替开发会话做的那几件:
-- `ACDE_PATH` 前面加 `Contents/Resources/packages` (桌面包在那里; 用户用 `acdev install` 装的应用照旧从 `$XDG_DATA_HOME/acde/packages` 找到).
+在 `main` 最前面、`acde::log::init` 和任何线程之前设好环境 (Finder 起的进程只有极少的环境变量), 相当于 1.x 的 `acdev dev` 替开发会话做的那几件:
+- `ACDE_PATH` 前面加 `Contents/Resources/packages` (桌面包在那里; 用户装进 `$XDG_DATA_HOME/acde/packages` 的应用照旧找得到).
 - `PATH` 前面加 `Contents/Helpers` (包里带的 Bun: 桌面后台只按 `PATH` 找 `bun`); `ACDE_RUNTIME=bun`.
 - 位置目录 `~/<CFBundleName>` (700), 下有 Desktop、Documents、Downloads、Music、Pictures、Videos: 设 `ACDE_PLACES` 和各 `XDG_<名>_DIR`
-  (`acde_dirs::Place`), 页面只碰得到这里, 碰不到用户自己的文稿、下载等, 同 `acdev dev` 的隔离位置.
+  (`acde_dirs::Place`), 页面只碰得到这里, 碰不到用户自己的文稿、下载等, 同 1.x `acdev dev` 的隔离位置.
 - stdout、stderr 用 dup2 接到 `~/Library/Logs/<CFBundleName>/<CFBundleName>.log` (600; 上一次的改名 `.previous.log`), 子进程跟着写进去.
-没有 `AcdeDesktop` 或不在 `.app` 里时什么都不做. 崩溃后不自动重启 (`acdev dev` 会).
+没有 `AcdeDesktop` 或不在 `.app` 里时什么都不做. 崩溃后不自动重启 (1.x 的 `acdev dev` 会).
 访达、程序坞和 `open -a` 交给包的文件不在参数里, 是打开文档的 Apple Event: hostwin 收下转给本地会话 (`docs/agents/hostwin.md`「系统交来的文件」),
 包声明哪些类型 (`CFBundleDocumentTypes`) 由桌面的打包脚本按清单生成. 包由用它的桌面自己做: dopame `scripts/release/macos.ts`
 (dopame `docs/agents/packaging.md`「macOS 应用」). 测试在 `bundle.rs` 里 (参数判断、位置目录、日志轮换); 真包的验收见 dopame 那份文档.

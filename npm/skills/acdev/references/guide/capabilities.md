@@ -37,7 +37,7 @@ The `capabilities` in your config decide which modules an app can import:
 | `devices` | `acde:devices`: drives (mount, eject, automount) and printers (Linux only) |
 | `power` | `acde:power`: batteries, power profiles and settings, suspend, brightness (Linux only) |
 | `input` | `acde:input`: keyboard layouts, mouse and touchpad, input methods (Linux only) |
-| `display` | `acde:display`: display modes, scale, rotation, brightness, night light (brightness only on Linux; `acdev dev` of a desktop shows the host window as one display) |
+| `display` | `acde:display`: display modes, scale, rotation, brightness, night light (brightness only on Linux; `acdev runtime desktop` shows the host window as one display) |
 | `office` | `acde:office`: office document service (Linux only) |
 | `open` | Opening other apps with `acde:open`. `true` for any app, or a list of app ids |
 | `openFiles` | `acde:openPath` / `acde:handlers`, and `open(request)` without a target app: a file or a link goes to its default app |

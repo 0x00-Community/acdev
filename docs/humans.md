@@ -18,20 +18,20 @@ What each part of acdev does, what you see, its options, defaults and limits. St
 ### Setup
 
 - [humans/features/setup/install.md](humans/features/setup/install.md): the installer, what it puts where, requirements, other ways to get acdev.
-- [humans/features/setup/doctor.md](humans/features/setup/doctor.md): `acdev doctor`, every check, the runtime's self-check, `--fix`.
+- [humans/features/setup/doctor.md](humans/features/setup/doctor.md): `acdev runtime doctor` in 2.x; the 1.x `acdev doctor`, every check, `--fix`.
 
 ### Projects
 
 - [humans/features/projects/new.md](humans/features/projects/new.md): `acdev new`, the templates, package managers, the SDK in the project and `acdev sdk`.
-- [humans/features/projects/build-and-install.md](humans/features/projects/build-and-install.md): `acdev check`, `build`, frameworks, backends, `install`, `uninstall`, `push` into the guest.
+- [humans/features/projects/build-and-install.md](humans/features/projects/build-and-install.md): `acdev check`, `build`, frameworks, backends; the 1.x `install`, `uninstall`, `push` into the guest.
 
 ### Developing
 
-- [humans/features/develop/dev-session.md](humans/features/develop/dev-session.md): `acdev dev`, the runtime window and headless mode, rebuild and hot reload, resilience, shared places, one session per project, the lock page preview.
-- [humans/features/develop/drive.md](humans/features/develop/drive.md): picking a session, `webs`, `inspect`, `query`, refs, `act`, `input`, `eval`, `open`, pickers, drops, camera and microphone prompts, appearance.
-- [humans/features/develop/observe.md](humans/features/develop/observe.md): `shot`, `screen`, `console`, `network`, `hit`, `render`, `wait`, `evidence`, `timeline`, `devtools`, and the guest-only `call`, `approvals`, `explain`.
-- [humans/features/develop/testing.md](humans/features/develop/testing.md): `acdev test`, writing tests, isolation, options, screenshots, failures, `--vm`, the driver alone.
-- [humans/features/develop/agents.md](humans/features/develop/agents.md): the acdev skill and `acdev skills`, the MCP server and its guard rails.
+- [humans/features/develop/dev-session.md](humans/features/develop/dev-session.md): running a project in 2.x (`acdev runtime app`); the 1.x `acdev dev`, the runtime window and headless mode, rebuild and hot reload, resilience, shared places, one session per project, the lock page preview.
+- [humans/features/develop/drive.md](humans/features/develop/drive.md): 1.x only: picking a session, `webs`, `inspect`, `query`, refs, `act`, `input`, `eval`, `open`, pickers, drops, camera and microphone prompts, appearance.
+- [humans/features/develop/observe.md](humans/features/develop/observe.md): 1.x only: `shot`, `screen`, `console`, `network`, `hit`, `render`, `wait`, `evidence`, `timeline`, `devtools`, and the guest-only `call`, `approvals`, `explain`.
+- [humans/features/develop/testing.md](humans/features/develop/testing.md): tests in 2.x with `acdev run`; the 1.x `acdev test`, writing tests, isolation, options, screenshots, failures, `--vm`, the driver alone.
+- [humans/features/develop/agents.md](humans/features/develop/agents.md): the acdev skill; the 1.x `acdev skills` and MCP server.
 
 ### The guest
 

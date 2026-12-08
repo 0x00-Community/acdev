@@ -2,7 +2,7 @@
 
 Synced with docs/agents on 2026-11-24
 
-`acdev dev` runs your app in a window on your own desktop. To see it inside the real Dopame OS, start a guest. You need QEMU and UEFI firmware (what each platform needs: [vm/host.md](../../agents/vm/host.md)).
+`acdev runtime app` (after `acdev build`) runs your app in a window on your own desktop. To see it inside the real Dopame OS, start a guest. You need QEMU and UEFI firmware (what each platform needs: [vm/host.md](../../agents/vm/host.md)).
 
 ## 1. Get an image and start the guest
 
@@ -20,6 +20,8 @@ acdev vm screenshot shot.png   # check what the guest shows
 ```
 
 ## 3. Put your app in and look at it
+
+acdev 2.x (2.1.1) has no `acdev push` and no session commands. It can copy files into the guest (`acdev vm push LOCAL [REMOTE]`, to `/opt/acdev/` when no `REMOTE` is given) and show the screen (`acdev vm screenshot FILE`). The rest of this step is acdev 1.x.
 
 From your project directory:
 

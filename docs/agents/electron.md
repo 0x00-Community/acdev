@@ -1,5 +1,7 @@
 # Electron 应用 (`src/electron/`)
 
+> 只记录 1.x。源码仍在 `npm/src/`，但 2.x 的原生 CLI（`src/cli/dispatch.rs`）不调用它。2.1.1 的 `acdev new` 只有 `html` 和 `desktop` 模板；`acdev build`（`scripts/cli/build.mjs`）不构建框架工程（含 Electron），配置里有 `framework` 时要求先自己构建好前端、用 `--web-root` 指过去，否则报 `build requires an app or desktop with built browser assets`。
+
 > 路径相对 CLI 包根 `npm/`。
 
 不改代码把 Electron 工程跑成 acde 应用. 对外的用法在 skill `skills/acdev/references/guide/frameworks.md`「Electron apps」.

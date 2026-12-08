@@ -1,5 +1,7 @@
 # Creating a project and keeping its SDK
 
+> In acdev 2.x (2.1.1) `acdev new` has two templates, `html` (the default) and `desktop`; `--backend` adds `server.ts`, `--pm` defaults to `acdev`, and it runs `acdev pm lock` and `acdev pm install`. The framework templates (`--template react` and the like) below are acdev 1.x only.
+
 Synced with docs/agents on 2026-11-24
 
 A Dopame app is a web project: HTML, CSS and JS in any framework, optionally with a Bun or Node.js backend, plus an `acde.config.jsonc` that names the app and the capabilities it needs. A **desktop** is the same kind of project with `"type": "desktop"`: its page is the desktop itself, it can hold apps and background services. `acdev new` starts either.
@@ -47,7 +49,7 @@ acdev sdk           # the SDK the project uses, and the one this acdev pairs wit
 acdev sdk update    # copy this acdev's SDK into .acde-sdk/ and reinstall
 ```
 
-`acdev check`, `acdev doctor` and the start of `acdev dev` warn when the project's SDK is not this acdev's: another path, an older tarball address, an absolute path that works only on one machine, a different version, or a different version actually installed in `node_modules`. The warning says the command that fixes it.
+In acdev 1.x, `acdev check`, `acdev doctor` and the start of `acdev dev` warned when the project's SDK is not this acdev's: another path, an older tarball address, an absolute path that works only on one machine, a different version, or a different version actually installed in `node_modules`. The warning says the command that fixes it.
 
 `acdev sdk update` is careful: it first checks everything that could fail (reading `package.json`, finding the package manager), remembers `package.json`, the lockfiles and `.npmrc`, then writes. If the install fails or you interrupt it, it puts those files back as they were (`node_modules` is not rolled back) and says so; files it could not put back are named.
 

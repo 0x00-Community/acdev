@@ -1,56 +1,45 @@
-# Tutorial: your first app, run and debugged
+# Tutorial: your first app, built and run
 
-Synced with docs/agents on 2026-11-24
+Synced with docs/agents on 2026-12-07
 
-By the end you will have a new app running in acdev runtime, looked at it and clicked it from the command line, and run an end-to-end test. You need acdev installed and bun ≥ 1.4 or Node.js ≥ 22.3. If `acdev dev` cannot start, run `acdev doctor` first.
+By the end you will have a new app built and running in acdev runtime, with a dependency added and a test script run. You need acdev 2.x installed; neither Bun nor Node.js is needed. If the runtime cannot start, run `acdev runtime doctor` first.
 
 ## 1. Create the project
 
 ```sh
-acdev new my-app
+acdev new my-app --yes
 cd my-app
 ```
 
-`acdev new` asks what it needs in a terminal; `--template react` (or vue, svelte, …) picks a framework, `--yes` takes the defaults. Templates and options: [acde-new.md](../../agents/acde-new.md).
+`acdev new` asks what it needs in a terminal; `--yes` takes the defaults. The templates are `html` (the default) and `desktop` (`--template desktop`); `--backend` adds a `server.ts` backend to an HTML app. `acdev new` also runs `acdev pm lock` and `acdev pm install`. Templates and options: `acdev new --help` and [acde-new.md](../../agents/acde-new.md).
 
-## 2. Run it
-
-```sh
-acdev dev
-```
-
-A window opens with your app. Edit a source file and save: acdev rebuilds and reloads. How the dev session works: [acde-dev.md](../../agents/acde-dev.md).
-
-## 3. Look at it from another terminal
-
-Leave `acdev dev` running. In a second terminal, in the same project directory:
+## 2. Build and run it
 
 ```sh
-acdev webs                 # the pages the session runs
-acdev inspect              # the screen as text; each element has a ref like w1.12
-acdev act w1.12 click      # click that element (use a ref inspect printed)
-acdev eval my-app 'document.title'
-acdev shot my-app          # a PNG of the window; prints its path
-acdev console              # the page's console output and errors
+acdev check
+acdev build                  # a package in .acde/
+acdev runtime app ./.acde    # a desktop project: acdev runtime desktop ./.acde
 ```
 
-Every session command and its options: [devtools-driver-mcp.md](../../agents/devtools-driver-mcp.md).
+A window opens with your app. This is what the generated `dev` script runs. It does not watch your files: after an edit, build and start it again.
 
-## 4. Write and run a test
+## 3. Add a dependency
 
-Put a file ending in `.e2e.ts` in the project (the acdev skill's `npm/skills/acdev/references/guide/testing.md` has "A first test"), then:
+Write the package into `dependencies` in `package.json`, then:
 
 ```sh
-acdev test
+acdev pm lock       # resolve it and update acde.lock
+acdev pm install    # install it into node_modules
 ```
 
-Each test gets its own isolated session, headless unless you pass `--headed`.
+Commit `acde.lock`. In CI use `acdev pm install --frozen-lockfile`.
 
-## 5. Build and install
+## 4. The backend
 
-```sh
-acdev build      # a package in .acde/
-acdev install    # build, then install it on this machine's desktop
-```
+With `--backend`, `server.ts` exports a `fetch` handler that runs in acde, and the page calls it with `fetch('/api/hello')`. It does not listen on a port. `acdev build` bundles it, and refuses `bun:` and `node:` imports.
+
+## 5. Write and run a test
+
+acdev 2.x has no `acdev test`. Write a script that throws when a check fails, bundle it with esbuild, and run it with `acdev run`; the exit status is 1 when a check failed. See [Testing](../features/develop/testing.md#tests-in-acdev-2x).
 
 Next: run the real Dopame OS in a guest, see [the guest tutorial](guest.md).

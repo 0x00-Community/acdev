@@ -51,7 +51,7 @@ import { clock } from 'acde:clock'
 console.log(await clock.now())
 ```
 
-A service an app lists is required, and cannot be made optional: where the service is not running the app does not start (`Notes needs "clock" (service not running)`). That includes `acdev dev` of the app project alone, which runs no desktop; run the app in the desktop that has the service: `acdev dev ./my-app --desktop ./my-desktop`. Listing a service under `capabilities` instead is an error in `acdev check` (`capability "clock" is not a system capability; list desktop services under services`).
+A service an app lists is required, and cannot be made optional: where the service is not running the app does not start (`Notes needs "clock" (service not running)`). That includes running the app alone (`acdev runtime app`), which runs no desktop; run the app in the desktop that has the service: build both, then `ACDE_PATH="$PWD/my-app/.acde" acdev runtime desktop ./my-desktop/.acde` (see [Desktops](desktop.md); in 1.x, `acdev dev ./my-app --desktop ./my-desktop`). Listing a service under `capabilities` instead is an error in `acdev check` (`capability "clock" is not a system capability; list desktop services under services`).
 
 Each key of `api` is a module name (a namespace), and its value is a set of methods. All calls are asynchronous (except the methods a service lists in `sync`, see [Service API](../reference/service.md)), and arguments and return values must be structured-cloneable; callback functions can be passed across.
 

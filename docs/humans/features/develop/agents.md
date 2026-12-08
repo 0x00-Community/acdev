@@ -1,5 +1,7 @@
 # Coding agents: the skill and MCP
 
+> acdev 2.x (2.1.1) has no `acdev mcp` or `acdev skills`; the skill ships with the install in `lib/acdev/skills/acdev/`. The rest of this page describes acdev 1.x.
+
 Synced with docs/agents on 2026-11-24
 
 acdev is built to be used by coding agents (Claude Code, Codex, Cline, Zed and others) as much as by people. Two things make that work: a **skill** that tells the agent how to build, run, inspect and test with acdev, and an **MCP server** that gives the agent the session tools directly.

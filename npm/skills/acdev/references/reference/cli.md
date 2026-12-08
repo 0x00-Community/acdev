@@ -1,6 +1,26 @@
 # CLI
 
-For 2.0, run `acdev help` for the native commands and `acdev help <command>` for options. The detailed reference below covers the 1.x CLI.
+## acdev 2.x
+
+These are all the commands of acdev 2.x (2.1.1); `acdev help <command>` and `acdev <command> --help` print their options. Any other command prints `acdev: "<command>" is not implemented in the native CLI (acdev help lists supported commands)` and exits with code 1.
+
+| Command | What it does |
+| --- | --- |
+| `acdev new [dir] [--template html\|desktop] [--id ID] [--label NAME] [--backend] [--pm PM] [--install\|--no-install] [--git] [--yes]` | Create a project; runs `acdev pm lock` and `acdev pm install` unless `--no-install` |
+| `acdev check [dir]` | Validate the config and entry |
+| `acdev build [dir] [--out DIR]` | Build the package (default `.acde/`) |
+| `acdev sdk [show] [dir]`, `acdev sdk update [dir] [--no-install]` | Show or update the project's SDK |
+| `acdev pm lock`, `acdev pm install [--frozen-lockfile] [--offline]`, `acdev pm fetch`, `acdev pm cache` | Resolve dependencies into `acde.lock`, install them, prefill the shared cache, print where it is |
+| `acdev run <file> [args...]` | Run a JavaScript module in acde; exit code 1 after an uncaught error |
+| `acdev vm <command>` | Manage a Dopame OS guest |
+| `acdev runtime app <package>`, `acdev runtime desktop <id\|path>`, `acdev runtime doctor [--json]` | Run a built app or desktop in acdev runtime; check the runtime and GPU |
+| `acdev help [command]`, `acdev --version` | Help and version |
+
+In place of the 1.x commands: `acdev dev` is `acdev build` then `acdev runtime app ./.acde` (a desktop: `acdev runtime desktop ./.acde`), without watching or reloading; `acdev doctor` is `acdev runtime doctor`. `acdev test`, `acdev install`, `acdev uninstall`, `acdev skills`, `acdev mcp` and the session commands have no 2.x counterpart.
+
+## acdev 1.x
+
+The rest of this page is the reference of the 1.x CLI (bun / Node.js).
 
 ```text
 acdev <command> [args]
@@ -21,9 +41,9 @@ What a command found goes to stdout; "nothing found", errors and notes go to std
 
 `acdev --version` (or `-v`, or `acdev version`) prints the version of acdev on the first line, then the SDK version and contract level it was built with, and the runtime binary it finds (`ACDEV_RUNTIME`, else `libexec/acde` of the install) with that runtime's version and contract level. `acdev --help` (or `-h`, or `acdev help`) prints the usage of every command; `acdev <command> --help` and `acdev help <command>` print that command only. `acdev` with no arguments prints only its version, the three commands that start a project, and a pointer to `acdev --help`. An unknown command or argument prints one line that says what is wrong and which `--help` to read, and exits with code 1. Output is colored when it goes to a terminal; `NO_COLOR` (set and not empty) turns color off, and `FORCE_COLOR` (set and not `0` or `false`) turns it on. Only labels are colored: `acdev:`, `error:`, `warning:`, the statuses of `acdev doctor` and the headings of the help. An error is one line, `acdev: <what went wrong>`; with `ACDEV_DEBUG=1` its stack trace follows.
 
-## Setup
+### Setup
 
-### acdev doctor
+#### acdev doctor
 
 ```text
 acdev doctor [dir] [--json] [--online] [--fix [--yes]]
@@ -42,9 +62,9 @@ It prints one line per check, `<status> <check>: <what it found>`, with `fix: â€
 
 With `--fix`, after the report it prints `fixing: <what>`, the output of what it runs, and `fixed: <what>` or `failed: <what>: <why>` for each fix, `skipped: <what>` for one that was not allowed, and then `acdev doctor: after fixing:` and the checks again; the exit code follows the second run. When nothing can be fixed it says `acdev doctor: nothing here it can fix; the fix lines say what to do`. `--yes` without `--fix` is an error.
 
-## Projects
+### Projects
 
-### acdev new
+#### acdev new
 
 ```text
 acdev new [dir] [--template T] [--id ID] [--label NAME] [--backend] [--install|--no-install] [--git] [--pm PM] [--yes]
@@ -61,7 +81,7 @@ Creates a project. In a terminal, it asks for whatever is missing; with `--yes`,
 | `--git` | `git init` and make the first commit (if a git user name and email are configured) |
 | `--pm` | `bun` `npm` `pnpm` `yarn`; decides whether the project runs on Bun or Node.js (default: `bun` when acdev runs on Bun, else `npm`; in a terminal with both installed, it asks) |
 
-### acdev check
+#### acdev check
 
 ```text
 acdev check [dir] [--platform windows|macos|linux] [--web-root DIR]
@@ -75,7 +95,7 @@ It also checks the app's declared capabilities against what a platform has, once
 - An optional capability that it lacks is a note, and no error: `note: windows (desktop): app "notes" runs without optional camera, which this mode lacks`.
 - When no required capability is missing, the last line is `ok: linux (session, desktop, standalone): every required capability is there`.
 
-### acdev build
+#### acdev build
 
 ```text
 acdev build [dir] [--out DIR] [--web-root DIR]
@@ -83,13 +103,13 @@ acdev build [dir] [--out DIR] [--web-root DIR]
 
 Builds into `DIR` (default `.acde`). A relative `--out` is resolved against the project being built. Use `--web-root` for the directory of prebuilt frontend assets. Check the output with `acdev check DIR`. For backend entries, dependencies and bundled files, see [Backend](../guide/backend.md).
 
-### acdev pm
+#### acdev pm
 
 `acdev pm lock`, `acdev pm install` and `acdev pm fetch` accept an optional project directory and `--registry URL`. New resolutions use the command-line registry first, then `npm_config_registry`, the project `.npmrc`, the current user's `~/.npmrc`, and `https://registry.npmjs.org`. Use an HTTPS URL without credentials. `NPM_CONFIG_USERCONFIG` can select a different user configuration file.
 
 `--frozen-lockfile` and `--offline` follow the registry and integrity hashes in `acde.lock`. To switch an existing frozen project to another registry, update its lock with `acdev pm lock --registry URL` first.
 
-### acdev install
+#### acdev install
 
 ```text
 acdev install [dir] [--out DIR]
@@ -97,7 +117,7 @@ acdev install [dir] [--out DIR]
 
 Builds, then installs into `$XDG_DATA_HOME/acde/packages/<id>`; without `XDG_DATA_HOME`, `~/.local/share/acde/packages/<id>` (on Windows `%USERPROFILE%\.local\share\acdev\packages\<id>`). Its last line says how to open what it installed: in a Dopame session (on Linux, `XDG_CURRENT_DESKTOP` has `acde`) from the app launcher, which picks the new package up by itself; elsewhere with `acdev dev --desktop dopame`, which needs the Dopame desktop package installed; for a desktop package, `acdev dev --desktop <id>`. See [Local install](../guide/install.md).
 
-### acdev uninstall
+#### acdev uninstall
 
 ```text
 acdev uninstall [id|dir] [--yes] [--data | --keep-data]
@@ -114,7 +134,7 @@ The data of the package's apps and desktops (`storage/app-<id>/`, `storage/deskt
 | 2 | Not installed |
 | 3 | Not confirmed (the question was declined, or no terminal and no `--yes`) |
 
-### acdev sdk
+#### acdev sdk
 
 ```text
 acdev sdk [update] [dir]
@@ -122,7 +142,7 @@ acdev sdk [update] [dir]
 
 Shows the project's `@acde/api` and the SDK version this acdev pairs with. `acdev sdk update` copies this acdev's SDK into the project's `.acde-sdk/`, points the dependency at it (`file:./.acde-sdk`; also for projects that named an absolute path on one machine) and reinstalls with the project's package manager (from its lock file or `packageManager`). If the package manager is not on PATH it changes nothing. If the install fails or is interrupted (Ctrl+C), it puts `package.json`, the lock file, `.npmrc` and `.acde-sdk/` back as they were and says so, naming any file it could not put back; run the install again to bring `node_modules` back in line. `acdev check` also warns when `node_modules` holds another SDK version than `package.json` names. `acdev check` and `acdev dev` warn when the two differ, for example after upgrading acde.
 
-### acdev dev
+#### acdev dev
 
 ```text
 acdev dev [dir...] [--out DIR] [--app ID] [--desktop ID|DIR] [--headless] [--verbose] [--force] [--lock]
@@ -130,7 +150,7 @@ acdev dev [dir...] [--out DIR] [--app ID] [--desktop ID|DIR] [--headless] [--ver
 
 Builds, starts acdev runtime, and rebuilds and reloads on changes. `--headless` opens no window; use it on a machine without a display. `--verbose` also prints the runtime's own info log; by default the terminal shows what the pages and backends print, what happens to each app, and the runtime's warnings and errors. On Linux without `WAYLAND_DISPLAY` or `DISPLAY`, `acdev dev` without `--headless` stops with `acdev: no display here (no WAYLAND_DISPLAY or DISPLAY): run acdev dev --headless` and exits with code 1. Only one `acdev dev` runs a project at a time, even when two start at the same moment: a second one exits with code 1 before it builds and names the running one (`acdev: acdev dev <pid> already runs <dir>; stop it first (acdev stop --session <pid>), or pass --force to start another`); `--force` starts it anyway. The shared places an app declares in `fs.roots` (Documents, Downloads and the others) are not your own folders but `$XDG_DATA_HOME/acdev/places/<name>` (default `~/.local/share/acdev/places`), which stay between sessions; `acdev dev` prints where they are when it starts, and deleting the folder starts empty. With `ACDE_STORAGE=` (empty) the session gets empty ones instead, removed when it ends. `--lock` opens the lock page of a desktop project (`lock` in its manifest) alone, with a stand-in `acde:lock`: `user()` is a fixed user without an avatar, `unlock('right-password')` unlocks, `wrong-password` fails with code `auth`, `busy-password` with `busy`, `throttled-password` with `throttled` and `retryAfter` 3, any other password with `auth`. Ctrl+C, SIGINT and SIGTERM end the session and its runtime, and remove its files; files left by a session that was killed are removed by the next `acdev dev` or session command. See [acdev dev](../guide/dev.md) and [Without a display](../guide/tools.md#without-a-display).
 
-### acdev push
+#### acdev push
 
 ```text
 acdev push [dir] --session vm
@@ -139,7 +159,7 @@ acdev push --reset --session vm
 
 Puts a package's new build into the guest acdev started without installing it. It builds the project in `dir` (default `.`) as `acdev build` does, sends the files that changed since the last push (compared by size and time) to `/var/lib/acdev/overlay/<package>` in the guest, and the guest's acdev-agent binds that folder over the installed package (a package the guest does not have yet goes to `/usr/local/share/acde/packages/<package>`), then reloads the package's apps and its desktop. Files pacman installed are never written. A manifest that changed (the `acde` part of `package.json`) is refused with exit code 2: install the package instead. A changed backend (`backend/`, `services/`, `apps/<id>/backend/`) is sent, but runs only after the session restarts; push says so. `push.json` in the overlay folder records the commit the files came from, whether the checkout had uncommitted changes, and when. `--reset` takes every pushed package away so the installed ones show again; `acdev vm provision` does that by itself before it installs packages. Needs a guest provisioned with `acdev-guest-tools` (it carries `acdev agent`).
 
-## Running sessions
+### Running sessions
 
 These work with a running `acdev dev` session, and all of them accept `--session <pid>`, or `--session vm` for the session on the screen of the [`acdev vm`](#acdev-vm) guest: the login page until someone logs in (its web is `greeter`), then that user's session, with its lock page (`lock`) when it is locked. A `<web>` is one page: a web name from `acdev webs`, an app id, or `desktop`; a `<ref>` is an element id from `acdev inspect` or `acdev query`, such as `w1.12`, a window, such as `w1`, or a menu on a window's title bar, such as `w1.m1`, or an item of it, `w1.m1.2`. See [Debugging](../guide/tools.md).
 
@@ -210,7 +230,7 @@ A pending line is `<prompt id>  <app>  <capability>  (<reason>)`; the reason is 
 
 While a camera or microphone prompt waits, `acdev webs` prints one line per prompt after the table (the app's window is open; its `getUserMedia()` waits): `<app> waits for approval of <capability>: acdev allow (or acdev deny)`. See [Camera and microphone](../guide/tools.md#camera-and-microphone).
 
-## Coding agents
+### Coding agents
 
 ```text
 acdev skills [install|remove|path] [--agent ID,...] [--dir DIR] [--copy]
@@ -231,13 +251,13 @@ acdev skills [install|remove|path] [--agent ID,...] [--dir DIR] [--copy]
 
 See [Coding agents](../guide/agents.md).
 
-## Emulator
+### Emulator
 
-### acdev vm
+#### acdev vm
 
 A Dopame OS guest under QEMU: KVM on Linux, WHPX on Windows (enable the Windows Hypervisor Platform feature first), HVF on macOS; without them it emulates (TCG). On Windows `--share` and `--viewer` are not available; on macOS QEMU's own window is Cocoa (without 3D), and on Apple silicon (any arm64 host) the guest is aarch64 (`ACDEV_VM_ARCH` picks x86_64 or aarch64; `fetch` then takes the aarch64 image). `acdev vm fetch` gets the newest x86_64 disk image: the published image, or, when the published ISO is newer, the ISO installed into an image in a VM of its own (once per ISO, minutes, with progress lines; `--from-iso` / `--qcow2` force one way; there is no aarch64 ISO yet, so on Apple silicon it says so: start with `--image FILE` instead); `acdev vm start [--headless | --vnc | --viewer | --sdl | --gtk] [--outputs N] [--vga virtio|std] [--resolution WxH] [--audio host|none|wav] [--share DIR] [--image FILE] [--fresh] [--wait SECONDS] [--3d auto|venus|virgl|off]` boots it in the background under an overlay disk (the image is not changed) and waits until the guest is ready. While it waits it prints a line every 15 s (what it waits for, for how long, why the last try failed, where the serial log is); if QEMU ends meanwhile it stops at once and names `qemu.log`; after the `--wait` seconds the guest keeps running and the message says what to look at next (`serial.log`, `qemu.log`, `acdev vm status`, `acdev vm wait`). Ctrl-C stops only the waiting: QEMU keeps running and `acdev vm wait` waits on. Sockets a previous run left behind that Windows will not let it delete do not stop a new start (it takes a fresh socket directory). `--3d` picks how the guest gets 3D. `auto` (the default): in a window the guest has 3D, venus where the host has it (see below) and otherwise virgl (OpenGL): the virtio GPU with GL (`virtio-vga-gl`) in an OpenGL window (on Windows QEMU's GTK window with OpenGL, `gtk,gl=on`, one display only); `--headless` is without 3D, since QEMU cannot read a 3D screen back for `vm screenshot`. `--3d venus` insists on Vulkan in the guest (venus, which acdes needs to render on the GPU); it needs QEMU 9.2 or newer, host kernel 6.13 or newer and a virglrenderer built with venus whose render server is installed, Linux hosts only; `auto` turns it on when all of these are there. `--3d virgl` forces virgl, `--3d off` turns 3D off. With `venus` or `virgl`, `--headless` renders off screen (`egl-headless`), and when the host or the display cannot have the asked way, start stops with the reason instead of falling back. `start` prints a line `3D: â€¦` with the way it took and why (in `auto`, why it is not venus when it is virgl), and `acdev vm status` shows the same line. In `auto` acdev turns 3D off by itself, with a note, where it is not wired up or cannot work: on macOS hosts (not wired up yet), on Windows with `--outputs` above 1 or a QEMU without GTK, with `--vnc`, `--viewer` or `--headless --outputs` above 1, with `--vga std`, when QEMU has no GL GPU or the host no GPU render node (`/dev/dri/renderD*`), or when QEMU fails to start GL (then it starts again without it). `acdev vm stop` powers it off; `acdev vm status`, `acdev vm wait [SECONDS]`. `acdev vm screenshot FILE.png [--output K]` takes the guest screen, also without a window; with 3D (a window, or `--headless` with `--3d virgl` or `venus`) QEMU cannot read the screen back, so it says to use `acdev screen --session vm -o FILE.png` (the session on the screen), `--3d off`, or `--headless` in `auto`. `--outputs N` (1 to 16) gives the guest N displays: QEMU's window shows one tab each; with `--headless` QEMU gets its D-Bus display instead of none and `acdevtool view` switches the other displays on (without that they stay disconnected); `screenshot --output K` takes display K (from 0); `--vnc` and `--viewer` show only the first, so they refuse `--outputs` above 1. `acdev vm start` also installs acdevd, the device daemon, in the guest and reaches it over vsock on Linux, elsewhere over a QEMU port forward on 127.0.0.1 (`ACDEV_VM_TRANSPORT=vsock|unix|tcp` forces one; `unix` needs a recent QEMU, see `ACDEV_VM_TRANSPORT` in env.md), with a fresh key each start: `acdev vm run -- COMMAND` runs a command as root in the guest, streams its output and exits with its exit code (`--detach`: in the background, output in `/var/log/acdevd/<pid>.log`; `acdev vm kill PID [--force]` stops it); `acdev vm shell [-- COMMAND]` opens an interactive terminal on a pty that follows the window size and exits with the shell's exit code (no command: root's login shell); `acdev vm logs [SOURCE] [--follow] [--grep REGEX] [--lines N]` shows the guest journal, or a systemd unit's, a guest file, or the log of a `--detach` program by its process group id, the last 50 lines first, following with `--follow`, keeping only the lines that match `--grep` (ignoring case); `acdev vm dev [DIR] [--bin A,B] [--run COMMAND] [--profile NAME]` builds the Cargo project in DIR (default `.`) with `cargo build --profile NAME` (default: `guest` when the project defines that profile, else `release`), pushes its binaries to `/opt/acdev/bin`, runs `--run` (default: the first binary) in the background with that directory on `PATH` and shows its output, then on every source change builds again, and if that works stops the program, pushes and starts it again; Ctrl+C stops it; `acdev vm push LOCAL [REMOTE]` copies a file or a directory in, executable files as 755 and the rest 644 (on Windows, whose files have no execute bit, ELF programs and `#!` scripts count as executable) (default `/opt/acdev/<name>`; a file goes into `REMOTE/<name>` when REMOTE ends with `/` or is a guest directory, as with `cp`); `acdev vm pull REMOTE [LOCAL]` copies a guest file or directory out with its rwx permission bits (no setuid, setgid or sticky bit) (default `./<name>`; into `LOCAL/<name>` when LOCAL is a directory); `acdev vm start --viewer` shows the guest in acdev's own window (QEMU's D-Bus display, Linux for now) instead of QEMU's, and `acdev vm view` opens that window again after it was closed; `acdev vm mount` mounts the `--share` directory at `/mnt/acdev`; `acdev vm console` makes the guest kernel log to the serial port from the next boot. `start`'s window on Linux is QEMU's SDL window by default (`--sdl`): the guest starts at 1280x800 and follows the window when you resize it; a QEMU built without SDL falls back to GTK. `--gtk` picks QEMU's GTK window, which hands its first, small size to the guest, so the guest starts small until you enlarge the window; with `--outputs` above 1 the window is GTK, one tab each. `--vga virtio` (the default) is the virtio GPU: it resizes with the window, has more displays and 3D; `--vga std` is the standard VGA (bochs-drm in the guest; one display of a fixed size), for sleep and wake, which the virtio GPU does not survive. `--resolution WxH` is the display size the guest starts with (default 1280x800). `--audio host` (the default) connects the guest sound card to the host's speakers and microphone (DirectSound on Windows, Core Audio on macOS, PipeWire on Linux or PulseAudio when QEMU has no PipeWire driver; with neither it stays silent and `start` says so), which speech input in the guest needs (on Windows allow desktop apps the microphone in the privacy settings first); `--audio none` plays it nowhere and records silence, `--audio wav` plays into `audio.wav` in the logs directory. `--fresh` also drops the UEFI variables; run `provision` again after it. `acdev vm usb add IMAGE [--size SIZE]` plugs a disk image in as a USB stick (a new image is made, `--size` like `256M` or `2G`, default `256M`, and formatted FAT, which needs `mkfs.vfat` or `mkfs.exfat`); `acdev vm usb remove [IMAGE|ID]` pulls one out (default: the last one plugged in); `acdev vm usb list` shows them. `acdev vm wake` wakes a guest that went to sleep (S3). `acdev vm login [USER]` logs USER (default `tester`, password `ACDEV_VM_PASSWORD`, default `dopame-dev`) in at the guest's login page, with no keys typed (acdes `greeter login`, guests acdev started only); `acdev test --vm` does it first by itself. `acdev vm smoke` checks in a few minutes that the login page answers, `tester` logs in (a first try turned down and a second that goes in passes, as the known first login after a guest restart; already logged in skips both), the desktop page has loaded and every page answers within 5 s; one line per step, and the first failing step keeps evidence in `.acde/evidence` and exits 1. `acdev vm provision` sets the guest up for testing and can be run again: the test user (`--user NAME`, default `tester`; its password is `ACDEV_VM_PASSWORD`, default `dopame-dev`), greetd on the acdes login screen, acdes (its compositor included) laid out by the acdes PKGBUILD (`--acdes DIR`, the acdes checkout, with `--acdes-bin FILE`, its guest build, or `--acdes-bins DIR`, every program of that build (what the acdes PKGBUILD installs from `target/release`), `--system-agent-bin FILE` when the acdes PKGBUILD also installs `system-agent`; and `--manager-node FILE`, the `libacde_manager_node.so` build, when it installs the manager's Node-API module as `/usr/lib/acdes/manager.node`; and `--proxy-bin FILE`, the `acde-proxy` build, when it installs the system proxy as `/usr/lib/acdes/proxy`), `--libacde DIR` (the libacde checkout, for its LICENSE) and `--harness FILE` (the dopame-harness build); `--pkgs DIR` installs every `*.pkg.tar.zst` in DIR (for example acdes and dopame from the artifact site) with `pacman -U` after syncing the package database, removing the old `acdebin-system` and `acde-dopame` first; the Dopame desktop goes in this way, as its own package. In this development guest it first installs from the repositories what the packages depend on and is missing (`pacman -T`), leaving out the acdes provision lays out without pacman and the packages of the batch, then installs the batch with `pacman -U --nodeps --nodeps --overwrite '*'`, so an acdes not known to pacman is no missing dependency and files an earlier layout left are replaced. `--dopame DIR` is removed (it laid out only part of the dopame package): given, provision stops with exit code 1 and says to use `--pkgs DIR` with the dopame `.pkg.tar.zst`. It installs `acdev-guest-tools`, the package acdev puts only into its own guests (static `acdev` with `daemon` and `agent`, plus simulated hardware), replacing an older one and the loose files guests provisioned before it had. It also gives the test user passwordless sudo for exactly the five commands the dopame guest checks use to swap the environment of its session agent unit (`/etc/sudoers.d/acdev-dev`, checked with `visudo`; development guests only). Either way, once acdes is in, provision enables and starts its `acdes-system-agent` (the system agent) and `acdes-proxy` (the system proxy) services, which the acdes package leaves off. A step that failed but did not stop provision (a package that would not install, btvirt that did not build, a unit that did not start) prints a warning, and provision then exits 4 listing them. By default it restarts greetd and starts a simulated Wi-Fi (two access points over mac80211_hwsim), simulated Bluetooth controllers (btvirt) and a simulated battery (100%, charging); `--no-restart`, `--no-wifi`, `--no-bluetooth` and `--no-battery` leave each out, and `--btvirt FILE` gives a btvirt build for the guest (without it, provision builds one in the guest). `--wifi`, `--bluetooth` and `--battery` are accepted and change nothing, since all three are on by default. The guest's driver pruning removes `mac80211_hwsim` (and can remove `bochs`) with their module packages; provision tries to install them back with `pacman -S` (only a warning when no repository has them), and `--kernel-pkgs DIR` installs them from a host directory instead (the `linux-ackernel-<group>-*.pkg.tar.zst` of the kernel build that matches the guest's `linux-ackernel` version; another version stops provision with both versions named). Everything lives in `$ACDEV_VM_DIR` (default `~/.local/share/acdev/vm`): the images, the overlay disk, the sockets and `logs/serial.log`. Needs `qemu-system-x86_64`, `qemu-img` and OVMF; without access to `/dev/kvm` it emulates, much slower.
 
-## Testing
+### Testing
 
 ```text
 acdev test [dir|file...] [--headed] [-t PATTERN] [--desktop ID|DIR] [--vm] [--timeout MS] [--bail] [--trace] [-u]

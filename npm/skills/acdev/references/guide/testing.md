@@ -1,10 +1,41 @@
 # Testing
 
-This page documents the 1.x host and test tools. For the 2.0 commands run `acdev help`.
+## Tests in acdev 2.x
+
+acdev 2.x (2.1.1) has no `acdev test` command; running it prints `"test" is not implemented in the native CLI`. The 1.x end-to-end test kit (`acdev/test`, `acdev/driver`, `*.e2e.ts` files) ran only on Bun and does not ship with 2.x. Nothing in 2.x drives an app's window from a test yet.
+
+What works now is a test script that acde runs:
+
+- `acdev run <file> [args...]` runs one JavaScript module in acde. Its exit status is the result: 1 when the module throws or a promise rejects without a handler, 0 when it finishes.
+- `acdev run` loads plain JavaScript. Bundle a TypeScript test, and the project code it imports, into one module with esbuild first. acdev tests itself this way (`npm/test/native/run.sh` in the acdev repository).
+- The script runs without a window or a page: it has no DOM and no browser or Node.js APIs. It suits the logic of an app, not its screens. Report a failure by throwing.
+
+```ts
+// test/cart.test.ts
+import { total } from '../src/cart'
+
+function check(ok: boolean, what: string): void {
+  if (!ok) throw new Error(`failed: ${what}`)
+}
+
+check(total([]) === 0, 'an empty cart costs nothing')
+check(total([{ price: 2, count: 3 }]) === 6, 'price times count')
+```
+
+```sh
+esbuild test/cart.test.ts --bundle --format=esm --platform=neutral --outfile=.acde-test/cart.mjs
+acdev run .acde-test/cart.mjs && echo passed
+```
+
+Use a native esbuild executable: esbuild's own builds need neither Node.js nor Bun. When the bundle imports npm packages, add `--main-fields=module,main`. Keep the output directory (here `.acde-test/`) out of git.
+
+## acdev 1.x: acdev test
+
+This section documents the 1.x tools. They need a 1.x installation of acdev and Bun, and none of these commands exists in 2.x.
 
 `acdev test` tests your app in the real runtime: each test gets a fresh, isolated `acdev dev` session, and a Playwright-like API finds elements, clicks, types, asserts, and compares screenshots. Requires Bun, even when the project itself runs on Node.js.
 
-## A first test
+### A first test
 
 Test files are named `*.e2e.ts` (or `.tsx`, `.js`, `.mjs`, `.mts`) and can live anywhere in the project:
 
@@ -29,7 +60,7 @@ acdev test
 
 Plain `bun test` does not match `*.e2e.*`, so unit tests and end-to-end tests stay out of each other's way. `acdev test` resolves `acdev/test` and `acdev/driver` to the acdev that is running it, so the project does not need to install anything.
 
-## Fixtures
+### Fixtures
 
 The test function receives:
 
@@ -40,7 +71,7 @@ The test function receives:
 | `home` | This test's temporary `HOME` |
 | `settings` | The settings for this run |
 
-## Isolation
+### Isolation
 
 Each test gets:
 
@@ -52,7 +83,7 @@ Builds go into `.acde/test`, results into `.acde/test-results`.
 
 A test's session does not count as the project's `acdev dev`: an `acdev dev` you run on the same project while tests run starts and keeps running, and commands such as `acdev eval` and the MCP tools use yours, never a test's (only `--session <pid>` reaches a test's session).
 
-## Locators
+### Locators
 
 The same locators as Playwright, matched against the **semantic tree** (the accessibility tree):
 
@@ -87,7 +118,7 @@ await app.keyboard.press('Control+N')   // an item's shortcut runs it too
 
 A CSS locator (`locator`, `getByTestId`, `getByPlaceholder`, …) also matches elements that are not rendered, as in Playwright: `toHaveCount` counts them, `toBeVisible` / `toBeHidden` / `isVisible()` / `waitFor({ state })` tell whether an element is rendered, and actions wait until it is. Elements found through the semantic tree (`getByRole`, `getByText`, `getByLabel`) are always rendered ones.
 
-## Actions
+### Actions
 
 ```ts
 await locator.click()
@@ -131,7 +162,7 @@ await app.keyboard.down('Shift')
 await app.keyboard.up('Shift')
 ```
 
-## Assertions
+### Assertions
 
 ```ts
 await expect(locator).toBeVisible()
@@ -168,7 +199,7 @@ await expect.soft(app.getByRole('heading')).toHaveText('Notes')
 expect.soft(total).toBe(42)
 ```
 
-## Screenshots
+### Screenshots
 
 ```ts
 await expect(app).toHaveScreenshot()
@@ -181,7 +212,7 @@ await expect(app.getByRole('textbox')).toHaveScreenshot('field', { maxDiffPixels
 - `acdev test -u` rewrites the baselines.
 - Options: `maxDiffPixels`, `maxDiffPixelRatio`, `threshold` (default 0.2), `mask`, `timeout`.
 
-## Network, file pickers, clipboard
+### Network, file pickers, clipboard
 
 ```ts
 // Fake responses
@@ -211,7 +242,7 @@ Tests run headless unless `acdev test --headed`, and a headless session shows no
 
 To check a style or a box, evaluate in the page: `await app.locator('h1').evaluate((element) => getComputedStyle(element).color)`, or `getBoundingClientRect()` as in [Actions](#actions).
 
-## Time, dialogs and page setup
+### Time, dialogs and page setup
 
 `app.clock` takes over the page's time, so a test of a timer does not wait for it:
 
@@ -257,7 +288,7 @@ await app.reload()
 
 `size` and `localStorage` need the `app` fixture, so they work in an app project, not with `--desktop`.
 
-## Approvals
+### Approvals
 
 Declared capabilities need no answer. Only the camera and the microphone ask the user (see [Capabilities](capabilities.md#camera-and-microphone)), the first time the page calls `getUserMedia()`, and idle detection (`idleDetection`, when the page calls `IdleDetector.requestPermission()`). Every test starts with an empty home, so nothing is decided yet and no prompt is answered by itself: the call waits until the test answers:
 
@@ -280,7 +311,7 @@ const answer = await acde.action('notes', 'export', { format: 'md' })
 expect(answer).toMatchObject({ ok: true, output: { path: expect.stringMatching(/\.md$/) } })
 ```
 
-## Failures
+### Failures
 
 Each run of `acdev test` gets its own folder `.acde/test-results/<UTC time>-run/`; the newest 20 runs are kept, older ones are deleted, and a run in which every test passed leaves no folder. A failed test leaves these in `<run>/<file>/<test>/` (with `--retries`, attempt n in `<test>.attempt-n/`):
 
@@ -300,7 +331,7 @@ With `--trace`, every test leaves a `trace.html`: each action and assertion, wit
 
 With `--video`, a failing test also leaves `video.png`, an animated PNG of the screen (four frames a second, the last 600 that differ); `--video=on` keeps one for every test. With `--retries`, the directory holds what the last attempt left.
 
-## Commands
+### Commands
 
 ```sh
 acdev test                        # all *.e2e.* in the project
@@ -333,7 +364,7 @@ acdev test: 5 tests in 2 files: 4 passed, 1 failed, 1 not run (skipped, todo, or
 
 The exit code is 0 when nothing failed and 1 otherwise. A project with no e2e test yet (a new one) is not a failure: `acdev test` says so, points here, and exits with code 0.
 
-## Editor types
+### Editor types
 
 `acdev/test` exports the types of everything it hands you, so helpers can be typed: `Fixtures` (the test body's argument), `AppWindow` (the `app` fixture), `Locator`, `Acde`, and the option and result types listed in the [Testing API](../reference/testing.md).
 
@@ -367,7 +398,7 @@ test('adds', async ({ app }) => {
 
 `acdev test` reads the same `paths` and replaces these two entries with its own, so they do not change how tests run. A separate types package will follow.
 
-## The driver alone
+### The driver alone
 
 `acdev/driver` also works in any Node.js or Bun script. Outside `acdev test` nothing resolves `acdev/driver` by itself: link the installed acdev into the script's project once (it is a package named `acdev`; types come with it):
 

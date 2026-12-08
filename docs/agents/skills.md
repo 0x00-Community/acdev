@@ -1,5 +1,7 @@
 # Skill 与文档 (`skills/acdev/`, `scripts/skill.ts`, `src/skills.ts`, `src/agents.ts`, `install.md`)
 
+> skill 文本本身随 2.x 发（`lib/acdev/skills/acdev/`，`scripts/skill-rules.mjs` 检查）；`acdev skills` 命令和 `src/skills.ts`、`src/agents.ts` 是 1.x 的，2.1.1 没有 `acdev skills`、`acdev doctor`、`acdev dev`，本文写到这些命令的地方只适用于 1.x。
+
 > 路径相对 CLI 包根 `npm/`。
 
 对外的说明只有一份来源: `skills/acdev/`, 一个 [Agent Skills](https://agentskills.io/specification) 格式的 skill. 它随安装包发给用户的编码 agent

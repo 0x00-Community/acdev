@@ -27,7 +27,7 @@ A project's config lives in `acde.config.jsonc` at its root (`acde.config.json` 
 | `capabilities` | System capabilities the app requests, such as `{ "fs": true }`; see [Capabilities](capabilities.md). Declaring one grants it; the camera, the microphone and idle detection also ask the user (see [Camera and microphone](capabilities.md#camera-and-microphone)) |
 | `optional` | Names from `capabilities` that the app can run without; the app starts where this platform lacks them, and reaches them with a dynamic `import('acde:<name>')`. See [Optional capabilities](capabilities.md#optional-capabilities) |
 | `services` | Names of the [desktop services](services.md) the app uses, e.g. `["clock"]`. The app starts only where they run |
-| `size` | Default size of the window's content area, `[width, height]` in logical pixels; defaults to `[800, 600]`. The title bar is not included. A desktop opens the window at this size; a single app run by `acdev dev` fills the host window, which opens at this size (see [Windows](window.md#size-and-title-bar)) |
+| `size` | Default size of the window's content area, `[width, height]` in logical pixels; defaults to `[800, 600]`. The title bar is not included. A desktop opens the window at this size; a single app run by `acdev runtime app` fills the host window, which opens at this size (see [Windows](window.md#size-and-title-bar)) |
 | `frame` | Whether the window has a system title bar (`true`, the default), none (`false`), or only the window buttons over the page (`"overlay"`) |
 | `multiple` | Whether multiple windows can be open at once |
 | `mimeTypes` | File types the app can open, e.g. `["text/markdown", "image/*"]`; see [Opening apps](open.md#files-and-links) |
