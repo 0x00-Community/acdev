@@ -65,6 +65,8 @@ To set it explicitly, or turn it off:
 
 An app's backend doesn't open TCP ports on the host. At build time, acdev puts a preload (`acde-listen.js`) next to the backend that replaces `listen(P)` in `Bun.serve`, `Bun.listen`, and `net` / `http` / `https` / `tls` / `http2` with a unix socket at `<app's socket directory>/P.sock`. If no port is given, it uses `PORT` / `BUN_PORT` / `NODE_PORT`, and otherwise 3000.
 
+An explicit port 0 is the exception: code that asks the system for a free port (listen on 0, read `address().port`, close, and hand the port to a service such as PostgreSQL) gets a real port on `127.0.0.1` (any other host becomes `127.0.0.1`). Each listen on 0 in a process gets a different port of the system's ephemeral range (on Linux `/proc/sys/net/ipv4/ip_local_port_range`, by default 32768–60999), and a port that another program already holds is skipped. Ports declared in `backend.localPorts` lie outside that range. When 0 is the app's own port (`PORT=0`), it is still `0.sock`.
+
 As a result:
 
 - Two apps can both `listen(3000)` without conflict.
@@ -115,7 +117,7 @@ A backend can run native services (PostgreSQL, Redis, Meilisearch) as child proc
 - **Programs**: list the binaries and their files in `backend.files` (see [Bundling](#bundling)) so they ship in the package, and start them by a path relative to the backend's own file.
 - **Data**: keep it in `ACDE_APP_DATA`, which is also the backend's working directory. A service that needs a first-time setup does it there on its first start, for example `initdb` when the data directory is still empty.
 - **Unix sockets**: put them under `ACDE_APP_SOCKETS`, the directory the backend's own `P.sock` is in, removed when the backend stops.
-- **TCP**: a service that only speaks TCP binds `127.0.0.1` on a free port it picks at random (ask the system for port 0, or try ports until one is free) and hands that port to the backend. The preload covers only the backend's own `listen`, not ports a child opens.
+- **TCP**: a service that only speaks TCP binds `127.0.0.1` on a free port and hands that port to the backend. To get one, listen on port 0 and read the port back (see [No TCP ports](#no-tcp-ports)): every call gives a different port, so a loop that wants several ports ends. The preload covers only the backend's own `listen`, not ports a child opens.
 - **Stopping**: the backend runs in a process group of its own, and the runtime ends the whole group when it stops the backend, so the services end with it. A service that puts itself in another group (a daemon that forks into the background) escapes this: run services in the foreground.
 - **Network**: a service reaches the network as any app does; the backend's proxy variables (`http_proxy`, `https_proxy`, `all_proxy`, `no_proxy`, see [Running](#running)) are inherited by the children it starts.
 
@@ -150,7 +152,7 @@ acdev: shelf backend: debugger at ws://127.0.0.1:54640/94cb… (Node, Chrome Dev
 - Breakpoints stop the backend; a request from the page waits until you resume.
 - `=PORT` is only for a session of one app (`acdev dev` of an app project, or with `--app`); in a session with a desktop, every app with a backend needs its own port, so `acdev dev` refuses `=PORT` there before it starts. Without `=PORT` each backend gets a free port from the system.
 - When the port is taken, the backend starts without its debugger and says why in its output (Bun: `Failed to start inspector`, Node.js: `Starting inspector on 127.0.0.1:9229 failed: address already in use`).
-- The debugger listens on `127.0.0.1` only, and only in `acdev dev` sessions started with this option: it is the one TCP port a backend has, for programs on your machine. Without the option, and in `acdev test` and installed apps, the backend has none.
+- The debugger listens on `127.0.0.1` only, and only in `acdev dev` sessions started with this option: apart from ports it asks for with port 0, it is the one TCP port a backend has, for programs on your machine. Without the option, and in `acdev test` and installed apps, the backend has none.
 - The port after `--inspect-backend` is given with `=`; `--inspect-backend 9229` would take `9229` as a project directory.
 
 ## Running it directly

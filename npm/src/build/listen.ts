@@ -2,11 +2,12 @@ import type { Socket as UdpSocket } from 'node:dgram'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Server as NetServer } from 'node:net'
 import type * as Ffi from 'bun:ffi'
+import { EPHEMERAL_PORTS } from '../manifest/localports.ts'
 import { CHANNEL_MARK, channelMode, controlMode, serveChannel, serveControl, unserveChannel } from '../session/channel.ts'
 import { socketPath } from '../session/sockets.ts'
 
 const dgram = process.getBuiltinModule('node:dgram')
-const { chmodSync, lstatSync, mkdirSync, statSync, unlinkSync } = process.getBuiltinModule('node:fs')
+const { chmodSync, lstatSync, mkdirSync, readFileSync, statSync, unlinkSync } = process.getBuiltinModule('node:fs')
 const http = process.getBuiltinModule('node:http')
 const https = process.getBuiltinModule('node:https')
 const net = process.getBuiltinModule('node:net')
@@ -40,6 +41,123 @@ function toPort(value: unknown): number | undefined {
 function envPort(): number {
   const env = process.env
   return toPort(env['BUN_PORT']) ?? toPort(env['PORT']) ?? toPort(env['NODE_PORT']) ?? 3000
+}
+
+/**
+ * An explicit port 0 asks the system for a free port, which the app reads back and often hands to another
+ * program: affine's and langfuse's freePort() listen on 0, close, and give the port to PostgreSQL, Redis or
+ * ClickHouse, which bind it over TCP. A socket file cannot be that port (0.sock reports port 0, and a loop that
+ * wants several different ports never ends), so it gets a real port on loopback: an installed app's box has a
+ * network of its own, and loopback keeps it off the network in development. Only when 0 is the app's own port
+ * (PORT=0, backend.port 0), the one the launcher connects to, does it stay <dir>/0.sock.
+ */
+function ephemeral(port: number): boolean {
+  return port === 0 && envPort() !== 0
+}
+
+function loopback(host: unknown): string {
+  const local = host === '::1' || host === 'localhost' || (typeof host === 'string' && host.startsWith('127.'))
+  return local ? host : '127.0.0.1'
+}
+
+/** Ports in use this many times over are given up on with the last EADDRINUSE. */
+const FREE_TRIES = 64
+const handedOut = new Set<number>()
+let range: readonly [number, number] | undefined
+let cursor: number | undefined
+
+/** The kernel's ephemeral range: backend.localPorts, the box's forwards and system services all lie outside it. */
+function ephemeralRange(): readonly [number, number] {
+  try {
+    const [low, high] = readFileSync('/proc/sys/net/ipv4/ip_local_port_range', 'utf8').trim().split(/\s+/).map(Number)
+    if (Number.isInteger(low) && Number.isInteger(high) && low! >= 1024 && low! <= high! && high! <= 65535) {
+      return [low!, high!]
+    }
+  } catch {}
+  return EPHEMERAL_PORTS
+}
+
+/**
+ * The port for the next listen on 0: a port of the ephemeral range this process has not given out before, so a
+ * freePort() loop gets a different one every time (the kernel may hand a closed port straight back), from a
+ * random start so that processes of one box seldom meet. Not the app's own port, nor one it serves on a socket.
+ */
+function freePort(): number {
+  const [low, high] = (range ??= ephemeralRange())
+  const size = high - low + 1
+  cursor ??= low + Math.floor(Math.random() * size)
+  for (let seen = 0; seen < size; seen++) {
+    const port = cursor
+    cursor = cursor >= high ? low : cursor + 1
+    if (handedOut.has(port) || announced.has(port) || port === envPort()) continue
+    handedOut.add(port)
+    return port
+  }
+  const message = `acdev: listen EADDRINUSE: every port of ${low}-${high} was given out already`
+  throw Object.assign(new Error(message), { code: 'EADDRINUSE' })
+}
+
+function inUse(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException | null)?.code === 'EADDRINUSE'
+}
+
+/** Set while listenFree() calls the real listen, which in Bun goes through Bun.listen. */
+let passThrough = false
+
+/** Listen on loopback on freePort(), on the next one while a port is taken; the server sees no EADDRINUSE. */
+function listenFree(server: NetServer, listen: Fn, mapped: Mapped): NetServer {
+  for (const cb of mapped.cb) server.once('listening', cb as () => void)
+  const host = loopback(mapped.host)
+  const own = Object.hasOwn(server, 'emit')
+  const emit = server.emit
+  let tries = 0
+  const attempt = () => {
+    const port = freePort()
+    passThrough = true
+    try {
+      listen.call(server, { ...mapped.options, port, host })
+    } finally {
+      passThrough = false
+    }
+  }
+  const restore = () => {
+    if (own) server.emit = emit
+    else delete (server as Partial<NetServer>).emit
+  }
+  server.emit = function (this: NetServer, event: string | symbol, ...rest: unknown[]) {
+    if (event === 'error' && inUse(rest[0]) && ++tries < FREE_TRIES) {
+      process.nextTick(() => {
+        try {
+          attempt()
+        } catch (error) {
+          restore()
+          server.emit('error', error)
+        }
+      })
+      return true
+    }
+    if (event === 'listening' || event === 'error') restore()
+    return emit.call(this, event, ...rest)
+  } as NetServer['emit']
+  try {
+    attempt()
+  } catch (error) {
+    restore()
+    throw error
+  }
+  return server
+}
+
+/** Bun.serve or Bun.listen on loopback on freePort(), on the next one while a port is taken. */
+function serveFree(original: Fn, options: Options, rest: unknown[]): unknown {
+  const hostname = loopback(options['hostname'])
+  for (let tries = 1; ; tries++) {
+    try {
+      return original.call(Bun, { ...options, port: freePort(), hostname }, ...rest)
+    } catch (error) {
+      if (!inUse(error) || tries >= FREE_TRIES) throw error
+    }
+  }
 }
 
 function refuse(what: string): never {
@@ -144,8 +262,11 @@ function looksBound<T extends object>(server: T, port: number, hostname?: string
 function onUnix(original: Fn, fallback: () => number): Fn {
   return function (this: unknown, ...args: unknown[]) {
     const options = args[0] as Options | null
-    if (options === null || typeof options !== 'object' || options['unix'] != null) return original.apply(Bun, args)
+    if (passThrough || options === null || typeof options !== 'object' || options['unix'] != null) {
+      return original.apply(Bun, args)
+    }
     const port = toPort(options['port']) ?? fallback()
+    if (ephemeral(port)) return serveFree(original, options, args.slice(1))
     const path = prepare(port)
     const server = original.call(Bun, onSocket(options, path), ...args.slice(1)) as Options
     live.add(path)
@@ -258,8 +379,9 @@ function patchListen(proto: object): void {
   const target = proto as { listen: Fn }
   const listen = target.listen
   target.listen = function (this: NetServer, ...args: unknown[]) {
-    const mapped = nodeArgs(args)
+    const mapped = passThrough ? null : nodeArgs(args)
     if (!mapped) return listen.apply(this, args)
+    if (ephemeral(mapped.port)) return listenFree(this, listen, mapped)
     if (channelMode(process.env, typeof Bun !== 'undefined')) {
       announce(mapped.port)
       return listenChannel(this, mapped)

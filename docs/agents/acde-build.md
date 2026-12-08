@@ -109,6 +109,12 @@ Node 上 `node` 跑. 配置写了 `entry` 时不认 Vite 和 `build` 脚本 (`Fr
 - 没有 `import` / `export` (内置模块经 `process.getBuiltinModule`), 既是 CJS 也是 ESM: `"type": "commonjs"` 的包里 (Next standalone) 也能 `--import`.
 - `Bun.serve` / `Bun.listen` / `net`、`http`、`https`、`tls`、`http2` 的 `listen(P)` 换成 `<sockets>/P.sock` (`src/session/sockets.ts`: `ACDE_APP_SOCKETS`, 或
   `$XDG_RUNTIME_DIR/acde/apps/<ACDE_APP_ID>`; P 没给时 `BUN_PORT` / `PORT` / `NODE_PORT` / 3000); 指定端口的 UDP bind、在现成 fd 上 listen 抛 `EACCES`.
+- 显式的端口 0 (要一个空闲端口, 读回后交给别的程序, 如 affine 的 `freePort()` 交给 PostgreSQL) 不换: 照原样在回环地址上 listen
+  (`0.0.0.0` / `::` / 其它地址都改成 `127.0.0.1`), `address().port` 是真端口. 只有应用自己的端口就是 0 (`PORT=0`, `backend.port` 0) 时才换成 `0.sock`.
+  端口不交给内核挑 (关掉后内核可能马上把同一个再给出去, langfuse 的 `pickPorts()` 要 7 个不同的, 原来全是 0 就死循环吃满内存): `freePort()` 从临时端口段
+  (Linux 读 `/proc/sys/net/ipv4/ip_local_port_range`, 否则 `EPHEMERAL_PORTS` 32768-60999) 的随机起点往后取本进程没给过的, 跳过应用自己的端口和已在 `P.sock` 上的;
+  `backend.localPorts`、盒子的 3128/3129、5252 按 `localPortRefused` 都不在这段里. 端口被别的程序占着 (EADDRINUSE) 就换下一个, 最多 64 次, 应用看不到这个错:
+  node 的 `listen` 拦 `emit('error')` 重试, `Bun.serve` / `Bun.listen` 捕获后重试. Bun 的 `net.Server.listen` 内部走 `Bun.listen`, 重试时 `passThrough` 让两层补丁都放行.
 - Windows 上的套接字模式 (bun 总是它, 见 `contract-with-libacde.md` 的「Windows 后端契约」): 同样换成 `<ACDE_APP_SOCKETS>\P.sock`, `Bun.serve` 照原样 bind (AF_UNIX),
   `ACDE_APP_CHANNEL` 不看. 目录由运行时建好并设 ACL, 预加载只在缺目录时 `mkdir`, Windows 上不 `chmod`. 路径超过 107 字节 (AF_UNIX 的
   `sun_path` 上限) 时抛 `ENAMETOOLONG` 说清楚; Windows 上没有 `ACDE_APP_SOCKETS` 时要 `XDG_RUNTIME_DIR`, 不猜 `/run/user`.

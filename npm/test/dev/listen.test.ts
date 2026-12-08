@@ -1,9 +1,10 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { type ChildProcess, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Writable } from 'node:stream'
 import type { Subprocess } from 'bun'
+import { EPHEMERAL_PORTS } from '../../src/manifest/localports.ts'
 import { encode, SHUTDOWN } from '../../src/session/channel.ts'
 import { socketDir, socketPath, WINDOWS_PATH_MAX } from '../../src/session/sockets.ts'
 import { cleanup, env, get, inetSockets, line, skipping, tmp, WINDOWS } from '../helpers.ts'
@@ -21,6 +22,12 @@ function start(fixture: string, extra: Record<string, string>): Subprocess<'igno
   })
   children.push(child)
   return child
+}
+
+function ephemeralRange(): readonly [number, number] {
+  if (!existsSync('/proc/sys/net/ipv4/ip_local_port_range')) return EPHEMERAL_PORTS
+  const [low, high] = readFileSync('/proc/sys/net/ipv4/ip_local_port_range', 'utf8').trim().split(/\s+/).map(Number)
+  return [low!, high!]
 }
 
 function noInet(pid: number): void {
@@ -80,10 +87,10 @@ describe('listen on a port goes to <dir>/<port>.sock', () => {
     noInet(child.pid)
   })
 
-  test('listen({port: 0, host: "::"})', async () => {
+  test('listen({port: 0, host: "::"}) when the app\'s own port is 0 (PORT=0): 0.sock', async () => {
     const dir = join(tmp(), 'sockets')
-    const child = start('listen-zero.ts', { ACDE_APP_SOCKETS: dir })
-    await line(child, 'ready')
+    const child = start('listen-zero.ts', { ACDE_APP_SOCKETS: dir, PORT: '0' })
+    expect(await line(child, 'ready')).toBe('ready :: 0')
     expect(await get(join(dir, '0.sock'))).toBe('listen-zero')
     noInet(child.pid)
   })
@@ -103,6 +110,54 @@ describe('listen on a port goes to <dir>/<port>.sock', () => {
     expect(await get(join(runtime, 'acde/apps/demo/3000.sock'))).toBe('bun-serve /p')
     if (!WINDOWS) expect(statSync(join(runtime, 'acde/apps/demo')).mode & 0o777).toBe(0o700)
     noInet(child.pid)
+  })
+})
+
+describe('an explicit port 0 is a real free port on loopback (the app hands it on)', () => {
+  test('listen({port: 0, host: "::"}): address() names the port, which answers over TCP on 127.0.0.1', async () => {
+    const dir = join(tmp(), 'sockets')
+    const child = start('listen-zero.ts', { ACDE_APP_SOCKETS: dir })
+    const [, address, port] = (await line(child, 'ready')).split(' ')
+    expect(address).toBe('127.0.0.1')
+    expect(Number(port)).toBeGreaterThan(0)
+    expect(await (await fetch(`http://127.0.0.1:${port}/`)).text()).toBe('listen-zero')
+    expect(existsSync(join(dir, '0.sock'))).toBe(false)
+  })
+
+  test('affine\'s freePort(): the port it reads back is free for another program to bind', async () => {
+    const child = start('free-port.ts', { ACDE_APP_SOCKETS: join(tmp(), 'sockets') })
+    expect(await line(child, 'ready')).toMatch(/^ready other [1-9][0-9]*$/)
+  })
+
+  test('langfuse\'s pickPorts(): seven freePort() calls give seven ports of the ephemeral range, each reached', async () => {
+    const child = start('pick-ports.ts', { ACDE_APP_SOCKETS: join(tmp(), 'sockets') })
+    const [, state, ports, , repeated] = (await line(child, 'ready')).split(' ')
+    expect(state).toBe('ok')
+    expect(repeated).toBe('-')
+    const [low, high] = ephemeralRange()
+    for (const port of ports!.split(',').map(Number)) {
+      expect(port).toBeGreaterThanOrEqual(low)
+      expect(port).toBeLessThanOrEqual(high)
+    }
+  })
+
+  test('a process is never handed the same port twice (the kernel may hand a closed one straight back)', async () => {
+    const child = start('pick-ports.ts', { ACDE_APP_SOCKETS: join(tmp(), 'sockets'), PICK_COUNT: '300' })
+    expect(await line(child, 'ready')).toMatch(/^ready ok [0-9,]+ repeated -$/)
+    const bun = start('bun-zero-many.ts', { ACDE_APP_SOCKETS: join(tmp(), 'sockets'), PICK_COUNT: '50' })
+    expect(await line(bun, 'ready')).toMatch(/^ready ok [0-9,]+$/)
+  })
+
+  test('a port another program holds is skipped without an EADDRINUSE (node listen and Bun.serve)', async () => {
+    const child = start('busy-next.ts', { ACDE_APP_SOCKETS: join(tmp(), 'sockets') })
+    expect(await line(child, 'ready')).toBe('ready node 2 node bun 2 bun errors 0')
+  })
+
+  test('Bun.serve({port: 0, hostname: "0.0.0.0"}) binds loopback', async () => {
+    const child = start('bun-zero.ts', { ACDE_APP_SOCKETS: join(tmp(), 'sockets') })
+    const [, hostname, port] = (await line(child, 'ready')).split(' ')
+    expect(hostname).toBe('127.0.0.1')
+    expect(await (await fetch(`http://127.0.0.1:${port}/`)).text()).toBe('bun-zero')
   })
 })
 
