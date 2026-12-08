@@ -9,6 +9,7 @@ import type {
   WindowAppConfig,
 } from '@acde/api'
 import { API_LEVEL, Manifest, type ConfiguredService } from './manifest/index.ts'
+import { localPortsProblems } from './manifest/localports.ts'
 import { Bundler, type PublicRules } from './build/bundler.ts'
 import { CONFIGS, idOf } from './configs.ts'
 import { Frameworks, type Output } from './build/frameworks.ts'
@@ -182,6 +183,9 @@ export class Project {
       if (this.#server(config.backend)) errors.push(...unloadableAddons(this.dir))
       if (config.backend) {
         need(config.backend.entry, 'backend.entry')
+        const own = config.backend.port ?? DEFAULT_PORT
+        for (const problem of localPortsProblems(Project.localPortsOf(config.backend), own))
+          errors.push(`backend.localPorts in ${this.from}: ${problem}`)
         for (const file of config.backend.files ?? []) {
           if (!contains(this.dir, resolve(this.dir, file))) errors.push(`backend.files in ${this.from}: ${file} is outside the project`)
           else need(file, 'backend.files')
@@ -380,6 +384,10 @@ export class Project {
     const port = (config.backend ? config.backend.port : undefined) ?? DEFAULT_PORT
     if (!Number.isInteger(port) || port < 0 || port > 65535)
       throw new Error(`app ${id}: backend.port must be a port number, not ${String(port)}`)
+    const given = Project.localPortsOf(config.backend)
+    const problems = localPortsProblems(given, port)
+    if (problems.length > 0) throw new Error(`app ${id}: backend.localPorts: ${problems.join('; ')}`)
+    const local = (given ?? []) as readonly number[]
     return {
       id,
       label: config.label ?? id,
@@ -398,8 +406,20 @@ export class Project {
       ...(config.mimeTypes && { mimeTypes: config.mimeTypes }),
       ...(config.schemes && config.schemes.length > 0 && { schemes: config.schemes }),
       ...(config.requests && config.requests.length > 0 && { requests: config.requests }),
-      ...(placed.backend && { backend: { entry: placed.backend, port, ...(config.backend && config.backend.lifetime && { lifetime: config.backend.lifetime }) } }),
+      ...(placed.backend && {
+        backend: {
+          entry: placed.backend,
+          port,
+          ...(config.backend && config.backend.lifetime && { lifetime: config.backend.lifetime }),
+          ...(local.length > 0 && { localPorts: local }),
+        },
+      }),
     }
+  }
+
+  /** backend.localPorts as the config gives it (the SDK's BackendConfig does not name it yet), checked by check(). */
+  static localPortsOf(backend: WindowAppConfig['backend']): unknown {
+    return backend ? (backend as { readonly localPorts?: unknown }).localPorts : undefined
   }
 
   static isIconPath(icon: string): boolean {

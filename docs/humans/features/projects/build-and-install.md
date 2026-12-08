@@ -51,6 +51,14 @@ Otherwise acdev bundles itself (with Bun's bundler on Bun, Vite on Node): HTML e
 
 A backend is a Bun or Node server (`server.ts` or similar). It gets **no TCP port**: acdev puts a small preload in front of it that turns `listen(port)` (Bun.serve, `node:http`, `net`, …) into a Unix socket of the app's own, and the page reaches it with a same-origin `fetch('/api/…')`. `export default { fetch }` works on Node too. UDP on a fixed port is refused. On Windows the same preload uses Unix sockets on Bun, and a pipe-based channel on Node; a shutdown request from the runtime stops the servers gracefully (requests in flight finish).
 
+A backend's network goes only through the system proxy, so it cannot reach a service on the user's machine (its own database, say) unless it names the port. `backend.localPorts` lists them:
+
+```jsonc
+"backend": { "entry": "server.ts", "localPorts": [27017] }
+```
+
+Inside the backend, `127.0.0.1:27017` then reaches the user's machine's `127.0.0.1:27017`, and nothing else on the machine. At most 8 ports, each 1024 or higher, not 3128, 3129 or 5252, not the backend's own port, and not in the ephemeral range 32768–60999, where the system's own services listen. `acdev check` and `acdev build` name a port that breaks these rules. The runtime drops such a port with a warning and installs the app anyway.
+
 ## acdev install and uninstall
 
 ```sh
