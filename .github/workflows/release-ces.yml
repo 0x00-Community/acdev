@@ -33,7 +33,9 @@ jobs:
          (github.event.before == 'bc23dbbdd56994773bc9c9138f9aaf26bacd2241' &&
           startsWith(github.event.head_commit.message, 'fix(ci): finish ces-3 with the missing Mac ARM build')) ||
          (github.event.before == 'dbe30836a3cd4619fad872924e248e8b1061e553' &&
-          startsWith(github.event.head_commit.message, 'fix(ci): recover the verified ces-4 release artifacts')))))
+          startsWith(github.event.head_commit.message, 'fix(ci): recover the verified ces-4 release artifacts')) ||
+         (github.event.before == 'eefb8c45a6731b024152b15244462d46144b8e1c' &&
+          startsWith(github.event.head_commit.message, 'ci(ces): resume the ces-6 release')))))
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -48,17 +50,25 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
-          ref: ${{ github.ref_type == 'tag' && github.ref || (github.event.before == 'dbe30836a3cd4619fad872924e248e8b1061e553' && 'refs/tags/ces-4' || 'refs/tags/ces-3') }}
+          ref: ${{ github.ref_type == 'tag' && github.ref || (github.event.before == 'eefb8c45a6731b024152b15244462d46144b8e1c' && 'refs/tags/ces-6' || github.event.before == 'dbe30836a3cd4619fad872924e248e8b1061e553' && 'refs/tags/ces-4' || 'refs/tags/ces-3') }}
           fetch-depth: 0
           persist-credentials: false
       - id: gate
         env:
-          TAG: ${{ github.ref_type == 'tag' && github.ref_name || (github.event.before == 'dbe30836a3cd4619fad872924e248e8b1061e553' && 'ces-4' || 'ces-3') }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || (github.event.before == 'eefb8c45a6731b024152b15244462d46144b8e1c' && 'ces-6' || github.event.before == 'dbe30836a3cd4619fad872924e248e8b1061e553' && 'ces-4' || 'ces-3') }}
           GH_TOKEN: ${{ github.token }}
           BEFORE: ${{ github.event.before }}
         run: |
           bash scripts/release/check-ces-tag.sh "$TAG"
           if [[ $GITHUB_REF_TYPE == branch ]]; then
+            # The ces-6 tag run was cancelled and its history deleted: build ces-6 afresh from the tag,
+            # on a push to ces whose only change is this workflow.
+            if [[ $TAG == ces-6 ]]; then
+              test "$BEFORE" = eefb8c45a6731b024152b15244462d46144b8e1c
+              test "$(git rev-parse HEAD)" = eefb8c45a6731b024152b15244462d46144b8e1c
+              git diff --exit-code HEAD "$GITHUB_SHA" -- . ':!.github/workflows/release-ces.yml'
+              exit 0
+            fi
             if [[ $TAG == ces-4 ]]; then
               test "$(git rev-parse HEAD)" = dbe30836a3cd4619fad872924e248e8b1061e553
               source_run=47879648622
