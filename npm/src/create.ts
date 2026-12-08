@@ -60,6 +60,16 @@ export class Creator {
     return Project.idOf(basename(resolve(dir))) ?? ''
   }
 
+  // Without --label, the name shown is the directory's name as typed (记账 本 stays 记账 本), not the id made from it.
+  static labelOf(dir: string): string {
+    return basename(resolve(dir)).trim()
+  }
+
+  // Letters and digits an id cannot hold (anything but ASCII), which the id made from the name would silently drop.
+  static #dropped(name: string): string {
+    return [...name].filter((c) => /[\p{L}\p{N}]/u.test(c) && !/[A-Za-z0-9]/.test(c)).join('')
+  }
+
   static #free(dir: string): string {
     const full = resolve(dir)
     for (let n = 2; ; n++) {
@@ -75,7 +85,13 @@ export class Creator {
       return `${dir} is not empty: pick another name, such as ${Creator.#free(dir)}`
     if (id !== undefined) return undefined
     const derived = Creator.idOf(dir)
-    if (!derived) return `${JSON.stringify(basename(resolve(dir)))} gives no id (lowercase letters, digits and -): give one with --id`
+    const name = basename(resolve(dir))
+    if (!derived) return `${JSON.stringify(name)} gives no id (lowercase letters, digits and -): give one with --id`
+    const dropped = Creator.#dropped(name)
+    if (dropped) {
+      return `${JSON.stringify(name)} gives the id ${JSON.stringify(derived)} only by dropping ${JSON.stringify(dropped)} `
+        + `(an id has lowercase letters, digits and -): give one with --id, such as --id ${derived}`
+    }
     const problem = Project.idProblem(derived)
     if (problem) return `${JSON.stringify(derived)} is no id: ${problem}; give one with --id`
     return undefined
@@ -131,8 +147,8 @@ export class Creator {
         (await answer(
           p.text({
             message: 'Name people see',
-            placeholder: given.id ?? Creator.idOf(dir),
-            defaultValue: given.id ?? Creator.idOf(dir),
+            placeholder: Creator.labelOf(dir) || given.id || Creator.idOf(dir),
+            defaultValue: Creator.labelOf(dir) || given.id || Creator.idOf(dir),
           }),
         ))
       const backend =
@@ -163,7 +179,7 @@ export class Creator {
     const dir = options.dir!
     const starter = Creator.starter(options.template ?? 'html')
     const id = options.id ?? Creator.idOf(dir)
-    const label = options.label || id
+    const label = options.label || Creator.labelOf(dir) || id
     Creator.checkBackend(starter, options.backend)
     const problem = Creator.vacant(dir, options.id)
     if (problem) throw new Error(problem)

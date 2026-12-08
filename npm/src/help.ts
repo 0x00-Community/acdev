@@ -45,8 +45,8 @@ export class Help {
         ],
         options: [
           { flag: '--template T', about: `The template: ${templates.join(', ')} (default: html)` },
-          { flag: '--id ID', about: 'The app id (default: from the directory name)' },
-          { flag: '--label NAME', about: 'The name shown on the window (default: from the id)' },
+          { flag: '--id ID', about: 'The app id (default: from the directory name, when its letters and digits are all ASCII)' },
+          { flag: '--label NAME', about: 'The name shown on the window (default: the directory name)' },
           { flag: '--backend', about: 'Add a server.ts backend (html and the Vite templates)' },
           { flag: '--pm PM', about: 'One of bun, npm, pnpm, yarn (default: the one running acdev)' },
           { flag: '--no-install', about: 'Do not install the dependencies' },

@@ -16,8 +16,8 @@ In a terminal it asks, one question at a time: the folder (default `my-app`), ap
 | Option | Meaning | Default |
 | --- | --- | --- |
 | `--template` | `html`, `desktop`, the Vite family `react`, `vue`, `svelte`, `solid`, `preact`, `vanilla`, or `next`, `nuxt`, `sveltekit`, `astro` | `html` |
-| `--id` | the app id | from the folder name |
-| `--label` | the window title | from the id |
+| `--id` | the app id | from the folder name; a name with letters or digits outside ASCII (`记账本 Ledger`) needs `--id` |
+| `--label` | the window title | the folder name |
 | `--backend` | add a `server.ts` backend (html and the Vite templates) | no |
 | `--pm` | `bun`, `npm`, `pnpm`, `yarn` | the one running acdev; in a terminal it asks when both Bun and Node are there |
 | `--no-install` | skip the dependency install | |
