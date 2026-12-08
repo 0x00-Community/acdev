@@ -486,9 +486,11 @@ export class Doctor {
     }
   }
 
-  static installer(env: NodeJS.ProcessEnv = process.env, version?: string): string {
+  // A CES build's installer is its own release's, in ces/acdev/ces-N/: the global one installs a release that is not CES.
+  static installer(env: NodeJS.ProcessEnv = process.env, version?: string, current: string = Versions.acde()): string {
     if (Doctor.fromNpm()) return `install it again from npm: npm install -g @dopame/acdev${version ? `@${version}` : ''}`
-    const base = (env['ACDEV_DIST'] || Doctor.DIST).replace(/\/+$/, '')
+    const ces = /^\d+\.\d+\.\d+-ces\.(\d+)(?:-.+)?$/.exec(current)
+    const base = (env['ACDEV_DIST'] || (ces ? `${Doctor.CES_DIST}/ces-${ces[1]}` : Doctor.DIST)).replace(/\/+$/, '')
     if (process.platform === 'win32') return `run the installer again: irm ${base}/install.ps1 | iex`
     return `run the installer again: curl -fsSL ${base}/install.sh | sh`
   }

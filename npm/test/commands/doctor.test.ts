@@ -339,6 +339,15 @@ describe('acdev doctor', () => {
     ])
   })
 
+  test("the installer to run again: a CES build's own release, unless ACDEV_DIST names another", () => {
+    if (Doctor.fromNpm()) return
+    const sh = process.platform === 'win32' ? 'irm ' : 'curl -fsSL '
+    expect(Doctor.installer({}, undefined, '1.2.3-ces.6')).toContain(`${sh}${Doctor.CES_DIST}/ces-6/install.`)
+    expect(Doctor.installer({}, undefined, '1.2.3-ces.6-rc1')).toContain(`${Doctor.CES_DIST}/ces-6/install.`)
+    expect(Doctor.installer({}, undefined, '1.2.3')).toContain(`${sh}${Doctor.DIST}/install.`)
+    expect(Doctor.installer({ ACDEV_DIST: 'http://dist.test/' }, undefined, '1.2.3-ces.6')).toContain(`${sh}http://dist.test/install.`)
+  })
+
   test('versions follow semantic versioning: a prerelease such as a CES build comes before its release', () => {
     expect(Versions.newer('1.2.3', '1.2.3-ces.5')).toBe(true)
     expect(Versions.newer('1.2.3-ces.5', '1.2.3')).toBe(false)
