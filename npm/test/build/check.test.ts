@@ -2,7 +2,8 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { which } from '../../launcher.mjs'
-import { napiAddons, shipAddons, unloadableAddons } from '../../src/build/natives.ts'
+import { napiAddons, shipAddons, unloadableAddons, unloadableTraced } from '../../src/build/natives.ts'
+import { Project } from '../../src/app.ts'
 import { AppPackage } from '../../src/package.ts'
 import { Pkgs } from '../../src/pkgs.ts'
 import { Sdk } from '../../src/sdk.ts'
@@ -367,6 +368,56 @@ test('native addons Bun cannot load are reported with what to use instead; N-API
     'backend dependency better-sqlite3 (through knex) is a native addon Bun cannot load; use bun:sqlite or node:sqlite instead',
     'backend dependency legacy is a native addon Bun cannot load; use a pure JavaScript, WebAssembly or N-API package instead',
   ])
+})
+
+test('N-API addons that register with napi_module_register or sit under napi-v<N>/ pass; others are still reported', () => {
+  const dir = tmp()
+  const pkg = (at: string, json: object, files: Record<string, string> = {}) => {
+    mkdirSync(at, { recursive: true })
+    writeFileSync(join(at, 'package.json'), JSON.stringify(json))
+    for (const [name, data] of Object.entries(files)) {
+      mkdirSync(join(at, name, '..'), { recursive: true })
+      writeFileSync(join(at, name), data)
+    }
+  }
+  const modules = join(dir, 'node_modules')
+  pkg(dir, { dependencies: { '@huggingface/transformers': '3', prebuilt: '1', old: '1' } })
+  pkg(join(modules, '@huggingface/transformers'), { dependencies: { 'onnxruntime-node': '1' } })
+  pkg(join(modules, 'onnxruntime-node'), {}, { 'bin/napi-v3/linux/x64/onnxruntime_binding.node': 'ELF napi_module_register' })
+  pkg(join(modules, 'prebuilt'), {}, { 'prebuilds/napi-v6/linux-x64/prebuilt.node': 'ELF' })
+  pkg(join(modules, 'old'), {}, { 'build/Release/old.node': 'ELF node::Buffer' })
+  expect(unloadableAddons(dir)).toEqual([
+    'backend dependency old is a native addon Bun cannot load; use a pure JavaScript, WebAssembly or N-API package instead',
+  ])
+})
+
+test('a framework server output is checked by what it traced into node_modules, not by the project dependencies', () => {
+  const dir = tmp()
+  const pkg = (at: string, json: object, files: Record<string, string> = {}) => {
+    mkdirSync(at, { recursive: true })
+    writeFileSync(join(at, 'package.json'), JSON.stringify(json))
+    for (const [name, data] of Object.entries(files)) {
+      mkdirSync(join(at, name, '..'), { recursive: true })
+      writeFileSync(join(at, name), data)
+    }
+  }
+  pkg(dir, { dependencies: { next: '15', 'onnxruntime-node': '1', bcrypt: '5' } })
+  writeFileSync(join(dir, 'acde.config.jsonc'), '{ "type": "app", "id": "opencut", "entry": "/" }')
+  pkg(join(dir, 'node_modules', 'next'), {})
+  pkg(join(dir, 'node_modules', 'onnxruntime-node'), {}, { 'bin/linux/onnxruntime_binding.node': 'ELF' })
+  const project = new Project(dir)
+  expect(project.framework).toBe('next')
+  expect(project.check().filter((e) => e.includes('native addon'))).toEqual([])
+  const standalone = join(dir, '.next', 'standalone')
+  pkg(join(standalone, 'node_modules', 'next'), {})
+  pkg(join(standalone, 'node_modules', '@scope', 'legacy'), {}, { 'build/Release/legacy.node': 'ELF' })
+  pkg(join(standalone, 'node_modules', 'sharp'), {}, { 'build/Release/sharp.node': 'ELF napi_register_module_v1' })
+  expect(unloadableTraced(standalone)).toEqual([
+    'backend dependency @scope/legacy is a native addon Bun cannot load; use a pure JavaScript, WebAssembly or N-API package instead',
+  ])
+  pkg(join(standalone, 'node_modules', 'bcrypt'), {})
+  expect(unloadableTraced(standalone)).toHaveLength(2)
+  expect(unloadableTraced(join(dir, 'nowhere'))).toEqual([])
 })
 
 test('N-API addons go external and travel into the backend with their Linux platform packages only', () => {

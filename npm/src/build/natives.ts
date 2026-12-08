@@ -12,7 +12,10 @@ export const NATIVE_REPLACEMENTS: Readonly<Record<string, string>> = {
   '@louislam/sqlite3': 'bun:sqlite or node:sqlite',
   bcrypt: 'bcryptjs',
 }
-const NAPI = Buffer.from('napi_register_module_v1')
+// An N-API addon exports napi_register_module_v1, or (the older NAPI_MODULE form, like onnxruntime-node's) calls
+// napi_module_register when it loads; prebuilt N-API binaries also sit under a napi-v<N>/ directory.
+const NAPI = [Buffer.from('napi_register_module_v1'), Buffer.from('napi_module_register')]
+const NAPI_DIR = /(?:^|[\\/])napi-v\d+[\\/]/
 const ADDON_DEPTH = 4
 const PLATFORM = /(?:^|[-/])(?:linux|darwin|win32|android|freebsd|wasm32)(?:-|$)/
 
@@ -29,6 +32,19 @@ export function unloadableAddons(project: string): string[] {
   }
   for (const dep of dependencies(packageJson(project))) visit(project, dep, [])
   return errors
+}
+
+// The addons Bun cannot load among the packages a framework build traced into its server output (dir/node_modules,
+// like .next/standalone/node_modules): only what the server can load, not every dependency of the project.
+export function unloadableTraced(dir: string): string[] {
+  const modules = join(dir, 'node_modules')
+  if (!existsSync(modules)) return []
+  const names = readdirSync(modules).filter((name) => !name.startsWith('.')).flatMap((name) =>
+    name.startsWith('@') ? readdirSync(join(modules, name)).map((inner) => `${name}/${inner}`) : [name])
+  return names.filter((name) => existsSync(join(modules, name, 'package.json'))).sort().flatMap((name) => {
+    const at = join(modules, name)
+    return Object.hasOwn(NATIVE_REPLACEMENTS, name) || v8Addon(at, packageJson(at)) ? [message(name, [])] : []
+  })
 }
 
 export function napiAddons(project: string): Map<string, string> {
@@ -63,7 +79,13 @@ export function shipAddons(addons: ReadonlyMap<string, string>, out: string): vo
 
 function napiAddon(dir: string, json: PackageJson): boolean {
   return Object.keys(json.optionalDependencies ?? {}).some((dep) => PLATFORM.test(dep))
-    || addons(dir, ADDON_DEPTH).some((file) => readFileSync(file).includes(NAPI))
+    || addons(dir, ADDON_DEPTH).some(napi)
+}
+
+function napi(file: string): boolean {
+  if (NAPI_DIR.test(file)) return true
+  const bytes = readFileSync(file)
+  return NAPI.some((symbol) => bytes.includes(symbol))
 }
 
 function forDopame(dep: string): boolean {
@@ -79,7 +101,7 @@ function message(name: string, via: readonly string[]): string {
 function v8Addon(dir: string, json: PackageJson): boolean {
   if (json.dependencies && Object.hasOwn(json.dependencies, 'nan')) return true
   const found = addons(dir, ADDON_DEPTH)
-  return found.length > 0 && !found.some((file) => readFileSync(file).includes(NAPI))
+  return found.length > 0 && !found.some(napi)
 }
 
 function addons(dir: string, depth: number): string[] {

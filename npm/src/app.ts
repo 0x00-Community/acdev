@@ -12,7 +12,7 @@ import { API_LEVEL, Manifest, type ConfiguredService } from './manifest/index.ts
 import { Bundler, type PublicRules } from './build/bundler.ts'
 import { CONFIGS, idOf } from './configs.ts'
 import { Frameworks, type Output } from './build/frameworks.ts'
-import { unloadableAddons } from './build/natives.ts'
+import { unloadableAddons, unloadableTraced } from './build/natives.ts'
 import { contains } from './paths.ts'
 import { Output as CliOutput } from './output.ts'
 import { Jsonc } from './session/runtime.ts'
@@ -173,7 +173,9 @@ export class Project {
     if (config.type === 'app') {
       icon(config.icon, 'icon')
       try {
-        if (this.framework) return [...errors, ...unloadableAddons(this.dir)]
+        // next build traces what its server loads into .next/standalone; acdev build checks that, not every dependency
+        const framework = this.framework
+        if (framework) return framework === 'next' ? errors : [...errors, ...unloadableAddons(this.dir)]
       } catch (error) {
         return [...errors, (error as Error).message]
       }
@@ -266,6 +268,8 @@ export class Project {
       const scratch = mkdtempSync(join(tmpdir(), 'acde-'))
       try {
         const built = await framework.build({ id, dir: this.dir, pkg: this.pkg, scratch, bundler: this.#bundler, dev: this.#dev })
+        const unloadable = framework.name === 'next' && built.server ? unloadableTraced(built.server.dir) : []
+        if (unloadable.length) throw new Error(unloadable.join('\n'))
         const placed = await this.#place(built, config, out, base, assets)
         const extra = built.app ?? {}
         const merged: AppConfig = {
