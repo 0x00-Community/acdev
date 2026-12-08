@@ -741,6 +741,39 @@ describe('--session vm', () => {
     }
   })
 
+  test('open in the guest asks again while an app acdev install just put in place is still "no app"', async () => {
+    const path = join(tmp(), 'manager.sock')
+    const asked: Record<string, unknown>[] = []
+    const { createServer, connect } = await import('node:net')
+    const manager = createServer((socket) => {
+      socket.setEncoding('utf8')
+      socket.on('data', (text: string) => {
+        for (const line of text.split('\n').filter(Boolean)) {
+          const message = JSON.parse(line) as Record<string, unknown>
+          if (message['type'] !== 'request') continue
+          asked.push(message)
+          const known = message['name'] === 'notes' && asked.length >= 3
+          const result = known ? { ok: true, text: 'opened notes' } : { ok: false, text: `no app ${String(message['name'])}` }
+          socket.write(`${JSON.stringify({ type: 'response', id: message['id'], ok: true, result })}\n`)
+        }
+      })
+    })
+    await new Promise<void>((done) => manager.listen(path, done))
+    try {
+      const acde = await Acde.attachGuest(async () => connect(path))
+      check(await acde.openWith({ name: 'notes' })).toEqual({ ok: true, text: 'opened notes' })
+      check(asked.map((m) => [m['op'], m['name']])).toEqual([['open', 'notes'], ['open', 'notes'], ['open', 'notes']])
+      asked.length = 0
+      const started = Date.now()
+      check(await acde.openWith({ path: '/home/tester/a.md' })).toEqual({ ok: false, text: 'no app undefined' })
+      check(asked).toHaveLength(1)
+      check(Date.now() - started).toBeLessThan(Acde.NEW_APP_MS)
+      await acde.close()
+    } finally {
+      manager.close()
+    }
+  })
+
   test('drop takes the guest answer {window, files, ms} and names the web it asked for', () => {
     check(Acde.dropped({ window: 3, files: ['/run/user/1000/acdev-drop/x/a.md'], ms: 40 }, 'editor#1'))
       .toEqual({ web: 'editor#1', window: 3, files: ['/run/user/1000/acdev-drop/x/a.md'] })

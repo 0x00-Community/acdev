@@ -53,6 +53,8 @@ interface Emulated {
 
 export class Acde {
   static readonly TIMEOUT_MS = 5_000
+  static readonly NEW_APP_MS = 6_000
+  static readonly NEW_APP_POLL_MS = 300
   static readonly START_TIMEOUT_MS = 120_000
   static readonly STOP_MS = 10_000
   static readonly DRAIN_MS = 1_000
@@ -740,7 +742,7 @@ export class Acde {
 
   async #open(name: string, options: { readonly timeout?: number }): Promise<AppWindow> {
     const before = new Set((await this.windows()).map((w) => w.id))
-    const result = Acde.#result(await this.#request('open', { name }))
+    const result = await this.#opening({ name })
     if (!result.ok) throw new ActError(`open ${name}`, result)
     const opened = await Poll.until(options.timeout ?? this.timeout, async () => {
       const fresh = (await this.windows()).filter((w) => !before.has(w.id) && w.kind !== 'desktop')
@@ -751,7 +753,19 @@ export class Acde {
 
   async openWith(given: OpenTarget): Promise<ActResult> {
     const shown = [given.name, given.path, given.url].filter((v) => v !== undefined).map((v) => JSON.stringify(v)).join(', ')
-    return this.trace.step(`openWith(${shown})`, async () => Acde.#result(await this.#request('open', { ...given })))
+    return this.trace.step(`openWith(${shown})`, () => this.#opening(given))
+  }
+
+  // In a guest the desktop notices a package acdev install just put in place only when its watch settles (about 2 s
+  // later), so an app is "no app" for that long: ask again for a little while before taking the answer.
+  async #opening(given: OpenTarget): Promise<ActResult> {
+    const missing = given.name === undefined ? null : `no app ${given.name}`
+    const until = Date.now() + (this.guest ? Acde.NEW_APP_MS : 0)
+    for (;;) {
+      const result = Acde.#result(await this.#request('open', { ...given }))
+      if (result.ok || result.text !== missing || Date.now() >= until) return result
+      await sleep(Acde.NEW_APP_POLL_MS)
+    }
   }
 
   async webOf(window: number): Promise<Web> {
