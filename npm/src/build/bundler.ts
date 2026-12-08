@@ -439,7 +439,11 @@ export class BunBundler extends Bundler {
     const onBun = (process.env['ACDEV_HOST_RUNTIME'] || (process.versions['bun'] ? 'bun' : 'node')) === 'bun'
     const result = await Bun.build({
       ...BunBundler.OPTIONS,
-      target: job.dev && onBun ? 'bun' : 'node',
+      // the same target in development and release, so a package resolves to the same files in both (os 7: target
+      // bun picked jsonc-parser's ESM build, target node its UMD one). Bun maps stacks only through output marked
+      // as its own, so a development backend run on Bun gets the // @bun pragma as a banner (the map allows for it).
+      target: 'node',
+      ...(job.dev && onBun && { banner: '// @bun' }),
       external: ['bun', 'bun:*', ...addons.flatMap((name) => [name, `${name}/*`])],
       entrypoints: [Bundler.ENTRY],
       outdir: job.out,
