@@ -8,7 +8,8 @@ export interface Sink {
   write(text: string): unknown
 }
 
-export const Exit = { DONE: 0, ERROR: 1, NOTHING: 2, DECLINED: 3 } as const
+// OUTDATED: acdev update --check found a newer release
+export const Exit = { DONE: 0, ERROR: 1, NOTHING: 2, DECLINED: 3, OUTDATED: 4 } as const
 
 export class Output {
   static readonly LABELS: Readonly<Record<string, keyof Palette>> = {

@@ -136,8 +136,8 @@ describe('colour and error output', () => {
       expect(forced.stderr.split('\n')).toHaveLength(2)
     })
 
-  test('exit codes: 0 done, 1 error, 2 nothing done, 3 cancelled; the CLI reference lists them', () => {
-    expect(Exit).toEqual({ DONE: 0, ERROR: 1, NOTHING: 2, DECLINED: 3 })
+  test('exit codes: 0 done, 1 error, 2 nothing done, 3 cancelled, 4 outdated; the CLI reference lists them', () => {
+    expect(Exit).toEqual({ DONE: 0, ERROR: 1, NOTHING: 2, DECLINED: 3, OUTDATED: 4 })
     expect([Uninstall.IN_USE, Uninstall.NOT_INSTALLED, Uninstall.DECLINED]).toEqual([1, 2, 3])
     const reference = readFileSync(join(import.meta.dir, '../../skills/acdev/references/reference/cli.md'), 'utf8')
     const table = reference.slice(reference.search(/exit codes are the same for every command/i))

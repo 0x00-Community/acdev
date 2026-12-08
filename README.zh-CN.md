@@ -65,6 +65,7 @@ curl -fsSL https://dl.0x00.community/ces/acdev/ces-8/install.sh | sh
 # 🪟 Windows (PowerShell)
 irm https://dl.0x00.community/ces/acdev/ces-8/install.ps1 | iex
 # (https://dl.0x00.community/acdev/install.sh 装的是最新的 acdev 正式版, 不是 CES 版)
+# ⬆️ 以后: acdev update 升到最新的 CES 版 (ces-9 起; ces-9 本身要手动装一次)
 
 # ✨ 新应用: html、desktop、react、vue、svelte、solid、preact、vanilla、next、nuxt、sveltekit 或 astro
 acdev new my-app --template react          # 或者: bun create acde / npm create acde

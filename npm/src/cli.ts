@@ -41,6 +41,7 @@ class Cli {
       switches: ['headless', 'verbose', 'force', 'lock', 'inspect-backend'],
     },
     doctor: { args: [0, 1], switches: ['json', 'online', 'fix', 'yes'] },
+    update: { args: [0, 1], switches: ['check', 'yes'] },
     webs: { args: [0, 0], flags: ['session'] },
     eval: { args: [2, 2], flags: ['session'] },
     shot: { args: [1, 1], flags: ['session', 'output', 'ref', 'rect'] },
@@ -187,6 +188,7 @@ class Cli {
     }
     const followed = await Cli.follow(command, args[0] ?? '.', argv)
     if (followed !== null) return followed
+    const notice = ['dev', 'build', 'install'].includes(command) ? Cli.notice() : null
     if (command === 'test') {
       const timeout = flags.has('timeout') ? Number(flags.get('timeout')) : undefined
       if (timeout !== undefined && !(Number.isInteger(timeout) && timeout > 0))
@@ -232,6 +234,16 @@ class Cli {
       return await Uninstall.run(args[0], { yes: flags.has('yes'), confirm, say, ...(data !== undefined && { data }) })
     }
     if (command === 'doctor') return await Cli.doctor(args[0], flags)
+    if (command === 'update') {
+      const [{ Update }, { confirm: ask }] = await Promise.all([import('./update.ts'), import('@clack/prompts')])
+      const interactive = !flags.has('yes') && process.stdin.isTTY === true && process.stdout.isTTY === true
+      return await Update.command(args[0], {
+        check: flags.has('check'),
+        yes: flags.has('yes'),
+        confirm: interactive ? async (message) => (await ask({ message, initialValue: false })) === true : null,
+        say: (line) => console.log(line),
+      })
+    }
     if (command === 'mcp') {
       const { Mcp } = await import('./mcp.ts')
       return await Mcp.serve(flags.has('session') ? { session: Tools.pid(flags.get('session')!, command) } : {})
@@ -293,12 +305,29 @@ class Cli {
     const done = Color.palette().ok('acdev:')
     if (command === 'build') {
       console.log(`${done} ${into} (${Cli.took(started)})`)
+      await Cli.noticed(notice)
       return 0
     }
     console.log(`${done} ${into}`)
     console.log(`${done} installed ${built.id} in ${pkg.install(built)} (${Cli.took(started)})`)
     console.log(`acdev: ${Cli.opening(built)}`)
+    await Cli.noticed(notice)
     return 0
+  }
+
+  // dev, build and install say once a day, on stderr, when a newer acdev is out (acdev update); they never install it
+  static notice(): Promise<void> {
+    return import('./update.ts')
+      .then(({ Update }) => new Update().notice())
+      .then((line) => { if (line) console.error(line) }, () => {})
+  }
+
+  // build and install wait a little for the notice before they exit, not for the whole check
+  static async noticed(notice: Promise<void> | null): Promise<void> {
+    if (!notice) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([notice, new Promise((done) => { timer = setTimeout(done, 1_500) })])
+    clearTimeout(timer)
   }
 
   static opening(built: Pick<Built, 'desktops' | 'apps'>, env = process.env): string {

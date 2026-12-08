@@ -49,7 +49,7 @@ The last line counts errors and warnings. The exit code is 1 when any check is a
 | `dependencies` | The project's dependencies are installed (also when a workspace keeps them in a parent directory), its runtime is on PATH, and its `@acde/api` (in `package.json` and installed) is the version this acdev is built with; an older SDK is reported here once, fixed by `acdev sdk update` (followed by the directory when `acdev doctor` was given one) |
 | `git` | Whether git ignores `.acde/` |
 | `agent skill` | Whether the acdev skill is installed for coding agents and current |
-| `latest release` | With `--online`: whether a newer acdev is out |
+| `latest release` | With `--online`: whether a newer acdev is out; the fix is `acdev update` |
 
 ## Common findings
 

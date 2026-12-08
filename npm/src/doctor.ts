@@ -23,6 +23,7 @@ import { PackageManager } from './pm.ts'
 import { Runtime, type SpawnOptions } from './session/runtime.ts'
 import { Sessions, type Session } from './session/sessions.ts'
 import { Skills } from './skills.ts'
+import { Update, type Source } from './update.ts'
 import { Versions } from './versions.ts'
 
 export type Status = 'ok' | 'warn' | 'error' | 'skip'
@@ -447,7 +448,7 @@ export class Doctor {
       return Doctor.warn('latest', 'latest release', `could not read ${base}/latest: ${error instanceof Error ? error.message : String(error)}`)
     }
     if (Versions.newer(latest, current))
-      return Doctor.warn('latest', 'latest release', `acdev ${latest} is out; this is ${current}`, Doctor.installer(env))
+      return Doctor.warn('latest', 'latest release', `acdev ${latest} is out; this is ${current}`, Doctor.updateFix(env))
     const relation = Versions.compare(latest, current) === 0 ? 'the latest release' : `newer than the latest release (${latest})`
     return Doctor.ok('latest', 'latest release', `acdev ${current} is ${relation}`)
   }
@@ -467,8 +468,14 @@ export class Doctor {
     } catch (error) {
       return Doctor.warn('latest', 'latest release', `could not read ${url}: ${error instanceof Error ? error.message : String(error)}`)
     }
-    const install = process.platform === 'win32' ? `irm ${Doctor.CES_DIST}/${tag}/install.ps1 | iex` : `curl -fsSL ${Doctor.CES_DIST}/${tag}/install.sh | sh`
-    return Doctor.warn('latest', 'latest release', `acdev ${version} (${tag}) is out; this is ${current}`, `run its installer: ${install}`)
+    return Doctor.warn('latest', 'latest release', `acdev ${version} (${tag}) is out; this is ${current}`, Doctor.updateFix())
+  }
+
+  // acdev update moves an installed or npm acdev to the newest release of its channel; a checkout is updated with git
+  static updateFix(env: NodeJS.ProcessEnv = process.env, source: Source = Update.source(env)): string {
+    if (source === 'checkout') return `update the checkout (git pull, then bun install in ${packageRoot()})`
+    if (source === 'runtime') return 'acdev update (after unsetting ACDEV_RUNTIME, which points at a runtime of its own)'
+    return 'acdev update'
   }
 
   static fromNpm(home: string = Doctor.home()): boolean {

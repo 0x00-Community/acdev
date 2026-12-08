@@ -13,7 +13,8 @@ Exit codes are the same for every command:
 | 0 | Done (also an empty list, such as `acdev console` with no entries) |
 | 1 | An error: a wrong argument, something that failed, or something that stops it (a package in use) |
 | 2 | Nothing done, but not an error: nothing matched (`acdev query`, `acdev inspect --find`) or nothing to remove (`acdev uninstall`) |
-| 3 | Cancelled or not confirmed: Ctrl+C in a question of `acdev new` or during `acdev sdk update`, a declined `acdev uninstall`, or no terminal to ask in and no `--yes` |
+| 3 | Cancelled or not confirmed: Ctrl+C in a question of `acdev new` or during `acdev sdk update`, a declined `acdev uninstall` or `acdev update`, or no terminal to ask in and no `--yes` |
+| 4 | Outdated: `acdev update --check` found a newer release |
 
 What a command found goes to stdout; "nothing found", errors and notes go to stderr with the `acdev:` prefix.
 
@@ -38,7 +39,26 @@ Checks what `acdev dev` and `acdev test` need on this machine: acdev on PATH, Bu
 
 It prints one line per check, `<status> <check>: <what it found>`, with `fix: …` on the next line for a problem, and a last line that counts errors and warnings. The status is `ok`, `warn`, `error` or `skip` (not checked: no project here, or an earlier check failed). It exits with code 1 when a check is an error, else 0. A `dir` that holds no acde project is an error.
 
+With `--online`, a newer release is a warning whose fix is `acdev update` (for an acdev run from a checkout: git).
+
 With `--fix`, after the report it prints `fixing: <what>`, the output of what it runs, and `fixed: <what>` or `failed: <what>: <why>` for each fix, `skipped: <what>` for one that was not allowed, and then `acdev doctor: after fixing:` and the checks again; the exit code follows the second run. When nothing can be fixed it says `acdev doctor: nothing here it can fix; the fix lines say what to do`. `--yes` without `--fix` is an error.
+
+### acdev update
+
+```text
+acdev update [version] [--check] [--yes]
+```
+
+Moves acdev to the newest release of its channel, or to `version`. A CES build (`1.2.3-ces.N`) follows the CES channel (`ACDEV_CES_DIST`, default `https://dl.0x00.community/ces/acdev`): the newest release is the last `ces-M/release.json` found from `ces-N+1` on, before the first that is not there; `version` is `ces-M` or `1.2.3-ces.M`. Any other build follows the download site (`ACDEV_DIST`): its `latest.json`; `version` is `X.Y.Z`. It never crosses from one channel to the other.
+
+It downloads the release's `install.sh` (`install.ps1` on Windows) to a temporary file, checks its SHA-256 against the `installers` field of the release's manifest, and runs it (`--version <version> --no-modify-path`, into the install this acdev runs from, whatever `ACDEV_INSTALL` says now) only when they match; a different checksum, or a release whose manifest names none (every release before ces-9), is refused with exit code 1 and the install command to run by hand. So the first update it makes is from ces-9 to a later release; from ces-8 or older, run the ces-9 installer by hand once. An acdev installed with npm runs `npm install -g @dopame/acdev@<version>` instead. An acdev run from a checkout, or with `ACDEV_RUNTIME` set, is refused with what to do instead.
+
+| Option | Description |
+| --- | --- |
+| `--check` | Only say whether a newer release is out: `acdev <version> (<tag>) is out; this is <version>. run acdev update` and exit code 4, or `acdev <version> is the newest CES release` (or `the newest release`) and 0 |
+| `--yes` | Install without asking; without it and without a terminal nothing is installed (exit code 3) |
+
+Already the newest: it says so and exits with 0. `acdev dev`, `acdev build` and `acdev install` print `acdev: acdev <version> (<tag>) is out; this is <version>. run acdev update` on stderr at most once a day (the time of the last check is in `$XDG_DATA_HOME/acdev/update-check.json`) and never install anything; they do not check when `CI` is set, with `ACDEV_NO_UPDATE_CHECK=1`, when stderr is not a terminal, or for an acdev run from a checkout or with `ACDEV_RUNTIME`.
 
 ## Projects
 

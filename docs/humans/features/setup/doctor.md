@@ -27,7 +27,7 @@ It exits with 1 when any check is an error. The last line sums up: `everything a
 | acdev dev sessions | the sessions folder is usable; the running sessions; a session that does not answer in 3 s is a warning; each camera or microphone prompt that waits for an answer is a warning (the app's window does not open until someone answers) |
 | project | `acdev check`'s first problem and how many more; capabilities this platform lacks; whether the dependencies are installed and the project's package manager is on PATH; whether the SDK the project uses matches this acdev (the fix is `acdev sdk update`); whether `.acde/` is ignored by git |
 | agent skill | whether the acdev skill is installed for your coding agents, outdated or broken |
-| latest release | with `--online`: whether a newer acdev is published |
+| latest release | with `--online`: whether a newer acdev is published (fix: `acdev update`) |
 
 A directory that is not an acde project skips the project checks (it is an error only when you named the directory).
 

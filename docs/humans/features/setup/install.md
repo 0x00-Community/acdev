@@ -53,7 +53,7 @@ On a slow or stuck network, downloads give up after 30 seconds below 1 KB/s and 
 
 ## Updating and checking
 
-Run the installer again for the newest version. `acdev doctor --online` says when a newer acdev is out, and `acdev -v` prints the versions of acdev, the SDK and the runtime it finds. If `acdev` is not found after installing, see [Checking the machine](doctor.md).
+`acdev update` moves acdev to the newest release of its channel: a CES build (`1.2.3-ces.N`) to the newest CES release, any other build to the newest release. It runs that release's installer after checking it against the checksum the release names, asks first (`--yes` does not ask), and `acdev update --check` only says whether a newer one is out (exit code 4 when it is). An acdev installed with npm is updated with npm; an acdev run from a checkout is updated with git. Releases before ces-9 name no installer checksum, so the first update `acdev update` makes is from ces-9 to a later release: from ces-8 or older, run the ces-9 installer by hand once. `acdev dev`, `build` and `install` say once a day when a newer acdev is out, and never install it themselves (not under CI, nor with `ACDEV_NO_UPDATE_CHECK=1`). Running the installer again still works too. `acdev doctor --online` says when a newer acdev is out, and `acdev -v` prints the versions of acdev, the SDK and the runtime it finds. If `acdev` is not found after installing, see [Checking the machine](doctor.md).
 
 ## For developers
 

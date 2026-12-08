@@ -195,6 +195,24 @@ export class Help {
         ],
         examples: ['acdev doctor', 'acdev doctor --fix'],
       },
+      {
+        name: 'update',
+        group: 'Develop',
+        args: '[version]',
+        summary: 'Update acdev to the newest release of its channel',
+        about: [
+          'A CES build (1.2.3-ces.N) moves to the newest CES release (ces-N), any other build to the newest release of '
+            + 'the download site; version (ces-N, or X.Y.Z) names another. It runs that release\'s installer after '
+            + 'checking it against the release\'s checksum (npm install -g for an acdev from npm). Releases before ces-9 '
+            + 'name no checksum, so they are installed by hand once.',
+          'Exit code 4 with --check: a newer release is out. 3: not confirmed (no terminal to ask in and no --yes).',
+        ],
+        options: [
+          { flag: '--check', about: 'Only say whether a newer release is out' },
+          { flag: '--yes', about: 'Install without asking' },
+        ],
+        examples: ['acdev update', 'acdev update --check', 'acdev update ces-10'],
+      },
       inspecting('webs', '', 'List the pages acdev runtime runs', ['The webs (windows\' pages) of the session, and the '
         + 'camera or microphone prompts that wait.'], [], ['acdev webs']),
       inspecting('inspect', '', 'Print the screen as text, with refs', [

@@ -348,6 +348,13 @@ describe('acdev doctor', () => {
     expect(Doctor.installer({ ACDEV_DIST: 'http://dist.test/' }, undefined, '1.2.3-ces.6')).toContain(`${sh}http://dist.test/install.`)
   })
 
+  test('a newer release is fixed with acdev update; a checkout with git, ACDEV_RUNTIME after unsetting it', () => {
+    expect(Doctor.updateFix({}, 'installer')).toBe('acdev update')
+    expect(Doctor.updateFix({}, 'npm')).toBe('acdev update')
+    expect(Doctor.updateFix({}, 'checkout')).toContain('git pull')
+    expect(Doctor.updateFix({}, 'runtime')).toContain('unsetting ACDEV_RUNTIME')
+  })
+
   test("the reinstall fix runs a CES build's own installer, not the download site's root one", () => {
     const script = process.platform === 'win32' ? 'install.ps1' : 'install.sh'
     expect(Doctor.reinstall({}, '1.2.3-ces.8').does).toContain(`(${Doctor.CES_DIST}/ces-8/${script})`)
@@ -380,7 +387,7 @@ describe('acdev doctor', () => {
       const out = await Doctor.latest({}, '1.2.3-ces.5')
       expect(out.status).toBe('warn')
       expect(out.summary).toBe('acdev 1.2.3-ces.6 (ces-6) is out; this is 1.2.3-ces.5')
-      expect(out.fix).toContain(`${Doctor.CES_DIST}/ces-6/install`)
+      expect(out.fix).toBe(Doctor.updateFix())
       asked.length = 0
       await Doctor.latest({}, '1.2.3-ces.6-rc1')
       expect(asked, 'a candidate for ces.6 looks for ces-6 itself').toEqual([`${Doctor.CES_DIST}/ces-6/release.json`])
