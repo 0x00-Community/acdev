@@ -820,7 +820,7 @@ export class Machine {
     const share = readFileSync(join(this.run, 'share'), 'utf8').trim()
     if (!share) throw new Error('vm: the guest was started without --share')
     const options = 'trans=virtio,version=9p2000.L,msize=1048576'
-    const done = await this.exec(`modprobe 9pnet_virtio 9p 2>/dev/null; mkdir -p ${Machine.SHARE} && `
+    const done = await this.exec(`${NIX_PATH}modprobe 9pnet_virtio 9p 2>/dev/null; mkdir -p ${Machine.SHARE} && `
       + `{ mountpoint -q ${Machine.SHARE} || mount -t 9p -o ${options} ${Machine.MOUNT_TAG} ${Machine.SHARE}; }`, 60_000)
     if (done.code !== 0) throw new Error(`vm: mount: ${done.stderr.toString().trim()}`)
     return share
