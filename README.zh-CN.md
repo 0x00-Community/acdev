@@ -60,10 +60,10 @@ acdev 之于 acde 应用, 就像 wrangler 之于 Cloudflare Workers. **acde 应�
 ## 🚀⏱️ 30 秒从零到桌面
 
 ```sh
-# 📦 安装 acdev CES 1.2.3-ces.8 (Linux / macOS)
-curl -fsSL https://dl.0x00.community/ces/acdev/ces-8/install.sh | sh
+# 📦 安装 acdev CES 1.2.3-ces.9 (Linux / macOS)
+curl -fsSL https://dl.0x00.community/ces/acdev/ces-9/install.sh | sh
 # 🪟 Windows (PowerShell)
-irm https://dl.0x00.community/ces/acdev/ces-8/install.ps1 | iex
+irm https://dl.0x00.community/ces/acdev/ces-9/install.ps1 | iex
 # (https://dl.0x00.community/acdev/install.sh 装的是最新的 acdev 正式版, 不是 CES 版)
 # ⬆️ 以后: acdev update 升到最新的 CES 版 (ces-9 起; ces-9 本身要手动装一次)
 

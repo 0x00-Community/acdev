@@ -7,7 +7,7 @@ acdev ships a **skill**: instructions and reference files that teach a coding ag
 Paste this into your agent:
 
 ```text
-Install acdev CES 1.2.3-ces.8 on this machine with `curl -fsSL https://dl.0x00.community/ces/acdev/ces-8/install.sh | sh` (on Windows, in PowerShell: `irm https://dl.0x00.community/ces/acdev/ces-8/install.ps1 | iex`), then run `acdev skills install` for yourself and `acdev doctor`, and report what is ready and what is missing.
+Install acdev CES 1.2.3-ces.9 on this machine with `curl -fsSL https://dl.0x00.community/ces/acdev/ces-9/install.sh | sh` (on Windows, in PowerShell: `irm https://dl.0x00.community/ces/acdev/ces-9/install.ps1 | iex`), then run `acdev skills install` for yourself and `acdev doctor`, and report what is ready and what is missing.
 ```
 
 It installs this CES release of acdev, installs the skill for the agent, and reports what is ready and what is missing.
