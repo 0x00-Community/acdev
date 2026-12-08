@@ -102,6 +102,16 @@ describe('acde vm provision', () => {
     expect(provisionOptions(new Map([['user', 'qa'], ['no-restart', ''], ['password', 'x']]))).toEqual({ user: 'qa', password: 'x', restart: false })
   })
 
+  test('before any install, pacman.conf ignores acdes and dopame once, keeping the names an IgnorePkg line has', () => {
+    const awk = PROVISION_SCRIPT.split('\n').filter((_, i, all) => i > all.findIndex((l) => l.startsWith('awk -v want')) && i < all.indexOf('AWK')).join('\n')
+    const run = (conf: string) => Bun.spawnSync(['awk', '-v', 'want=acdes dopame', awk], { stdin: new TextEncoder().encode(conf) }).stdout.toString()
+    const twice = (conf: string) => run(run(conf))
+    expect(twice('[options]\n#IgnorePkg =\n\n[core]\n')).toBe('[options]\n#IgnorePkg =\n\nIgnorePkg = acdes dopame\n[core]\n')
+    expect(twice('[options]\nIgnorePkg = foo dopame\n[core]\n')).toBe('[options]\nIgnorePkg = foo dopame acdes\n[core]\n')
+    expect(twice('[options]\nArchitecture = auto\n')).toBe('[options]\nArchitecture = auto\nIgnorePkg = acdes dopame\n')
+    expect(PROVISION_SCRIPT.indexOf('IgnorePkg')).toBeLessThan(PROVISION_SCRIPT.indexOf('pacman -Sy'))
+  })
+
   test('package() lays acdes into an empty pkgdir, then tar puts it on / without touching existing folders', () => {
     expect(PROVISION_SCRIPT).toContain('srcdir="$here/acdes/src" pkgdir="$laid"')
     expect(PROVISION_SCRIPT).not.toContain('pkgdir=""')
