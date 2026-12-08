@@ -60,10 +60,11 @@ framework you like) packaged with a manifest, and it runs as a real desktop app 
 ## 🚀⏱️ Zero to desktop in 30 seconds
 
 ```sh
-# 📦 install acdev (Linux / macOS)
-curl -fsSL https://dl.0x00.community/acdev/install.sh | sh
+# 📦 install acdev CES 1.2.3-ces.6 (Linux / macOS)
+curl -fsSL https://dl.0x00.community/ces/acdev/ces-6/install.sh | sh
 # 🪟 Windows (PowerShell)
-irm https://dl.0x00.community/acdev/install.ps1 | iex
+irm https://dl.0x00.community/ces/acdev/ces-6/install.ps1 | iex
+# (https://dl.0x00.community/acdev/install.sh installs the newest acdev release, which is not a CES build)
 
 # ✨ a new app: html, desktop, react, vue, svelte, solid, preact, vanilla, next, nuxt, sveltekit or astro
 acdev new my-app --template react          # or: bun create acde / npm create acde

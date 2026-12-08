@@ -60,10 +60,11 @@ acdev 之于 acde 应用, 就像 wrangler 之于 Cloudflare Workers. **acde 应�
 ## 🚀⏱️ 30 秒从零到桌面
 
 ```sh
-# 📦 安装 acdev (Linux / macOS)
-curl -fsSL https://dl.0x00.community/acdev/install.sh | sh
+# 📦 安装 acdev CES 1.2.3-ces.6 (Linux / macOS)
+curl -fsSL https://dl.0x00.community/ces/acdev/ces-6/install.sh | sh
 # 🪟 Windows (PowerShell)
-irm https://dl.0x00.community/acdev/install.ps1 | iex
+irm https://dl.0x00.community/ces/acdev/ces-6/install.ps1 | iex
+# (https://dl.0x00.community/acdev/install.sh 装的是最新的 acdev 正式版, 不是 CES 版)
 
 # ✨ 新应用: html、desktop、react、vue、svelte、solid、preact、vanilla、next、nuxt、sveltekit 或 astro
 acdev new my-app --template react          # 或者: bun create acde / npm create acde

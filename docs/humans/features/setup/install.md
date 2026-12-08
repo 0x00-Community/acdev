@@ -7,11 +7,13 @@ acdev ships as one release: the `acdev` CLI, the debug runtime `acdev runtime` t
 ## Install
 
 ```sh
-curl -fsSL https://dl.0x00.community/acdev/install.sh | sh        # Linux, macOS
-irm https://dl.0x00.community/acdev/install.ps1 | iex             # Windows (PowerShell 5.1 or 7.2+, x64)
+curl -fsSL https://dl.0x00.community/ces/acdev/ces-6/install.sh | sh        # Linux, macOS
+irm https://dl.0x00.community/ces/acdev/ces-6/install.ps1 | iex             # Windows (PowerShell 5.1 or 7.2+, x64)
 ```
 
-The `https://dopame.ai/install.*` addresses point to the same scripts. Options (also as environment variables on Windows, `ACDEV_VERSION`, `ACDEV_NO_MODIFY_PATH`):
+These are the installers of the CES release 1.2.3-ces.6; each CES release has its own under `https://dl.0x00.community/ces/acdev/ces-N/`. `https://dl.0x00.community/acdev/install.sh` installs the newest acdev release, which is not a CES build.
+
+The `https://dopame.ai/install.*` addresses point to the global ones. Options (also as environment variables on Windows, `ACDEV_VERSION`, `ACDEV_NO_MODIFY_PATH`):
 
 - `--version X.Y.Z`: that version instead of the newest.
 - `--no-modify-path`: do not touch your shell's start-up files.
