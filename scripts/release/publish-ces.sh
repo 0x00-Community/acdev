@@ -65,3 +65,37 @@ publish install.ps1 "$release/install.ps1" text/plain
 publish SHA256SUMS "$dir/SHA256SUMS" text/plain
 publish release.json "$manifest" application/json
 echo "Published and verified $base/release.json"
+
+# The channel's own installers, ces/acdev/install.sh and install.ps1: copies of the newest CES release's, which install
+# that release, so one command always installs the newest. They are the only objects ever replaced (no-cache, like the
+# download site's root files), and only by a newer release: rerunning an older tag leaves them. The release the root
+# installs is the version= line of its install.sh, the file written last.
+root=https://dl.0x00.community/ces/acdev
+root_endpoint=https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com/$R2_BUCKET/ces/acdev
+code=$(curl -sS --retry 3 --connect-timeout 20 --max-time 60 -o "$scratch/root.sh" -w '%{http_code}' \
+  "$root/install.sh?release=$tag") || fail "GET $root/install.sh failed"
+case $code in
+  404) current=0 ;;
+  200)
+    current=$(sed -n 's/^  version=1\.2\.3-ces\.\([1-9][0-9]*\)$/\1/p' "$scratch/root.sh" | head -n 1)
+    [ -n "$current" ] || fail "$root/install.sh names no CES release"
+    ;;
+  *) fail "GET $root/install.sh returned HTTP $code" ;;
+esac
+if [ "$current" -gt "${tag#ces-}" ]; then
+  echo "$root/install.sh stays at ces-$current, newer than $tag"
+  exit 0
+fi
+replace() {
+  name=$1 path=$2
+  code=$(r2 -sS -o "$scratch/response" -w '%{http_code}' -T "$path" \
+    -H 'Content-Type: text/plain' -H 'Cache-Control: no-cache' "$root_endpoint/$name") || fail "PUT root $name failed"
+  case $code in 200 | 201 | 204) ;; *) fail "PUT root $name returned HTTP $code" ;; esac
+  digest=$(sha256sum "$path" | cut -d' ' -f1)
+  curl -fsSL --retry 3 --connect-timeout 20 --max-time 60 "$root/$name?sha256=$digest" -o "$scratch/public" ||
+    fail "GET root $name failed"
+  cmp -s "$path" "$scratch/public" || fail "root $name is not the one just written"
+}
+replace install.ps1 "$release/install.ps1"
+replace install.sh "$release/install.sh"
+echo "Published and verified $root/install.sh, now $tag"

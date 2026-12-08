@@ -505,8 +505,8 @@ export class Doctor {
     return installed(packageRoot()) && !Doctor.fromNpm() && found.from !== 'ACDEV_RUNTIME'
   }
 
-  // Where this build's installer is: a CES build's own release (ces/acdev/ces-N/; the CES channel has no installer at
-  // its root), else the download site's root; ACDEV_DIST names another.
+  // Where this build's installer is: a CES build's own release (ces/acdev/ces-N/, which installs this release; the
+  // channel's root installer installs the newest), else the download site's root; ACDEV_DIST names another.
   static installerBase(env: NodeJS.ProcessEnv = process.env, current: string = Versions.acde()): string {
     const ces = /^\d+\.\d+\.\d+-ces\.(\d+)(?:-.+)?$/.exec(current)
     return (env['ACDEV_DIST'] || (ces ? `${Doctor.CES_DIST}/ces-${ces[1]}` : Doctor.DIST)).replace(/\/+$/, '')
