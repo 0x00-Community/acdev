@@ -340,7 +340,10 @@ export class Project {
     if (!server) return null
     const backend = join(out, `${dir}backend`)
     const at = contains(this.dir, server) ? relative(this.dir, dirname(server)) : ''
-    await this.#bundler.backend({ entry: server, out: join(backend, at), dir: this.dir, splitting: false, dev: this.#dev })
+    const files = (config.backend || null)?.files ?? []
+    await this.#bundler.backend({
+      entry: server, out: join(backend, at), dir: this.dir, splitting: false, dev: this.#dev, root: backend, files,
+    })
     await this.#bundler.preload(join(backend, at))
     for (const file of (config.backend || null)?.files ?? []) {
       cpSync(resolve(this.dir, file), join(backend, relative(this.dir, resolve(this.dir, file))), { recursive: true, verbatimSymlinks: true })

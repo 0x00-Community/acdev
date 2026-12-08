@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import acdeVite from './vite-plugin.ts'
 import { InlineStyles } from './inline-styles.ts'
 import { napiAddons, shipAddons } from './natives.ts'
+import { BuildPaths } from './paths.ts'
 import { PackageManager } from '../pm.ts'
 import { Runtime } from '../session/runtime.ts'
 
@@ -38,6 +39,10 @@ export interface BackendJob {
   readonly dir: string
   readonly splitting: boolean
   readonly dev?: boolean
+  /** the directory that stands for the project at run time (the backend: backend.files keep their paths); `out` if not given */
+  readonly root?: string
+  /** backend.files, so a path the bundle reads relative to is known to be shipped */
+  readonly files?: readonly string[]
 }
 
 export class PublicError extends Error {
@@ -260,6 +265,14 @@ export abstract class Bundler {
     mkdirSync(job.out, { recursive: true })
     const addons = napiAddons(job.dir)
     await this.server(job, Bundler.wrapper(job.entry), [...addons.keys()])
+    // a development build runs where it was built; an installed one must not name this machine's paths
+    if (!job.dev) {
+      const fixed = BuildPaths.fix(job.out, job.dir, job.root ?? job.out, job.files ?? [])
+      for (const pkg of fixed.copied)
+        console.error(`note: backend: ${pkg.split(sep).join('/')} reads files next to itself; its files are copied in`)
+      for (const rel of fixed.unshipped)
+        console.error(`warning: backend: the code reads files relative to ${rel}/, which backend.files do not ship`)
+    }
     shipAddons(addons, job.out)
     writeFileSync(join(job.out, 'package.json'), '{ "type": "module" }\n')
   }
