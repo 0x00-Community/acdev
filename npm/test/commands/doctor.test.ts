@@ -348,6 +348,13 @@ describe('acdev doctor', () => {
     expect(Doctor.installer({ ACDEV_DIST: 'http://dist.test/' }, undefined, '1.2.3-ces.6')).toContain(`${sh}http://dist.test/install.`)
   })
 
+  test("the reinstall fix runs a CES build's own installer, not the download site's root one", () => {
+    const script = process.platform === 'win32' ? 'install.ps1' : 'install.sh'
+    expect(Doctor.reinstall({}, '1.2.3-ces.8').does).toContain(`(${Doctor.CES_DIST}/ces-8/${script})`)
+    expect(Doctor.reinstall({}, '1.2.3').does).toContain(`(${Doctor.DIST}/${script})`)
+    expect(Doctor.reinstall({ ACDEV_DIST: 'http://dist.test/' }, '1.2.3-ces.8').does).toContain(`(http://dist.test/${script})`)
+  })
+
   test('versions follow semantic versioning: a prerelease such as a CES build comes before its release', () => {
     expect(Versions.newer('1.2.3', '1.2.3-ces.5')).toBe(true)
     expect(Versions.newer('1.2.3-ces.5', '1.2.3')).toBe(false)

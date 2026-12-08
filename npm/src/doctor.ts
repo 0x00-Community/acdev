@@ -489,8 +489,7 @@ export class Doctor {
   // A CES build's installer is its own release's, in ces/acdev/ces-N/: the global one installs a release that is not CES.
   static installer(env: NodeJS.ProcessEnv = process.env, version?: string, current: string = Versions.acde()): string {
     if (Doctor.fromNpm()) return `install it again from npm: npm install -g @dopame/acdev${version ? `@${version}` : ''}`
-    const ces = /^\d+\.\d+\.\d+-ces\.(\d+)(?:-.+)?$/.exec(current)
-    const base = (env['ACDEV_DIST'] || (ces ? `${Doctor.CES_DIST}/ces-${ces[1]}` : Doctor.DIST)).replace(/\/+$/, '')
+    const base = Doctor.installerBase(env, current)
     if (process.platform === 'win32') return `run the installer again: irm ${base}/install.ps1 | iex`
     return `run the installer again: curl -fsSL ${base}/install.sh | sh`
   }
@@ -499,20 +498,22 @@ export class Doctor {
     return installed(packageRoot()) && !Doctor.fromNpm() && found.from !== 'ACDEV_RUNTIME'
   }
 
-  static reinstall(env: NodeJS.ProcessEnv = process.env): Repair {
-    const version = Versions.acde()
+  // Where this build's installer is: a CES build's own release (ces/acdev/ces-N/; the CES channel has no installer at
+  // its root), else the download site's root; ACDEV_DIST names another.
+  static installerBase(env: NodeJS.ProcessEnv = process.env, current: string = Versions.acde()): string {
+    const ces = /^\d+\.\d+\.\d+-ces\.(\d+)(?:-.+)?$/.exec(current)
+    return (env['ACDEV_DIST'] || (ces ? `${Doctor.CES_DIST}/ces-${ces[1]}` : Doctor.DIST)).replace(/\/+$/, '')
+  }
+
+  static reinstall(env: NodeJS.ProcessEnv = process.env, version: string = Versions.acde()): Repair {
     const script = process.platform === 'win32' ? 'install.ps1' : 'install.sh'
     return {
       action: 'reinstall',
       target: version,
       ask: true,
-      does: `run the installer of acdev ${version} again (${Doctor.dist(env)}/${script}), which downloads the acdev runtime ` +
-        `released with it, checks it against SHA256SUMS and puts it next to acdev`,
+      does: `run the installer of acdev ${version} again (${Doctor.installerBase(env, version)}/${script}), which downloads ` +
+        'the acdev runtime released with it, checks it against SHA256SUMS and puts it next to acdev',
     }
-  }
-
-  static dist(env: NodeJS.ProcessEnv = process.env): string {
-    return (env['ACDEV_DIST'] || Doctor.DIST).replace(/\/+$/, '')
   }
 
   static installRoot(): string {
@@ -587,7 +588,7 @@ export class Doctor {
   static async #reinstall(version: string, output: Output): Promise<string> {
     const windows = process.platform === 'win32'
     const script = windows ? 'install.ps1' : 'install.sh'
-    const url = `${Doctor.dist()}/${script}`
+    const url = `${Doctor.installerBase(process.env, version)}/${script}`
     const response = await fetch(url, { signal: AbortSignal.timeout(Doctor.FETCH_MS) })
     if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`)
     const dir = mkdtempSync(join(tmpdir(), 'acde-doctor-'))
