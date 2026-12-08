@@ -24,6 +24,8 @@ A file that only your JavaScript names is bundled one of these ways:
 
 A page of the project that an `<iframe src="child.html">` names (a relative path) is built as a page of its own, with its scripts and styles, at the same path beside the app's page; the frames in it are followed too. The page must be in the app page's folder or below.
 
+A frame shows only the app's own packaged files or a `srcdoc`: the desktop gives it no backend route and no network, so any other `src` shows "Failed to fetch". `acdev check` (on the entry page and the pages in `public/`) and `acdev build` (on every page it packaged) warn about each `<iframe src>`, and each literal `frame.src = '…'` in a page's scripts, that names another origin or a path no packaged file answers: `warning: index.html: <iframe src="https://example.com/"> will show "Failed to fetch": an iframe loads only the app's own files or srcdoc (no backend, no network)`. `srcdoc`, `about:blank`, `data:` and `blob:` frames are fine. The warning never fails the check or the build.
+
 ## URLs
 
 App pages have the origin `http://acde.local`. An app's files are served both under `/app/<id>/` and at `/`, so `/logo.png` and relative paths both work.

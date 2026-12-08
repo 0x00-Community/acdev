@@ -78,6 +78,12 @@ Node 上 `node` 跑. 配置写了 `entry` 时不认 Vite 和 `build` 脚本 (`Fr
   再对每个 iframe 页面单独调一次 `page`, 产物放在主页面旁边的同一相对路径 (`base` 和输出目录都加上子目录), `src` 原样不改.
   页面必须在主页面所在目录及其下, 否则构建失败 (`<src> in <页面>: the page of an <iframe> is built beside the app's page, …`);
   `/` 开头的、带协议的、`srcdoc` 不管 (前者照 public 和后端的规则).
+- **iframe 警告** (`build/iframes.ts`): iframe 里只能显示应用自己打进包的文件或 `srcdoc`, 没有后端也没有网络, 别的都是 "Failed to fetch".
+  `Iframes.sources` 找页面里字面的 `<iframe src>` (有 `srcdoc` 的不算) 和脚本里字面的 `<名字含 frame>.src = '…'`; `Iframes.warnings` 把 `src` 按页面 URL
+  (`http://acde.local` + 资源前缀 + 相对路径) 解析, 别的源 (http/https) 或者同源但没有包内文件对应的路径给警告; `about:`、`data:`、`blob:`、空的不管.
+  应用的文件也挂在 `/`, 所以 `/app/<id>/` 下的页面里 `/x` 也认 `/app/<id>/x`; 以 `/` 结尾的也认 `index.html`. 只警告, 不失败.
+  build: `AppPackage.check` (构建后对 stage 跑一遍, 手写的包 check / build 也走它) 扫每个不被别的前缀包含的资源前缀下的 `.html` (跳过 `node_modules`), 包内文件用 `AppPackage.asset` 判.
+  check (有配置的工程): `Project.iframeWarnings` 只扫入口页和 `public/` 里的页; 构建前不知道打包器会产出什么, 所以 `public/` 或入口所在目录里有这个文件就算包内.
 - **无效的 CSS 规则** (`recoveredCss`): 浏览器只丢掉选择器无效的那一条规则 (如 Bootstrap 4 主题里的 `.b::before input`), 构建也这样: 丢掉并警告.
   两边用同一份 lightningcss 设置 `CSS_RECOVERY` (`errorRecovery`). Vite 8 本来用 lightningcss 压缩 CSS, 设置给 `css.lightningcss`, 警告由 Vite 打.
   Bun 的 CSS 解析器 (移植自 lightningcss) 没有对外的容错开关, 所以 Bun 上插件 `acde-css-recovery` 先用 `lightningcss-wasm` (1.33.0, 精确钉住) 读每个

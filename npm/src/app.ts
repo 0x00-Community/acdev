@@ -13,6 +13,7 @@ import { localPortsProblems } from './manifest/localports.ts'
 import { Bundler, type PublicRules } from './build/bundler.ts'
 import { CONFIGS, idOf } from './configs.ts'
 import { Frameworks, type Output } from './build/frameworks.ts'
+import { Iframes, type Page } from './build/iframes.ts'
 import { unloadableAddons, unloadableTraced } from './build/natives.ts'
 import { contains } from './paths.ts'
 import { Output as CliOutput } from './output.ts'
@@ -240,6 +241,45 @@ export class Project {
     } finally {
       rmSync(stage, { recursive: true, force: true })
     }
+  }
+
+  // The iframes acdev check can see before a build: those in each entry page and in the public directory's pages,
+  // which the build copies beside it. A path counts as packaged when public or the entry's own directory has that file
+  // (the bundler may carry it); acdev build checks again against the files it really packaged.
+  iframeWarnings(): string[] {
+    let roots: { base: string; entry: string | null; public: string | null }[]
+    try {
+      roots = this.#webRoots()
+    } catch {
+      return []
+    }
+    const isFile = (path: string) => existsSync(path) && statSync(path).isFile()
+    const pages: Page[] = roots.flatMap((root) => [
+      ...(root.entry ? [Iframes.page(this.dir, root.entry, root.base, basename(root.entry))] : []),
+      ...(root.public && existsSync(root.public) ? Iframes.pages(this.dir, root.public, root.base) : []),
+    ])
+    const packaged = (path: string) => roots.some((root) => {
+      if (!path.startsWith(root.base)) return false
+      const at = path.slice(root.base.length)
+      return (root.public !== null && isFile(join(root.public, at)))
+        || (root.entry !== null && isFile(join(dirname(root.entry), at)))
+    })
+    return Iframes.warnings(pages, packaged)
+  }
+
+  #webRoots(): { base: string; entry: string | null; public: string | null }[] {
+    const config = this.config
+    const publicDir = join(this.dir, config.public ?? 'public')
+    const page = (entry: string | undefined) => {
+      const file = resolve(this.dir, entry ?? 'index.html')
+      return Bundler.isHtml(file) && existsSync(file) && statSync(file).isFile() ? file : null
+    }
+    if (config.type === 'app')
+      return [{ base: `/app/${this.id}/`, entry: Project.rendered(config.entry) ? null : page(config.entry), public: publicDir }]
+    return [
+      { base: `/desktop/${this.id}/`, entry: page(config.entry), public: publicDir },
+      ...(config.apps ?? []).map((app) => ({ base: `/app/${app.id}/`, entry: page(app.entry), public: null })),
+    ]
   }
 
   static stage(out: string): string {

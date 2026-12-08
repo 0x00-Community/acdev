@@ -9,6 +9,7 @@ import {
   type AppManifest, type Capabilities, type Findings, type PackageManifest, type RunningMode,
 } from './manifest/index.ts'
 import { Project, type BuildOptions } from './app.ts'
+import { Iframes } from './build/iframes.ts'
 import { Imports, type ImportFindings, type ImportOwner } from './build/imports.ts'
 import { Output } from './output.ts'
 import { Jsonc } from './session/runtime.ts'
@@ -98,7 +99,19 @@ export class AppPackage {
       if (!AppPackage.#isFile(join(dir, service.module)))
         findings.errors.push(`service ${JSON.stringify(service.name)}: no module ${service.module}`)
     }
+    findings.warnings.push(...AppPackage.iframeWarnings(dir, manifest))
     return findings
+  }
+
+  // The pages a package serves are the .html files under each asset prefix that no other prefix holds (an app's
+  // backend/ prefix sits inside its own and holds no pages); an iframe there may load only another packaged file.
+  static iframeWarnings(dir: string, manifest: PackageManifest): string[] {
+    const assets = manifest.assets ?? {}
+    const prefixes = Object.keys(assets)
+    const pages = prefixes
+      .filter((prefix) => !prefixes.some((other) => other !== prefix && prefix.startsWith(other)))
+      .flatMap((prefix) => (assets[prefix] ?? []).flatMap((at) => Iframes.pages(dir, join(dir, at), prefix)))
+    return Iframes.warnings(pages, (path) => AppPackage.asset(dir, manifest, path) !== null)
   }
 
   get kind(): string {
@@ -119,7 +132,7 @@ export class AppPackage {
     const project = this.project!
     const { errors, warnings: pending } = project.findings('check')
     const apps = this.#configApps()
-    if (!apps) return { errors, warnings: pending }
+    if (!apps) return { errors, warnings: [...pending, ...project.iframeWarnings()] }
     const config = project.config
     const configured = config.type === 'desktop' ? Manifest.configServices(config.services) : []
     const services = typeof configured === 'string' ? [] : configured
@@ -133,7 +146,11 @@ export class AppPackage {
     }
     const findings = Manifest.check(manifest, () => true, () => true)
     const sdk = this.sdkWarning()
-    return { errors: [...errors, ...findings.errors], warnings: [...pending, ...findings.warnings, ...(sdk ? [sdk] : [])] }
+    const iframes = project.iframeWarnings()
+    return {
+      errors: [...errors, ...findings.errors],
+      warnings: [...pending, ...iframes, ...findings.warnings, ...(sdk ? [sdk] : [])],
+    }
   }
 
   sdkWarning(): string | null {

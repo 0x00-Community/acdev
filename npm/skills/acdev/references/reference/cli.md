@@ -85,7 +85,7 @@ Creates a project. In a terminal, it asks for whatever is missing; with `--yes`,
 acdev check [dir] [--platform windows|macos|linux]
 ```
 
-Checks the config (id, entry, icon, service modules, framework) and the manifest rules of the SDK, or the manifest and entry files of a handwritten package, and the `acde:` imports against the manifest. It prints `error:`, `warning:` and `note:` lines on stderr and exits with code 1 only when there is an error. A `backend.files` path that is not there yet is a warning here (the project's build step may make it) and an error in `acdev build`, `acdev install` and `acdev dev`; one outside the project is an error in both. A `note:` marks an import that the check lets pass but cannot verify, the namespace of a [desktop service](../guide/services.md#call-it) that is not the service's own name: `note: src/main.js:1: app "notes": acde:timer resolves only if the service Notes lists ("clock") provides the "timer" namespace`.
+Checks the config (id, entry, icon, service modules, framework) and the manifest rules of the SDK, or the manifest and entry files of a handwritten package, and the `acde:` imports against the manifest. It prints `error:`, `warning:` and `note:` lines on stderr and exits with code 1 only when there is an error. A `backend.files` path that is not there yet is a warning here (the project's build step may make it) and an error in `acdev build`, `acdev install` and `acdev dev`; one outside the project is an error in both. An iframe whose `src` is another origin or a path no packaged file answers is a warning, in `acdev check` for the entry page and `public/` pages and in `acdev build` for every page it packaged (see [Pages in frames](../guide/assets.md#pages-in-frames)). A `note:` marks an import that the check lets pass but cannot verify, the namespace of a [desktop service](../guide/services.md#call-it) that is not the service's own name: `note: src/main.js:1: app "notes": acde:timer resolves only if the service Notes lists ("clock") provides the "timer" namespace`.
 
 It also checks the app's declared capabilities against what a platform has, once for each way of running an app there (`desktop` and `standalone`, on Linux also `session`). That platform is the one `acdev check` runs on, or the one `--platform` names:
 
@@ -99,7 +99,7 @@ It also checks the app's declared capabilities against what a platform has, once
 acdev build [dir] [--out DIR]
 ```
 
-Builds into `DIR` (default `.acde`). A relative `--out` is resolved against the project being built. The `acde:` imports are checked first, as in `acdev check` (an error stops the build, a `note:` is printed), and the manifest of the output is checked again.
+Builds into `DIR` (default `.acde`). A relative `--out` is resolved against the project being built. The `acde:` imports are checked first, as in `acdev check` (an error stops the build, a `note:` is printed), and the manifest of the output is checked again, with a warning for each iframe of a built page that would show "Failed to fetch".
 
 ### acdev install
 

@@ -133,7 +133,9 @@ describe('a page only an <iframe> names is built as a page of its own', () => {
         'site/deep/grand.html': '<!doctype html><script type="module" src="./grand.ts"></script>',
         'site/deep/grand.ts': "console.log('in-grand')\n",
       }), bundler)
-      expect(result.stderr).toBe('')
+      // the frames it packaged load; only the one on another origin is warned about
+      expect(result.stderr).toBe('warning: web/index.html: <iframe src="https://example.com/"> will show "Failed to fetch": ' +
+        "an iframe loads only the app's own files or srcdoc (no backend, no network)\n")
       expect(result.code).toBe(0)
       expect(script(result.web, 'child.html')).toContain('in-child')
       expect(script(result.web, 'deep/grand.html')).toContain('in-grand')
