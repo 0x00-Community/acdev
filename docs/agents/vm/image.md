@@ -10,15 +10,17 @@
 已有在跑的就报错. 同一目录同时只能有一台客户机, 起之前先 `acdev vm status`.
 
 `fetch` 取的系统 (`src/vm/image/fetch.ts`) 分两种来源:
-- **默认: 钉死的 CES ISO.** x86_64 取 `ces/iso/47510311070-1/dopameos-47510311070-1-x86_64.iso`, ARM64 取
-  `ces/iso/23-1/dopameos-23-1-aarch64.iso`, 前缀取 `Pkgs.BASE`. `fetch` 直接下载并装成 `images/<ISO 名>.from-iso.qcow2`.
-  CES 的默认地址不读取 `iso/` 下的开发版指针. `--from-iso` 和默认一样, `--qcow2` 需要 `ACDEV_VM_DIST`.
+- **默认: CES 镜像.** x86_64 读 `ces/iso/latest-x86_64.json`, 优先取该批次的 QCOW2, 只有 ISO 时装成 `images/<ISO 名>.from-iso.qcow2`.
+  `--from-iso` 强制安装同批次的 ISO, `--qcow2` 要求已发布 QCOW2. 指针返回 404 时可以继续安装原先钉住的 x86_64 ISO.
+  ARM64 仍取 `ces/iso/23-1/dopameos-23-1-aarch64.iso`; ARM64 的 `--qcow2` 需要 `ACDEV_VM_DIST`.
+  前缀取 `Pkgs.BASE`, CES 默认路径独立于 `iso/` 下的开发版指针.
 - **`ACDEV_VM_DIST`: 自己的镜像服务器.** 设了就照旧按那里的指针取最新的: 磁盘镜像是 `latest-qcow2` 指的那个, 没有或比 `latest` 指的 ISO 旧时从
   ISO 装出来; ARM64 读 `latest-aarch64` 和 `latest-qcow2-aarch64`. `--from-iso` / `--qcow2` 强制走其中一条. 给有自己镜像服务器的人 (os CI 的产物、内网镜像), 末尾的 `/` 去掉.
 
 两种都由 `getImage` 拿完整地址下载: 下载先写 `<文件>.part`, 连接中断后再跑会用 HTTP Range 从已写入的字节接着下. 服务器回完整文件时从头写;
 返回的范围不匹配时保留已有字节并报错. 范围超出文件时, 已经下完整且校验通过就直接使用, 否则从头下载.
-续传也校验整个文件的 SHA-256, 和同地址加 `.sha256` 对不上就删除分片并报错, 校验通过才改名.
+续传也校验整个文件的 SHA-256, 和同地址加 `.sha256` 对不上就删除分片并报错, 校验通过才改名. x86_64 CES 指针同时记录 SHA-256,
+跟 `.sha256` 不一致时在下载镜像前报错.
 ISO 已经在 `images/` 里 (上次装机失败留下的, 只有校验过的才会在) 就不再下载. 镜像是 acinstall 整盘装好的系统 (UEFI、systemd-boot、
 根在 acfs、内核 `linux-ackernel`), 装了 qemu-guest-agent, 启动后 greetd 在 tty1 起 acdes 的登录页. 用户 `dopame` 的密码是
 os CI 的 secret, 用不着: 所有操作经 guest agent 以 root 跑.
@@ -44,7 +46,6 @@ os CI 的 secret, 用不着: 所有操作经 guest agent 以 root 跑.
 报「the installer's format changed」(`InstallerChanged`), 和装机本身失败分开, 那时要更新 acdev.
 经 guest agent 跑的每条命令前面都加 `GUEST_PATH` (`/run/current-system/sw/bin` 放进 `PATH`): NixOS 上 qemu-guest-agent 服务自己的 `PATH`
 只有 coreutils、findutils、grep、sed、systemd, `acinstall`、`lsblk`、`findmnt` 都不在里面; Arch 上没有这个目录, 加了也不变.
-aarch64 (Apple 芯片) 没有 ISO 也没有镜像: 直接说没有本架构的 ISO, 让用 `start --image FILE` 给一个已有的镜像 (`ACDEV_VM_DIST` 上有 `latest-qcow2-aarch64` 时取它).
 装机多久: Linux KVM 上 from-iso.sh 约 10 到 20 分钟; Apple 芯片的 Mac (M3 Pro, QEMU 11.1.4, 工作目录在 USB 外置盘) 上 x86_64 客户机 HVF 起不来、退回 TCG,
 CES ISO 整个装出来 914 s (live 系统 41 s 后 guest agent 应答, 装机约 13 分钟, 首次启动检查约 30 s, 压缩约 80 s). 未核实: WHPX 下 live ISO 能不能起、装机多久. `start` 不改基础镜像; `--fresh` 丢掉覆盖盘和 UEFI 变量重来, 换了 `--image`
 也重建覆盖盘.

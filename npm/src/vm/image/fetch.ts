@@ -17,6 +17,36 @@ export interface Installer {
 const QCOW2 = /^[\w.-]+\.qcow2$/
 const ISO = /^[\w.-]+\.iso$/
 
+interface CesRelease {
+  readonly batch?: unknown
+  readonly images?: { readonly x86_64?: Partial<Record<'iso' | 'qcow2', { name?: unknown; sha256?: unknown }>> }
+}
+
+export async function cesX86Image(dist: string, from: FetchFrom): Promise<{ url: string; sha256: string } | null> {
+  const pointer = `${dist}/latest-x86_64.json`
+  const response = await fetch(pointer)
+  if (response.status === 404) {
+    await response.body?.cancel()
+    if (from === 'qcow2') throw new Error(`vm fetch --qcow2: no published x86_64 qcow2 at ${pointer}`)
+    return null
+  }
+  if (!response.ok) throw new Error(`vm: ${pointer}: HTTP ${response.status}`)
+  const release = await response.json() as CesRelease | null
+  const batch = release?.batch
+  if (typeof batch !== 'string' || !/^[1-9]\d*-[1-9]\d*$/.test(batch)) {
+    throw new Error(`vm: ${pointer}: invalid CES batch`)
+  }
+  const images = release?.images?.x86_64
+  const kind = from === 'newest' ? (images?.qcow2 === undefined ? 'iso' : 'qcow2') : from
+  const image = images?.[kind]
+  if (image === undefined) throw new Error(`vm: ${pointer} has no published x86_64 ${kind} for CES batch ${batch}`)
+  const name = `dopameos-${batch}-x86_64.${kind}`
+  if (image?.name !== name || typeof image.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(image.sha256)) {
+    throw new Error(`vm: ${pointer}: invalid x86_64 ${kind} for CES batch ${batch}`)
+  }
+  return { url: `${dist}/${batch}/${name}`, sha256: image.sha256 }
+}
+
 export function pinnedImage(guest: string, iso: string, from: FetchFrom): string {
   if (!iso.endsWith(`-${guest}.iso`)) {
     throw new Error(`vm: no ${guest} ISO for this acdev; start with --image FILE, a ${guest} image you have`)
@@ -51,12 +81,12 @@ export function imageName(url: string): string {
   throw new Error(`vm: ${url} is neither an ISO nor a qcow2 image`)
 }
 
-export async function getImage(installer: Installer, url: string, file: string, say: Say): Promise<void> {
+export async function getImage(installer: Installer, url: string, file: string, say: Say, sha256?: string): Promise<void> {
   const name = basename(file)
-  if (!name.endsWith(IsoInstall.FROM_ISO)) return download(url, file, say)
+  if (!name.endsWith(IsoInstall.FROM_ISO)) return download(url, file, say, sha256)
   const isoFile = join(installer.machine.images, url.slice(url.lastIndexOf('/') + 1))
   if (existsSync(isoFile)) say(`${basename(isoFile)} is already here`)
-  else await download(url, isoFile, say)
+  else await download(url, isoFile, say, sha256)
   say(`installing ${basename(isoFile)} into ${name}`)
   try {
     await new IsoInstall(installer.machine, installer.work(), installer.kvm, name, say).run(isoFile, file)
@@ -68,8 +98,11 @@ export async function getImage(installer: Installer, url: string, file: string, 
   say(`installed ${name}`)
 }
 
-export async function download(url: string, file: string, say: Say): Promise<void> {
+export async function download(url: string, file: string, say: Say, sha256?: string): Promise<void> {
   const want = (await text(`${url}.sha256`)).trim().split(/\s+/, 1)[0]
+  if (sha256 !== undefined && want !== sha256) {
+    throw new Error(`vm: ${url}: SHA-256 sidecar does not match the CES manifest`)
+  }
   say(`downloading ${url}`)
   const part = `${file}.part`
   const got = await receive(url, part, want)

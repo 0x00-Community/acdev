@@ -15,6 +15,10 @@ afterAll(cleanup)
 
 const LINUX = { platform: 'linux', arch: 'x64' } as const
 const PINNED = 'dopameos-47510311070-1-x86_64'
+const CES = 'https://dl.0x00.community/ces/iso'
+const CES_BATCH = '47800000000-1'
+const CES_X86 = `dopameos-${CES_BATCH}-x86_64`
+const CES_POINTER = `${CES}/latest-x86_64.json`
 const sha256 = (data: string) => createHash('sha256').update(data).digest('hex')
 
 function serve(root: string): ReturnType<typeof Bun.serve> {
@@ -36,6 +40,26 @@ function publish(root: string, path: string, data: string, sum = sha256(data)): 
   writeFileSync(`${file}.sha256`, `${sum}  ${path.slice(path.lastIndexOf('/') + 1)}\n`)
 }
 
+function serveCes(root: string): string[] {
+  const server = serve(root)
+  servers.push(server)
+  const asked: string[] = []
+  globalThis.fetch = ((input, options) => {
+    const url = String(input)
+    asked.push(url)
+    if (!url.startsWith(`${CES}/`)) throw new Error(`unexpected URL: ${url}`)
+    return realFetch(`http://127.0.0.1:${server.port}${url.slice(CES.length)}`, options)
+  }) as typeof fetch
+  return asked
+}
+
+function cesPointer(root: string, qcow2 = { name: `${CES_X86}.qcow2`, sha256: sha256('x86 disk') }): void {
+  writeFileSync(join(root, 'latest-x86_64.json'), JSON.stringify({
+    batch: CES_BATCH,
+    images: { x86_64: { iso: { name: `${CES_X86}.iso`, sha256: sha256('x86 iso') }, qcow2 } },
+  }))
+}
+
 const servers: ReturnType<typeof Bun.serve>[] = []
 const realFetch = globalThis.fetch
 afterEach(() => {
@@ -43,8 +67,8 @@ afterEach(() => {
   for (const server of servers.splice(0)) server.stop(true)
 })
 
-describe('acdev vm fetch: the pinned CES ISO', () => {
-  test('the default system is the CES Dopame OS ISO, installed into an image of its own name', () => {
+describe('acdev vm fetch: the official CES channel', () => {
+  test('the fallback x86 ISO is installed into an image of its own name', () => {
     expect(Machine.ISO).toBe(`https://dl.0x00.community/ces/iso/47510311070-1/${PINNED}.iso`)
     expect(pinnedImage('x86_64', Machine.ISO, 'newest')).toBe(Machine.ISO)
     expect(pinnedImage('x86_64', Machine.ISO, 'iso')).toBe(Machine.ISO)
@@ -52,31 +76,94 @@ describe('acdev vm fetch: the pinned CES ISO', () => {
     expect(isoIsNewer(`${PINNED}.iso`, 'dopameos-20261205T020004Z-x86_64.qcow2')).toBe(false)
   })
 
-  test('each guest architecture has a pinned installer; --qcow2 still needs ACDEV_VM_DIST', () => {
-    expect(() => pinnedImage('x86_64', Machine.ISO, 'qcow2')).toThrow(/no published image; set ACDEV_VM_DIST .*leave out --qcow2/)
-    expect(() => pinnedImage('aarch64', Machine.ISO, 'newest')).toThrow(/no aarch64 ISO .*start with --image FILE/)
+  test('ARM64 retains its pinned installer and does not consult the x86 pointer', async () => {
     expect(pinnedImage('aarch64', Machine.ISO_ARM64, 'iso')).toBe(Machine.ISO_ARM64)
     expect(imageName(Machine.ISO_ARM64)).toBe('dopameos-23-1-aarch64.from-iso.qcow2')
+    const asked = serveCes(tmp())
+    const machine = new Machine({ ACDEV_VM_DIR: tmp() }, { platform: 'darwin', arch: 'arm64' })
+    const file = join(machine.images, imageName(Machine.ISO_ARM64))
+    mkdirSync(machine.images, { recursive: true })
+    writeFileSync(file, 'installed')
+    expect(await machine.fetch(() => undefined)).toBe(file)
+    await expect(machine.fetch(() => undefined, 'qcow2')).rejects.toThrow(/set ACDEV_VM_DIST/)
+    expect(asked).toEqual([])
   })
 
-  test('without ACDEV_VM_DIST no image server is asked; an installed pinned image is used as it is', async () => {
-    const asked: string[] = []
-    globalThis.fetch = (async (input: string | URL | Request) => {
-      asked.push(String(input instanceof Request ? input.url : input))
-      throw new Error('no network in this test')
-    }) as unknown as typeof fetch
+  test('before the x86 pointer is published, the pinned ISO remains available', async () => {
+    const asked = serveCes(tmp())
     const machine = new Machine({ ACDEV_VM_DIR: tmp() }, LINUX)
     mkdirSync(machine.images, { recursive: true })
     writeFileSync(join(machine.images, `${PINNED}.from-iso.qcow2`), 'installed')
     const lines: string[] = []
     expect(await machine.fetch((line) => lines.push(line))).toBe(join(machine.images, `${PINNED}.from-iso.qcow2`))
-    expect(asked).toEqual([])
+    expect(asked).toEqual([CES_POINTER])
     expect(lines).toEqual([`${PINNED}.from-iso.qcow2 is already here`])
     expect(readFileSync(join(machine.images, 'latest'), 'utf8')).toBe(`${PINNED}.from-iso.qcow2\n`)
     expect(readlinkSync(join(machine.images, 'latest.qcow2'))).toBe(`${PINNED}.from-iso.qcow2`)
     expect(machine.image()).toBe(join(machine.images, `${PINNED}.from-iso.qcow2`))
-    await expect(machine.fetch(() => undefined, 'qcow2')).rejects.toThrow(/set ACDEV_VM_DIST/)
-    expect(asked).toEqual([])
+    await expect(machine.fetch(() => undefined, 'qcow2')).rejects.toThrow(/no published x86_64 qcow2/)
+    expect(asked).toEqual([CES_POINTER, CES_POINTER])
+  })
+
+  test.each(['newest', 'qcow2'] as const)('%s takes the x86 disk from the same CES batch and verifies it', async (from) => {
+    const root = tmp()
+    cesPointer(root)
+    const path = `${CES_BATCH}/${CES_X86}.qcow2`
+    publish(root, path, 'x86 disk')
+    const asked = serveCes(root)
+    const machine = new Machine({ ACDEV_VM_DIR: tmp() }, LINUX)
+    const lines: string[] = []
+    const file = join(machine.images, `${CES_X86}.qcow2`)
+    expect(await machine.fetch((line) => lines.push(line), from)).toBe(file)
+    expect(readFileSync(file, 'utf8')).toBe('x86 disk')
+    expect(lines).toContain(`${CES_X86}.qcow2: SHA-256 matches`)
+    expect(machine.image()).toBe(file)
+    expect(asked).toEqual([CES_POINTER, `${CES}/${path}.sha256`, `${CES}/${path}`])
+  })
+
+  test('--from-iso picks the new x86 installer even when there is a published disk', async () => {
+    const root = tmp()
+    cesPointer(root)
+    const asked = serveCes(root)
+    const machine = new Machine({ ACDEV_VM_DIR: tmp() }, LINUX)
+    const installed = join(machine.images, `${CES_X86}.from-iso.qcow2`)
+    mkdirSync(machine.images, { recursive: true })
+    writeFileSync(installed, 'installed from ISO')
+    expect(await machine.fetch(() => undefined, 'iso')).toBe(installed)
+    expect(machine.image()).toBe(installed)
+    expect(asked).toEqual([CES_POINTER])
+  })
+
+  test('refuses an x86 pointer naming a different batch or architecture', async () => {
+    const root = tmp()
+    const asked = serveCes(root)
+    const machine = new Machine({ ACDEV_VM_DIR: tmp() }, LINUX)
+    for (const name of [`dopameos-${CES_BATCH}-aarch64.qcow2`, '../another-batch-x86_64.qcow2']) {
+      cesPointer(root, { name, sha256: sha256('x86 disk') })
+      await expect(machine.fetch(() => undefined)).rejects.toThrow(/invalid x86_64 qcow2/)
+    }
+    expect(asked).toEqual([CES_POINTER, CES_POINTER])
+    expect(machine.image()).toBeNull()
+  })
+
+  test('a sidecar or body mismatch leaves the last fetched image selected', async () => {
+    const root = tmp()
+    cesPointer(root)
+    const path = `${CES_BATCH}/${CES_X86}.qcow2`
+    const asked = serveCes(root)
+    const machine = new Machine({ ACDEV_VM_DIR: tmp() }, LINUX)
+    mkdirSync(machine.images, { recursive: true })
+    const last = 'previous-x86_64.qcow2'
+    writeFileSync(join(machine.images, 'latest'), `${last}\n`)
+    publish(root, path, 'unexpected data')
+    await expect(machine.fetch(() => undefined)).rejects.toThrow(/SHA-256 sidecar.*CES manifest/)
+    expect(asked).toEqual([CES_POINTER, `${CES}/${path}.sha256`])
+
+    publish(root, path, 'unexpected data', sha256('x86 disk'))
+    await expect(machine.fetch(() => undefined)).rejects.toThrow(/SHA-256 is /)
+    expect(existsSync(join(machine.images, `${CES_X86}.qcow2`))).toBe(false)
+    expect(existsSync(join(machine.images, `${CES_X86}.qcow2.part`))).toBe(false)
+    expect(machine.image()).toBe(join(machine.images, last))
   })
 })
 

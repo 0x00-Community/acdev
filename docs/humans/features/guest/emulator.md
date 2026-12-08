@@ -8,7 +8,7 @@ Synced with docs/agents on 2026-11-26
 
 - `qemu-system-x86_64`, `qemu-img` and UEFI firmware. acdev looks in `ACDEV_QEMU_DIR`, then PATH, then the usual places per platform: on Linux only PATH (Debian/Ubuntu `qemu-system-x86 qemu-utils`; Arch `qemu-full`, or `qemu-base` plus the virtio display packages), with OVMF or QEMU's own firmware; on Windows the QEMU installer's folder or MSYS2; on macOS Homebrew or MacPorts.
 - For acceleration: on Linux read/write access to `/dev/kvm`. If WHPX or HVF fails to start, acdev says why and falls back to emulation.
-- Intel Macs run the same x86_64 image; Apple silicon needs an aarch64 image, which is not published yet (pass one with `--image`).
+- Intel Macs run the same x86_64 image; on Apple silicon `fetch` uses the aarch64 installer.
 
 ## Getting the system
 
@@ -16,7 +16,7 @@ Synced with docs/agents on 2026-11-26
 acdev vm fetch
 ```
 
-Downloads the CES Dopame OS ISO this acdev is pinned to (about 4.3 GB), checks it, and **installs it into an image in a VM of its own** with the real installer (minutes, once per ISO), then checks that the result boots. With `ACDEV_VM_DIST` pointing at an image server of your own, it takes the newest system there instead: the published image, or the ISO when that is newer (`--from-iso` and `--qcow2` force one way). Everything lives in `~/.local/share/acdev/vm` (`ACDEV_VM_DIR`; on Windows `%LOCALAPPDATA%\acdev\vm`): images, the guest's overlay disk, UEFI variables, sockets and logs. One folder holds one guest.
+Downloads and verifies the current CES Dopame OS disk image on x86_64. Use `--from-iso` to install the ISO from the same batch, or `--qcow2` to require a published disk image. ARM64 uses its pinned CES installer. An ISO is **installed into an image in a VM of its own** with the real installer (minutes, once per ISO), then the result is boot-checked. With `ACDEV_VM_DIST` pointing at an image server of your own, acdev takes the newest system there (the published image, or the ISO when that is newer). Everything lives in `~/.local/share/acdev/vm` (`ACDEV_VM_DIR`; on Windows `%LOCALAPPDATA%\acdev\vm`): images, the guest's overlay disk, UEFI variables, sockets and logs. One folder holds one guest.
 
 ## Starting and stopping
 

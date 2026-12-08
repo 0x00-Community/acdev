@@ -196,8 +196,7 @@ Intel Mac 跑 x86_64 客户机 (和 Linux、Windows 同一份镜像); Apple 芯�
 - CPU 特性检查只对 x86_64 做.
 - acdevd 要 aarch64 的: 宿主架构和客户机不同 (或不是 Linux) 时必须设 `ACDEV_DEVD` (`--target aarch64-unknown-linux-musl`, 或在 aarch64
   Linux 上编).
-- 镜像: 钉死的 CES ISO 只有 x86_64, 没设 `ACDEV_VM_DIST` 时 `fetch` 直接报没有 aarch64 的 ISO. 设了时读那里的 `latest-qcow2-aarch64`
-  (x86_64 照旧是 `latest-qcow2`), 名字里要有 `aarch64`; 最新的名字记在
-  `images/latest-aarch64`, 不建 `latest.qcow2`. `latest-qcow2-aarch64` 这个文件名是我们定的, 要和 os 维护者对齐〔os 仓还没有 aarch64 镜像〕.
+- 镜像: 默认 `fetch` 安装钉住的 aarch64 CES ISO. 设置 `ACDEV_VM_DIST` 时读该服务器的 `latest-qcow2-aarch64` 和 `latest-aarch64`,
+  名字里要有 `aarch64`; 最新的名字记在 `images/latest-aarch64`, 不建 `latest.qcow2`.
 - Apple 芯片上的 HVF 要 macOS 15 以上编的 QEMU (Homebrew 配方在 Sonoma 及更早关掉 arm64 的 HVF). 客户机内存超过 IPA 范围时的布局 (`highmem`)
   在 Apple 芯片上的行为〔未核实〕, 内存先用默认的 8G, 不行就 `ACDEV_VM_MEMORY=4G`.
