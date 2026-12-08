@@ -61,6 +61,14 @@ export async function checkRelease(values, io) {
     if (JSON.stringify([...(manifest.files ?? [])].sort()) !== JSON.stringify(shipped)) {
       problems.push('latest.json does not list exactly the files of the version directory')
     }
+    const installers = manifest.installers ?? {}
+    if (JSON.stringify(Object.keys(installers).sort()) !== JSON.stringify(['install.ps1', 'install.sh'])) {
+      problems.push('latest.json: installers must give the SHA-256 of install.sh and install.ps1, and nothing else')
+    } else {
+      for (const name of ['install.sh', 'install.ps1']) {
+        if (installers[name] !== await sha256(join(dir, name))) problems.push(`latest.json: installers gives a SHA-256 for ${name} that is not the file's`)
+      }
+    }
 
     const sums = readText(join(dir, version, 'SHA256SUMS')).split('\n').filter(Boolean)
     const listed = new Map()

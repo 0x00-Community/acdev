@@ -4,6 +4,8 @@ usage='usage: scripts/release/publish.sh RELEASE
 Uploads RELEASE, the --out directory of dist.ts that release-guard.ts passed (VERSION/, latest, latest.json, install.sh,
 install.ps1, install.md), to the R2 bucket R2_BUCKET under agentcomputer/acdev/ through the S3 API (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID,
 R2_SECRET_ACCESS_KEY; curl --aws-sigv4, the key on curl'"'"'s stdin):
+  0. refuses, before any upload, a latest.json whose installers are not the SHA-256 of install.sh and install.ps1 here
+     (acdev update runs the installer only when it matches);
   1. refuses a VERSION that is not newer than the version agentcomputer/acdev/latest names: a version latest points or
      pointed to is never overwritten; a newer one, never latest yet, is replaced as a whole;
   2. uploads every file SHA256SUMS lists, then SHA256SUMS, and deletes what else the version directory held;
@@ -20,6 +22,14 @@ done
 version=$(cat "$release/latest")
 dir=$release/$version
 [ -f "$dir/SHA256SUMS" ] || fail "no $dir/SHA256SUMS"
+python3 - "$release" <<'EOF' || fail "latest.json does not give the SHA-256 of install.sh and install.ps1 as they are in $release"
+import hashlib, json, sys
+from pathlib import Path
+release = Path(sys.argv[1])
+installers = json.loads((release / "latest.json").read_text()).get("installers") or {}
+names = ["install.ps1", "install.sh"]
+sys.exit(sorted(installers) != names or any(installers[n] != hashlib.sha256((release / n).read_bytes()).hexdigest() for n in names))
+EOF
 endpoint=https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com/$R2_BUCKET
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT

@@ -111,9 +111,10 @@ def archive(work, base):
         for name in ("install.sh", "install.ps1", "install.md"):
             shutil.copy(INSTALLERS / name, stage / name)
         (stage / "latest").write_bytes((version + "\n").encode())
+        installers = {name: hashlib.sha256((stage / name).read_bytes()).hexdigest() for name in ("install.sh", "install.ps1")}
         write(stage / "latest.json", dict(version=version, tag="v" + version, commit=plan["commit"], sdk=plan["sdk"],
                                          base=base + "/" + version + "/",
-                                         files=sorted(f.name for f in release.iterdir())))
+                                         files=sorted(f.name for f in release.iterdir()), installers=installers))
         dest = out / version
         dest.mkdir(exist_ok=True)
         for f in release.iterdir():

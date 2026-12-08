@@ -85,7 +85,21 @@ class NativeRelease(unittest.TestCase):
             with self.subTest(field=field):
                 latest.write_text(json.dumps({**manifest, field: value}))
                 reject(reason)
+        installers = manifest["installers"]
+        self.assertEqual(set(installers), {"install.sh", "install.ps1"})
+        for name, digest in installers.items():
+            self.assertEqual(hashlib.sha256((out / name).read_bytes()).hexdigest(), digest)
+        for value, reason in [({}, "installers must give"), ({**installers, "install.md": "0" * 64}, "installers must give"),
+                              ({**installers, "install.sh": "0" * 64}, "not the file's")]:
+            with self.subTest(installers=value):
+                latest.write_text(json.dumps({**manifest, "installers": value}))
+                reject(reason)
         latest.write_text(json.dumps(manifest))
+        script = out / "install.sh"
+        saved = script.read_bytes()
+        script.write_bytes(saved + b"\n")
+        reject("not the file's")
+        script.write_bytes(saved)
         stray = out / VERSION / "notes.txt"
         stray.touch()
         reject("not on the allow-list")
