@@ -14,7 +14,7 @@ Every app page has the origin `http://acde.local`. Each app's storage is a separ
 | `sessionStorage` | Per window, in memory only; **not** kept across `location.reload()` (unlike browsers) |
 | IndexedDB | Fully implemented, stored in SQLite; promise-wrapper libraries (idb and others) behave as in browsers |
 | Cache API | `caches` is supported |
-| cookie | Stored and sent as usual for same-origin requests (your own backend); cross-origin requests neither send nor store cookies |
+| cookie | Stored and sent as usual for same-origin requests (your own backend); cross-origin requests neither send nor store cookies; session cookies (no `Expires` / `Max-Age`) last until the app's last window closes, across reloads and navigations |
 | `navigator.storage` | `estimate()`; `persist()` is always `true`; `getDirectory()` is the origin private file system (OPFS) |
 
 Data lives in `$XDG_DATA_HOME/acde/storage/app-<id>/`.
