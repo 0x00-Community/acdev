@@ -208,6 +208,23 @@ describe('Bun in the Windows socket mode: SHUTDOWN on the control channel (fd 3)
   }, 30_000)
 })
 
+describe('Bun.serve keeps a quiet response open, as Node.js does', () => {
+  test('a response that writes nothing for 15 s is not cut', async () => {
+    const dir = join(tmp(), 'sockets')
+    const child = start('quiet.ts', { ACDE_APP_SOCKETS: dir })
+    await line(child, 'ready')
+    expect(await get(join(dir, '3000.sock'), '/gap?ms=15000')).toBe('ab')
+  }, 30_000)
+
+  test('an idleTimeout the app sets still applies', async () => {
+    const dir = join(tmp(), 'sockets')
+    const child = start('quiet.ts', { ACDE_APP_SOCKETS: dir })
+    await line(child, 'ready')
+    const answer = await get(join(dir, '3001.sock'), '/gap?ms=6000').catch(() => 'cut')
+    expect(answer).not.toBe('ab')
+  }, 30_000)
+})
+
 async function firstChunk(socket: string): Promise<number> {
   const net = process.getBuiltinModule('node:net')
   const connection = net.createConnection({ path: socket })

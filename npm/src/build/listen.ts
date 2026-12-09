@@ -162,14 +162,21 @@ function looksBound<T extends object>(server: T, port: number, hostname?: string
   return server
 }
 
-function onUnix(original: Fn, fallback: () => number): Fn {
+interface Mapping {
+  readonly fallback: () => number
+  readonly options?: (mapped: Options) => void
+}
+
+function onUnix(original: Fn, mapping: Mapping): Fn {
   return function (this: unknown, ...args: unknown[]) {
     const options = args[0] as Options | null
     if (options === null || typeof options !== 'object' || options['unix'] != null) return original.apply(Bun, args)
-    const asked = toPort(options['port']) ?? fallback()
+    const asked = toPort(options['port']) ?? mapping.fallback()
     const port = asked === 0 ? ephemeralPort() : asked
     const path = prepare(port)
-    const server = original.call(Bun, onSocket(options, path), ...args.slice(1)) as Options
+    const mapped = onSocket(options, path)
+    mapping.options?.(mapped)
+    const server = original.call(Bun, mapped, ...args.slice(1)) as Options
     live.add(path)
     widenSendBuffer(path)
     announce(port)
@@ -184,11 +191,15 @@ function onUnix(original: Fn, fallback: () => number): Fn {
   }
 }
 
+function serveQuietly(mapped: Options): void {
+  if (mapped['idleTimeout'] === undefined) mapped['idleTimeout'] = 0
+}
+
 function patchBun(): void {
   if (typeof Bun === 'undefined') return
   const bun = Bun as unknown as Record<string, Fn>
-  bun['serve'] = onUnix(bun['serve']!, envPort)
-  bun['listen'] = onUnix(bun['listen']!, () => 0)
+  bun['serve'] = onUnix(bun['serve']!, { fallback: envPort, options: serveQuietly })
+  bun['listen'] = onUnix(bun['listen']!, { fallback: () => 0 })
 
   const udp = bun['udpSocket']
   if (udp) {

@@ -70,6 +70,7 @@ As a result:
 - Two apps can both `listen(3000)` without conflict.
 - Requests from the page to same-origin paths (`/api/x`) or to `http://localhost:<port>/…` (and `127.0.0.1`, `[::1]`, `0.0.0.0`) all go to the app's own backend.
 - UDP `bind` to a specific port is rejected (`EACCES`); ports opened by native extensions on their own aren't covered.
+- A request may take as long as it needs, as under Node.js: `Bun.serve` gets `idleTimeout: 0` unless you set `idleTimeout` yourself, so a slow response, a long poll or a server-sent event stream with long pauses is not cut after 10 quiet seconds. When the page aborts the request, `request.signal` aborts in the backend.
 
 ## On Windows
 

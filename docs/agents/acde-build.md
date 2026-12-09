@@ -109,6 +109,10 @@ Mach-O / ELF / PE (`NativeBinary.format`; `cafebabe` 后的数要像 fat 头的�
 - 没有 `import` / `export` (内置模块经 `process.getBuiltinModule`), 既是 CJS 也是 ESM: `"type": "commonjs"` 的包里 (Next standalone) 也能 `--import`.
 - `Bun.serve` / `Bun.listen` / `net`、`http`、`https`、`tls`、`http2` 的 `listen(P)` 换成 `<sockets>/P.sock` (`src/session/sockets.ts`: `ACDE_APP_SOCKETS`, 或
   `$XDG_RUNTIME_DIR/acde/apps/<ACDE_APP_ID>`; P 没给时 `BUN_PORT` / `PORT` / `NODE_PORT` / 3000); 指定端口的 UDP bind、在现成 fd 上 listen 抛 `EACCES`.
+- 换到套接字上的 `Bun.serve` 没写 `idleTimeout` 时设成 0 (`serveQuietly`): Bun 缺省 10 秒没有字节进出就断开连接, 处理中的请求和写到一半的流式响应
+  (SSE、长轮询、慢的上游) 都算, 实测 Bun 1.4.4 静默约 8-12 秒后切断. Node.js 的 `http.Server` 对处理中的请求不设空闲超时, 后端应有的是这个.
+  运行时一个请求一条连接、回完就关 (`force_close`), 没有空闲的 keep-alive 连接要回收; 页面中止请求时运行时关连接, 后端的 `request.signal` 照常中止.
+  应用自己写了 `idleTimeout` (含 `export default {fetch, idleTimeout}`) 照它的. `Bun.listen` 不动.
 - Windows 上的套接字模式 (bun 总是它, 见 `contract-with-libacde.md` 的「Windows 后端契约」): 同样换成 `<ACDE_APP_SOCKETS>\P.sock`, `Bun.serve` 照原样 bind (AF_UNIX),
   `ACDE_APP_CHANNEL` 不看. 目录由运行时建好并设 ACL, 预加载只在缺目录时 `mkdir`, Windows 上不 `chmod`. 路径超过 107 字节 (AF_UNIX 的
   `sun_path` 上限) 时抛 `ENAMETOOLONG` 说清楚; Windows 上没有 `ACDE_APP_SOCKETS` 时要 `XDG_RUNTIME_DIR`, 不猜 `/run/user`.
