@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { which } from '../../launcher.mjs'
 import { napiAddons, shipAddons, unloadableAddons, unloadableTraced } from '../../src/build/natives.ts'
@@ -253,6 +253,61 @@ describe('acdev check on a project', () => {
     expect(kept.stdout).toBe(`acdev: @acde/api is ${Sdk.paired()} (${Sdk.spec()}, a copy of ${Sdk.dir()}), installed with npm\n`)
     expect(existsSync(join(dir, '.npmrc'))).toBe(false)
     expect(JSON.parse(readFileSync(join(dir, Sdk.LOCAL, 'package.json'), 'utf8')).version).toBe(Sdk.paired())
+  })
+
+  test('acdev sdk update twice from a read-only SDK, then git stash: the copy stays the project\'s to change', async () => {
+    if (WINDOWS || !which('git')) return
+    const npm = fakePm('npm', [
+      'const [command] = process.argv.slice(2)',
+      "if (command === '--version') console.log('11.10.0')",
+      "else if (command === 'prefix') console.log(process.cwd())",
+    ].join('\n'))
+    // an installed SDK as a store or a packaged install keeps it: dr-xr-xr-x directories, r--r--r-- files
+    const sdk = join(tmp(), 'store', 'acde-api')
+    cpSync(Sdk.dir(), sdk, { recursive: true })
+    const modes = (at: string, dir: number, file: number): void => {
+      for (const entry of readdirSync(at, { withFileTypes: true })) {
+        const path = join(at, entry.name)
+        if (entry.isDirectory()) {
+          chmodSync(path, 0o755)
+          modes(path, dir, file)
+          chmodSync(path, dir)
+        } else if (entry.isFile()) chmodSync(path, file)
+      }
+      chmodSync(at, dir)
+    }
+    modes(sdk, 0o555, 0o444)
+    try {
+      const dir = oldProject(tmp(), { packageManager: 'npm@11.10.0' })
+      const git = (...args: string[]) => Bun.spawnSync(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args],
+        { cwd: dir, stdout: 'pipe', stderr: 'pipe' })
+      for (const round of [1, 2]) {
+        const updated = await cli(['sdk', 'update'], dir, { PATH: npm, ACDEV_SDK: sdk })
+        expect(updated.code, `round ${round}: ${updated.out}`).toBe(0)
+        expect(readdirSync(dir).filter((name) => name.startsWith(`${Sdk.LOCAL}.`))).toEqual([])
+      }
+      const src = join(dir, Sdk.LOCAL, 'src')
+      expect(statSync(src).mode & 0o200).toBe(0o200)
+      expect(statSync(join(dir, Sdk.LOCAL, 'package.json')).mode & 0o200).toBe(0o200)
+
+      // a copy an older acdev left read-only is replaced as well
+      modes(join(dir, Sdk.LOCAL), 0o555, 0o444)
+      expect((await cli(['sdk', 'update'], dir, { PATH: npm, ACDEV_SDK: sdk })).code).toBe(0)
+
+      expect(git('init', '-q').exitCode).toBe(0)
+      expect(git('add', '-A').exitCode).toBe(0)
+      expect(git('commit', '-q', '-m', 'sdk').exitCode).toBe(0)
+      const file = join(src, readdirSync(src).find((name) => name.endsWith('.d.ts'))!)
+      writeFileSync(file, `${readFileSync(file, 'utf8')}// changed\n`)
+      rmSync(join(dir, Sdk.LOCAL, 'package.json'))
+      const stash = git('stash')
+      expect(stash.exitCode, stash.stderr.toString()).toBe(0)
+      expect(readFileSync(file, 'utf8')).not.toContain('// changed')
+      expect(existsSync(join(dir, Sdk.LOCAL, 'package.json'))).toBe(true)
+      expect(git('checkout', '-q', '-b', 'other').exitCode).toBe(0)
+    } finally {
+      modes(sdk, 0o755, 0o644)
+    }
   })
 
   test('acdev sdk update: a package manager that does not start leaves the project as it was', async () => {
