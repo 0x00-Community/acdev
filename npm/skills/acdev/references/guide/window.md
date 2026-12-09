@@ -162,6 +162,26 @@ self.on('request', (request) => {
 - Without `notes` in `open`, the call is rejected with 403 `forbidden` (`Notes may not use open notes (not in its manifest's capabilities)`), even though it is the app's own id.
 - Pass `{ parent: self.id }` as the third argument to make the new window a child of this one (see [Opening apps](open.md#apps)).
 - The windows share storage (`localStorage`, IndexedDB, cookies) but not memory: each is its own page.
+- This works in a desktop and in an `acde dev` / `acde test` session of the app alone: there the first window fills the host window and each new one opens as its own window beside it. Closing the first window ends the session; the others close with it. In a session of the app alone `open` can only open the app itself; `open('mail')` is rejected with 501 (`runs only notes; open mail in a desktop session`).
+
+### `window.open` and `target="_blank"`
+
+Web code that opens a second window the browser way works too, for an app that is `multiple`:
+
+```js
+const editor = window.open('/editor.html?note=todo')   // a new window of the app at that page
+editor.focus()
+editor.location = '/editor.html?note=done'               // navigate it
+editor.close()                                            // ask it to close; editor.closed turns true
+```
+
+- The URL is resolved against the page, like in a browser. A page of the app's own origin opens in a new window of the app, with its query and fragment; an invalid URL throws `SyntaxError`.
+- The handle works like one for a window in another process: `closed`, `close()`, `focus()` and setting `location` (`href`, `assign`, `replace`) work, reading `location.href` throws `SecurityError`, and `postMessage` between the two windows does not arrive yet. `closed` turns true when the user closes that window.
+- `window.open(url, '_blank', 'noopener')` opens the window and returns `null`. A link with `target="_blank"` opens a new window too, without an opener unless it has `rel="opener"`.
+- `window.open('')` returns a handle at once and opens the window when you set its `location`.
+- An app that is not `multiple` opens the page in its own window instead, and `window.open` returns its own `window`, as browsers may do when a new window is not possible.
+- Links and `window.open` to other sites go to the system's browser; the handle you get back is already `closed`.
+- In a Dopame OS session, pages of the app open in the same window for now.
 
 ## Browser APIs
 
@@ -170,6 +190,7 @@ self.on('request', (request) => {
 | `window.close()` | Closes this window |
 | `location.reload()` | Reloads this window |
 | `alert()` | Drawn inside the window; `confirm()` / `prompt()` return `false` / `null` |
+| `window.open()`, `target="_blank"` | A page of the app opens in a new window of a `multiple` app (see [above](#windowopen-and-target_blank)); other sites go to the browser |
 | External links | Handed to the browser app |
 | Downloads | Saved to the Downloads folder |
 | `Notification` | Shown by the desktop (a system notification when there is no desktop, except on Windows, where a single app shows none; `acde:capabilities` reports `notifications` `unsupported` there) |
