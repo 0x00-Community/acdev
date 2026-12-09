@@ -78,7 +78,7 @@ jobs:
       - name: Lint and run native CES unit tests
         if: github.ref == 'refs/heads/ces' && runner.os == 'Linux'
         run: |
-          test "$RUNNER_NAME" = dopame-248-acdev
+          [[ $RUNNER_NAME =~ ^dopame-248-acdev(-[0-9]+)?$ ]]
           test "$(rustc -vV | sed -n 's/^host: //p')" = x86_64-unknown-linux-gnu
           bash scripts/release/ces-locks.sh
           cargo clippy --locked --workspace --all-targets --all-features -j2
