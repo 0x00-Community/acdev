@@ -77,6 +77,14 @@ acde vm stop                                   # 让客户机自己关机 (acdev
   默认是带 GL 的 `virtio-vga-gl` 即 virgl, 宿主能开时再加 venus (客户机里的 Vulkan), 见 [vm/host.md](vm/host.md) 里转发方式、3D 和 venus 三条; `--3d off` 换回 `virtio-vga`)、`virtio-keyboard-pci`、`virtio-tablet-pci`
   (绝对坐标, 指针跟着宿主鼠标)、virtio-net (用户态网络)、guest agent 的 virtio-serial 通道、`-virtfs` (有 `--share` 时).
   CPU 和内存是 `start --cpus` (缺省 4)、`--memory` (缺省 8G). QEMU 经 `setsid` 起在后台, 不随 `acde` 退出.
+- 客户机碰不到宿主的本机回环: QEMU 用户态网络里客户机的 `10.0.2.2` (IPv6 `fec0::2`) 就是宿主的 `127.0.0.1` (`::1`), `-netdev user` 关不掉,
+  被测应用经 acdes-proxy 就能连上用户本机只监听回环的服务. 所以 `installDevd` (`src/vm/guesttools/devd.ts`, 每次 `vm start` 装 acdevd 时) 先在客户机里
+  给 `OUTPUT` 加 `-d 10.0.2.2/32` 和 `-d fec0::2/128` 的新建连接 `REJECT` (iptables / ip6tables, 已有就不再加; 只在用户态网络上, 即客户机是 `10.0.2.15`;
+  没有 iptables 的客户机不动; 加不上只打一行 warning, 不让 start 失败). acdev 自己不需要这种连接: 调试通道经 hostfwd 进来, 它的回包是已建立的连接;
+  上网和 DNS (`10.0.2.3`) 不受影响. 装镜像用的虚拟机 (`image/install.ts`) 不跑应用, 不加.
+  原来让客户机经 `10.0.2.2:<端口>` 借宿主本机代理上网的, 改为让宿主的代理监听局域网地址 (不只 `127.0.0.1`), 客户机连宿主的局域网 IP: 规则只拦
+  `10.0.2.2` 和 `fec0::2`, 经用户态网络的地址转换连局域网地址照常能通; 代表代理会对局域网开放, 按需在宿主防火墙上限制来源. 不推荐的退路是每次启动后
+  `acde vm run -- iptables -D OUTPUT -d 10.0.2.2/32 -m conntrack --ctstate NEW -j REJECT` 撤掉规则, 这等于关掉这层防护.
 - TPM (`start --tpm`, `src/vm/devices/tpm.ts`): 只在 Linux 宿主上; 别的平台和找不到 `swtpm` 时 `refuse` 直接报错 (带各发行版的装法), 不悄悄去掉.
   每次起 QEMU 前 (`#bootOnce`) 先起 `swtpm socket --tpm2 --tpmstate dir=<vm 目录>/tpm --ctrl type=unixio,path=<套接字目录>/swtpm.sock --terminate`
   (分离运行, pid 在 `run/swtpm.pid`, 日志 `logs/swtpm.log`), 等它的套接字出现 (5 s), QEMU 再加 `-chardev socket` + `-tpmdev emulator` +

@@ -13,7 +13,7 @@ import { displayOf, FIT_SIZE, fitsWindow, interruptedLine, runVm, vmSettings } f
 import { audioDriver, audioOf, gpuArgs, hardwareArgs, resolutionOf, vgaOf } from '../../src/vm/devices/hardware.ts'
 import { Usb } from '../../src/vm/devices/usb.ts'
 import { Tpm } from '../../src/vm/devices/tpm.ts'
-import { DROP_IN, placeDevd, sameVersion, STAGED_UNIT } from '../../src/vm/guesttools/devd.ts'
+import { DROP_IN, HOST_LOOPBACK, placeDevd, sameVersion, STAGED_UNIT } from '../../src/vm/guesttools/devd.ts'
 import { qemuEnv, qemuListed, windowed } from '../../src/vm/qemu/display.ts'
 import { DevLoop, type VmState } from '../../src/vm/loop.ts'
 import { cleanup, collect, env, tmp, WINDOWS } from '../helpers.ts'
@@ -322,7 +322,8 @@ describe('the QEMU command line', () => {
     } finally {
       server.close()
     }
-    expect(asked.slice(1, 5)).toEqual(['mkdir -p /usr/local/bin', 'open /usr/local/bin/acdev-vm.new', `open ${STAGED_UNIT}`, placeDevd(true)])
+    expect(asked[0]).toBe(HOST_LOOPBACK)
+    expect(asked.slice(2, 6)).toEqual(['mkdir -p /usr/local/bin', 'open /usr/local/bin/acdev-vm.new', `open ${STAGED_UNIT}`, placeDevd(true)])
   })
 
   test('the bootstrap unit goes to /etc where it is writable, else (an image-managed /etc, as on NixOS) a runtime drop-in takes ExecStart', () => {
