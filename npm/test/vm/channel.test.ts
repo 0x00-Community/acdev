@@ -91,6 +91,10 @@ describe('the guest agent and QMP over their sockets', () => {
     try {
       expect(await machine.installDevd(() => undefined)).toBe('0.5.0')
       expect(opened).toEqual(nix ? ['/run/acdev/acdevd.new'] : ['/usr/local/bin/acdevd.new', '/etc/systemd/system/acdevd.service'])
+      // before the daemon starts, NixOS or not, the guest stops reaching this machine's loopback through 10.0.2.2
+      const block = commands.indexOf(`export PATH=/run/current-system/sw/bin:/run/wrappers/bin:$PATH; ${Machine.HOST_LOOPBACK}`)
+      expect(block).toBeGreaterThan(0)
+      expect(block).toBeLessThan(commands.findIndex((line) => line.includes('chmod 755')))
       if (nix) {
         expect(commands.some((line) => line.includes('systemd-run --quiet --unit=acdev-ces-daemon.service'))).toBe(true)
         expect(commands.at(-1)).toContain('-s 10.0.2.2/32 -d 10.0.2.15/32 -p tcp --dport 5252 -j ACCEPT')

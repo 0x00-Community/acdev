@@ -729,6 +729,11 @@ export class Machine {
       const nix = (await agent.exec('test -r /etc/os-release && . /etc/os-release && '
         + 'case " ${ID:-} ${ID_LIKE:-} " in *" nixos "*) exit 0 ;; *) exit 1 ;; esac', 30_000)).code === 0
       const paths = nix ? [Machine.NIX_DEVD, Machine.NIX_PACKAGED, Machine.PACKAGED] : [Machine.DEVD, Machine.PACKAGED]
+      const blocked = await agent.exec(`${NIX_PATH}${Machine.HOST_LOOPBACK}`, 30_000)
+      if (blocked.code !== 0) {
+        say(`warning: the guest can still reach this machine's loopback services through 10.0.2.2: ${Machine.HOST_LOOPBACK_RULES} `
+          + `failed (exit ${blocked.code}: ${blocked.stderr.toString().trim()})`)
+      }
       const there = (await agent.exec(`sha256sum ${paths.join(' ')} 2>/dev/null`, 30_000)).stdout.toString().split('\n')
       const has = (path: string, same: boolean) => there.some((line) => line.endsWith(` ${path}`) && line.startsWith(sum) === same)
       if (nix) {
@@ -772,6 +777,22 @@ export class Machine {
     }
     return Machine.#sameVersion(await this.#devdVersion(seconds))
   }
+
+  /**
+   * QEMU's user network has no `restrict` here and `-netdev user` cannot turn off libslirp's host loopback, so the
+   * guest's 10.0.2.2 (and fec0::2) is this machine's 127.0.0.1 (::1): a boxed app under test would reach every
+   * service listening on the user's loopback (acdes-proxy allows it as a private address). The guest rejects new
+   * connections to those addresses instead. acdev itself needs none: its dev channel comes in through hostfwd, whose
+   * replies are established connections; the internet and DNS (10.0.2.3) are unaffected. Only on the user network
+   * (the guest is 10.0.2.15); a guest without iptables is left as it is.
+   */
+  static readonly HOST_LOOPBACK_RULES = 'OUTPUT -d 10.0.2.2/32 (fec0::2/128) -m conntrack --ctstate NEW -j REJECT'
+  static readonly HOST_LOOPBACK = "if ip -o -4 addr show | grep -q ' 10\\.0\\.2\\.15/'; then "
+    + [['iptables', '10.0.2.2/32'], ['ip6tables', 'fec0::2/128']].map(([tool, to]) => {
+      const rule = `-d ${to} -m conntrack --ctstate NEW -j REJECT`
+      return `if command -v ${tool} >/dev/null 2>&1; then ${tool} -C OUTPUT ${rule} 2>/dev/null || ${tool} -I OUTPUT 1 ${rule} || exit 1; fi`
+    }).join('; ')
+    + '; fi'
 
   async #requireFirmwareKey(agent: GuestAgent, link: Link): Promise<boolean> {
     const probe = `test -r ${FW_CFG_KEY}`
