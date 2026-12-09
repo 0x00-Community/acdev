@@ -113,6 +113,12 @@ Mach-O / ELF / PE (`NativeBinary.format`; `cafebabe` 后的数要像 fat 头的�
   (SSE、长轮询、慢的上游) 都算, 实测 Bun 1.4.4 静默约 8-12 秒后切断. Node.js 的 `http.Server` 对处理中的请求不设空闲超时, 后端应有的是这个.
   运行时一个请求一条连接、回完就关 (`force_close`), 没有空闲的 keep-alive 连接要回收; 页面中止请求时运行时关连接, 后端的 `request.signal` 照常中止.
   应用自己写了 `idleTimeout` (含 `export default {fetch, idleTimeout}`) 照它的. `Bun.listen` 不动.
+- 换到套接字上的连接的对端是 `127.0.0.1` (`IPv4`): AF_UNIX 没有对端地址, 原样是 undefined, Express 的 `req.ip`、express-rate-limit v8 (`ERR_ERL_UNDEFINED_IP_ADDRESS`)、
+  按 IP 记日志的都坏. 连过来的只有本机: 运行时 (替应用自己的页面) 和应用自己的进程, 和本机 TCP 一样报环回地址. `node:net` 系的 server 在 `connection`
+  (`tls.Server` 还有 `secureConnection`) 上先给 socket 定义 `remoteAddress` / `remoteFamily` (`fromLoopback`, 已有值不动), server 关了摘掉;
+  `Bun.serve` 的 `requestIP()` 原来回 null 时回 `{address: '127.0.0.1', family: 'IPv4', port: 0}`; `Bun.listen` 包一层 `socket.open` 做同样的事.
+  没有端口: `remotePort` 仍是 undefined, `requestIP()` 的 `port` 类型要数字, 给 0. 应用自己 `listen` 一个路径的不动 (`requestIP()` 照旧 null).
+  不加 `X-Forwarded-*`: 没有转发的客户端地址可报, 主机就是 `Host`.
 - Windows 上的套接字模式 (bun 总是它, 见 `contract-with-libacde.md` 的「Windows 后端契约」): 同样换成 `<ACDE_APP_SOCKETS>\P.sock`, `Bun.serve` 照原样 bind (AF_UNIX),
   `ACDE_APP_CHANNEL` 不看. 目录由运行时建好并设 ACL, 预加载只在缺目录时 `mkdir`, Windows 上不 `chmod`. 路径超过 107 字节 (AF_UNIX 的
   `sun_path` 上限) 时抛 `ENAMETOOLONG` 说清楚; Windows 上没有 `ACDE_APP_SOCKETS` 时要 `XDG_RUNTIME_DIR`, 不猜 `/run/user`.
@@ -126,7 +132,7 @@ Mach-O / ELF / PE (`NativeBinary.format`; `cafebabe` 后的数要像 fat 头的�
   变了就在 stderr 打一行, 给自己的进程组发 SIGTERM, 3 秒后还在就发 SIGKILL (进程组发不了时只发给自己). 计时器 `unref`, 不拦着退出;
   起动时父进程已是 1 就不看. Windows 靠作业对象, 不看.
 - Node 上 `export default {fetch}`: `acde.serve` 用 `node:http` 起服务, 请求换成 WHATWG `Request` (流式 body, 断开时 abort), `server` 只有
-  `upgrade()` (false, 没有 WebSocket 升级)、`requestIP()` (null)、`port`、`hostname`; `Response` 流式写回; 抛错回 500.
+  `upgrade()` (false, 没有 WebSocket 升级)、`requestIP()` (请求所在 socket 的 `remoteAddress` / `remoteFamily` / `remotePort` (没有时 0), 没有地址时 null)、`port`、`hostname`; `Response` 流式写回; 抛错回 500.
 - 开发时: `bun --preload <acde>/src/build/listen.ts server.ts`.
 - **通道模式** (`src/session/channel.ts`, Windows 上的 Node; 帧和信用见 `contract-with-libacde.md` 的「Windows 后端契约」): 只在 Node 上且 `ACDE_APP_CHANNEL=fd` 时
   (`channelMode`; bun 不看它, 照常走套接字). 这时 `listen(P)` 不真正监听: 把 server 登记到端口 P, 下一个 tick 发 `listening`,
@@ -137,7 +143,7 @@ Mach-O / ELF / PE (`NativeBinary.format`; `cafebabe` 后的数要像 fat 头的�
   没有登记的 server 也没有在途流时 fd 3 `unref`, 应用关掉 server 后进程照常退出. fd 3 读到头或出错 (运行时没了)、帧超过 64 KiB 时
   所有流按 RST 失败, stderr 打一行后 `exit(0)`.
 - 每条流是一个 `ChannelSocket` (Duplex, `allowHalfOpen`), 经 `server.emit('connection')` 交给 server, HTTP 和 `upgrade` 都走它; 补了
-  `setTimeout` (空闲计时)、`setNoDelay` / `setKeepAlive` / `ref` / `unref` (空操作)、`destroySoon`, `remoteAddress` 为 undefined (同 unix socket).
+  `setTimeout` (空闲计时)、`setNoDelay` / `setKeepAlive` / `ref` / `unref` (空操作)、`destroySoon`, `remoteAddress` 为 `127.0.0.1`、`remoteFamily` 为 `IPv4`、`remotePort` 为 undefined (同套接字模式).
   写出的数据按对方信用切成至多 64 KiB 的 DATA, 信用用完就停, 收到 WINDOW 续发; `end()` 在数据发完后发 FIN. 收到的 DATA 交给 server
   读走 (`_read`) 后攒够 32 KiB 回一个 WINDOW; 超出给过的信用、FIN 之后再来 DATA 都回 RST 并让连接以错误结束. 对方 RST: 连接以
   `ECONNRESET` 出错, 不回帧. 带错误的 `destroy` 发 RST; 不带错误的 `destroy` (keep-alive 超时、`Connection: close` 之后) 补发 FIN,

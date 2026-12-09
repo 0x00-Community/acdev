@@ -146,6 +146,11 @@ describe.skipIf(!NODE)('a built Unix-socket backend under node --import acde-lis
     expect(await (await ask('/api/upgrade')).text()).toBe('false')
     expect((await ask('/nope')).status).toBe(404)
   })
+
+  test('requestIP() is the loopback peer of the socket', async () => {
+    await start()
+    expect(await (await ask('/api/peer')).json()).toEqual({ address: '127.0.0.1', family: 'IPv4', port: 0 })
+  })
 })
 
 test.each([['bun', false], ['bun', true], ['vite', false], ['vite', true]] as const)(

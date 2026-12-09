@@ -4,6 +4,7 @@ import { createServer } from 'node:http'
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://x')
   if (url.pathname === '/hello') return res.end('hello')
+  if (url.pathname === '/peer') return res.end(`${req.socket.remoteAddress} ${req.socket.remoteFamily} ${req.ip}`)
   if (url.pathname === '/echo') return req.pipe(res)
   if (url.pathname === '/big') {
     const size = Number(url.searchParams.get('n'))

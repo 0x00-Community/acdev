@@ -3,7 +3,7 @@ import { greeting } from './lib.ts'
 let go = (): void => {}
 
 export default {
-  async fetch(request: Request, server: { upgrade(request: Request): boolean }): Promise<Response> {
+  async fetch(request: Request, server: { upgrade(request: Request): boolean; requestIP(request: Request): unknown }): Promise<Response> {
     const url = new URL(request.url)
     switch (url.pathname) {
       case '/api/hello':
@@ -31,6 +31,8 @@ export default {
       case '/api/stream/go':
         go()
         return new Response('going')
+      case '/api/peer':
+        return Response.json(server.requestIP(request))
       case '/api/upgrade':
         return new Response(String(server.upgrade(request)), { status: 426 })
       case '/api/throw':

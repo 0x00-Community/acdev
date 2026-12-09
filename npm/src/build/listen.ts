@@ -165,6 +165,7 @@ function looksBound<T extends object>(server: T, port: number, hostname?: string
 interface Mapping {
   readonly fallback: () => number
   readonly options?: (mapped: Options) => void
+  readonly server?: (server: Options) => void
 }
 
 function onUnix(original: Fn, mapping: Mapping): Fn {
@@ -187,19 +188,49 @@ function onUnix(original: Fn, mapping: Mapping): Fn {
       release()
       return stop.apply(server, rest)
     }
+    mapping.server?.(server)
     return looksBound(server, port, options['hostname'] as string | undefined)
   }
+}
+
+const PEER = { address: '127.0.0.1', family: 'IPv4' } as const
+
+function fromLoopback(socket: { remoteAddress?: unknown }): void {
+  if (socket.remoteAddress) return
+  Object.defineProperties(socket, {
+    remoteAddress: { configurable: true, value: PEER.address },
+    remoteFamily: { configurable: true, value: PEER.family },
+  })
 }
 
 function serveQuietly(mapped: Options): void {
   if (mapped['idleTimeout'] === undefined) mapped['idleTimeout'] = 0
 }
 
+function served(server: Options): void {
+  const requestIP = server['requestIP'] as Fn
+  server['requestIP'] = function (request: unknown) {
+    return requestIP.call(server, request) ?? { ...PEER, port: 0 }
+  }
+}
+
+function listenedFromLoopback(mapped: Options): void {
+  const handlers = mapped['socket'] as Options | null | undefined
+  if (handlers === null || typeof handlers !== 'object') return
+  const open = handlers['open'] as Fn | undefined
+  const wrapped: Options = Object.create(handlers)
+  wrapped['open'] = function (socket: { remoteAddress?: unknown }, ...rest: unknown[]) {
+    fromLoopback(socket)
+    return open?.call(handlers, socket, ...rest)
+  }
+  mapped['socket'] = wrapped
+}
+
 function patchBun(): void {
   if (typeof Bun === 'undefined') return
   const bun = Bun as unknown as Record<string, Fn>
-  bun['serve'] = onUnix(bun['serve']!, { fallback: envPort, options: serveQuietly })
-  bun['listen'] = onUnix(bun['listen']!, { fallback: () => 0 })
+  bun['serve'] = onUnix(bun['serve']!, { fallback: envPort, options: serveQuietly, server: served })
+  bun['listen'] = onUnix(bun['listen']!, { fallback: () => 0, options: listenedFromLoopback })
 
   const udp = bun['udpSocket']
   if (udp) {
@@ -310,6 +341,11 @@ function patchListen(proto: object): void {
         const real = address.call(this)
         return real == null ? real : { address: host, family: net.isIPv6(host) ? 'IPv6' : 'IPv4', port: mapped.port }
       },
+    })
+    const peers = server instanceof tls.Server ? ['connection', 'secureConnection'] : ['connection']
+    for (const event of peers) server.prependListener(event, fromLoopback)
+    server.once('close', () => {
+      for (const event of peers) server.off(event, fromLoopback)
     })
     server.once('listening', () => {
       live.add(path)
@@ -446,7 +482,13 @@ async function send(response: Response, req: IncomingMessage, res: ServerRespons
   if (!res.destroyed) res.end()
 }
 
-async function respond(app: FetchApp, server: object, req: IncomingMessage, res: ServerResponse): Promise<void> {
+async function respond(
+  app: FetchApp,
+  server: object,
+  req: IncomingMessage,
+  res: ServerResponse,
+  peers: WeakMap<Request, IncomingMessage['socket']>,
+): Promise<void> {
   const aborted = new AbortController()
   res.once('close', () => {
     if (!res.writableFinished) aborted.abort()
@@ -454,7 +496,9 @@ async function respond(app: FetchApp, server: object, req: IncomingMessage, res:
   try {
     let response: unknown
     try {
-      response = await app.fetch(toRequest(req, aborted.signal), server)
+      const request = toRequest(req, aborted.signal)
+      peers.set(request, req.socket)
+      response = await app.fetch(request, server)
     } catch (error) {
       if (typeof app.error !== 'function') throw error
       response = await app.error(error)
@@ -476,8 +520,14 @@ function serve(app: FetchApp): object | undefined {
   if (!app || typeof app.fetch !== 'function') return undefined
   const port = toPort(app.port) ?? envPort()
   const hostname = typeof app.hostname === 'string' ? app.hostname : 'localhost'
-  const facade = { upgrade: () => false, requestIP: () => null, port, hostname }
-  const server = http.createServer((req, res) => void respond(app, facade, req, res))
+  const peers = new WeakMap<Request, IncomingMessage['socket']>()
+  const requestIP = (request: Request) => {
+    const socket = peers.get(request)
+    if (!socket?.remoteAddress) return null
+    return { address: socket.remoteAddress, family: socket.remoteFamily, port: socket.remotePort ?? 0 }
+  }
+  const facade = { upgrade: () => false, requestIP, port, hostname }
+  const server = http.createServer((req, res) => void respond(app, facade, req, res, peers))
   if (typeof app.unix === 'string' && app.unix) server.listen(app.unix)
   else if (typeof app.hostname === 'string' && app.hostname) server.listen(port, app.hostname)
   else server.listen(port)

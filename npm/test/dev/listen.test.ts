@@ -225,6 +225,18 @@ describe('Bun.serve keeps a quiet response open, as Node.js does', () => {
   }, 30_000)
 })
 
+describe('a request on the socket comes from 127.0.0.1', () => {
+  test('Bun.serve requestIP(), node:http req.socket, Bun.listen; a socket the app names keeps its null', async () => {
+    const dir = join(tmp(), 'sockets')
+    const child = start('peers.ts', { ACDE_APP_SOCKETS: dir })
+    await line(child, 'ready')
+    expect(JSON.parse(await get(join(dir, '3000.sock')))).toEqual({ address: '127.0.0.1', family: 'IPv4', port: 0 })
+    expect(JSON.parse(await get(join(dir, '3001.sock')))).toEqual({ address: '127.0.0.1', family: 'IPv4', port: null })
+    expect(await get(join(dir, '3002.sock'))).toBe('127.0.0.1')
+    expect(JSON.parse(await get(join(dir, 'own.sock')))).toBeNull()
+  })
+})
+
 async function firstChunk(socket: string): Promise<number> {
   const net = process.getBuiltinModule('node:net')
   const connection = net.createConnection({ path: socket })

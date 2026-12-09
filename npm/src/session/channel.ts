@@ -155,7 +155,8 @@ interface Pending {
 }
 
 export class ChannelSocket extends Duplex {
-  readonly remoteAddress: string | undefined = undefined
+  readonly remoteAddress = '127.0.0.1'
+  readonly remoteFamily = 'IPv4'
   readonly remotePort: number | undefined = undefined
   readonly connecting = false
   readonly #mux: Mux

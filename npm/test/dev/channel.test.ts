@@ -421,6 +421,11 @@ describe.skipIf(!NODE)('a node backend served from the channel (fd 3 in, fd 4 ou
     expect((await runtime.request('/nope')).status).toBe(404)
   }, 30_000)
 
+  test('a request comes from 127.0.0.1 (IPv4)', async () => {
+    const runtime = await start()
+    expect((await runtime.request('/peer')).body.toString()).toBe('127.0.0.1 IPv4 undefined')
+  })
+
   test('eight streams at once', async () => {
     const runtime = await start()
     const bodies = Array.from({ length: 8 }, (_, i) => Buffer.alloc(100_000 + i * 50_000, 65 + i))
