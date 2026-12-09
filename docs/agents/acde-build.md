@@ -1,6 +1,6 @@
 # 构建
 
-`src/cli/build.rs` 用 acde 运行内置的 `scripts/cli/build.mjs`。`acdev check --web-root DIR` 和 `acdev build --web-root DIR` 都以项目内的 DIR 为前端目录。应用的 HTML `entry` 相对于 DIR，后端源入口和附带文件相对于项目。普通 HTML 应用可以直接构建。前端框架先生成浏览器可用的文件，再交给 acdev。
+`src/cli/build.rs` 用 acde 运行内置的 `scripts/cli/build.mjs`。`acdev check --web-root DIR` 和 `acdev build --web-root DIR` 都以项目内的 DIR 为前端目录。应用的 HTML `entry` 相对于 DIR，后端源入口和附带文件相对于项目。`fallback`（包里没有文件的地址上显示的 HTML 页面，见 libacde `docs/agents/web/web-apps.md`「入口」）按构建后的 `web/` 写，`public/404.html` 写成 `404.html`，构建时查它是 `web/` 里的 `.html` / `.htm` 文件，清单里写成 `/app/<id>/<路径>`；入口是 `/`（后端渲染）时不收。普通 HTML 应用可以直接构建。前端框架先生成浏览器可用的文件，再交给 acdev。
 
 ## 应用后端
 

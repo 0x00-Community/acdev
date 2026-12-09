@@ -43,6 +43,10 @@
           "type": "string",
           "description": "An HTML page (default index.html) or a module whose default export is a WindowApp; \"/\" means the backend renders the page (needs a backend); not used when a framework is recognized"
         },
+        "fallback": {
+          "type": "string",
+          "description": "The HTML page, as the app's built files have it, a window shows at an address of the app that is no file (a single-page app's routes, a static site's 404.html); the entry when not given"
+        },
         "framework": {
           "type": "string",
           "enum": [

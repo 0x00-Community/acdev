@@ -257,6 +257,12 @@ async function build() {
         icon = prefix + icon
       }
       const item = { id, label: config.label || id, icon, entry: prefix + entry }
+      if (config.fallback !== undefined) {
+        if (rendered) fail('fallback is for an HTML entry; the backend renders every page of this app')
+        const fallback = relative(config.fallback)
+        if (!/\.html?$/i.test(fallback) || !sys.stat(target + '/' + fallback)?.isFile) fail('missing HTML fallback ' + fallback)
+        item.fallback = prefix + fallback
+      }
       if (backendModule) {
         acde.assets[prefix + 'backend/'] = ['backend']
         item.backend = { ...backend.options, entry: prefix + 'backend/' + backendModule }

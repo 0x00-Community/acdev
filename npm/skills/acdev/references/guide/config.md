@@ -23,6 +23,7 @@ A project's config lives in `acde.config.jsonc` at its root (`acde.config.json` 
 | `label` | Display name, shown in the title bar and on the desktop |
 | `icon` | An icon name, or a `.svg` / `.png` in the project; see [Assets and icons](assets.md) |
 | `entry` | Entry point: an HTML page (default `index.html`) or `/` for a backend-rendered page. With `--web-root`, the HTML path is relative to that directory |
+| `fallback` | The HTML page a window shows at an address of the app that is no file and that the backend, if any, does not answer with a page: `"index.html"` for a single-page app's routes (`BrowserRouter`, Vue Router's history mode), `"404.html"` for a static site. A path in the built files, like `entry`; defaults to the entry. A folder address such as `/docs/` shows `docs/index.html`, and `/docs` moves to `/docs/` |
 | `framework` | How to build; defaults to `auto`. See [Frameworks](frameworks.md) |
 | `capabilities` | System capabilities the app requests, such as `{ "fs": true }`; see [Capabilities](capabilities.md). Declaring one grants it; the camera, the microphone and idle detection also ask the user (see [Camera and microphone](capabilities.md#camera-and-microphone)) |
 | `optional` | Names from `capabilities` that the app can run without; the app starts where this platform lacks them, and reaches them with a dynamic `import('acde:<name>')`. See [Optional capabilities](capabilities.md#optional-capabilities) |

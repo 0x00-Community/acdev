@@ -74,6 +74,22 @@ class Build(unittest.TestCase):
         self.assertEqual((out / "web/index.html").read_text(), "prebuilt")
         self.assertFalse((out / "web/src/logo.svg").exists())
 
+    def test_fallback_document_is_a_built_html_page(self):
+        (self.project / "public").mkdir()
+        (self.project / "public/404.html").write_text("<!doctype html><title>Not found</title>")
+        self.config(fallback="404.html")
+        self.cli("build", "--out", "out")
+        app, = json.loads((self.project / "out/package.json").read_text())["acde"]["apps"]
+        self.assertEqual(app["fallback"], "/app/demo/404.html")
+        for bad in ["gone.html", "public/404.html", "src/app.js"]:
+            with self.subTest(fallback=bad):
+                self.config(fallback=bad)
+                self.assertIn("fallback", self.cli("build", "--out", "out", success=False).stderr)
+        self.config()
+        self.cli("build", "--out", "out")
+        app, = json.loads((self.project / "out/package.json").read_text())["acde"]["apps"]
+        self.assertNotIn("fallback", app)
+
     def test_desktop_and_handwritten_package(self):
         self.config(type="desktop", label="Desktop")
         self.cli("check")
