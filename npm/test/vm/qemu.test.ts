@@ -11,6 +11,7 @@ import { Keeper } from '../../src/vm/keeper.ts'
 import { displayOf, FIT_SIZE, fitsWindow, interruptedLine, runVm, vmSettings } from '../../src/vm/command.ts'
 import { audioDriver, audioOf, gpuArgs, hardwareArgs, resolutionOf, vgaOf } from '../../src/vm/devices/hardware.ts'
 import { Usb } from '../../src/vm/devices/usb.ts'
+import { Tpm } from '../../src/vm/devices/tpm.ts'
 import { DROP_IN, placeDevd, sameVersion, STAGED_UNIT } from '../../src/vm/guesttools/devd.ts'
 import { qemuEnv, qemuListed, windowed } from '../../src/vm/qemu/display.ts'
 import { DevLoop, type VmState } from '../../src/vm/loop.ts'
@@ -29,6 +30,36 @@ function hostVm(dir: string): string {
 }
 
 describe('the QEMU command line', () => {
+  test('--tpm adds swtpm\'s socket, the emulator tpmdev and a TIS device; without it there is no TPM', () => {
+    const machine = new Machine({ dir: tmp() }, { OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, LINUX_X64)
+    const args = machine.args({ display: 'none', tpm: true }, 'kvm').join(' ')
+    expect(args).toContain(`-chardev socket,id=chrtpm,path=${machine.tpm.socket} -tpmdev emulator,id=tpm0,chardev=chrtpm -device tpm-tis,tpmdev=tpm0`)
+    expect(machine.args({ display: 'none' }, 'kvm').join(' ')).not.toContain('tpm')
+    expect(Tpm.args('/s', 'aarch64')).toContain('tpm-tis-device,tpmdev=tpm0')
+    expect(machine.tpm.state).toBe(join(machine.dir, 'tpm'))
+    const argv = machine.tpm.argv().join(' ')
+    for (const part of ['swtpm socket --tpm2', `--tpmstate dir=${machine.tpm.state}`, `--ctrl type=unixio,path=${machine.tpm.socket}`, '--terminate']) {
+      expect(argv).toContain(part)
+    }
+  })
+
+  test('--tpm is refused on other hosts than Linux, and without swtpm with how to install it', () => {
+    expect(() => Tpm.refuse('darwin', () => true)).toThrow('--tpm is Linux only for now')
+    expect(() => Tpm.refuse('win32', () => true)).toThrow('--tpm is Linux only for now')
+    expect(() => Tpm.refuse('linux', () => false)).toThrow('apt install swtpm swtpm-tools')
+    expect(() => Tpm.refuse('linux', () => true)).not.toThrow()
+  })
+
+  test('a fresh overlay clears the TPM state with the UEFI variables', () => {
+    const machine = new Machine({ dir: tmp() }, { OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, LINUX_X64)
+    mkdirSync(machine.tpm.state, { recursive: true })
+    writeFileSync(join(machine.tpm.state, 'tpm2-00.permall'), 'state')
+    const image = join(machine.dir, 'base.qcow2')
+    writeFileSync(image, '')
+    machine.overlay(image, true, 'true')
+    expect(existsSync(machine.tpm.state)).toBe(false)
+  })
+
   test('KVM, virtio display, keyboard and tablet, the serial log, the share', () => {
     const machine = new Machine({ dir: tmp() }, { OVMF_CODE: '/c.fd', OVMF_VARS: '/v.fd' }, LINUX_X64)
     const args = machine.args({ display: 'none', share: '/srv/out' }, 'kvm').join(' ')

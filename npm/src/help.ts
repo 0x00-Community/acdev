@@ -638,6 +638,10 @@ export class Help {
               + 'resolution, so the guest starts small until you enlarge the window',
           },
           { flag: '--share DIR', about: 'start: export DIR to the guest over 9p (then acde vm mount)' },
+          {
+            flag: '--tpm',
+            about: 'start: give the guest a TPM 2.0 (swtpm, Linux hosts only); its state stays in the guest folder (tpm/) across starts, --fresh clears it',
+          },
           { flag: '--image FILE', about: 'start: the base disk image (default: the newest fetched)' },
           { flag: '--from-iso', about: 'fetch: install the newest ISO into an image even when a published image is as new' },
           { flag: '--qcow2', about: 'fetch: download the published image even when the ISO is newer' },

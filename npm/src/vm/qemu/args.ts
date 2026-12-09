@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import type { Endpoints, Link, StartOptions } from '../machine.ts'
 import { PORT } from '../devd.ts'
 import { gpuArgs, hardwareArgs } from '../devices/hardware.ts'
+import { Tpm } from '../devices/tpm.ts'
 import { accelArgs, chardevServer, guestDevices, qmpServer, tlsArgs, type Accel, type Guest } from '../host.ts'
 
 export const MOUNT_TAG = 'acdev'
@@ -20,6 +21,7 @@ export interface QemuMachine {
   readonly logs: string
   readonly cid: number
   readonly platform: NodeJS.Platform
+  readonly tpm: string
 }
 
 export function qemuArgs(machine: QemuMachine, options: StartOptions, accel: Accel, link: Link, endpoints: Endpoints): string[] {
@@ -53,6 +55,7 @@ export function qemuArgs(machine: QemuMachine, options: StartOptions, accel: Acc
     ...HOTPLUG.flatMap((port, i) => ['-device', `pcie-root-port,id=${port},bus=pcie.0,chassis=${11 + i},slot=${11 + i}`]),
     ...hardwareArgs(machine.guest, options.audioDriver ?? 'none', machine.logs),
     ...gpu, ...shown, ...share,
+    ...(options.tpm ? Tpm.args(machine.tpm, machine.guest) : []),
   ]
 }
 

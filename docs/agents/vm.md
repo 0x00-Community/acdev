@@ -77,6 +77,13 @@ acde vm stop                                   # 让客户机自己关机 (acdev
   默认是带 GL 的 `virtio-vga-gl` 即 virgl, 宿主能开时再加 venus (客户机里的 Vulkan), 见 [vm/host.md](vm/host.md) 里转发方式、3D 和 venus 三条; `--3d off` 换回 `virtio-vga`)、`virtio-keyboard-pci`、`virtio-tablet-pci`
   (绝对坐标, 指针跟着宿主鼠标)、virtio-net (用户态网络)、guest agent 的 virtio-serial 通道、`-virtfs` (有 `--share` 时).
   CPU 和内存是 `start --cpus` (缺省 4)、`--memory` (缺省 8G). QEMU 经 `setsid` 起在后台, 不随 `acde` 退出.
+- TPM (`start --tpm`, `src/vm/devices/tpm.ts`): 只在 Linux 宿主上; 别的平台和找不到 `swtpm` 时 `refuse` 直接报错 (带各发行版的装法), 不悄悄去掉.
+  每次起 QEMU 前 (`#bootOnce`) 先起 `swtpm socket --tpm2 --tpmstate dir=<vm 目录>/tpm --ctrl type=unixio,path=<套接字目录>/swtpm.sock --terminate`
+  (分离运行, pid 在 `run/swtpm.pid`, 日志 `logs/swtpm.log`), 等它的套接字出现 (5 s), QEMU 再加 `-chardev socket` + `-tpmdev emulator` +
+  `-device tpm-tis` (aarch64 是 `tpm-tis-device`; `qemu/args.ts`), UEFI (OVMF) 会测量启动, systemd 认得出 `/dev/tpmrm0`. `--terminate` 让 swtpm 在 QEMU 断开时自己退出,
+  所以 `stop`、客户机自己关机、`abandon` 都会带走它; QEMU 没起来时立刻停掉它, 下一次起之前也先停掉留下的那个.
+  状态目录 `tpm/` 留在 vm 目录里, 重启客户机或下一次 `start --tpm` 用的是同一个 TPM; `--fresh` 换覆盖盘时一并删掉 (同 `vars.fd`).
+  Linux 上客户机重启在 QEMU 进程内完成 (只有 WHPX 靠看守进程重起 QEMU), swtpm 不受影响.
 - guest agent 的套接字一次只接一个客户端: `GuestAgent.open` 先发 `guest-sync` 跳过前一个客户端留下的输出, 等不到就关掉连接, 不然后来的都连不上.
 - `start` 等 guest agent 时 (`--wait` 秒, 默认 300; `Machine.ready` → `GuestAgent.ping`):
   先说一句在等什么 (哪个套接字、多久、每 15 s 一行), 之后每 15 s (`WAIT_EVERY`) 打一行: 已经等了多久、超时多少、上一次连接为什么不行、串口日志在哪.

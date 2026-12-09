@@ -83,6 +83,7 @@ async function start(machine: Machine, rest: readonly string[], flags: Flags): P
     audio: audioOf(flags.get('audio')),
     vga: vgaOf(flags.get('vga')),
     resolution: resolutionOf(flags.get('resolution')),
+    ...(flags.has('tpm') && { tpm: true }),
   }
   const wait = seconds(flags.get('wait'))
   await useHost(machine, flags)

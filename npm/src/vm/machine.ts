@@ -22,6 +22,7 @@ import { Devd, RelayTransport, SocketTransport, type Transport } from './devd.ts
 import { Binaries, Finder, type Checked, type GuestChecked } from '../binaries/index.ts'
 import { audioDriver, type Audio, type AudioDriver, type Resolution, type Vga } from './devices/hardware.ts'
 import { Usb } from './devices/usb.ts'
+import { Tpm } from './devices/tpm.ts'
 import { GPU, HOTPLUG, MOUNT_TAG, qemuArgs } from './qemu/args.ts'
 import { shutdown, STOP_SECONDS, type Stopped, type StopWays } from './qemu/stop.ts'
 import { Viewer } from './qemu/viewer.ts'
@@ -45,6 +46,7 @@ export interface StartOptions {
   readonly audioDriver?: AudioDriver
   readonly vga?: Vga
   readonly resolution?: Resolution | null
+  readonly tpm?: boolean
 }
 
 export type Link =
@@ -139,6 +141,10 @@ export class Machine {
 
   get serial(): string {
     return join(this.logs, 'serial.log')
+  }
+
+  get tpm(): Tpm {
+    return new Tpm({ dir: this.dir, run: this.run, logs: this.logs, sockets: this.sockets })
   }
 
   static readonly SOCKET_PATH_MOST = 100
@@ -392,6 +398,7 @@ export class Machine {
     if (same && !fresh) return false
     rmSync(disk, { force: true })
     rmSync(join(this.dir, 'vars.fd'), { force: true })
+    rmSync(this.tpm.state, { recursive: true, force: true })
     const made = spawnSync(img, ['create', '-q', '-f', 'qcow2', '-b', image, '-F', 'qcow2', disk], { encoding: 'utf8' })
     if (made.status !== 0) throw new Error(`vm: qemu-img create: ${made.stderr.trim()}`)
     writeFileSync(base, `${image}\n`)
@@ -401,7 +408,7 @@ export class Machine {
   args(options: StartOptions, accel: Accel, link: Link = { kind: 'vsock' }, endpoints: Endpoints = this.endpoints()): string[] {
     const machine = { dir: this.dir, guest: this.guest, cpus: this.settings.cpus ?? Machine.CPUS, memory: this.settings.memory ?? Machine.MEMORY }
     const files = { code: this.firmware()[0], key: this.key, serial: this.serial, run: this.run, logs: this.logs }
-    return qemuArgs({ ...machine, ...files, cid: this.cid(), platform: this.host.platform }, options, accel, link, endpoints)
+    return qemuArgs({ ...machine, ...files, cid: this.cid(), platform: this.host.platform, tpm: this.tpm.socket }, options, accel, link, endpoints)
   }
 
   async #freshRun(): Promise<{ link: Link; endpoints: Endpoints }> {
@@ -428,6 +435,7 @@ export class Machine {
     if (this.host.platform === 'win32' && options.share) throw new Error('vm: --share needs 9p, which QEMU on Windows does not have; use acde vm push')
     const viewer = options.display === 'viewer' || (options.display === 'none' && (options.outputs ?? 1) > 1)
     if (this.host.platform !== 'linux' && viewer) throw new Error('vm: acdevtool view (--viewer, or --headless with --outputs) is Linux only for now')
+    if (options.tpm) Tpm.refuse(this.host.platform, () => Tpm.found(this.env))
   }
 
   window(
@@ -518,6 +526,7 @@ export class Machine {
 
   async #bootOnce(qemu: Qemu, options: StartOptions, accel: Accel): Promise<{ pid: number | null; log: string }> {
     const { link, endpoints } = await this.#freshRun()
+    if (options.tpm) await this.tpm.start(this.env)
     const args = this.args(options, accel, link, endpoints)
     const argv = [qemu.system, ...args]
     writeFileSync(join(this.run, 'accel'), `${accel}\n`)
@@ -536,6 +545,7 @@ export class Machine {
     }
     if (pid === null) {
       if (!child.exited()) Machine.#end(child.pid)
+      this.tpm.stop()
       return { pid: null, log: readFileSync(logFile, 'utf8').trim() }
     }
     return { pid, log: '' }

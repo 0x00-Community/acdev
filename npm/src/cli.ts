@@ -99,7 +99,7 @@ class Cli {
       ],
       switches: [
         'fresh', 'from-iso', 'qcow2', 'headless', 'vnc', 'viewer', 'sdl', 'gtk', 'detach', 'force', 'follow', 'no-restart',
-        'wifi', 'bluetooth', 'battery', 'no-wifi', 'no-bluetooth', 'no-battery', 'close',
+        'wifi', 'bluetooth', 'battery', 'no-wifi', 'no-bluetooth', 'no-battery', 'close', 'tpm',
       ],
     },
     test: {
