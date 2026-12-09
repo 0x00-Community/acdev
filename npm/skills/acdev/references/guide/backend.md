@@ -13,6 +13,8 @@ export default {
 
 Top-level code may take its time (opening a database, running migrations). Until the module has finished and exported its `fetch`, the window's requests and a document it asks the backend for wait, up to 5 minutes; the log says `the backend of <app> is not ready after 10 s` once. They also wait while a crashed backend starts again. They fail at once when it is not started again (the fourth stop within a minute, or the window closed), and the console names how it stopped (`exited with code 1`).
 
+Request bodies are streamed, with no size limit. A large `File` (from a picker or the origin private file system), a `FormData` holding one, or a `ReadableStream` reaches `fetch(request)` as `request.body`, a stream the page sends as fast as the backend reads it. Read big uploads with `request.body.getReader()` and write them out piece by piece: `await request.arrayBuffer()` holds the whole body in memory. In the page, `xhr.upload` fires `progress` events while the body is sent.
+
 `acdev new my-app --backend` creates a `server.ts` with this shape. Without a `backend` field, acdev looks for `server.mjs`, `server.js` or `server.ts` at the project root or under `src/`, then `index.mjs`, `index.js` or `index.ts` under `server/` or `backend/`. Use `"backend": false` to opt out.
 
 ## Build
