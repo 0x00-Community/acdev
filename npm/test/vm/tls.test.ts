@@ -4,7 +4,7 @@ import { X509Certificate } from 'node:crypto'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { createServer, type Server } from 'node:net'
 import { join } from 'node:path'
-import { GuestAgent, monitor, NotThisVm, type Endpoint } from '../../src/vm/channel.ts'
+import { Channel, GuestAgent, NotThisVm, type Endpoint } from '../../src/vm/channel.ts'
 import { chardevServer, portTaken, qmpServer, tlsArgs } from '../../src/vm/host.ts'
 import { makeCredentials, userOnly, userSid, VALID_DAYS, type Ran } from '../../src/vm/tls.ts'
 import { cleanup, skipping, tmp } from '../helpers.ts'
@@ -23,6 +23,15 @@ function credentials(): string {
   const dir = join(tmp(), 'tls')
   makeCredentials(dir)
   return dir
+}
+
+async function greeting(endpoint: Endpoint): Promise<unknown> {
+  const channel = await Channel.open(endpoint)
+  try {
+    return JSON.parse(await channel.line(10_000))
+  } finally {
+    channel.close()
+  }
 }
 
 function freePort(): Promise<number> {
@@ -105,7 +114,7 @@ const QEMU = spawnSync('qemu-system-x86_64', ['--version'], { encoding: 'utf8' }
 const noQemu = skipping(!QEMU, 'the TLS contract with QEMU: qemu-system-x86_64 is not on PATH')
 
 describe('QEMU itself behind the TLS endpoints (-machine none, no guest)', () => {
-  test.skipIf(noQemu)('acde\'s client gets QMP, another VM\'s certificates and a plain squatter are refused at once', async () => {
+  test.skipIf(noQemu)('acde\'s client gets the QMP greeting, another VM\'s certificates and a plain squatter are refused at once', async () => {
     const dir = credentials()
     const [qmpPort, qgaPort] = [await freePort(), await freePort()]
     const qmp: Endpoint = { kind: 'tls', port: qmpPort, dir }
@@ -118,9 +127,9 @@ describe('QEMU itself behind the TLS endpoints (-machine none, no guest)', () =>
     const pid = Number(readFileSync(pidfile, 'utf8').trim())
     started.push(pid)
 
-    expect(await monitor(qmp, 'query-status')).toMatchObject({ status: 'running' })
-    await expect(monitor({ ...qmp, dir: credentials() }, 'query-status')).rejects.toThrow(NotThisVm)
-    expect(await monitor(qmp, 'query-name')).toEqual({})
+    expect(await greeting(qmp)).toHaveProperty('QMP')
+    await expect(greeting({ ...qmp, dir: credentials() })).rejects.toThrow(NotThisVm)
+    expect(await greeting(qmp)).toHaveProperty('QMP')
 
     const plain: Server = createServer((socket) => socket.end('{"QMP": {"version": {}}}\n'))
     await new Promise<void>((done) => plain.listen(0, '127.0.0.1', done))
@@ -132,6 +141,5 @@ describe('QEMU itself behind the TLS endpoints (-machine none, no guest)', () =>
     } finally {
       plain.close()
     }
-    await monitor(qmp, 'quit').catch(() => undefined)
   }, 60_000)
 })

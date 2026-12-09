@@ -196,8 +196,10 @@ acde vm stop                                   # 让客户机自己关机 (acdev
   `vm logs`、`vm dev`.
 - `test/vm/qemu.test.ts`: QEMU 命令行的组成 (vsock 设备、端口转发、`-fw_cfg` 密钥、显示、`--viewer`); 不是 Linux 的宿主 (只测能在这里跑的部分); 模拟硬件.
 - `test/vm/tls.test.ts`: 证书 (CA、服务端 SAN 127.0.0.1、用途、有效期, 换一台客户机的 CA 验不过)、`userOnly` 调 `whoami` / `icacls` 的参数、
-  QEMU 参数、`portTaken`; 有 `qemu-system-x86_64` 时起一个 `-machine none` 的 QEMU 开两个 TLS 端点: acde 的客户端拿到 QMP,
-  别的客户机的证书和明文的冒充者都马上报 `NotThisVm` (Bun 下跑, Node 下同一套也实测过). `test/vm/channel.test.ts` 另有一个进程内的 TLS 服务端.
+  QEMU 参数、`portTaken`; 有 `qemu-system-x86_64` 时起一个 `-machine none` 的 QEMU 开两个 TLS 端点: acde 的客户端握手成功并读到 QMP 的问候,
+  别的客户机的证书和明文的冒充者都马上报 `NotThisVm` (Bun 下跑, Node 下同一套也实测过). 这里只看问候、不发命令: Ubuntu 24.04 的 QEMU 8.2.2
+  在 TLS 端点上收下命令 (trace 里有 `monitor_qmp_in_band_enqueue`) 却一直不答, 换 `openssl s_client` 也一样, 明文 TCP 照常答, 是这一版 QEMU 的问题,
+  不在 acde; 实际用 TLS 的只有 Windows 上的 QEMU, Linux 上 QMP 走 Unix 套接字. `test/vm/channel.test.ts` 另有一个进程内的 TLS 服务端.
 - `test/vm/keeper.test.ts`: 真的 `acdev-vm keep` (先 `cargo build --release`, 没有就跳过; 只在 unix) 对着 `test/fixtures/vm/fake-qemu.ts`
   (认 `-pidfile`、`-qmp unix:`, 按 `-plan reset,stay` 第一次在看守进程连上时发 `SHUTDOWN guest-reset` 退出, 第二次起来前等 `-delay` 毫秒):
   间隙里 `run/restarting`、`running()` 的说法, 新 QEMU 的 pid 不同、旧的已被收走, 杀掉看守进程后 QEMU 还在, 再开一个, 第二个被拒,
