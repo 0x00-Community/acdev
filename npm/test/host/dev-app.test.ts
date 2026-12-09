@@ -117,6 +117,28 @@ describe.skipIf(skip)('acde dev --app on the host, driven through the CLI agains
     expect(await backendPid()).toBeGreaterThan(0)
   })
 
+  test('a same-origin link keeps the backend and its session cookie; the page\'s reload keeps the cookie and starts the backend again', async () => {
+    const seen = "fetch('/api/hello').then((r) => r.json()).then((a) => a.cookie)"
+    const cookie = () => page(seen)
+    const follow = async (link: string, path: string) => {
+      await page(`setTimeout(() => document.querySelector('${link}').click()), 'later'`)
+      expect(await settle('location.pathname', path, 30_000)).toBe(path)
+      await settle('document.readyState', 'complete')
+    }
+    expect(await page("fetch('/api/login').then((r) => r.status)")).toBe(200)
+    expect(await cookie()).toBe('sid=hello')
+    const before = await backendPid()
+    await follow('#other', '/other.html')
+    expect(await backendPid()).toBe(before)
+    expect(await cookie()).toBe('sid=hello')
+    await follow('#back', '/index.html')
+    expect(await backendPid()).toBe(before)
+    await page("globalThis.before = true; setTimeout(() => location.reload()), 'later'")
+    expect(await settle("globalThis.before ? 'not yet' : document.readyState", 'complete', 30_000)).toBe('complete')
+    expect(await settle(seen, 'sid=hello', 30_000)).toBe('sid=hello')
+    expect(await backendPid()).not.toBe(before)
+  }, START_MS)
+
   test('a change to the backend reloads the app and starts the backend again', async () => {
     const before = await backendPid()
     const server = join(project, 'server.ts')
