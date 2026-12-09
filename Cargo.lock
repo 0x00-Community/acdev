@@ -123,7 +123,7 @@ checksum = "142f011f1d455f063a94d259c16321a93d6c1eb9ced0192bef27015ce155ba8c"
 
 [[package]]
 name = "acde-hostwin"
-version = "1.2.3-ces.10"
+version = "1.2.3-ces.11"
 dependencies = [
  "arboard",
  "block2 0.6.2",
@@ -179,7 +179,7 @@ dependencies = [
 
 [[package]]
 name = "acdev"
-version = "1.2.3-ces.10"
+version = "1.2.3-ces.11"
 dependencies = [
  "acde-dirs",
  "acde-hostwin",
