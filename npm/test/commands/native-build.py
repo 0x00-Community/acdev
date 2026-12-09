@@ -105,6 +105,22 @@ class Build(unittest.TestCase):
         shutil.copyfile(FIXTURES / "addons/linux-x64-legacy.node", binary)
         self.assertIn("V8 ABI", self.cli("check", success=False).stderr)
 
+    def test_known_addons_get_advice_that_builds(self):
+        self.config(backend={"entry": "server.js"})
+        (self.project / "server.js").write_text("")
+        names = ["better-sqlite3", "sqlite3", "@louislam/sqlite3", "bcrypt"]
+        (self.project / "package.json").write_text(json.dumps({"dependencies": {name: "1" for name in names}}))
+        for name in names:
+            addon = self.project / "node_modules" / name
+            addon.mkdir(parents=True)
+            (addon / "package.json").write_text(json.dumps({"name": name, "version": "1.0.0"}))
+        error = self.cli("check", success=False).stderr
+        for name in names:
+            self.assertIn(f"backend dependency {name} is a native addon, which acde backends cannot load", error)
+        self.assertEqual(error.count("acde backends have no SQLite module yet"), 3)
+        for advice in ["bun:sqlite", "node:sqlite", "bcryptjs"]:
+            self.assertNotIn(advice, error)
+
     def test_unknown_backend_fields_are_rejected_in_sources_and_packages(self):
         (self.project / "server.mjs").write_text("export default { fetch: () => new Response('ok') }")
         backend = {"entry": "server.mjs"}

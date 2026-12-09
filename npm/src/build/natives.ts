@@ -7,12 +7,14 @@ interface PackageJson {
   readonly optionalDependencies?: Readonly<Record<string, string>>
 }
 
+const NO_SQLITE = 'acde backends have no SQLite module yet'
 export const NATIVE_REPLACEMENTS: Readonly<Record<string, string>> = {
-  'better-sqlite3': 'bun:sqlite or node:sqlite',
-  sqlite3: 'bun:sqlite or node:sqlite',
-  '@louislam/sqlite3': 'bun:sqlite or node:sqlite',
-  bcrypt: 'bcryptjs',
+  'better-sqlite3': NO_SQLITE,
+  sqlite3: NO_SQLITE,
+  '@louislam/sqlite3': NO_SQLITE,
+  bcrypt: 'acde backends have no bcrypt module yet (a pure JavaScript bcrypt that uses Web Crypto runs, but slowly)',
 }
+const OTHERWISE = 'use a package of plain JavaScript ES modules instead'
 /** The two ways an N-API addon registers: exporting napi_register_module_v1, or calling napi_module_register from a
  * constructor (node-addon-api's NAPI_MODULE with older headers, e.g. keytar 7). */
 const NAPI_MARKS = [Buffer.from('napi_register_module_v1'), Buffer.from('napi_module_register')]
@@ -27,7 +29,8 @@ export function unloadableAddons(project: string): string[] {
     if (!dir || seen.has(dir)) return
     seen.add(dir)
     const json = packageJson(dir)
-    if (Object.hasOwn(NATIVE_REPLACEMENTS, name) || v8Addon(dir, json)) errors.push(message(name, via))
+    const v8 = v8Addon(dir, json)
+    if (Object.hasOwn(NATIVE_REPLACEMENTS, name) || v8) errors.push(message(name, via, v8))
     for (const dep of dependencies(json)) visit(dir, dep, [...via, name])
   }
   for (const dep of dependencies(packageJson(project))) visit(project, dep, [])
@@ -83,10 +86,10 @@ function forDopame(dep: string): boolean {
   return !PLATFORM.test(dep) || (/linux/.test(dep) && !/musl/.test(dep))
 }
 
-function message(name: string, via: readonly string[]): string {
+function message(name: string, via: readonly string[], v8: boolean): string {
   const through = via.length ? ` (through ${via.join(' > ')})` : ''
-  const instead = NATIVE_REPLACEMENTS[name] ?? 'a pure JavaScript, WebAssembly or N-API package'
-  return `backend dependency ${name}${through} is a native addon built against one runtime's V8 ABI rather than N-API, which the backend cannot load; use ${instead} instead`
+  const abi = v8 ? " built against one runtime's V8 ABI" : ''
+  return `backend dependency ${name}${through} is a native addon${abi}, which acde backends cannot load; ${NATIVE_REPLACEMENTS[name] ?? OTHERWISE}`
 }
 
 function v8Addon(dir: string, json: PackageJson): boolean {
