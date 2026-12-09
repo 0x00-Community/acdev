@@ -79,7 +79,7 @@ fi
 [[ $mode == build ]]
 
 case "$host:$target" in
-  Darwin/arm64:aarch64-unknown-linux-gnu)
+  Darwin/arm64:aarch64-unknown-linux-gnu | Linux/x86_64:x86_64-unknown-linux-gnu)
     sysroot=$toolchains/noble-$guest
     multiarch=$guest-linux-gnu
     libdir=$sysroot/usr/lib/$multiarch
