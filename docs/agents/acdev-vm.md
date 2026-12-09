@@ -116,13 +116,13 @@ cargo build --release --target x86_64-unknown-linux-musl
 ## 客户机里
 
 - 引导用的一份: `start` 经 QEMU 客户机代理 (qga) 写 `/usr/local/bin/acdev-vm` (目录不在就建) 和单元
-  (`ExecStart=/usr/local/bin/acdev-vm devd`), 先比 sha256, 相同就不重写 (`Machine.installDevd`、`Machine.placeDevd`, 见 `vm.md`「设备守护进程」).
+  (`ExecStart=/usr/local/bin/acdev-vm devd`), 先比 sha256, 相同就不重写 (`Machine.installDevd`、`placeDevd` (`src/vm/guesttools/devd.ts`), 见 `vm.md`「设备守护进程」).
   `/etc/systemd/system` 可写时单元写成 `/etc/systemd/system/acdevd.service`; 只读时 (镜像管着 `/etc` 的系统, 如基于 NixOS 的 Dopame OS 26.11)
   改写运行时的附加配置 `/run/systemd/system/acdevd.service.d/acde.conf`, 只换掉镜像里 `acdevd.service` 的 `ExecStart`, 重启客户机后失效,
   下一次 `start` 再放. 旧客户机留着的 `/usr/local/bin/acdevd` 在装新的时删掉.
 - 正式的一份: `acdev-guest-tools` 包 (`provision` 装) 放 `/usr/bin/acdev-vm`, 带 `acdevd.service` (`… devd`) 和 `acdev-agent.service` (`… agent`);
   包里有它时上面引导的那份和单元被删掉. 从旧包升级时 pacman 删掉旧包里有、新包里没有的 `/usr/bin/acdevd`、`/usr/bin/acdev-agent`.
-- 装好后 acdevd 回答的版本 (`V` 请求) 必须等于这次的客户机构建的版本 (`Machine.sameVersion`): 旧的 `acdev-guest-tools` 包的 acdevd 先答时报错,
+- 装好后 acdevd 回答的版本 (`V` 请求) 必须等于这次的客户机构建的版本 (`sameVersion`): 旧的 `acdev-guest-tools` 包的 acdevd 先答时报错,
   修法是 `acde vm provision`.
 - `acde push`、`acde evidence --stuck`、provision 的覆盖层清理调的是 `/usr/bin/acdev-vm agent …` (`agentCommand`, `npm/src/vm/guesttools/index.ts`);
   provision 遇到还没升级的客户机时退回旧的 `/usr/bin/acdev-agent overlay reset`.

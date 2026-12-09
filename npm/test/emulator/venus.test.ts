@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import {
   chooseGraphics, graphicsAskedOf, graphicsOf, HOSTMEM, lesserGraphics, libraryIn, qemuVersion, renderServer, venusChoice, versionOf,
   type GlFacts, type GraphicsAsked, type VenusFacts,
-} from '../../src/vm/gl.ts'
+} from '../../src/vm/devices/gl.ts'
 import { accelArgs } from '../../src/vm/host.ts'
 import { Machine } from '../../src/vm/machine.ts'
 import { tmp } from '../helpers.ts'

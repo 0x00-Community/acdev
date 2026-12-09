@@ -2,7 +2,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { guestPassword } from './guest.ts'
-import { GUEST_HARDWARE, HW_DIR, hardwareFiles, type GuestHardware } from './guesthw.ts'
+import { GUEST_HARDWARE, HW_DIR, hardwareFiles, type GuestHardware } from './devices/guesthw.ts'
 import { GUEST_BINARY, SUDO_SCRIPT, TOOLS_SCRIPT, agentCommand, stageTools, type ToolBinaries, type ToolsBuild } from './guesttools/index.ts'
 import { KERNEL_SCRIPT, PKGS_SCRIPT, stageKernel, stagePkgs } from './kernelpkgs.ts'
 

@@ -11,23 +11,26 @@ import { Pkgs } from '../pkgs.ts'
 import { describeEndpoint, GuestAgent, monitor, type Endpoint, type ExecResult } from './channel.ts'
 import { stopDiagnostics } from './logs.ts'
 import {
-  accelArgs, bundledFirmware, chardevServer, clearSockets, emulatedWhy, findQemu, guestDevices, guestOf, HOST, nativeGuest, missingFeatures, portTaken, preferredAccel, qmpServer,
-  spawnDetached, tlsArgs,
-  SYSTEM_FIRMWARE, type Accel, type Guest, type Host, type Qemu,
+  bundledFirmware, clearSockets, emulatedWhy, findQemu, guestDevices, guestOf, HOST, nativeGuest, missingFeatures, portTaken, preferredAccel,
+  spawnDetached, SYSTEM_FIRMWARE, type Accel, type Guest, type Host, type Qemu,
 } from './host.ts'
-import { alive, Keeper, pidIn } from './keeper.ts'
+import { Keeper } from './keeper.ts'
 import type { VmState } from './loop.ts'
 import { makeCredentials, userOnly } from './tls.ts'
 import { CHECKOUT, TOOL, crateBinary } from './binary.ts'
-import { Devd, PORT, RelayTransport, SocketTransport, type Transport } from './devd.ts'
-import { GUEST_BINARY, devdUnit } from './guesttools/index.ts'
+import { Devd, RelayTransport, SocketTransport, type Transport } from './devd.ts'
 import { Binaries, Finder, type Checked, type GuestChecked } from '../binaries/index.ts'
-import { audioDriver, gpuArgs, hardwareArgs, type Audio, type AudioDriver, type Resolution, type Vga } from './hardware.ts'
-import { Usb } from './usb.ts'
+import { audioDriver, type Audio, type AudioDriver, type Resolution, type Vga } from './devices/hardware.ts'
+import { Usb } from './devices/usb.ts'
+import { GPU, HOTPLUG, MOUNT_TAG, qemuArgs } from './qemu/args.ts'
+import { shutdown, STOP_SECONDS, type Stopped, type StopWays } from './qemu/stop.ts'
+import { Viewer } from './qemu/viewer.ts'
+import { installDevd } from './guesttools/devd.ts'
+import { chooseWindow, qemuEnv, qemuListed, windowed, wslg } from './qemu/display.ts'
 import { getImage, newestImage, type FetchFrom } from './image/fetch.ts'
 import {
   chooseGraphics, firstLine, hostVenus, lesserGraphics, notedGraphics, noteGraphics, qemuDevices, renderNode, type GraphicsAsked, type Venus,
-} from './gl.ts'
+} from './devices/gl.ts'
 
 export interface StartOptions {
   readonly image?: string
@@ -42,18 +45,6 @@ export interface StartOptions {
   readonly audioDriver?: AudioDriver
   readonly vga?: Vga
   readonly resolution?: Resolution | null
-}
-
-export type Stopped = 'devd' | 'agent' | 'acpi' | 'killed' | 'not running'
-
-export interface StopWays {
-  readonly devd: () => Promise<boolean>
-  readonly agent: () => Promise<boolean>
-  readonly acpi: () => Promise<boolean>
-  readonly exited: (seconds: number) => Promise<boolean>
-  readonly kill: (force: boolean) => void
-  readonly diagnose?: () => Promise<void>
-  readonly askSeconds?: number
 }
 
 export type Link =
@@ -86,22 +77,16 @@ export function defaultLink(platform: NodeJS.Platform): Link['kind'] {
 
 export class Machine {
   static readonly DIST = `${Pkgs.BASE}/agentcomputer/dopameos`
-  static readonly MOUNT_TAG = 'acdev'
+  static readonly MOUNT_TAG = MOUNT_TAG
   static readonly SHARE = '/mnt/acdev'
   readonly dir: string
   readonly settings: VmSettings
   readonly env: NodeJS.ProcessEnv
   readonly host: Host
   static readonly ROOT = CHECKOUT
-  static readonly DEVD = '/usr/local/bin/acdev-vm'
-  static readonly PACKAGED = GUEST_BINARY
-  static readonly LEGACY_DEVD = '/usr/local/bin/acdevd'
-  static readonly HOTPLUG = ['rp1', 'rp2'] as const
-  static readonly GPU = 'gpu0'
+  static readonly HOTPLUG = HOTPLUG
+  static readonly GPU = GPU
   static readonly MAX_OUTPUTS = 16
-  static readonly UNIT = '/etc/systemd/system/acdevd.service'
-  static readonly STAGED_UNIT = '/run/acdevd.service.acde'
-  static readonly DROP_IN = '/run/systemd/system/acdevd.service.d/acde.conf'
 
   static readonly CPUS = 4
   static readonly MEMORY = '8G'
@@ -414,53 +399,9 @@ export class Machine {
   }
 
   args(options: StartOptions, accel: Accel, link: Link = { kind: 'vsock' }, endpoints: Endpoints = this.endpoints()): string[] {
-    const [code] = this.firmware()
-    const display = options.display ?? 'window'
-    const devices = guestDevices(this.guest, accel)
-    const venus = options.venus ?? null
-    const choice = { vga: options.vga ?? 'virtio', gl: options.gl ?? false, venus, outputs: options.outputs ?? 1, resolution: options.resolution ?? null }
-    const gpu = gpuArgs(devices, Machine.GPU, choice)
-    const shown = ['-display', this.#display(display, options.gl ?? false, options.outputs ?? 1)]
-    const share = options.share
-      ? ['-virtfs', `local,path=${options.share},mount_tag=${Machine.MOUNT_TAG},security_model=none,id=share0`] : []
-    return [
-      '-name', 'acdev', '-machine', devices.machine, ...accelArgs(accel, this.guest, venus),
-      '-smp', String(this.settings.cpus ?? Machine.CPUS), '-m', this.settings.memory ?? Machine.MEMORY,
-      '-drive', `if=pflash,format=raw,readonly=on,file=${code}`,
-      '-drive', `if=pflash,format=raw,file=${join(this.dir, 'vars.fd')}`,
-      '-drive', `file=${join(this.dir, 'disk.qcow2')},format=qcow2,if=none,id=hd0`,
-      '-device', 'virtio-blk-pci,drive=hd0,bootindex=1',
-      '-device', 'virtio-keyboard-pci', '-device', 'virtio-tablet-pci',
-      '-nic', `user,model=virtio-net-pci${Machine.#forward(link)}`,
-      '-fw_cfg', `name=opt/acdev/key,file=${this.key}`,
-      ...tlsArgs([endpoints.qmp, endpoints.qga]),
-      '-chardev', chardevServer(endpoints.qga, 'qga0'),
-      '-device', 'virtio-serial', '-device', 'virtserialport,chardev=qga0,name=org.qemu.guest_agent.0',
-      '-qmp', qmpServer(endpoints.qmp),
-      '-qmp', qmpServer(endpoints.keeper),
-      ...(link.kind === 'vsock' ? ['-device', `vhost-vsock-pci,guest-cid=${this.cid()}`] : []),
-      '-chardev', `file,id=serial0,path=${this.serial},append=on`, '-serial', 'chardev:serial0',
-      '-parallel', 'none',
-      '-pidfile', join(this.run, 'qemu.pid'),
-      ...Machine.HOTPLUG.flatMap((port, i) => ['-device', `pcie-root-port,id=${port},bus=pcie.0,chassis=${11 + i},slot=${11 + i}`]),
-      ...hardwareArgs(this.guest, options.audioDriver ?? 'none', this.logs),
-      ...gpu, ...shown, ...share,
-    ]
-  }
-
-  #display(display: NonNullable<StartOptions['display']>, gl: boolean, outputs: number): string {
-    if (display === 'none') return outputs > 1 ? 'dbus,p2p=yes' : gl ? 'egl-headless' : 'none'
-    if (display === 'vnc') return 'vnc=127.0.0.1:0'
-    if (display === 'viewer') return 'dbus,p2p=yes'
-    if (display === 'sdl') return gl ? 'sdl,gl=on' : 'sdl'
-    if (display === 'gtk') return gl ? 'gtk,gl=on' : 'gtk'
-    if (this.host.platform === 'darwin') return 'cocoa'
-    return gl ? 'gtk,gl=on' : 'gtk'
-  }
-
-  static #forward(link: Link): string {
-    if (link.kind === 'unix') return `,hostfwd=unix:${link.path}-:${PORT}`
-    return link.kind === 'tcp' ? `,hostfwd=tcp:127.0.0.1:${link.port}-:${PORT}` : ''
+    const machine = { dir: this.dir, guest: this.guest, cpus: this.settings.cpus ?? Machine.CPUS, memory: this.settings.memory ?? Machine.MEMORY }
+    const files = { code: this.firmware()[0], key: this.key, serial: this.serial, run: this.run, logs: this.logs }
+    return qemuArgs({ ...machine, ...files, cid: this.cid(), platform: this.host.platform }, options, accel, link, endpoints)
   }
 
   async #freshRun(): Promise<{ link: Link; endpoints: Endpoints }> {
@@ -489,31 +430,10 @@ export class Machine {
     if (this.host.platform !== 'linux' && viewer) throw new Error('vm: acdevtool view (--viewer, or --headless with --outputs) is Linux only for now')
   }
 
-  static listed(system: string, option: '-display' | '-audiodev' | '-object'): string[] {
-    const listed = spawnSync(system, [option, 'help'], { encoding: 'utf8', timeout: 30_000 })
-    return (listed.stdout ?? '').split('\n').map((line) => line.trim()).filter((line) => /^[a-z][a-z0-9-]*$/.test(line))
-  }
-
   window(
     display: NonNullable<StartOptions['display']>, available: readonly string[], say: (line: string) => void, outputs = 1,
   ): NonNullable<StartOptions['display']> {
-    if (this.host.platform !== 'linux') return display
-    if (display === 'sdl' && !available.includes('sdl')) {
-      throw new Error('vm: --sdl: this QEMU has no SDL display (qemu-system -display help); install QEMU with SDL, or use --gtk')
-    }
-    if (display === 'sdl' && outputs > 1) {
-      throw new Error(`vm: --sdl with --outputs ${outputs}: SDL never reports a size for displays 1 and up, so the guest sees them `
-        + 'disconnected; use the GTK window (--gtk, one tab per display) or --headless')
-    }
-    if (display !== 'window') return display
-    if (outputs > 1) {
-      say(`--outputs ${outputs}: the window is GTK, one tab per display (SDL cannot show displays 1 and up)`)
-      return 'gtk'
-    }
-    if (available.includes('sdl')) return 'sdl'
-    say('this QEMU has no SDL display (qemu-system -display help lists none): the window is GTK, where the guest starts at the '
-      + 'small first window size; install QEMU with SDL for a 1280x800 start')
-    return 'gtk'
+    return chooseWindow(this.host.platform, display, available, say, outputs)
   }
 
   async start(given: StartOptions, say: (line: string) => void): Promise<number> {
@@ -527,19 +447,19 @@ export class Machine {
     }
     this.refuse(given)
     const qemu = this.qemu()
-    if (this.host.platform === 'win32' && !Machine.listed(qemu.system, '-object').includes('tls-creds-x509')) {
+    if (this.host.platform === 'win32' && !qemuListed(qemu.system, '-object').includes('tls-creds-x509')) {
       throw new Error(`vm: ${qemu.system} has no TLS (tls-creds-x509 is not in -object help); on Windows QMP and the guest agent `
         + 'are loopback TCP that only acde\'s certificate opens, so this QEMU cannot run the guest: install a QEMU built with GnuTLS')
     }
-    const displays = Machine.listed(qemu.system, '-display')
+    const displays = qemuListed(qemu.system, '-display')
     const display = this.window(given.display ?? 'window', displays, say, given.outputs ?? 1)
     const devices = guestDevices(this.guest, 'kvm')
     const asked = given.graphics ?? 'auto'
     const graphics = chooseGraphics(asked, {
       platform: this.host.platform, vga: given.vga ?? 'virtio', display, outputs: given.outputs ?? 1, device: devices.gpuGl,
-      devices: () => qemuDevices(qemu.system), displays: () => displays, renderNode: () => renderNode(), wslg: Machine.wslg(this.env),
+      devices: () => qemuDevices(qemu.system), displays: () => displays, renderNode: () => renderNode(), wslg: wslg(this.env),
     }, () => hostVenus(qemu.system, this.env), say)
-    const audio = audioDriver(given.audio ?? 'host', this.host.platform, () => Machine.listed(qemu.system, '-audiodev'))
+    const audio = audioDriver(given.audio ?? 'host', this.host.platform, () => qemuListed(qemu.system, '-audiodev'))
     if (audio.note) say(audio.note)
     let options: StartOptions = { ...given, display, gl: graphics.gl, venus: graphics.venus, audioDriver: audio.driver }
     const image = realpathSync(options.image ?? this.image() ?? join(this.images, 'latest.qcow2'))
@@ -587,30 +507,6 @@ export class Machine {
     }
   }
 
-  async closeView(): Promise<number | null> {
-    const pid = this.viewerPid()
-    if (pid !== null) {
-      process.kill(pid, 'SIGTERM')
-      for (const until = Date.now() + Machine.VIEWER_OPEN_MS; alive(pid) && Date.now() < until;) await new Promise((resolve) => setTimeout(resolve, 50))
-      if (alive(pid)) throw new Error(`vm: acdevtool view (pid ${pid}) did not end on SIGTERM`)
-    }
-    rmSync(this.#viewerPidFile, { force: true })
-    return pid
-  }
-
-  static wslg(env: NodeJS.ProcessEnv): boolean {
-    return Boolean(env['WSL_DISTRO_NAME']) && Boolean(env['DISPLAY'])
-  }
-
-  static qemuEnv(env: NodeJS.ProcessEnv, display: string): Record<string, string> {
-    if (!Machine.wslg(env) || env['GDK_BACKEND'] || !display.startsWith('gtk')) return {}
-    return { GDK_BACKEND: 'x11' }
-  }
-
-  static windowed(display: StartOptions['display']): boolean {
-    return display !== 'none' && display !== 'vnc' && display !== 'viewer'
-  }
-
   static readonly BIND_TRIES = 3
 
   async #boot(qemu: Qemu, options: StartOptions, accel: Accel): Promise<{ pid: number | null; log: string }> {
@@ -628,10 +524,10 @@ export class Machine {
     writeFileSync(join(this.logs, 'qemu.cmd'), `${argv.join(' ')}\n`)
     writeFileSync(this.serial, '')
     const logFile = join(this.logs, 'qemu.log')
-    const env = Machine.qemuEnv(this.env, args[args.indexOf('-display') + 1] ?? '')
+    const env = qemuEnv(this.env, args[args.indexOf('-display') + 1] ?? '')
     this.keeper.write({ argv, env, run: this.run, log: logFile, qmp: endpoints.keeper })
     const log = openSync(logFile, 'w')
-    const child = spawnDetached(argv, log, { ...this.env, ...env }, Machine.windowed(options.display))
+    const child = spawnDetached(argv, log, { ...this.env, ...env }, windowed(options.display))
     closeSync(log)
     let pid: number | null = null
     for (let i = 0; i < 100 && pid === null && !child.exited(); i++) {
@@ -656,45 +552,12 @@ export class Machine {
     rmSync(join(this.run, 'qemu.pid'), { force: true })
   }
 
-  static readonly ORDERLY_SECONDS = 30
-  static readonly ACPI_SECONDS = 10
-  static readonly ASK_SECONDS = 15
-  static readonly KILL_SECONDS = 5
   static readonly POWEROFF = ['systemctl', 'poweroff', '--check-inhibitors=no']
 
   async stop(say: (line: string) => void = () => undefined): Promise<Stopped> {
     const pid = this.pid() ?? (await this.#afterRestart(Machine.RESTART_SECONDS, say))
     if (pid === null) return 'not running'
-    return await Machine.shutdown({ ...this.#stopWays(), diagnose: () => stopDiagnostics(this.qga, this.logs, Machine.ORDERLY_SECONDS, say) })
-  }
-
-  static async shutdown(ways: StopWays): Promise<Stopped> {
-    const steps: readonly [Stopped, () => Promise<boolean>, number][] = [
-      ['devd', ways.devd, Machine.ORDERLY_SECONDS],
-      ['agent', ways.agent, Machine.ORDERLY_SECONDS],
-      ['acpi', ways.acpi, Machine.ACPI_SECONDS],
-    ]
-    const patience = ways.askSeconds ?? Machine.ASK_SECONDS
-    for (const [how, ask, seconds] of steps) {
-      if (!(await Machine.#within(ask(), patience))) continue
-      if (await ways.exited(seconds)) return how
-      if (how === 'devd' && ways.diagnose) await Machine.#within(ways.diagnose().then(() => true), patience)
-    }
-    ways.kill(false)
-    if (!(await ways.exited(Machine.KILL_SECONDS))) ways.kill(true)
-    return 'killed'
-  }
-
-  static async #within(asked: Promise<boolean>, seconds: number): Promise<boolean> {
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const late = new Promise<boolean>((done) => {
-      timer = setTimeout(() => done(false), seconds * 1000)
-    })
-    try {
-      return await Promise.race([asked.catch(() => false), late])
-    } finally {
-      clearTimeout(timer)
-    }
+    return await shutdown({ ...this.#stopWays(), diagnose: () => stopDiagnostics(this.qga, this.logs, STOP_SECONDS.orderly, say) })
   }
 
   #stopWays(): StopWays {
@@ -729,64 +592,14 @@ export class Machine {
     }
   }
 
-  #viewer(): string {
-    return crateBinary(Machine.ROOT, TOOL, this.env)
+  get viewer(): Viewer {
+    const tool = () => crateBinary(Machine.ROOT, TOOL, this.env)
+    return new Viewer({ dir: this.dir, run: this.run, logs: this.logs, env: this.env, tool, qmp: () => this.#qmpSocket() })
   }
-
-  async switchOnOutputs(): Promise<void> {
-    const outputs = this.outputs()
-    if (outputs < 2) return
-    const viewer = this.#viewer()
-    let failed = ''
-    for (let attempt = 0; attempt < 20; attempt++) {
-      const ran = spawnSync(viewer, ['view', '--qmp', this.#qmpSocket(), '--outputs', String(outputs)], { encoding: 'utf8', env: this.env, timeout: 30_000 })
-      if (ran.status === 0) return
-      failed = (ran.stderr || ran.error?.message || `exit ${ran.status}`).trim()
-      await new Promise((done) => setTimeout(done, 500))
-    }
-    throw new Error(`vm: switching on displays 1 to ${outputs - 1} failed: ${failed}`)
-  }
-
-  get #viewerPidFile(): string {
-    return join(this.run, 'viewer.pid')
-  }
-
-  viewerPid(): number | null {
-    const pid = pidIn(this.#viewerPidFile)
-    return pid !== null && alive(pid) ? pid : null
-  }
-
-  static readonly VIEWER_OPEN_MS = 10_000
 
   async view(): Promise<number> {
     this.running()
-    const display = join(this.run, 'display')
-    if (!existsSync(display) || readFileSync(display, 'utf8').trim() !== 'viewer') {
-      throw new Error('vm: the guest was started without --viewer (its screen is in QEMU\'s own window or none)')
-    }
-    const open = this.viewerPid()
-    if (open !== null) throw new Error(`vm: acdevtool view already shows this guest (pid ${open})`)
-    rmSync(this.#viewerPidFile, { force: true })
-    const viewer = this.#viewer()
-    const logFile = join(this.logs, 'viewer.log')
-    const log = openSync(logFile, 'a')
-    const title = `acde: ${basename(this.dir)}`
-    const child = spawnDetached([viewer, 'view', '--qmp', this.#qmpSocket(), '--title', title, '--pid-file', this.#viewerPidFile], log, this.env, true)
-    closeSync(log)
-    for (const until = Date.now() + Machine.VIEWER_OPEN_MS; Date.now() < until && !child.exited();) {
-      if (this.viewerPid() === child.pid) return child.pid
-      await new Promise((resolve) => setTimeout(resolve, 50))
-    }
-    if (this.viewerPid() === child.pid) return child.pid
-    const said = readFileSync(logFile, 'utf8').trim().split('\n').slice(-3).join('\n')
-    throw new Error(`vm: acdevtool view did not open${said ? `: ${said}` : ''} (${logFile})`)
-  }
-
-  viewerLine(): string | null {
-    const display = join(this.run, 'display')
-    if (!existsSync(display) || readFileSync(display, 'utf8').trim() !== 'viewer') return null
-    const pid = this.viewerPid()
-    return pid === null ? 'viewer: closed' : `viewer: open (pid ${pid}; log ${join(this.logs, 'viewer.log')})`
+    return await this.viewer.open()
   }
 
   async ready(seconds: number, say?: (line: string) => void): Promise<boolean> {
@@ -892,79 +705,7 @@ export class Machine {
   }
 
   async installDevd(guest: GuestChecked, say: (line: string) => void, seconds = 30): Promise<string> {
-    const data = readFileSync(guest.path)
-    const sum = createHash('sha256').update(data).digest('hex')
-    const loose = `${Machine.DEVD} ${Machine.LEGACY_DEVD}`
-    const agent = await GuestAgent.open(this.qga)
-    try {
-      const there = (await agent.exec(`sha256sum ${Machine.DEVD} ${Machine.PACKAGED} ${Machine.LEGACY_DEVD} 2>/dev/null`, 30_000)).stdout.toString().split('\n')
-      const has = (path: string, same: boolean) => there.some((line) => line.endsWith(` ${path}`) && line.startsWith(sum) === same)
-      if (has(Machine.PACKAGED, true)) {
-        const stray = there.some((line) => line.endsWith(` ${Machine.DEVD}`) || line.endsWith(` ${Machine.LEGACY_DEVD}`))
-        await Machine.#check(agent, stray ? `rm -f ${loose} ${Machine.UNIT} && systemctl daemon-reload && systemctl restart acdevd`
-          : 'systemctl is-active -q acdevd || systemctl restart acdevd')
-      } else {
-        const fresh = !has(Machine.DEVD, true)
-        if (fresh) {
-          say(`installing ${guest.said} in the guest as acdevd`)
-          await Machine.#check(agent, `mkdir -p ${posix.dirname(Machine.DEVD)}`)
-          await agent.write(`${Machine.DEVD}.new`, data)
-        }
-        await agent.write(Machine.STAGED_UNIT, Buffer.from(devdUnit(Machine.DEVD)))
-        await Machine.#check(agent, Machine.placeDevd(fresh))
-      }
-    } finally {
-      agent.close()
-    }
-    return Machine.sameVersion(await this.#devdVersion(seconds), guest.version)
-  }
-
-  async #devdVersion(seconds: number): Promise<string> {
-    const devd = this.devd()
-    const deadline = Date.now() + seconds * 1000
-    for (;;) {
-      try {
-        return await devd.version()
-      } catch (error) {
-        if (Date.now() > deadline) throw new Error(`vm: acdevd does not answer over ${this.describeLink()}: ${(error as Error).message}`)
-        await new Promise((done) => setTimeout(done, 1_000))
-      }
-    }
-  }
-
-  static placeDevd(fresh: boolean): string {
-    const same = (a: string, b: string) => `[ "$(cat ${a})" = "$(cat ${b} 2>/dev/null)" ]`
-    const dropIn = `[Service]\nExecStart=\nExecStart=${Machine.DEVD} devd\n`
-    return [
-      'set -e',
-      `changed=${fresh ? 1 : ''}`,
-      ...(fresh ? [`chmod 755 ${Machine.DEVD}.new`, `mv ${Machine.DEVD}.new ${Machine.DEVD}`, `rm -f ${Machine.LEGACY_DEVD}`] : []),
-      `if [ -w ${posix.dirname(Machine.UNIT)} ]; then`,
-      `  if ${same(Machine.STAGED_UNIT, Machine.UNIT)}; then rm -f ${Machine.STAGED_UNIT}; else mv ${Machine.STAGED_UNIT} ${Machine.UNIT}; changed=1; fi`,
-      '  systemctl daemon-reload',
-      '  systemctl enable acdevd >/dev/null 2>&1',
-      'else',
-      `  rm -f ${Machine.STAGED_UNIT}`,
-      `  mkdir -p ${posix.dirname(Machine.DROP_IN)}`,
-      `  printf '${dropIn}' > ${Machine.DROP_IN}.new`,
-      `  if ${same(`${Machine.DROP_IN}.new`, Machine.DROP_IN)}; then rm -f ${Machine.DROP_IN}.new; else mv ${Machine.DROP_IN}.new ${Machine.DROP_IN}; changed=1; fi`,
-      '  systemctl daemon-reload',
-      'fi',
-      'if [ -n "$changed" ]; then systemctl restart acdevd; else systemctl is-active -q acdevd || systemctl restart acdevd; fi',
-    ].join('\n')
-  }
-
-  static sameVersion(running: string, want: string): string {
-    if (running !== want) {
-      throw new Error(`vm: the guest's acdevd is acdev-vm ${running}, and this acde's acdev-vm is ${want} (an older acdev-guest-tools `
-        + 'package in the guest answers first): acde vm provision puts the current one in')
-    }
-    return running
-  }
-
-  static async #check(agent: GuestAgent, command: string): Promise<void> {
-    const done = await agent.exec(command, 120_000)
-    if (done.code !== 0) throw new Error(`vm: ${command}: exit ${done.code}: ${done.stderr.toString().trim()}`)
+    return await installDevd(this, guest, say, seconds)
   }
 
   async mount(): Promise<string> {

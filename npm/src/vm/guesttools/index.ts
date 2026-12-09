@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { GUEST_HARDWARE, HW_DIR, hardwareFiles } from '../guesthw.ts'
+import { GUEST_HARDWARE, HW_DIR, hardwareFiles } from '../devices/guesthw.ts'
 
 export const TOOLS = 'acdev-guest-tools'
 

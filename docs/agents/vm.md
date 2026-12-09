@@ -3,7 +3,7 @@
 > 命令行的路径相对 `npm/`, 其余相对仓库根。
 
 `acde vm` 在 QEMU 里起一台 Dopame OS 客户机 (Linux 上用 KVM, Windows 上 WHPX, macOS 上 HVF, 都没有时退回 TCP), 把宿主上编好的程序送进去跑, 截图、读日志、
-经客户机守护进程 acdevd 执行命令. 实现在命令行 `src/vm/`: `machine.ts` (目录、镜像、覆盖盘、QEMU 命令行、起停)、`channel.ts`
+经客户机守护进程 acdevd 执行命令. 实现在命令行 `src/vm/`: `machine.ts` (目录、镜像、覆盖盘、起停; 对外的入口 `Machine`)、`qemu/` (`args.ts` 拼 QEMU 命令行、`display.ts` 选窗口、`stop.ts` 关机的四级、`viewer.ts` 开关 acdevtool view)、`devices/` (模拟硬件、3D、U 盘)、`guesttools/devd.ts` (把 acdevd 装进客户机)、`channel.ts`
 (QMP 和 QEMU guest agent 的按行 JSON 协议)、`command.ts` (`acde vm` 的子命令). 仓库根的 `scripts/vm.sh` 只是从检出跑 `acde vm` 的入口
 (`scripts/vm.sh logs` 跟着看串口日志; 目录默认是仓库里的 `.vm/`). acdevd 见 [devd.md](devd.md).
 
@@ -60,7 +60,7 @@ acde vm stop                                   # 让客户机自己关机 (acdev
   `key on w0.N: the page closed` (登录页会话随即结束, acdes 把还在等的 act 当作页面已关回答), 之后的命令自动连到新登录的用户会话.
   锁屏页在用户会话里, 页面名 `lock`: 锁着时不带 `--window` 的 `inspect` 看的就是锁屏页 (acdes 修好之前打出 `[native] (empty)`), 在密码框 `settext` 再按 Enter 解锁.
   不按键、直接登录照旧用 `acde vm login`. 要连的会话不在屏幕上时 (例如切换用户后留在后台的会话) 先把它切到前台 (`loginctl activate`), 没有另给选择会话的参数.
-- `acde vm stop` (`Machine.stop` / `Machine.shutdown`) 按四级依次退, 输出写明是哪一级关掉的, 一眼看出是不是退到了强杀:
+- `acde vm stop` (`Machine.stop` / `shutdown` (`qemu/stop.ts`)) 按四级依次退, 输出写明是哪一级关掉的, 一眼看出是不是退到了强杀:
   1. acdevd 在场 (先 `version` 探一下) 时经它以 root 跑 `systemctl poweroff --check-inhibitors=no`: 不让会话里的抑制锁拦住, 也不经桌面
      (Dopame 的电源键默认是「问我要做什么」, 只按 ACPI 电源键时客户机只弹出询问, 要等满 60 s 再杀). 关机会把 acdevd 自己停掉,
      所以连接断开、拿不到退出码都算已发出; 退出码不是 0 才算失败. 之后等 QEMU 进程退出, 最多 30 s.
@@ -93,7 +93,7 @@ acde vm stop                                   # 让客户机自己关机 (acdev
   谁结束都不影响虚拟机. `#boot` 自己分离地起 QEMU (`spawnDetached`: unix 上 `setsid`, Windows 上 `DETACHED_PROCESS`), 不经看守进程;
   `start` 退出后 QEMU 不挂在任何 acde 或 acdev-vm 进程下面. 虚拟机在不在只看 `run/qemu.pid` (QEMU 自己的 `-pidfile`).
 - 看守进程是 `acdev-vm keep` (Rust, [acdev-vm.md](acdev-vm.md)「看守进程」), JS 这边是 `npm/src/vm/keeper.ts` 的 `Keeper`:
-  每次 `#boot` 把 QEMU 的命令行、额外环境变量 (`Machine.qemuEnv`, 只有 WSLg 下的 `GDK_BACKEND`)、`run` 目录、`logs/qemu.log`
+  每次 `#boot` 把 QEMU 的命令行、额外环境变量 (`qemuEnv`, 只有 WSLg 下的 `GDK_BACKEND`)、`run` 目录、`logs/qemu.log`
   和看守进程的 QMP 端点写进 `run/keep.json` (`Keeper.write`). 每台客户机都开着看守进程的第二个 QMP (`keeper.sock`), 所以随时能开一个.
   `start` 在 QEMU 起来后 (退回 TCG 的话按最后用的加速器) 在每个平台都开看守进程 (规范的表: 看守进程由 `acde vm start` 起; #25 的验收
   「start 经 acdev-vm 起虚拟机」): `Keeper.open` 分离地起 `acdev-vm keep run/keep.json`, 输出追加到 `logs/keeper.log`, 等它自己写出
@@ -101,7 +101,7 @@ acde vm stop                                   # 让客户机自己关机 (acdev
   自己处理重启, 看守进程只记 QEMU 的事件, 起不来只说一句, 客户机照跑.
 - 三个平级各自开关 (#25): `acde vm keep` 开看守进程 (客户机没在跑就报没在跑, 已经开着就说 pid), `acde vm keep --close` 关掉 (SIGTERM,
   等它退出, 删掉 `keeper.pid`; WHPX 下客户机在跑或在重启时拒绝, 因为没有它重启就会结束 QEMU); `acde vm view` / `acde vm view --close`
-  开关 viewer (`Machine.closeView`: SIGTERM、等它退出、删掉 `viewer.pid`); 调试器 `acde vm dev` 是前台命令, 没有 pid 文件 (规范),
+  开关 viewer (`Viewer.close`: SIGTERM、等它退出、删掉 `viewer.pid`); 调试器 `acde vm dev` 是前台命令, 没有 pid 文件 (规范),
   Ctrl+C 或 SIGTERM 关它, `--close` 报这个说法. 关掉哪一个都不碰另外两个和 QEMU. `acde vm dev` 每秒看一次虚拟机 (`Machine.state`:
   `running` / `restarting` / `ended`): 结束了就说「the VM ended」退出; 在重启就等, 新 QEMU 起来后等 acdevd 应答, 再构建、推送、运行一遍
   (新 QEMU 里原来的程序已经没了).

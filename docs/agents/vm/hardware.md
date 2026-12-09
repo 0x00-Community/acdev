@@ -4,7 +4,7 @@
 
 ## 模拟硬件
 
-原本只能真机测的硬件, 在 QEMU 里能模拟的部分. 参数在 `npm/src/vm/hardware.ts`, U 盘在 `usb.ts`, 测试在 `test/vm/qemu.test.ts`「emulated hardware」.
+原本只能真机测的硬件, 在 QEMU 里能模拟的部分. 参数在 `npm/src/vm/devices/hardware.ts`, U 盘在 `usb.ts`, 测试在 `test/vm/qemu.test.ts`「emulated hardware」.
 
 ### 声音
 
@@ -62,13 +62,13 @@ acde vm run --detach systemctl suspend    # 后台跑, 不等它; 睡下后再 a
 
 ### 双屏
 
-`--outputs N` 的参数链路 (`Machine.args`、`afterStart`、`switchOnOutputs`):
+`--outputs N` 的参数链路 (`Machine.args` → `qemu/args.ts` 的 `qemuArgs`、`afterStart`、`Viewer.switchOn`):
 - `--headless --outputs N`: `-display dbus,p2p=yes`, 起来后 `acdevtool view --outputs N` 打开第 1 个以后的输出 (见 [vm.md](../vm.md)「多个显示输出」).
 - 带窗口: GTK 为每个输出建标签页并报大小, 都连上. SDL 不行: 它只在用户拉动窗口时报大小, 第 1 个以后的输出没有窗口可拉, 客户机一直看到
   disconnected. 所以默认窗口在 `--outputs` 2 以上时改用 GTK (说一句), 明说 `--sdl --outputs N` 报错.
 - `--vnc`、`--viewer` 只显示第一个输出, 和 `--outputs` 2 以上一起用时报错 (不变).
 
-### Wi-Fi、蓝牙、电池共同的做法 (客户机里, `src/vm/guesthw.ts`)
+### Wi-Fi、蓝牙、电池共同的做法 (客户机里, `src/vm/devices/guesthw.ts`)
 
 QEMU 没有无线网卡、蓝牙和电池, 这三样在客户机里用内核的模拟模块造, 默认都带: `acde vm provision` 把要的包
 (`hw/packages`)、要开的单元 (`hw/on`) 和要关的单元 (`hw/off`) 写进暂存目录; 脚本 (`acdev-wifi`、`acdev-bt`、`acdev-battery`、`acdev-btvirt-build`, 在 `/usr/lib/acdev`)

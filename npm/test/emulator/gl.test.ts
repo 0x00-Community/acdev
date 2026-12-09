@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { HEADLESS_GL, glChoice, qemuDevices, renderNode, type GlFacts } from '../../src/vm/gl.ts'
+import { HEADLESS_GL, glChoice, qemuDevices, renderNode, type GlFacts } from '../../src/vm/devices/gl.ts'
 import { Machine } from '../../src/vm/machine.ts'
 import { tmp } from '../helpers.ts'
 

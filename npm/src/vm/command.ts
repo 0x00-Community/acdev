@@ -3,15 +3,17 @@ import { rmSync } from 'node:fs'
 import { CHECKOUT, TOOL, crateBinary } from './binary.ts'
 import { LineFilter, logCommand } from './logs.ts'
 import { DevLoop } from './loop.ts'
-import { audioOf, resolutionOf, vgaOf, type Resolution } from './hardware.ts'
-import { graphicsAskedOf } from './gl.ts'
-import { Usb } from './usb.ts'
+import { audioOf, resolutionOf, vgaOf, type Resolution } from './devices/hardware.ts'
+import { graphicsAskedOf } from './devices/gl.ts'
+import { Usb } from './devices/usb.ts'
 import { describeEndpoint, WAIT_EVERY } from './channel.ts'
 import { Keeper } from './keeper.ts'
-import { LINKS, Machine, type Link, type StartOptions, type Stopped, type VmSettings } from './machine.ts'
+import { LINKS, Machine, type Link, type StartOptions, type VmSettings } from './machine.ts'
+import { windowed } from './qemu/display.ts'
+import type { Stopped } from './qemu/stop.ts'
 import { guestOf } from './host.ts'
 import { PROVISION_DIR, provisionOptions, provisionSources, stageProvision } from './provision.ts'
-import { guestHardware } from './guesthw.ts'
+import { guestHardware } from './devices/guesthw.ts'
 import { Versions } from '../versions.ts'
 import { Binaries, GuestBuilds, type GuestChecked } from '../binaries/index.ts'
 import { guestPassword, LOGIN_USER, LoginRefused, loginGuest } from './guest.ts'
@@ -119,7 +121,7 @@ export function interruptedLine(pid: number): string {
 async function afterStart(machine: Machine, options: StartOptions, wait: number, guest: GuestChecked | null): Promise<number> {
   const outputs = options.outputs ?? 1
   if (options.display === 'none' && outputs > 1) {
-    await machine.switchOnOutputs()
+    await machine.viewer.switchOn(machine.outputs())
     say(`displays 1 to ${outputs - 1} are switched on (QEMU's D-Bus display, no window)`)
   }
   if (options.display === 'viewer') say(`acdevtool view shows the guest (pid ${await machine.view()}; log ${machine.logs}/viewer.log)`)
@@ -138,7 +140,7 @@ async function afterStart(machine: Machine, options: StartOptions, wait: number,
 export const FIT_SIZE: Resolution = [1280, 800]
 
 export function fitsWindow(platform: NodeJS.Platform, display: StartOptions['display']): boolean {
-  return platform === 'win32' && Machine.windowed(display)
+  return platform === 'win32' && windowed(display)
 }
 
 function fitWindow(machine: Machine, options: StartOptions): void {
@@ -168,7 +170,7 @@ async function status(machine: Machine, rest: readonly string[]): Promise<number
   }
   console.log(`guest: running (pid ${pid}), ${(await machine.ready(0)) ? 'ready' : 'not ready yet'}`)
   console.log(machine.keeperLine())
-  const viewer = machine.viewerLine()
+  const viewer = machine.viewer.line()
   if (viewer !== null) console.log(viewer)
   console.log(machine.graphics())
   const devd = await machine.devd().version().catch((error: Error) => `not answering (${error.message})`)
@@ -387,7 +389,7 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
   async view(machine, rest, flags) {
     count('view', rest, 0, 0, 'no arguments')
     if (flags.has('close')) {
-      const closed = await machine.closeView()
+      const closed = await machine.viewer.close()
       say(closed === null ? 'acdevtool view was not open' : `closed acdevtool view (pid ${closed}); the guest keeps running`)
       return 0
     }

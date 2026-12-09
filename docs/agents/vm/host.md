@@ -25,14 +25,14 @@
   干净地退出 (实测重启命令后 22 s 退出), 再由看守进程用同一条命令行重新起 QEMU, 见 [../vm.md](../vm.md) 看守进程一条.
   KVM、HVF 原地重置, 不加这些.
 - QEMU 进程用分离的子进程起 (Node 的 `detached`: POSIX 上是新会话, Windows 上不挂在当前控制台), 不随 `acde` 退出, 不再要 `setsid`.
-  Windows 上 `windowsHide` 只在没有窗口时打开 (`--headless`、`--vnc`、`--viewer`, `Machine.windowed`): 它让 libuv 在 `STARTUPINFO` 里写
+  Windows 上 `windowsHide` 只在没有窗口时打开 (`--headless`、`--vnc`、`--viewer`, `windowed`): 它让 libuv 在 `STARTUPINFO` 里写
   `SW_HIDE`, 而一个进程第一次 `ShowWindow` 时 Windows 用的是这个值, 不管程序自己要什么, 所以一直开着它的话 QEMU 的 gtk 窗口一建出来就是隐藏的
   (qemu 在交互会话里, 可 `MainWindowHandle` 是 0, 桌面上找不到窗口). 不加它也不会多出
   控制台窗口: `detached` 在 Windows 上是 `DETACHED_PROCESS`, 控制台程序 `qemu-system-x86_64.exe` 不分配控制台. 不论从 PowerShell、
   cmd 还是 WSL 里的 `powershell.exe` 起, 窗口都在用户桌面上〔修复后未在 Windows 上复测〕.
 - 窗口: Linux 上默认用 QEMU 的 SDL 窗口 (`-display sdl`; 默认带 3D, 即 `sdl,gl=on`, 见 [vm.md](../vm.md)「3D」), `--gtk` 换成 gtk 窗口; macOS 是 cocoa; Windows 是 gtk, 带 3D 时是 `sdl,gl=es` (见下面 Windows 宿主上的 3D).
   理由见下面两条: gtk 开窗就拿窗口尺寸盖掉客户机的首选分辨率, SDL 不会, 客户机直接以 1280×800 起来, 之后照样跟着拉动的窗口变 (round21 后实测,
-  WSLg 上 X11 窗口). QEMU 没编 SDL 时 (`Machine.listed(…, '-display')` 看 `qemu-system -display help` 的列表) 默认退回 gtk 并提示一句; 明说 `--sdl` 而没有 SDL 时报错.
+  WSLg 上 X11 窗口). QEMU 没编 SDL 时 (`qemuListed(…, '-display')` 看 `qemu-system -display help` 的列表) 默认退回 gtk 并提示一句; 明说 `--sdl` 而没有 SDL 时报错.
   `--viewer` 时是 acdev 自己的窗口 (`acdevtool view`, 取 `ACDEVTOOL`, 否则检出里 `crates/acdevtool` 编出的,
   目前只有 Linux); 没有图形环境时用 `--headless` (截图照样能取) 或 `--vnc`.
 - gtk 窗口 (`--gtk`) 下客户机的分辨率跟着窗口大小走: QEMU 的 gtk 前端每次窗口大小变化都把窗口尺寸经 `dpy_set_ui_info` 报给显卡, 显卡改了首选分辨率再告诉客户机
@@ -48,7 +48,7 @@
 - QEMU 没给 `-parallel` 时会给图形显示配一个默认并口, 接到一个文字控制台 (`system/vl.c` 的 `qemu_create_default_devices`: 图形显示时
   `add_device_config(DEV_PARALLEL, vc)`); gtk 把它放进标签页, SDL 给每个控制台开一个窗口, 就多出一个 640×384 的 `QEMU (acdev-1)`. 所以总是加
   `-parallel none`. 默认监视器不会出来: 给了 `-qmp` 就不再配 (`default_monitor = 0`); 串口已经接到 `serial.log`.
-- 转发方式 `--3d auto|venus|virgl|off` (`src/vm/gl.ts` 的 `chooseGraphics`), 默认 `auto`:
+- 转发方式 `--3d auto|venus|virgl|off` (`src/vm/devices/gl.ts` 的 `chooseGraphics`), 默认 `auto`:
   - `auto`: 有窗口时开 3D, `--headless` 不开 (原因见下面截图一条): 宿主能开 venus 就开 venus (连同 virgl), 不能就只开 virgl, `3D: …` 一行写明原因
     (acdes 在 venus 上要 221e3ea 及以后). 下面列的宿主或显示不行时说一句并不开 3D; 起了以后 QEMU 报 GL 错时不带 3D 再起一次,
     venus 不另有“起不来再退回 virgl”: 是否开 venus 只看起机前的探测.
@@ -65,7 +65,7 @@
   单独跑会因为 GL 模块的符号 (`qemu_egl_display`) 没载入而报错, 所以只看 `-device help` 的列表.
   WSL2 的 `renderD128` 挂在 `faux_driver` 上, 不是能开 GBM 的真显卡节点: `--headless --3d virgl` 的 `egl-headless` 起不来 (QEMU 报
   `egl: no drm render node available`), `auto` 下退回不带 3D. WSL 里的 3D 只有经 WSLg 的窗口 (`sdl,gl=on`).
-- venus (客户机里的 Vulkan, 也在 `src/vm/gl.ts`): `--3d venus` 和 `auto` 时判断宿主能不能同时开 venus, 能就给 GL 显卡加 `blob=true,hostmem=4G,venus=true`,
+- venus (客户机里的 Vulkan, 也在 `src/vm/devices/gl.ts`): `--3d venus` 和 `auto` 时判断宿主能不能同时开 venus, 能就给 GL 显卡加 `blob=true,hostmem=4G,venus=true`,
   不能就报错写明原因; `auto` 能开就开, 不能就只开 virgl. acdes 的合成器和网页光栅只用 Vulkan (`wgpu:vulkan`), 只有 virgl 时客户机里没有 Vulkan 设备, acdes 退回 CPU.
   - 判断 (QEMU 文档《VirtIO GPU》的宿主要求, https://www.qemu.org/docs/master/system/devices/virtio/virtio-gpu.html ), 按顺序, 第一个不满足的写进说明:
     QEMU 9.2 或更新 (`qemu-system --version`; venus 属性从 9.2 起有); 宿主内核 6.13 或更新 (`os.release()`; KVM 要它才能把显卡内存映射进客户机);

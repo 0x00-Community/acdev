@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, truncateSync, writeFileSync } from 'node:fs'
 import { basename, delimiter, join, resolve } from 'node:path'
-import { monitor, type Endpoint } from './channel.ts'
+import { monitor, type Endpoint } from '../channel.ts'
 import { XHCI } from './hardware.ts'
 
 export interface UsbStick {

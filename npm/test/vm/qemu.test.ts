@@ -9,8 +9,10 @@ import {
 import { defaultLink, Machine } from '../../src/vm/machine.ts'
 import { Keeper } from '../../src/vm/keeper.ts'
 import { displayOf, FIT_SIZE, fitsWindow, interruptedLine, runVm, vmSettings } from '../../src/vm/command.ts'
-import { audioDriver, audioOf, gpuArgs, hardwareArgs, resolutionOf, vgaOf } from '../../src/vm/hardware.ts'
-import { Usb } from '../../src/vm/usb.ts'
+import { audioDriver, audioOf, gpuArgs, hardwareArgs, resolutionOf, vgaOf } from '../../src/vm/devices/hardware.ts'
+import { Usb } from '../../src/vm/devices/usb.ts'
+import { DROP_IN, placeDevd, sameVersion, STAGED_UNIT } from '../../src/vm/guesttools/devd.ts'
+import { qemuEnv, qemuListed, windowed } from '../../src/vm/qemu/display.ts'
 import { DevLoop, type VmState } from '../../src/vm/loop.ts'
 import { cleanup, collect, env, tmp } from '../helpers.ts'
 import { CLI, reply, serve } from './helpers.ts'
@@ -57,16 +59,16 @@ describe('the QEMU command line', () => {
   })
 
   test('QEMU starts with its window shown (windowsHide off) unless it has none: --headless, --vnc, --viewer', () => {
-    expect([undefined, 'window', 'sdl', 'gtk'].map((d) => Machine.windowed(d as never))).toEqual([true, true, true, true])
-    expect(['none', 'vnc', 'viewer'].map((d) => Machine.windowed(d as never))).toEqual([false, false, false])
+    expect([undefined, 'window', 'sdl', 'gtk'].map((d) => windowed(d as never))).toEqual([true, true, true, true])
+    expect(['none', 'vnc', 'viewer'].map((d) => windowed(d as never))).toEqual([false, false, false])
   })
 
   test('on WSLg a GTK window goes through X11, with or without GL (on Wayland the GL one never shows)', () => {
     const wsl = { WSL_DISTRO_NAME: 'Arch', DISPLAY: ':0', WAYLAND_DISPLAY: 'wayland-0' }
-    expect(Machine.qemuEnv(wsl, 'gtk,gl=on')).toEqual({ GDK_BACKEND: 'x11' })
-    expect(Machine.qemuEnv(wsl, 'gtk')).toEqual({ GDK_BACKEND: 'x11' })
-    expect(Machine.qemuEnv({ ...wsl, GDK_BACKEND: 'wayland' }, 'gtk,gl=on')).toEqual({})
-    expect(Machine.qemuEnv({ DISPLAY: ':0', WAYLAND_DISPLAY: 'wayland-0' }, 'gtk,gl=on')).toEqual({})
+    expect(qemuEnv(wsl, 'gtk,gl=on')).toEqual({ GDK_BACKEND: 'x11' })
+    expect(qemuEnv(wsl, 'gtk')).toEqual({ GDK_BACKEND: 'x11' })
+    expect(qemuEnv({ ...wsl, GDK_BACKEND: 'wayland' }, 'gtk,gl=on')).toEqual({})
+    expect(qemuEnv({ DISPLAY: ':0', WAYLAND_DISPLAY: 'wayland-0' }, 'gtk,gl=on')).toEqual({})
   })
 
   test('start says what it waits for, what to look at after a timeout, and that qemu keeps running when interrupted', () => {
@@ -126,7 +128,7 @@ describe('the QEMU command line', () => {
   test('the displays a QEMU has come from -display help', () => {
     const fake = join(tmp(), 'qemu-system-x86_64')
     writeFileSync(fake, '#!/bin/sh\nprintf "Available display backend types:\\nnone\\ngtk\\nsdl\\negl-headless\\n"\n', { mode: 0o755 })
-    expect(Machine.listed(fake, '-display')).toEqual(['none', 'gtk', 'sdl', 'egl-headless'])
+    expect(qemuListed(fake, '-display')).toEqual(['none', 'gtk', 'sdl', 'egl-headless'])
   })
 
   test('--viewer gives QEMU a peer-to-peer D-Bus display; acdevtool comes from ACDEVTOOL', () => {
@@ -148,19 +150,19 @@ describe('the QEMU command line', () => {
     writeFileSync(join(machine.run, 'qemu.pid'), `${process.pid}\n`)
     writeFileSync(join(machine.run, 'display'), 'window\n')
     await expect(machine.view()).rejects.toThrow('started without --viewer')
-    expect(machine.viewerLine()).toBeNull()
+    expect(machine.viewer.line()).toBeNull()
     writeFileSync(join(machine.run, 'display'), 'viewer\n')
-    expect(machine.viewerLine()).toBe('viewer: closed')
+    expect(machine.viewer.line()).toBe('viewer: closed')
     const pid = await machine.view()
     try {
       expect(readFileSync(join(machine.run, 'viewer.pid'), 'utf8').trim()).toBe(String(pid))
-      expect(machine.viewerLine()).toBe(`viewer: open (pid ${pid}; log ${join(machine.logs, 'viewer.log')})`)
+      expect(machine.viewer.line()).toBe(`viewer: open (pid ${pid}; log ${join(machine.logs, 'viewer.log')})`)
       await expect(machine.view()).rejects.toThrow(`acdevtool view already shows this guest (pid ${pid})`)
     } finally {
       process.kill(pid, 'SIGKILL')
     }
-    for (let i = 0; i < 100 && machine.viewerPid() !== null; i++) await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(machine.viewerLine()).toBe('viewer: closed')
+    for (let i = 0; i < 100 && machine.viewer.pid() !== null; i++) await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(machine.viewer.line()).toBe('viewer: closed')
     const failing = new Machine({ dir }, { ACDEVTOOL: quits }, LINUX_X64)
     await expect(failing.view()).rejects.toThrow('acdevtool view did not open: acdevtool view: no D-Bus display')
   })
@@ -197,9 +199,9 @@ describe('the QEMU command line', () => {
   })
 
   test('a guest acdevd of another version than the host acdev-vm is refused, with the way to put the current one in', () => {
-    expect(Machine.sameVersion('1.3.0', '1.3.0')).toBe('1.3.0')
-    expect(() => Machine.sameVersion('1.2.9', '1.3.0')).toThrow("the guest's acdevd is acdev-vm 1.2.9, and this acde's acdev-vm is 1.3.0")
-    expect(() => Machine.sameVersion('1.2.9', '1.3.0')).toThrow('acde vm provision puts the current one in')
+    expect(sameVersion('1.3.0', '1.3.0')).toBe('1.3.0')
+    expect(() => sameVersion('1.2.9', '1.3.0')).toThrow("the guest's acdevd is acdev-vm 1.2.9, and this acde's acdev-vm is 1.3.0")
+    expect(() => sameVersion('1.2.9', '1.3.0')).toThrow('acde vm provision puts the current one in')
   })
 
   test('the bootstrap acdevd goes in through the guest agent, into /usr/local/bin even where the image has none', async () => {
@@ -232,18 +234,18 @@ describe('the QEMU command line', () => {
     } finally {
       server.close()
     }
-    expect(asked.slice(1, 5)).toEqual(['mkdir -p /usr/local/bin', 'open /usr/local/bin/acdev-vm.new', `open ${Machine.STAGED_UNIT}`, Machine.placeDevd(true)])
+    expect(asked.slice(1, 5)).toEqual(['mkdir -p /usr/local/bin', 'open /usr/local/bin/acdev-vm.new', `open ${STAGED_UNIT}`, placeDevd(true)])
   })
 
   test('the bootstrap unit goes to /etc where it is writable, else (an image-managed /etc, as on NixOS) a runtime drop-in takes ExecStart', () => {
-    const fresh = Machine.placeDevd(true)
+    const fresh = placeDevd(true)
     expect(fresh).toContain('mv /usr/local/bin/acdev-vm.new /usr/local/bin/acdev-vm')
     expect(fresh).toContain('if [ -w /etc/systemd/system ]; then')
     expect(fresh).toContain('mv /run/acdevd.service.acde /etc/systemd/system/acdevd.service')
-    expect(fresh).toContain(`printf '[Service]\nExecStart=\nExecStart=/usr/local/bin/acdev-vm devd\n' > ${Machine.DROP_IN}.new`)
+    expect(fresh).toContain(`printf '[Service]\nExecStart=\nExecStart=/usr/local/bin/acdev-vm devd\n' > ${DROP_IN}.new`)
     expect(fresh.split('\n').at(-1)).toBe('if [ -n "$changed" ]; then systemctl restart acdevd; else systemctl is-active -q acdevd || systemctl restart acdevd; fi')
     expect(fresh.split('\n')[1]).toBe('changed=1')
-    const kept = Machine.placeDevd(false)
+    const kept = placeDevd(false)
     expect(kept).not.toContain('acdev-vm.new')
     expect(kept.split('\n')[1]).toBe('changed=')
   })

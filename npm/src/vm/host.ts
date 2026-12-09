@@ -3,7 +3,7 @@ import { existsSync, unlinkSync } from 'node:fs'
 import { join, posix, win32 } from 'node:path'
 import type { Endpoint } from './channel.ts'
 import { TLS_ID, tlsObject } from './tls.ts'
-import type { Venus } from './gl.ts'
+import type { Venus } from './devices/gl.ts'
 
 export interface Host {
   readonly platform: NodeJS.Platform

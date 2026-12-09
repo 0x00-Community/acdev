@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   BLUEZ_CONFIGURE, BTVIRT_BUILD, BTVIRT_CORE, GUEST_HARDWARE, MISSING, PEER_NAME, WIFI, guestHardware, hardwareFiles, unitText,
-} from '../../src/vm/guesthw.ts'
+} from '../../src/vm/devices/guesthw.ts'
 import { PROVISION_SCRIPT, PRUNED, stageProvision } from '../../src/vm/provision.ts'
 
 const NONE = { acdes: null, acdesBin: null, libacde: null, dopame: null, harness: null }

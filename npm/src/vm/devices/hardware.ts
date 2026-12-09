@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import type { Guest } from './host.ts'
+import type { Guest } from '../host.ts'
 import type { Venus } from './gl.ts'
 
 export type Audio = 'host' | 'none' | 'wav'

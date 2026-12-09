@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { Machine } from '../../src/vm/machine.ts'
+import { shutdown, STOP_SECONDS } from '../../src/vm/qemu/stop.ts'
 import { Forward } from '../../src/vm/forward.ts'
 import { guestPassword, loginGuest, LoginRefused, prepareGuest, stageInGuest } from '../../src/vm/guest.ts'
 import { connect } from 'node:net'
@@ -153,39 +154,39 @@ describe('acde vm stop', () => {
   test('when acdevd poweroff runs out its time, diagnostics are taken before the next way', async () => {
     const { tried, ways: given } = ways({ devd: true, agent: true }, 'agent')
     const diagnose = async () => void tried.push('diagnose')
-    expect(await Machine.shutdown({ ...given, diagnose })).toBe('agent')
-    const orderly = `wait ${Machine.ORDERLY_SECONDS}`
+    expect(await shutdown({ ...given, diagnose })).toBe('agent')
+    const orderly = `wait ${STOP_SECONDS.orderly}`
     expect(tried).toEqual(['devd', orderly, 'diagnose', 'agent', orderly])
     const quick = ways({ devd: true }, 'devd')
-    expect(await Machine.shutdown({ ...quick.ways, diagnose: async () => void quick.tried.push('diagnose') })).toBe('devd')
+    expect(await shutdown({ ...quick.ways, diagnose: async () => void quick.tried.push('diagnose') })).toBe('devd')
     expect(quick.tried).not.toContain('diagnose')
     const failing = ways({ devd: true, agent: true }, 'agent')
     const broken = async () => {
       throw new Error('no agent')
     }
-    expect(await Machine.shutdown({ ...failing.ways, diagnose: broken })).toBe('agent')
+    expect(await shutdown({ ...failing.ways, diagnose: broken })).toBe('agent')
   })
 
   test('acdevd powers the guest off first and the others are not tried', async () => {
     const { tried, ways: given } = ways({ devd: true }, 'devd')
-    expect(await Machine.shutdown(given)).toBe('devd')
-    expect(tried).toEqual(['devd', `wait ${Machine.ORDERLY_SECONDS}`])
+    expect(await shutdown(given)).toBe('devd')
+    expect(tried).toEqual(['devd', `wait ${STOP_SECONDS.orderly}`])
   })
 
   test('without acdevd the guest agent shuts it down', async () => {
     const { tried, ways: given } = ways({ devd: new Error('connect ENOENT'), agent: true }, 'agent')
-    expect(await Machine.shutdown(given)).toBe('agent')
-    expect(tried).toEqual(['devd', 'agent', `wait ${Machine.ORDERLY_SECONDS}`])
+    expect(await shutdown(given)).toBe('agent')
+    expect(tried).toEqual(['devd', 'agent', `wait ${STOP_SECONDS.orderly}`])
   })
 
   test('a guest that ignores both gets the ACPI button, then SIGTERM', async () => {
     const acpi = ways({ devd: true, agent: true, acpi: true }, 'acpi')
-    expect(await Machine.shutdown(acpi.ways)).toBe('acpi')
-    const orderly = `wait ${Machine.ORDERLY_SECONDS}`
-    expect(acpi.tried).toEqual(['devd', orderly, 'agent', orderly, 'acpi', `wait ${Machine.ACPI_SECONDS}`])
+    expect(await shutdown(acpi.ways)).toBe('acpi')
+    const orderly = `wait ${STOP_SECONDS.orderly}`
+    expect(acpi.tried).toEqual(['devd', orderly, 'agent', orderly, 'acpi', `wait ${STOP_SECONDS.acpi}`])
     const none = ways({ devd: false, agent: new Error('no agent'), acpi: new Error('no qmp') }, null)
-    expect(await Machine.shutdown(none.ways)).toBe('killed')
-    expect(none.tried).toEqual(['devd', 'agent', 'acpi', 'kill', `wait ${Machine.KILL_SECONDS}`, 'force kill'])
+    expect(await shutdown(none.ways)).toBe('killed')
+    expect(none.tried).toEqual(['devd', 'agent', 'acpi', 'kill', `wait ${STOP_SECONDS.kill}`, 'force kill'])
   })
 
   test('a way that never answers (a hung guest) is given up after a while, and QEMU is killed in the end', async () => {
@@ -194,7 +195,7 @@ describe('acde vm stop', () => {
       tried.push(name)
       return new Promise<boolean>(() => undefined)
     }
-    const stopped = Machine.shutdown({
+    const stopped = shutdown({
       askSeconds: 0.05,
       devd: never('devd'),
       agent: never('agent'),
@@ -206,7 +207,7 @@ describe('acde vm stop', () => {
       kill: (force) => void tried.push(force ? 'force kill' : 'kill'),
     })
     expect(await stopped).toBe('killed')
-    expect(tried).toEqual(['devd', 'agent', 'acpi', 'kill', `wait ${Machine.KILL_SECONDS}`, 'force kill'])
+    expect(tried).toEqual(['devd', 'agent', 'acpi', 'kill', `wait ${STOP_SECONDS.kill}`, 'force kill'])
   })
 })
 
