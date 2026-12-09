@@ -27,6 +27,16 @@ export class BuildPaths {
     /\b(__dirname|__filename)(\s*=\s*)("(?:[^"\\\n]|\\.)*")|\b((?:__)?require\.resolve\(\s*)("(?:[^"\\\n]|\\.)*")/g
 
   /**
+   * Prisma's generated client (prisma-client-js) keeps its generator's settings in its config:
+   * `output: { value: "/…/client" }` and `sourceFilePath: "/…/schema.prisma"`. Its runtime never reads sourceFilePath
+   * and tries output.value only as one more place to look for its engine, after the client's own directory; neither
+   * fails when the path is missing. Within the project both become the same place below the backend at run time, as
+   * __dirname does, and nothing is copied for them.
+   */
+  static readonly PRISMA =
+    /((?:"output"|\boutput)\s*:\s*\{\s*(?:"value"|\bvalue)\s*:\s*)("(?:[^"\\\n]|\\.)*")|((?:"sourceFilePath"|\bsourceFilePath)\s*:\s*)("(?:[^"\\\n]|\\.)*")/g
+
+  /**
    * Rewrites the bundle files (`.js`/`.mjs` below `out`, not the addons or copied files) in place. `dir` is the
    * project, `root` the directory that stands for it at run time (`out` when not given), `files` the backend.files.
    * Throws when the output still names a path on the build machine.
@@ -41,7 +51,14 @@ export class BuildPaths {
     const bundles = BuildPaths.bundles(out)
     for (const file of bundles) {
       const text = readFileSync(file, 'utf8')
-      const fixed = text.replace(BuildPaths.LITERAL, (whole, name, eq, lit, resolve, lit2) => {
+      const settings = text.replace(BuildPaths.PRISMA, (whole, output, lit, source, lit2) => {
+        const path = BuildPaths.#decode((lit ?? lit2) as string)
+        if (path === null || !isAbsolute(path)) return whole
+        const base = dirs.find((d) => BuildPaths.within(d, path))
+        if (base === undefined) return whole
+        return `${output ?? source}${BuildPaths.runtime(relative(dirname(file), join(root, relative(base, path))))}`
+      })
+      const fixed = settings.replace(BuildPaths.LITERAL, (whole, name, eq, lit, resolve, lit2) => {
         const literal = (lit ?? lit2) as string
         const path = BuildPaths.#decode(literal)
         if (path === null || !isAbsolute(path)) return whole

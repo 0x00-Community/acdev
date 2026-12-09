@@ -119,6 +119,55 @@ describe('build-machine paths in a backend bundle', () => {
     expect(() => BuildPaths.fix(out, dir)).toThrow(/names paths on this machine/)
   })
 
+  test("Prisma's generated client: its generator settings name the place below the backend, not the build machine", async () => {
+    // the shape prisma-client-js 5.22 generates with a custom output (excalidash: ../src/generated/client)
+    const dir = join(tmp(), 'prisma-app')
+    const client = join(dir, 'src/generated/client')
+    write(dir, {
+      'prisma/schema.prisma': 'generator client {}',
+      'src/generated/client/schema.prisma': 'generator client {}',
+      'src/generated/client/index.js': [
+        "const fs = require('fs'), path = require('path')",
+        'const config = {',
+        '  "generator": {',
+        '    "name": "client",',
+        `    "output": { "value": ${JSON.stringify(client)}, "fromEnvVar": null },`,
+        '    "binaryTargets": [],',
+        `    "sourceFilePath": ${JSON.stringify(join(dir, 'prisma/schema.prisma'))},`,
+        '    "isCustomOutput": true',
+        '  },',
+        '  "relativePath": "../../../prisma"',
+        '}',
+        'config.dirname = __dirname',
+        "module.exports = { config, schema: () => fs.readFileSync(path.join(config.dirname, 'schema.prisma'), 'utf8') }",
+      ].join('\n'),
+      'src/server/main.mjs': [
+        "import prisma from '../generated/client/index.js'",
+        'export default () => ({ ...prisma.config.generator, dirname: prisma.config.dirname, schema: prisma.schema() })',
+      ].join('\n'),
+    })
+    const backend = await build(dir, ['src/generated/client'])
+    expect(BuildPaths.mentions(readFileSync(join(backend, 'src/server/server.js'), 'utf8'), dir)).toEqual([])
+
+    const installed = join(tmp(), 'installed-prisma', 'backend')
+    mkdirSync(join(installed, '..'), { recursive: true })
+    renameSync(backend, installed)
+    rmSync(dir, { recursive: true, force: true })
+    const app = (await import(pathToFileURL(join(installed, 'src/server/server.js')).href)).default()
+    expect(app.output).toEqual({ value: join(installed, 'src/generated/client'), fromEnvVar: null })
+    expect(app.sourceFilePath).toBe(join(installed, 'prisma/schema.prisma'))
+    expect(app.dirname).toBe(join(installed, 'src/generated/client'))
+    expect(app.schema).toBe('generator client {}')
+  })
+
+  test('generator settings outside the project are left as they are', () => {
+    const out = join(tmp(), 'out-prisma')
+    const dir = join(tmp(), 'proj-prisma')
+    write(out, { 'server.js': 'var config = { generator: { output: { value: "/elsewhere/client" }, sourceFilePath: "/elsewhere/s.prisma" } };\nexport default config\n' })
+    expect(BuildPaths.fix(out, dir)).toEqual({ copied: [], unshipped: [] })
+    expect(readFileSync(join(out, 'server.js'), 'utf8')).toContain('value: "/elsewhere/client"')
+  })
+
   test('the run-time path of a place relative to the bundle', async () => {
     const at = join(tmp(), 'rt', 'a b', 'chunks')
     write(at, {
