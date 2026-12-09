@@ -119,6 +119,13 @@ Mach-O / ELF / PE (`NativeBinary.format`; `cafebabe` 后的数要像 fat 头的�
   `Bun.serve` 的 `requestIP()` 原来回 null 时回 `{address: '127.0.0.1', family: 'IPv4', port: 0}`; `Bun.listen` 包一层 `socket.open` 做同样的事.
   没有端口: `remotePort` 仍是 undefined, `requestIP()` 的 `port` 类型要数字, 给 0. 应用自己 `listen` 一个路径的不动 (`requestIP()` 照旧 null).
   不加 `X-Forwarded-*`: 没有转发的客户端地址可报, 主机就是 `Host`.
+- 后端连自己 (`src/build/listen.ts` `patchConnect`、`patchFetch`, 通道模式不装): 连环回地址 (`localhost`、`127.0.0.1`、`[::1]`、`0.0.0.0`) 上本应用
+  正在服务的端口 (`<sockets>/P.sock` 在) 时改连那个套接字, 别的端口照旧走 TCP, 本机的服务照样连得上. `net.Socket#connect` 管住 `net.connect`、
+  `http` 的 agent、`tls` 和 Node 的 `fetch`; Bun 的 `fetch` 是原生的, 不经 `node:net`, 所以 bun 上另换 `globalThis.fetch`: 只认 `http:`、没给 `unix` 的,
+  补上 `unix: <套接字>` (字符串、`URL`、`Request` 都认, `fetch.preconnect` 留着). 管不到: `Bun.fetch` (只读属性)、Bun 的 `WebSocket` 客户端和
+  `Bun.connect`、这样的请求的重定向 (Bun 1.4.4 跟重定向时丢掉 `unix`, 同端口也走 TCP, `ECONNREFUSED`; 不在包装里重做重定向算法, 该由 Bun 修)、
+  bun 内置的 `undici` / `node-fetch` 模块 (实测的是没打包的后端)、Node 上 `https` 连自己 (`tls.connect` 改道后 `setServername` 碰到空句柄抛错). 页面的源 `http://acde.local` 后端连不到 (不是能解析的主机,
+  macOS 上 `.local` 走 mDNS, 约 5 秒后 `ENOTFOUND`): 后端用 `http://localhost:<PORT>`.
 - Windows 上的套接字模式 (bun 总是它, 见 `contract-with-libacde.md` 的「Windows 后端契约」): 同样换成 `<ACDE_APP_SOCKETS>\P.sock`, `Bun.serve` 照原样 bind (AF_UNIX),
   `ACDE_APP_CHANNEL` 不看. 目录由运行时建好并设 ACL, 预加载只在缺目录时 `mkdir`, Windows 上不 `chmod`. 路径超过 107 字节 (AF_UNIX 的
   `sun_path` 上限) 时抛 `ENAMETOOLONG` 说清楚; Windows 上没有 `ACDE_APP_SOCKETS` 时要 `XDG_RUNTIME_DIR`, 不猜 `/run/user`.

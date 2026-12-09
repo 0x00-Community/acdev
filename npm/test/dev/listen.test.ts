@@ -237,6 +237,19 @@ describe('a request on the socket comes from 127.0.0.1', () => {
   })
 })
 
+test('Bun\'s fetch reaches the loopback ports the backend serves (a string, a URL, a Request); other ports stay TCP', async () => {
+  const child = start('self-fetch.ts', { ACDE_APP_SOCKETS: join(tmp(), 'sockets') })
+  const done = await line(child, 'done ')
+  expect(JSON.parse(done.slice('done '.length))).toEqual({
+    preconnect: 'function',
+    string: 'self GET /a localhost:3000',
+    URL: 'self GET /b 127.0.0.1:3000',
+    Request: 'self POST /c [::1]:3000',
+    unserved: 'ECONNREFUSED',
+  })
+  noInet(child.pid)
+})
+
 async function firstChunk(socket: string): Promise<number> {
   const net = process.getBuiltinModule('node:net')
   const connection = net.createConnection({ path: socket })

@@ -413,6 +413,25 @@ function patchConnect(): void {
   }
 }
 
+function servedUrl(input: unknown): string | null {
+  const href = input instanceof Request ? input.url : input instanceof URL ? input.href : typeof input === 'string' ? input : null
+  if (href === null || !URL.canParse(href)) return null
+  const url = new URL(href)
+  return url.protocol === 'http:' ? servedSocket(url.hostname, url.port || 80) : null
+}
+
+function routedFetch(original: typeof fetch): typeof fetch {
+  const routed = function (this: unknown, input: unknown, init?: Options) {
+    const path = init?.['unix'] == null ? servedUrl(input) : null
+    return original.call(this, input as Parameters<typeof fetch>[0], (path ? { ...init, unix: path } : init) as RequestInit)
+  }
+  return Object.assign(routed, original) as typeof fetch
+}
+
+function patchFetch(): void {
+  if (typeof Bun !== 'undefined') globalThis.fetch = routedFetch(globalThis.fetch)
+}
+
 function patchUdp(): void {
   const proto = dgram.Socket.prototype as unknown as { bind: Fn }
   const bind = proto.bind
@@ -541,7 +560,10 @@ if (!global[INSTALLED]) {
   patchBun()
   if (typeof Bun === 'undefined') process.setSourceMapsEnabled?.(true)
   for (const Server of [net.Server, http.Server, https.Server, tls.Server]) patchListen(Server.prototype)
-  if (!channelMode(process.env, typeof Bun !== 'undefined')) patchConnect()
+  if (!channelMode(process.env, typeof Bun !== 'undefined')) {
+    patchConnect()
+    patchFetch()
+  }
   patchUdp()
   watchParent()
 }
