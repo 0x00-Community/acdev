@@ -179,7 +179,7 @@ editor.close()                                            // ask it to close; ed
 - The handle works like one for a window in another process: `closed`, `close()`, `focus()` and setting `location` (`href`, `assign`, `replace`) work, reading `location.href` throws `SecurityError`, and `postMessage` between the two windows does not arrive yet. `closed` turns true when the user closes that window.
 - `window.open(url, '_blank', 'noopener')` opens the window and returns `null`. A link with `target="_blank"` opens a new window too, without an opener unless it has `rel="opener"`.
 - `window.open('')` returns a handle at once and opens the window when you set its `location`.
-- An app that is not `multiple` opens the page in its own window instead, and `window.open` returns its own `window`, as browsers may do when a new window is not possible.
+- An app that is not `multiple` loads the page in its own window instead, and `window.open` returns `null`, as when a browser blocks a popup.
 - Links and `window.open` to other sites go to the system's browser; the handle you get back is already `closed`.
 - In a Dopame OS session, pages of the app open in the same window for now.
 
