@@ -70,6 +70,8 @@ SHA-256 校验, 所以根包在 Windows MSVC (x86_64) 上直接依赖 `mach-dxco
 
 ## 依赖与 Cargo.lock
 
+- ces 分支例外: 根工作区和 crates/acdevd、acdev-agent、acdevtool 的 `Cargo.lock` 入库. libacde 1.1.1-ces.7 钉 serde =1.0.229, 它 2026-12-08 被 yank, 新解析不肯选, 只有锁住的还能用; 所以 CI 和发布都 `--locked`, `scripts/release/ces-locks.sh` 只核对锁和清单一致. 改版本号 (prepare) 后跑 `cargo update --workspace` 只更新本仓自己的包; 换到 libacde ces.8 (serde 1.0.230) 时 `cargo update -p libacde -p serde` 再提交.
+
 - `Cargo.lock` 不入库 (`.gitignore`): 锁文件由每个检出按子模块里的 libacde 自己解析生成; libacde 的直接依赖都写死了版本,
   间接依赖每次重新解析, 要复现一次构建, 记下本仓库的提交 (它钉住了子模块) 即可. 另编的 `crates/acdevd`、`crates/acdev-agent`、`crates/acdevtool` 同样不入库.
 - 版本号提交在仓库里: `Cargo.toml` 的 `[workspace.package]` 和 `npm/package.json`. libacde 的版本号归 libacde.

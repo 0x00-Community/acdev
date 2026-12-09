@@ -15,25 +15,25 @@ digest() {
 }
 
 for crate in acde-hostwin acdev; do
-  cargo package --no-verify --list -p "$crate" > "$scratch/$crate.files"
+  cargo package --locked --no-verify --list -p "$crate" > "$scratch/$crate.files"
   if grep -Ei '(^|/)(\.env|[^/]+\.(pem|key)|target|node_modules)(/|$)' "$scratch/$crate.files"; then
     echo "Unexpected files in $crate" >&2
     exit 1
   fi
 done
 if [[ $mode == verify ]]; then
-  cargo package -p acde-hostwin -p acdev
+  cargo package --locked -p acde-hostwin -p acdev
   echo "Verified the acde-hostwin and acdev $V packages at $sha"
   exit 0
 fi
 
 for crate in acde-hostwin acdev; do
-  cargo package --no-verify -p "$crate"
+  cargo package --locked --no-verify -p "$crate"
   package="$CARGO_TARGET_DIR/package/$crate-$V.crate"
   expected=$(sha256sum "$package" | cut -d' ' -f1)
   registered=$(digest "$crate")
   if [[ -z $registered ]]; then
-    cargo publish --no-verify -p "$crate"
+    cargo publish --locked --no-verify -p "$crate"
     registered=$(digest "$crate")
   fi
   [[ $registered == "$expected" ]] || { echo "crates.io checksum mismatch for $crate $V" >&2; exit 1; }
