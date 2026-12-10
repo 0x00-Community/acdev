@@ -721,7 +721,7 @@
     "icon": {
       "type": "string",
       "minLength": 1,
-      "description": "Icon: a freedesktop icon name (Icon Naming Specification, the same as Icon= in a .desktop file, such as accessories-calculator; the desktop draws it in its icon theme; default application-x-executable), or an image in the project (.svg / .png, relative to the project directory, copied into the package by acdev build). acdev check on the built package warns about other values and about the old Dopame names (files, browser, editor …)",
+      "description": "Icon: a freedesktop icon name (Icon Naming Specification, the same as Icon= in a .desktop file, such as accessories-calculator; the desktop draws it in its icon theme; default application-x-executable), or an image in the project (.svg / .png, relative to the project directory, copied into the package by acdev build). acdev check warns about other values and about the old Dopame names (files, browser, editor …)",
       "examples": [
         "application-x-executable",
         "accessories-calculator",

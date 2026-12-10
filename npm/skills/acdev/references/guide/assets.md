@@ -37,7 +37,7 @@ Set `icon` to a [freedesktop icon name](https://specifications.freedesktop.org/i
 { "icon": "assets/logo.svg" }         // image in the project
 ```
 
-**Icon names** are the standard names of the freedesktop Icon Naming Specification, the same as `Icon=` in a `.desktop` file: `accessories-text-editor`, `utilities-terminal`, `internet-web-browser`, `system-file-manager`, `multimedia-audio-player`, and so on. The desktop draws them in its icon theme, so the icon follows the theme the user picks. If omitted, it's `application-x-executable`.
+**Icon names** are the standard names of the freedesktop Icon Naming Specification, the same as `Icon=` in a `.desktop` file: `accessories-text-editor`, `utilities-terminal`, `system-file-manager`, `applications-multimedia`, `x-office-document`, and so on. The desktop draws them in its icon theme, so the icon follows the theme the user picks. If omitted, it's `application-x-executable`.
 
 Dopame's old icon names (`files`, `term`, `chart`, `calc`, ...) still work for one version: `acdev check` warns and names the standard name to write instead, and the system maps them. Write the standard name; the old names will be refused later.
 

@@ -153,8 +153,9 @@ export class AppPackage {
   #configApps(): ConfigApp[] | null {
     const project = this.project!
     const config = project.config
+    const icon = (value: string | undefined) => !value || Project.isIconPath(value) ? Project.ICON : value
     const raw = (id: string, app: WindowAppConfig): AppEntry =>
-      ({ ...app, id, label: app.label ?? id, icon: Project.ICON, entry: `/app/${id}/index.html`, backend: undefined })
+      ({ ...app, id, label: app.label ?? id, icon: icon(app.icon), entry: `/app/${id}/index.html`, backend: undefined })
     let id: string
     let framework: string | null
     try {

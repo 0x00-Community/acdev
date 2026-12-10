@@ -215,6 +215,21 @@ class Build(unittest.TestCase):
         self.cli("build")
         self.assertIn("old Dopame icon name", self.cli("check", ".acde").stderr)
 
+    def test_check_warns_about_icon_names_in_sources(self):
+        for value, warning in [("editor", 'icon "editor" is an old Dopame icon name'),
+                               ("My Icon", 'icon "My Icon" is neither a freedesktop icon name'),
+                               ("accessories-calculator", None), ("", None)]:
+            with self.subTest(icon=value):
+                self.config(icon=value)
+                error = self.cli("check").stderr
+                if warning is None:
+                    self.assertNotIn("warning:", error)
+                    self.cli("build")
+                else:
+                    self.assertIn(warning, error)
+        self.config(type="desktop", apps=[{"id": "notes", "label": "Notes", "entry": "index.html", "icon": "term"}])
+        self.assertIn('icon "term" is an old Dopame icon name', self.cli("check").stderr)
+
     def test_prebuilt_frontend_with_typescript_backend_dependency_and_worker(self):
         frontend = self.project / "frontend"
         frontend.mkdir()
