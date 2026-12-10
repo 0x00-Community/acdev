@@ -101,7 +101,7 @@ export function shipped(rel: string, files: readonly string[]): boolean {
   const want = norm(rel)
   return files.some((f) => {
     const have = norm(f)
-    return have === '' || want === have || want.startsWith(`${have}/`)
+    return have === '' || want === have || want.startsWith(`${have}/`) || have.startsWith(`${want}/`)
   })
 }
 

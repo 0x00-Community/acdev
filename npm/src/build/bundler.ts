@@ -270,7 +270,7 @@ export abstract class Bundler {
       for (const pkg of fixed.copied)
         console.error(`note: backend: ${pkg.split(sep).join('/')} reads files next to itself; its files are copied in`)
       for (const rel of fixed.unshipped)
-        console.error(`warning: backend: the code reads files relative to ${rel}/, which backend.files do not ship`)
+        console.error(`warning: backend: code in ${rel}/ uses its own directory, and backend.files ship nothing there`)
     }
     shipAddons(addons, job.out)
     writeFileSync(join(job.out, 'package.json'), '{ "type": "module" }\n')
