@@ -289,8 +289,13 @@ export class Machine {
 
   pid(): number | null {
     const file = join(this.run, 'qemu.pid')
-    if (!existsSync(file)) return null
-    const pid = Number(readFileSync(file, 'utf8').trim())
+    let pid: number
+    try {
+      pid = Number(readFileSync(file, 'utf8').trim())
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+      throw error
+    }
     try {
       process.kill(pid, 0)
       return pid
