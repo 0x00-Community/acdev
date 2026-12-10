@@ -54,7 +54,7 @@ Creates a project. In a terminal, it asks for whatever is missing; with `--yes`,
 | Option | Description |
 | --- | --- |
 | `--template` | `html` `desktop` `react` `vue` `svelte` `solid` `preact` `vanilla` `next` `nuxt` `sveltekit` `astro` |
-| `--id` / `--label` | App id and display name |
+| `--id` / `--label` | App id (default: from the directory name; a name with letters or digits outside ASCII needs `--id`) and display name (default: the directory name) |
 | `--backend` | Add `server.ts`, a backend. For `html` and the Vite templates; `next`, `nuxt`, `sveltekit`, `astro` (which have their own server) and `desktop` (which has none) refuse it |
 | `--install` / `--no-install` | Install the dependencies, the SDK included, with the package manager, or do not; without either, `acde new` asks in a terminal and installs them otherwise |
 | `--git` | `git init` and make the first commit (if a git user name and email are configured) |

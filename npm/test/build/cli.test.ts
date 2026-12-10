@@ -625,6 +625,25 @@ describe('acde.config.jsonc', () => {
     expect((await cli(['new', '账本', '--id', 'Bad Id', '--no-install'], dir)).stderr).toContain('id "Bad Id": lowercase letters, digits and -')
   })
 
+  test('new without --label shows the directory name; a name whose id would drop letters needs --id', async () => {
+    const dir = tmp()
+    const config = (name: string) => readFileSync(join(dir, name, 'acde.config.jsonc'), 'utf8')
+    expect((await cli(['new', '记账 本', '--id', 'jizhang', '--no-install'], dir)).code).toBe(0)
+    expect(config('记账 本')).toContain('"label": "记账 本"')
+    expect((await cli(['new', 'My App', '--no-install'], dir)).code).toBe(0)
+    expect(config('My App')).toContain('"id": "my-app"')
+    expect(config('My App')).toContain('"label": "My App"')
+    for (const [name, id, dropped] of [['记账 本2', '2', '记账本'], ['记账本 Ledger', 'ledger', '记账本'], ['Café', 'caf', 'é']] as const) {
+      const refused = await cli(['new', name, '--no-install'], dir)
+      expect(refused.code, name).not.toBe(0)
+      expect(refused.stderr).toContain(`"${name}" gives the id "${id}" only by dropping "${dropped}" (an id has lowercase `
+        + `letters, digits and -): give one with --id, such as --id ${id}`)
+      expect(existsSync(join(dir, name))).toBe(false)
+    }
+    expect((await cli(['new', '记账本 Ledger', '--id', 'ledger', '--no-install'], dir)).code).toBe(0)
+    expect(config('记账本 Ledger')).toContain('"label": "记账本 Ledger"')
+  })
+
   test('outside a project, sdk with an unknown word: say what to do next', async () => {
     const dir = tmp()
     const checked = await cli(['check'], dir)
