@@ -21,12 +21,10 @@ pub fn answer(agent: &Agent, writer: &Writer, request: &Value) -> Value {
         "action" => action::action(agent, writer, request),
         "permissions" => permissions::list(agent, request),
         "revoke" => permissions::revoke(agent, request),
-        "open" => agent.hook("act", opening(request)),
+        "open" => wrapped(agent.hook("act", opening(request))),
         "appearance" => agent.hook("act", appearance(request)),
         "console" | "network" if request["pages"] == true => pages::gather(agent, request),
-        "screen" | "pointer" | "clipboard" | "drop" | "shot" | "input" | "window" => {
-            drive(agent, op, request).map(|result| json!({ "ok": true, "result": result }))
-        }
+        "screen" | "pointer" | "clipboard" | "drop" | "shot" | "input" | "window" => wrapped(drive(agent, op, request)),
         "render" => probe::render(agent, request),
         "hit" => probe::hit(agent, request),
         "snapshot" => probe::snapshot(agent, request),
@@ -54,6 +52,10 @@ fn respond(asked: &Value, line: Line) -> Value {
     out.insert("type".into(), json!("response"));
     out.insert("id".into(), asked.clone());
     Value::Object(out)
+}
+
+fn wrapped(line: Line) -> Line {
+    line.map(|result| json!({ "ok": true, "result": result }))
 }
 
 fn relay(agent: &Agent, request: &Value) -> Line {
@@ -142,5 +144,15 @@ mod tests {
         assert_eq!(opening(&open), json!({ "action": "open", "app": "notes", "path": "/tmp/a" }));
         let look = json!({ "type": "request", "id": 2, "op": "appearance", "scheme": "dark" });
         assert_eq!(appearance(&look), json!({ "action": "appearance", "scheme": "dark" }));
+    }
+
+    #[test]
+    fn open_keeps_the_manager_result_separate_from_transport_status() {
+        for result in [json!({ "ok": true, "text": "opened notes", "app": "notes" }), json!({ "ok": false, "text": "no app notes" })] {
+            let expected = json!({ "type": "response", "id": 9, "ok": true, "result": result });
+            assert_eq!(respond(&json!(9), wrapped(Ok(result))), expected);
+        }
+        let failed = respond(&json!(9), wrapped(Err("manager refused".into())));
+        assert_eq!(failed, json!({ "type": "response", "id": 9, "ok": false, "error": "manager refused" }));
     }
 }
