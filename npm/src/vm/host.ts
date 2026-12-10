@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, unlinkSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, unlinkSync } from 'node:fs'
 import { join, posix, win32 } from 'node:path'
 import type { Endpoint } from './channel.ts'
 import { TLS_ID, tlsObject } from './tls.ts'
@@ -166,6 +166,11 @@ export function bundledFirmware(host: Host, qemu: Qemu, guest: string): readonly
   const bin = paths(host).dirname(qemu.system)
   const share = host.platform === 'win32' ? joinFor(host, bin, 'share') : posix.join(bin, '..', 'share', 'qemu')
   return [joinFor(host, share, code), joinFor(host, share, vars)]
+}
+
+export function copyVars(template: string, to: string): void {
+  copyFileSync(template, to)
+  chmodSync(to, 0o644)
 }
 
 export function missingFeatures(cpuinfo: string, wanted: readonly string[] = X86_64_V3): string[] {

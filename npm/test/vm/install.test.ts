@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'bun:test'
+import { chmodSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { copyVars } from '../../src/vm/host.ts'
 import { Machine } from '../../src/vm/machine.ts'
-import { emptyDisk, FIX_BOOT, InstallerChanged, installPlan, installStatus, isoIsNewer, stamp } from '../../src/vm/image/install.ts'
+import {
+  acceleratorFailed, emptyDisk, FIX_BOOT, InstallerChanged, installPlan, installStatus, isoIsNewer, qemuErrors, stamp,
+} from '../../src/vm/image/install.ts'
+import { tmp, WINDOWS } from '../helpers.ts'
 
 describe('acde vm fetch from the ISO', () => {
   test('the ISO wins only when its time stamp is newer than the published image', () => {
@@ -64,5 +69,28 @@ describe('socket paths stay under the AF_UNIX limit', () => {
     const machine = new Machine({ dir: '/tmp/vm' }, {}, { platform: 'linux', arch: 'x64' })
     expect(machine.qmp).toEqual({ kind: 'unix', path: '/tmp/vm/run/qmp.sock' })
     expect(machine.endpoints().keeper).toEqual({ kind: 'unix', path: '/tmp/vm/run/keeper.sock' })
+  })
+})
+
+describe('the UEFI variable store and an installer VM that does not start', () => {
+  test.skipIf(WINDOWS)('the variable store is copied writable from a read-only template (the Nix store\'s are 0444)', () => {
+    const dir = tmp()
+    const template = join(dir, 'OVMF_VARS.fd')
+    writeFileSync(template, 'vars')
+    chmodSync(template, 0o444)
+    copyVars(template, join(dir, 'vars.fd'))
+    expect(statSync(join(dir, 'vars.fd')).mode & 0o777).toBe(0o644)
+    expect(readFileSync(join(dir, 'vars.fd'), 'utf8')).toBe('vars')
+  })
+
+  test('only an error that names the accelerator is the accelerator failing', () => {
+    const vars = "qemu-system-x86_64: -drive if=pflash,format=raw,file=/w/vars.fd: Could not open '/w/vars.fd': Permission denied"
+    expect(qemuErrors(`starting\n${vars}\n`)).toEqual([vars])
+    expect(acceleratorFailed(vars)).toBe(false)
+    expect(acceleratorFailed('qemu-system-x86_64: -accel kvm: failed to initialize kvm: Permission denied')).toBe(true)
+    expect(acceleratorFailed('Could not access KVM kernel module: No such file or directory\nqemu-system-x86_64: failed to initialize kvm')).toBe(true)
+    expect(acceleratorFailed('qemu-system-aarch64: -accel hvf: Error: HV_UNSUPPORTED')).toBe(true)
+    expect(acceleratorFailed('C:\\qemu\\qemu-system-x86_64.exe: WHPX: No accelerator found')).toBe(true)
+    expect(acceleratorFailed(''), 'nothing to go by: emulating may still start it').toBe(true)
   })
 })

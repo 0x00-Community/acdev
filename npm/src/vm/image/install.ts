@@ -1,9 +1,9 @@
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, copyFileSync, mkdirSync, openSync, renameSync, rmSync } from 'node:fs'
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { GuestAgent } from '../channel.ts'
-import { accelArgs, chardevServer, preferredAccel, qmpServer, spawnDetached, tlsArgs, type Accel } from '../host.ts'
+import { accelArgs, chardevServer, copyVars, preferredAccel, qmpServer, spawnDetached, tlsArgs, type Accel } from '../host.ts'
 import type { Machine } from '../machine.ts'
 
 export const ACINSTALL = {
@@ -99,6 +99,18 @@ export const FIX_BOOT = (disk: string) => [
 
 export const CHECK = 'findmnt -no SOURCE,FSTYPE / && uname -r'
 
+const QEMU_ERROR = /^(?:.*[\\/])?qemu-system-[\w.-]+: /
+const ACCELERATOR = /\b(?:kvm|hvf|whpx)\b|accelerator/i
+
+export function qemuErrors(log: string): string[] {
+  return log.split('\n').map((line) => line.trimEnd()).filter((line) => QEMU_ERROR.test(line))
+}
+
+export function acceleratorFailed(log: string): boolean {
+  const errors = qemuErrors(log)
+  return errors.length === 0 || errors.some((line) => ACCELERATOR.test(line))
+}
+
 export class IsoInstall {
   static readonly FROM_ISO = '.from-iso.qcow2'
   static readonly KNOWN_OS = 'f866410 (2026-11-22)'
@@ -110,6 +122,8 @@ export class IsoInstall {
   readonly #work: Machine
   readonly #say: Say
   readonly #log: string
+  readonly #qemuLog: string
+  readonly #serialLog: string
 
   readonly #kvm: boolean
 
@@ -119,17 +133,21 @@ export class IsoInstall {
     this.#kvm = kvm
     this.#say = say
     this.#log = join(machine.logs, `install-${name}.log`)
+    this.#qemuLog = join(machine.logs, `install-${name}.qemu.log`)
+    this.#serialLog = join(machine.logs, `install-${name}.serial.log`)
   }
 
   async run(iso: string, out: string): Promise<string> {
     const work = this.#work
     rmSync(work.dir, { recursive: true, force: true })
     for (const dir of [work.run, work.logs, this.#machine.logs]) mkdirSync(dir, { recursive: true })
+    for (const kept of [this.#qemuLog, this.#serialLog]) rmSync(kept, { force: true })
     const qemu = this.#machine.qemu()
     const [, vars] = this.#machine.firmware()
     const disk = join(work.dir, 'disk.qcow2')
     this.#check(spawnSync(qemu.img, ['create', '-q', '-f', 'qcow2', disk, IsoInstall.SIZE], { encoding: 'utf8' }), 'qemu-img create')
-    copyFileSync(vars, join(work.dir, 'vars.fd'))
+    copyVars(vars, join(work.dir, 'vars.fd'))
+    let done = false
     try {
       this.#say(`booting ${iso} (the installer)`)
       const accel = await this.#boot(['-drive', `file=${iso},media=cdrom,readonly=on,if=none,id=cd0`, '-device', 'ide-cd,drive=cd0,bootindex=0'])
@@ -139,7 +157,7 @@ export class IsoInstall {
       await this.#exec('sync', 60_000)
       await this.#down()
       this.#say('checking the first boot of the installed system')
-      copyFileSync(vars, join(work.dir, 'vars.fd'))
+      copyVars(vars, join(work.dir, 'vars.fd'))
       await this.#boot(['-snapshot'], accel)
       const check = await this.#exec(CHECK, 60_000)
       this.#note(`first boot: ${check.replace(/\n/g, ' ')}`)
@@ -150,10 +168,12 @@ export class IsoInstall {
       const converted = spawnSync(qemu.img, ['convert', '-c', '-O', 'qcow2', '-o', 'compression_type=zstd', disk, part], { encoding: 'utf8' })
       this.#check(converted, 'qemu-img convert')
       renameSync(part, out)
+      done = true
       return out
     } finally {
       const pid = work.pid()
       if (pid !== null) work.abandon(pid)
+      if (!done) this.#keepLogs()
       rmSync(work.dir, { recursive: true, force: true })
     }
   }
@@ -161,10 +181,26 @@ export class IsoInstall {
   async #boot(extra: string[], accel?: Accel): Promise<Accel> {
     const first = accel ?? preferredAccel(this.#machine.host, this.#kvm, this.#machine.guest)
     if (await this.#start(extra, first)) return first
-    if (first === 'tcg') throw new Error(`vm: the installer VM did not start; see ${join(this.#work.logs, 'qemu.log')}`)
+    if (first === 'tcg' || !acceleratorFailed(this.#qemuText())) throw this.#notStarted()
     this.#say(`${first.toUpperCase()} did not start the installer VM: emulating (TCG), much slower`)
     if (await this.#start(extra, 'tcg')) return 'tcg'
-    throw new Error(`vm: the installer VM did not start; see ${join(this.#work.logs, 'qemu.log')}`)
+    throw this.#notStarted()
+  }
+
+  #qemuText(): string {
+    const log = join(this.#work.logs, 'qemu.log')
+    return existsSync(log) ? readFileSync(log, 'utf8') : ''
+  }
+
+  #notStarted(): Error {
+    const errors = qemuErrors(this.#qemuText())
+    return new Error(`vm: the installer VM did not start${errors.length > 0 ? `: ${errors.join('; ')}` : ''}; see ${this.#qemuLog}`)
+  }
+
+  #keepLogs(): void {
+    for (const [from, to] of [[join(this.#work.logs, 'qemu.log'), this.#qemuLog], [this.#work.serial, this.#serialLog]] as const) {
+      if (existsSync(from)) copyFileSync(from, to)
+    }
   }
 
   async #start(extra: string[], accel: Accel): Promise<boolean> {
@@ -192,7 +228,7 @@ export class IsoInstall {
     for (let i = 0; i < 100 && work.pid() === null && !child.exited(); i++) await new Promise((r) => setTimeout(r, 100))
     if (work.pid() === null) return false
     if (await GuestAgent.ping(endpoints.qga, IsoInstall.BOOT_SECONDS)) return true
-    throw new Error(`vm: no guest agent in the installer VM after ${IsoInstall.BOOT_SECONDS} s; see ${work.serial}`)
+    throw new Error(`vm: no guest agent in the installer VM after ${IsoInstall.BOOT_SECONDS} s; see ${this.#serialLog}`)
   }
 
   async #install(): Promise<string> {

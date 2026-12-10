@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import {
-  closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync,
+  closeSync, existsSync, mkdirSync, openSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { createServer } from 'node:net'
@@ -12,7 +12,7 @@ import { describeEndpoint, GuestAgent, monitor, type Endpoint, type ExecResult }
 import { stopDiagnostics } from './logs.ts'
 import {
   bundledFirmware, clearSockets, emulatedWhy, findQemu, guestDevices, guestOf, HOST, nativeGuest, missingFeatures, portTaken, preferredAccel,
-  spawnDetached, SYSTEM_FIRMWARE, type Accel, type Guest, type Host, type Qemu,
+  copyVars, spawnDetached, SYSTEM_FIRMWARE, type Accel, type Guest, type Host, type Qemu,
 } from './host.ts'
 import { Keeper } from './keeper.ts'
 import type { VmState } from './loop.ts'
@@ -481,7 +481,7 @@ export class Machine {
     writeFileSync(this.#archFile, `${this.guest}\n`)
     if (this.overlay(image, options.fresh ?? false, qemu.img)) say(`new overlay disk on ${image}`)
     const vars = join(this.dir, 'vars.fd')
-    if (!existsSync(vars)) copyFileSync(this.firmware()[1], vars)
+    if (!existsSync(vars)) copyVars(this.firmware()[1], vars)
     writeFileSync(join(this.run, 'share'), `${options.share ?? ''}\n`)
     writeFileSync(join(this.run, 'display'), `${options.display ?? 'window'}\n`)
     writeFileSync(join(this.run, 'outputs'), `${options.outputs ?? 1}\n`)
