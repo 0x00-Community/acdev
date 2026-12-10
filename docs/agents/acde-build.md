@@ -11,3 +11,7 @@
 - 产物应用清单的后端入口为 `/app/<id>/backend/<module>.mjs`。该前缀映射到包内的 `backend/`，浏览器资源走前端映射。运行契约见 [CLI 和运行时的契约](contract-with-libacde.md)。
 
 构建先写入输出目录旁的临时目录，所有文件写完才替换现有包。失败时保留上次成功的包。
+
+## 清单
+
+`heapMb` 只在是不小于 32 的有限数时写进产物清单（写成数），否则省略，运行时用默认值（应用 256；桌面在宿主上 256，在 acdes 会话里 1024，见 acdes `crates/manager/src/registry.rs` 的 `DESKTOP_HEAP_MB`）。规则同 SDK 的 `Manifest.heapMb`；`acdev check` 对源工程给出 `heapMb below 32 is ignored (256 then)` 警告，`acdev build` 本身不打印清单警告。

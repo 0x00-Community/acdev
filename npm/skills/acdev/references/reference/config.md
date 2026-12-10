@@ -38,7 +38,7 @@ type AcdeConfig = AppConfig | DesktopConfig
 | `mimeTypes` | string[] | `[]` | `type/subtype` or `type/*` |
 | `schemes` | string[] | `[]` | URL schemes of links the app opens: `[a-z][a-z0-9+.-]*`, no colon, not `file` |
 | `requests` | string[] | `[]` | Request kinds the app accepts from `open()`: `[a-z][a-z0-9-]*`, not `open-file` or `open-link` |
-| `heapMb` | number | 256 | JS heap limit per window, ≥ 32 |
+| `heapMb` | number | 256 | JS heap limit per window, ≥ 32; `acdev build` leaves a smaller or non-numeric value out of the package, so the default applies |
 | `backend` | `false` \| `{entry?, port?}` | Detected automatically | See [Backend](../guide/backend.md) |
 
 `Framework`: `auto` `none` `next` `nuxt` `sveltekit` `astro` `react-router` `remix` `angular` `vite` `cra` `script`.
@@ -49,6 +49,6 @@ type AcdeConfig = AppConfig | DesktopConfig
 | --- | --- | --- | --- |
 | `id` / `label` / `description` | string | | |
 | `entry` | string | `"index.html"` | The desktop page |
-| `heapMb` | number | 1024 | |
+| `heapMb` | number | 1024 in an acdes session, 256 on the host | JS heap limit of the desktop page, ≥ 32; `acdev build` leaves a smaller or non-numeric value out of the package, so the default applies |
 | `services` | `Record<string, string \| ServiceConfig>` | | Service name → module path, or `{ module, modules? }`: the module path and the shell modules the service gets from `ctx.import()`; see [Services](../guide/services.md#shell-modules-in-a-service) |
 | `apps` | `WindowAppConfig[]` | | Bundled apps (system apps): the `AppConfig` fields except `framework`; `id` and `entry` are required, and `capabilities` may name shell modules |

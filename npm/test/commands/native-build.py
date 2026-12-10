@@ -189,6 +189,17 @@ class Build(unittest.TestCase):
                     self.assertIn("backend.files", check.stderr)
                     self.assertIn("acdev build:", build.stderr)
 
+    def test_heap_below_the_minimum_is_left_out_of_the_package(self):
+        for kind in ["app", "desktop"]:
+            for value, written in [(-50, None), (31, None), ("abc", None), (None, None), (32, 32), ("64", 64), (512, 512)]:
+                with self.subTest(kind=kind, value=value):
+                    self.config(type=kind, heapMb=value)
+                    self.cli("build")
+                    manifest = json.loads((self.project / ".acde/package.json").read_text())["acde"]
+                    item, = manifest["apps" if kind == "app" else "desktops"]
+                    self.assertEqual(item.get("heapMb"), written)
+                    self.assertNotIn("heapMb", self.cli("check", ".acde").stderr)
+
     def test_prebuilt_frontend_with_typescript_backend_dependency_and_worker(self):
         frontend = self.project / "frontend"
         frontend.mkdir()

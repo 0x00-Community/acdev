@@ -96,6 +96,11 @@ function copy(source, target, root, explicit, privateSources = [], mode = 'web')
   }
 }
 
+function heapOf(value) {
+  const mb = Number(value)
+  return value !== undefined && Number.isFinite(mb) && mb >= 32 ? mb : undefined
+}
+
 function run(program, ...args) {
   const { status, stdout, stderr } = sys.run([program, ...args], 180_000)
   if (status !== 0) fail(stderr.trim() || `${program} failed (${status})`)
@@ -237,7 +242,9 @@ async function build() {
     const acde = { apiLevel: Number(level), apps: [], assets: { [prefix]: [name] } }
     if (desktop) {
       const item = { id, name: config.label || id, entry: name + '/' + entry }
-      for (const key of ['description','heapMb']) if (config[key] !== undefined) item[key] = config[key]
+      if (config.description !== undefined) item.description = config.description
+      const heapMb = heapOf(config.heapMb)
+      if (heapMb !== undefined) item.heapMb = heapMb
       acde.desktops = [item]
     } else {
       let icon = config.icon || 'application-x-executable'
@@ -254,9 +261,11 @@ async function build() {
         acde.assets[prefix + 'backend/'] = ['backend']
         item.backend = { ...backend.options, entry: prefix + 'backend/' + backendModule }
       }
-      for (const key of ['capabilities','optional','services','heapMb','size','multiple','frame','window','lifecycle','actions','mimeTypes','schemes','requests']) {
+      for (const key of ['capabilities','optional','services','size','multiple','frame','window','lifecycle','actions','mimeTypes','schemes','requests']) {
         if (config[key] !== undefined) item[key] = config[key]
       }
+      const heapMb = heapOf(config.heapMb)
+      if (heapMb !== undefined) item.heapMb = heapMb
       acde.apps.push(item)
     }
     sys.writeFile(stage + '/package.json', JSON.stringify({ name: config.name || pkg.name || id, version: config.version || pkg.version || '0.0.0', private: true, acde }, null, 2) + '\n')
