@@ -64,6 +64,12 @@ import { info, data, spawnWorker, call, signal, exit } from 'acde:backend'
 - `call(name, args)` asks the host session for one of three things and returns a promise: `choose` (the host's file chooser, for an app with `fs.paths`, otherwise it rejects with status 403), `messageBox`, or `open` (a new window). A session that cannot do it rejects with status 501 and code `unsupported`.
 - `signal` aborts when the backend is being stopped. A `shutdown()` method next to `fetch` in the default export is called then; the runtime ends the backend 3 seconds later if it is still running. `exit(code)` stops the backend itself the same way.
 
+## Files the app writes
+
+Treat the installed package (`info.packageRoot`) as read-only. Keep what the app writes at run time (databases, uploads, caches, settings) in its data folder: use `data` from `acde:backend`, `info.dataDir`, or `${ACDE_APP_DATA}` in a `backend.env` value. `data` reaches nothing outside that folder (`data.writeFile('../x', bytes)` rejects with `data paths must be relative to the application directory`), and workers start in it.
+
+A package is replaced as a whole: `acdev build` writes the new one next to the old and swaps it in, so a file written into the old package is gone. Switch off an app's own updater, plugin installer, or anything else that rewrites its install directory, or point it at the data folder. A new version of the app is a new package.
+
 ## Coming from acdev 1.x
 
 In acdev 1.2.3 and 1.3, a backend was a Bun or Node.js process: the first of `bun` and `node` found on `PATH` ran it (1.3 also read `backend.runtime`), it could call `listen()` with `node:http`, Express and the like, and it could use `node:*` modules, CommonJS packages and N-API addons. In 2.x the backend runs inside acde and none of that is there:
