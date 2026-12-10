@@ -10,6 +10,7 @@ import { TestRunner } from '../../src/e2e/runner.ts'
 import { E2e } from '../../src/e2e/settings.ts'
 import { TestTsconfig } from '../../src/e2e/tsconfig.ts'
 import { Png } from '../../src/driver/png.ts'
+import { Sessions, type Session } from '../../src/session/sessions.ts'
 import { cleanup, standIn } from '../helpers.ts'
 
 const CLI = join(import.meta.dir, '../../src/cli.ts')
@@ -509,5 +510,34 @@ describe('acde test --vm needs no acde project on the host', () => {
     expect(run.exitCode).toBe(1)
     expect(run.stderr.toString()).toContain(
       'test: --null-audio is a setting of the acde dev each test starts, and --vm starts none; leave it out (acde test --help)')
+  })
+})
+
+describe('the app fixture with --vm is the project\'s window in the guest session', () => {
+  const settings = (dir: string) => ({ ...E2e.read(null, dir), dirs: [dir], guest: { home: '/home/tester', vmDir: dir } })
+  const guest = (session = Sessions.guest()) =>
+    Object.assign(Object.create(Acde.prototype) as Acde, { session }) as Acde & { session: Session }
+
+  test('an app project gives its window by the app id from its config', async () => {
+    const { E2eRun } = await import('../../src/e2e/index.ts')
+    const dir = mkdtempSync(join(tmpdir(), 'acde-vm-app-'))
+    try {
+      writeFileSync(join(dir, 'acde.config.jsonc'), '{ "type": "app", "id": "ledger", "entry": "index.html" }')
+      expect(E2eRun.app(guest(), settings(dir))?.match).toEqual({ app: 'ledger' })
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('a desktop project, or tests outside any project, have no app window', async () => {
+    const { E2eRun } = await import('../../src/e2e/index.ts')
+    const dir = mkdtempSync(join(tmpdir(), 'acde-vm-desktop-'))
+    try {
+      expect(E2eRun.app(guest(), settings(dir))).toBeNull()
+      writeFileSync(join(dir, 'acde.config.jsonc'), '{ "type": "desktop", "id": "shell" }')
+      expect(E2eRun.app(guest(), settings(dir))).toBeNull()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

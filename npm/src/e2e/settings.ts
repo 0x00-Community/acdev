@@ -1,5 +1,6 @@
 import { appendFileSync, existsSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { Project } from '../app.ts'
 import { CONFIGS } from '../configs.ts'
 import { devOut, slug, up } from '../paths.ts'
 
@@ -90,6 +91,15 @@ export class E2e {
     const lines = existsSync(marks) ? readFileSync(marks, 'utf8').split('\n') : []
     const count = (kind: string) => lines.filter((line) => line === kind).length
     return count('registered') > 0 && count('selected') === 0 && count('ran') === 0
+  }
+
+  static appOf(dir: string): string | null {
+    try {
+      const project = new Project(dir)
+      return project.config.type === 'app' ? project.id : null
+    } catch {
+      return null
+    }
   }
 
   static project(from: string): string | null {

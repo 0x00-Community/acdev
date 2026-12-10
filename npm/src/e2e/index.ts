@@ -104,8 +104,10 @@ export class E2eRun {
       acde = await E2eRun.#session(settings, home, timeout)
       acde.trace.screenshots = settings.trace
       if (settings.video !== 'off') video = Video.start(acde)
-      const first = acde.session.apps[0]
-      const app = acde.session.desktop === null && first !== undefined ? acde.window(first) : null
+      const app = E2eRun.app(acde, settings)
+      if ((setup.size || setup.localStorage) && settings.guest !== null) {
+        throw new Error('size and localStorage set up the app window acde test starts; with --vm the app runs in the guest session')
+      }
       if ((setup.size || setup.localStorage) && !app) {
         throw new Error('size and localStorage set up the app window; this run has a desktop or no app')
       }
@@ -143,6 +145,15 @@ export class E2eRun {
       await video?.stop()
       rmSync(home, { recursive: true, force: true })
     }
+  }
+
+  static app(acde: Acde, settings: E2eSettings): AppWindow | null {
+    if (settings.guest !== null) {
+      const id = E2e.appOf(settings.dirs[0]!)
+      return id === null ? null : acde.window(id)
+    }
+    const first = acde.session.apps[0]
+    return acde.session.desktop === null && first !== undefined ? acde.window(first) : null
   }
 
   static async #session(settings: E2eSettings, home: string, timeout: number): Promise<Acde> {
