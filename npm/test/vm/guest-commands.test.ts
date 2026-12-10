@@ -46,18 +46,30 @@ describe('commands run in the guest', () => {
 })
 
 // QEMU's user network makes the guest's 10.0.2.2 (fec0::2) this machine's loopback: the guest rejects new connections
-// there. The guest command runs here under /bin/sh with stand-ins for ip, iptables and ip6tables that log their calls.
+// there from acdes-proxy only, and drops the rule acdev 1.2.3-ces.11 added for every user (acdev#118). The guest command
+// runs here under /bin/sh with stand-ins for ip, id, iptables and ip6tables that log their calls; each table starts
+// with `old` copies of the ces.11 rule and, when `has`, the acdes-proxy rule.
 describe("the guest's way to this machine's loopback", () => {
-  function run(opts: { addr: string; has: boolean; insert: number; tools?: readonly string[] }) {
+  function run(opts: { addr: string; has: boolean; insert: number; old?: number; proxy?: boolean; tools?: readonly string[] }) {
     const bin = tmp()
     const log = join(bin, 'calls.log')
     writeFileSync(join(bin, 'ip'), `#!/bin/sh\necho "2: eth0    inet ${opts.addr}/24 brd 10.0.2.255 scope global eth0"\n`,
       { mode: 0o755 })
+    writeFileSync(join(bin, 'id'), `#!/bin/sh\n[ "$*" = "-u acdes-proxy" ] && echo 996 && exit ${opts.proxy === false ? 1 : 0}\nexit 1\n`,
+      { mode: 0o755 })
     for (const tool of opts.tools ?? ['iptables', 'ip6tables']) {
+      const old = join(bin, `${tool}.old`)
+      writeFileSync(old, `${opts.old ?? 0}\n`)
       writeFileSync(join(bin, tool), [
         '#!/bin/sh',
         `echo "${tool} $*" >> ${JSON.stringify(log)}`,
-        `case "$1" in -C) exit ${opts.has ? 0 : 1} ;; -I) exit ${opts.insert} ;; esac`,
+        'case "$*" in *--uid-owner*) owner=1 ;; *) owner=0 ;; esac',
+        `old=$(cat ${JSON.stringify(old)})`,
+        'case "$1" in',
+        `  -D) [ "$owner" = 0 ] && [ "$old" -gt 0 ] && echo $((old - 1)) > ${JSON.stringify(old)} && exit 0; exit 1 ;;`,
+        `  -C) [ "$owner" = 1 ] && exit ${opts.has ? 0 : 1}; exit 1 ;;`,
+        `  -I) exit ${opts.insert} ;;`,
+        'esac',
       ].join('\n') + '\n', { mode: 0o755 })
     }
     const done = Bun.spawnSync(['/bin/sh', '-c', Machine.HOST_LOOPBACK], {
@@ -67,27 +79,49 @@ describe("the guest's way to this machine's loopback", () => {
     try {
       calls = readFileSync(log, 'utf8').trim().split('\n')
     } catch {}
-    return { code: done.exitCode, calls }
+    const left = (tool: string) => Number(readFileSync(join(bin, `${tool}.old`), 'utf8'))
+    return { code: done.exitCode, calls, left }
   }
-  const rule = (tool: string, to: string) => `${tool} OUTPUT -d ${to} -m conntrack --ctstate NEW -j REJECT`
+  const every = (tool: string, to: string) => `${tool} OUTPUT -d ${to} -m conntrack --ctstate NEW -j REJECT`
+  const proxy = (tool: string, to: string) =>
+    `${tool} OUTPUT -d ${to} -m owner --uid-owner acdes-proxy -m conntrack --ctstate NEW -j REJECT`
 
-  test.skipIf(process.platform === 'win32')('on the user network both addresses are rejected once, and again only when missing', () => {
+  test.skipIf(process.platform === 'win32')('on the user network only acdes-proxy is rejected, once, and again only when missing', () => {
     const fresh = run({ addr: '10.0.2.15', has: false, insert: 0 })
     expect(fresh.code).toBe(0)
     expect(fresh.calls).toEqual([
-      rule('iptables -C', '10.0.2.2/32'), rule('iptables -I', '10.0.2.2/32').replace('OUTPUT', 'OUTPUT 1'),
-      rule('ip6tables -C', 'fec0::2/128'), rule('ip6tables -I', 'fec0::2/128').replace('OUTPUT', 'OUTPUT 1'),
+      every('iptables -D', '10.0.2.2/32'), proxy('iptables -C', '10.0.2.2/32'),
+      proxy('iptables -I', '10.0.2.2/32').replace('OUTPUT', 'OUTPUT 1'),
+      every('ip6tables -D', 'fec0::2/128'), proxy('ip6tables -C', 'fec0::2/128'),
+      proxy('ip6tables -I', 'fec0::2/128').replace('OUTPUT', 'OUTPUT 1'),
     ])
     const again = run({ addr: '10.0.2.15', has: true, insert: 0 })
     expect(again.code).toBe(0)
-    expect(again.calls).toEqual([rule('iptables -C', '10.0.2.2/32'), rule('ip6tables -C', 'fec0::2/128')])
+    expect(again.calls).toEqual([
+      every('iptables -D', '10.0.2.2/32'), proxy('iptables -C', '10.0.2.2/32'),
+      every('ip6tables -D', 'fec0::2/128'), proxy('ip6tables -C', 'fec0::2/128'),
+    ])
   })
 
-  test.skipIf(process.platform === 'win32')('another network, a guest without iptables, and a rule that cannot be added', () => {
-    expect(run({ addr: '192.168.1.20', has: false, insert: 0 })).toEqual({ code: 0, calls: [] })
-    expect(run({ addr: '10.0.2.15', has: false, insert: 0, tools: [] })).toEqual({ code: 0, calls: [] })
+  test.skipIf(process.platform === 'win32')("the rule acdev 1.2.3-ces.11 added for every user is removed, every copy of it", () => {
+    const upgraded = run({ addr: '10.0.2.15', has: false, insert: 0, old: 2 })
+    expect(upgraded.code).toBe(0)
+    expect(upgraded.left('iptables')).toBe(0)
+    expect(upgraded.left('ip6tables')).toBe(0)
+    expect(upgraded.calls.filter((call) => call.startsWith('iptables -D'))).toHaveLength(3)
+    expect(upgraded.calls).toContain(proxy('iptables -I', '10.0.2.2/32').replace('OUTPUT', 'OUTPUT 1'))
+    expect(upgraded.calls.some((call) => call.includes('-I') && !call.includes('--uid-owner acdes-proxy'))).toBe(false)
+  })
+
+  test.skipIf(process.platform === 'win32')('another network, a guest without iptables or acdes-proxy, and a rule that cannot be added', () => {
+    expect(run({ addr: '192.168.1.20', has: false, insert: 0, old: 1 })).toMatchObject({ code: 0, calls: [] })
+    expect(run({ addr: '10.0.2.15', has: false, insert: 0, tools: [] })).toMatchObject({ code: 0, calls: [] })
+    const without = run({ addr: '10.0.2.15', has: false, insert: 0, old: 1, proxy: false })
+    expect(without.code).toBe(0)
+    expect(without.left('iptables')).toBe(0)
+    expect(without.calls.some((call) => call.includes('--uid-owner'))).toBe(false)
     const failed = run({ addr: '10.0.2.15', has: false, insert: 4 })
     expect(failed.code).toBe(1)
-    expect(failed.calls).toHaveLength(2)
+    expect(failed.calls).toHaveLength(3)
   })
 })
