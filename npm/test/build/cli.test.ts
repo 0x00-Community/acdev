@@ -611,6 +611,20 @@ describe('acde.config.jsonc', () => {
       .toContain(`${basename(dir)} is not empty: pick another name, such as ${basename(dir)}-2`)
   })
 
+  test('new in a directory whose name gives no id: --id names it, and without --id the error says to give one', async () => {
+    const dir = tmp()
+    const given = await cli(['new', '记账 本', '--id', 'jizhang', '--label', '记账 本', '--no-install'], dir)
+    expect(given.code, given.stderr).toBe(0)
+    const config = readFileSync(join(dir, '记账 本', 'acde.config.jsonc'), 'utf8')
+    expect(config).toContain('"id": "jizhang"')
+    expect(config).toContain('"label": "记账 本"')
+    const none = await cli(['new', '账本', '--no-install'], dir)
+    expect(none.code).not.toBe(0)
+    expect(none.stderr).toContain('"账本" gives no id (lowercase letters, digits and -): give one with --id')
+    expect(existsSync(join(dir, '账本'))).toBe(false)
+    expect((await cli(['new', '账本', '--id', 'Bad Id', '--no-install'], dir)).stderr).toContain('id "Bad Id": lowercase letters, digits and -')
+  })
+
   test('outside a project, sdk with an unknown word: say what to do next', async () => {
     const dir = tmp()
     const checked = await cli(['check'], dir)
