@@ -21,6 +21,8 @@
 `textSkipped` 大于 0 时算失败并说明原因 (命令行、MCP、driver 同一处). 客户机里注入的文字在网页里只留 ASCII, 所以 driver 的
 `keyboard.type` / `insertText` 在客户机会话里遇到非 ASCII 文字时改走页面: 找那个页面窗口里有焦点的元素 (`query ':focus'`), 用 `act type`
 经页面输入法打进去 (`Acde.typeInPage`); 没有焦点元素时报错.
+客户机里 `open` 按名字开应用时, 管家要等文件监视稳定 (约 2 s) 才认出 `acde install` 刚放进去的包, 这段时间回 `no app <id>`: `Acde.#opening` 在客户机会话里遇到
+它开的那个应用的 `no app` 时每 300 ms 再问, 最多 6 s (`Acde.NEW_APP_MS`), 再照最后的回答.
 
 - **命令** (`src/tools.ts`): `webs` (表格)、`eval <web> <代码|->` (JSON; web 是 web 名、应用 id 或 `desktop`)、`shot <web> [-o]` / `screen [-o]`
   (PNG 写文件, 打出路径)、`inspect` (`snapshot().text`; 给了 `--find` 时只打匹配的元素: acdev-win 回的 `trees` 里一个命中节点带着整棵子树 (运行时的 `find` 命中就停),
