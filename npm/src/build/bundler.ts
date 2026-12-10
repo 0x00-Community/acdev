@@ -461,7 +461,6 @@ export class BunBundler extends Bundler {
     const result = await Bun.build({
       ...BunBundler.OPTIONS,
       target: 'node',
-      ...(job.dev && { banner: '// @bun' }),
       external: ['bun', 'bun:*', ...addons.flatMap((name) => [name, `${name}/*`])],
       entrypoints: [Bundler.ENTRY],
       outdir: job.out,

@@ -100,7 +100,7 @@ Mach-O / ELF / PE (`NativeBinary.format`; `cafebabe` 后的数要像 fat 头的�
 同样 sha256 的文件就算带上了 (`public/bin/ffmpeg` 落在 `web/bin/ffmpeg` 也认). 工程或包任一边走到 `MAX_FILES` 个文件就什么都不报 (没走完的包里可能就有那份拷贝). 剩下的按顶层目录各报一行 warning (最多列 3 个), 不失败: 判不准
 "该不该带" (工具链、测试用的二进制), 所以只提醒, CI 照绿. 只认原生程序, 模板和测试夹具里都没有, 那些 `stderr === ''` 的测试不受影响.
 
-**后端** (`Bundler.backend`): `backend/server.js` 是 ES 模块, 开发和发布都是 target node (同一个包在两种构建里解析到同一份文件; `acde dev` 的后端跑在 Bun 上, 加一行 `// @bun` 横幅让 Bun 照 sourcemap 映射堆栈) (Vite 上 SSR `noExternal: true`), npm 包打进去, Node 内置模块和
+**后端** (`Bundler.backend`): `backend/server.js` 是 ES 模块, 开发和发布都是 target node (同一个包在两种构建里解析到同一份文件; 不加 `// @bun` 横幅: 带它 Bun 不再转译、按 latin1 读, 源码里的非 ASCII 字符会乱码, 见 release-distribution.md) (Vite 上 SSR `noExternal: true`), npm 包打进去, Node 内置模块和
 `bun` / `bun:*` 留作 import. 入口是生成的一层 (`Bundler.wrapper`): `await import(用户入口)`, `export default` 它的默认导出, 默认导出有 `fetch` 且
 有 `Symbol.for('acde.serve')` 时交给它. 旁边写 `{"type": "module"}` 的 `package.json` (免得 Node 打 `MODULE_TYPELESS_PACKAGE_JSON`) 和 preload
 `acde-listen.js`. 框架的后端也在入口旁边放 preload. 声明的入口经包装层导入, 打包器会把它当成被导入的模块, 把 `if (import.meta.main) { 起服务 }` 整段优化掉 (grist);
