@@ -135,7 +135,7 @@ An item's `shortcut` (`'ctrl+n'`, the same names as `shortcut()`, also `mod`, wh
 
 ## A second window of your app
 
-An app opens another window of itself with `open` from `acde:open`, like any other app. It needs two things in its config: `multiple`, so that a second window is allowed, and its own id in the `open` capability:
+An app opens another window of itself with `open` from `acde:open`, like any other app. It needs two things in its config, `multiple`, so that a second window is allowed, and its own id in the `open` capability, and it asks for the new window with `{ newWindow: true }` in the call:
 
 ```jsonc
 {
@@ -150,17 +150,17 @@ An app opens another window of itself with `open` from `acde:open`, like any oth
 import { open } from 'acde:open'
 import { window as self } from 'acde:window'
 
-const { window } = await open('notes', { kind: 'edit-note', note: 'todo' })
+const { window } = await open('notes', { kind: 'edit-note', note: 'todo' }, { newWindow: true })
 
 self.on('request', (request) => {
   if (request.kind === 'edit-note') load(request.note)
 })
 ```
 
-- The new window runs the same `entry`; a request tells it what to show. Like any request it needs a `kind` that the app lists in its own `requests`; `open('notes')` with no request opens a plain window.
-- Without `multiple`, `open('notes', …)` opens nothing new: it resolves with the window that already runs, and that window gets the request.
+- The new window runs the same `entry`; a request tells it what to show. Like any request it needs a `kind` that the app lists in its own `requests`; `open('notes', null, { newWindow: true })` with no request opens a plain window.
+- Without `newWindow: true`, or without `multiple`, `open('notes', …)` opens nothing new and does not fail: it brings the window that already runs to the front, that window gets the request, and the result has `running: true`.
 - Without `notes` in `open`, the call is rejected with 403 `forbidden` (`Notes may not use open notes (not in its manifest's capabilities)`), even though it is the app's own id.
-- Pass `{ parent: self.id }` as the third argument to make the new window a child of this one (see [Opening apps](open.md#apps)).
+- Add `parent: self.id` to the third argument (`{ newWindow: true, parent: self.id }`) to make the new window a child of this one (see [Opening apps](open.md#apps)).
 - The windows share storage (`localStorage`, IndexedDB, cookies) but not memory: each is its own page.
 - This works in a desktop and in an `acde dev` / `acde test` session of the app alone: there the first window fills the host window and each new one opens as its own window beside it. Closing the first window ends the session; the others close with it. In a session of the app alone `open` can only open the app itself; `open('mail')` is rejected with 501 (`runs only notes; open mail in a desktop session`).
 
