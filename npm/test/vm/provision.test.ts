@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readlinkSync, rmSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readlinkSync, rmSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { cleanup, tmp } from '../helpers.ts'
 import {
@@ -88,6 +88,35 @@ describe('acde vm provision', () => {
       rmSync(withProxy, { recursive: true, force: true })
     }
     expect(provisionSources(new Map([['proxy-bin', '/p']])).proxyBin).toBe('/p')
+  })
+
+  test.each([true, false])('a failing command inside package() stops provision, not only its last one (missing file: %p)', (missing) => {
+    const here = tmp()
+    mkdirSync(join(here, 'acdes', 'src'), { recursive: true })
+    if (!missing) writeFileSync(join(here, 'acdes', 'src', 'fixture'), 'present\n')
+    writeFileSync(join(here, 'acdes', 'PKGBUILD'), [
+      'depends=()',
+      'package() {',
+      '  install -m 644 "$srcdir/fixture" "$pkgdir/fixture"',
+      '  echo "package continued"',
+      '}',
+    ].join('\n'))
+    const block = PROVISION_SCRIPT.slice(PROVISION_SCRIPT.indexOf('sockets=\n'), PROVISION_SCRIPT.indexOf('  systemd-sysusers\n'))
+      .replace('mktemp -d /var/tmp/acdev-acdes.XXXXXX', 'mktemp -d "$here/laid.XXXXXX"')
+    const script = ['set -euo pipefail', 'here=$1', 'step() { :; }', 'pacman() { :; }',
+      'tar() { if [ "$1" = -C ] && [ "$2" = / ]; then echo "archive applied"; fi; }',
+      block, 'fi', 'echo "would configure greetd"'].join('\n')
+    const run = Bun.spawnSync(['bash', '-c', script, 'fixture', here])
+    const stdout = run.stdout.toString()
+    if (missing) {
+      expect(run.exitCode, stdout).toBe(3)
+      expect(run.stderr.toString()).toContain('the acdes PKGBUILD package() failed')
+      expect(stdout).toBe('')
+    } else {
+      expect(run.exitCode, run.stderr.toString()).toBe(0)
+      expect(stdout.trim()).toBe('package continued\narchive applied\nwould configure greetd')
+    }
+    expect(readdirSync(here)).toEqual(['acdes'])
   })
 
   test('the script lays out acdes by package(), sets the user and greetd, and takes the defaults it is told', () => {
