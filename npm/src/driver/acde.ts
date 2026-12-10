@@ -311,7 +311,12 @@ export class Acde {
   }
 
   async query(options: QueryOptions): Promise<QueryResult> {
-    const answer = (await this.#request('query', { ...options })) as QueryResult | null
+    const answer = (await this.#request('query', { ...options }).catch((error: unknown) => {
+      if (!this.guest || options.window !== undefined || options.ref !== undefined || !(error instanceof Error)) throw error
+      const window = /^the page of (w\d+) runs in another process: look at \1 or act on its refs by themselves$/.exec(error.message)?.[1]
+      if (!window) throw error
+      return this.#request('query', { ...options, window })
+    })) as QueryResult | null
     if (!Array.isArray(answer?.nodes)) throw new Error('acdev-win answered query without nodes')
     return answer
   }

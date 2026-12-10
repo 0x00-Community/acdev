@@ -425,8 +425,7 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
   },
   async wake(machine, rest) {
     count('wake', rest, 0, 0, 'no arguments')
-    await machine.wake()
-    say('sent the wake-up (QMP system_wakeup); a guest that is not asleep ignores it')
+    say(await machine.wake() ? 'sent the wake-up (QMP system_wakeup)' : 'the guest is already awake')
     return 0
   },
   async console(machine, rest) {

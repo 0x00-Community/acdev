@@ -16,7 +16,7 @@ import { Tpm } from '../../src/vm/devices/tpm.ts'
 import { DROP_IN, placeDevd, sameVersion, STAGED_UNIT } from '../../src/vm/guesttools/devd.ts'
 import { qemuEnv, qemuListed, windowed } from '../../src/vm/qemu/display.ts'
 import { DevLoop, type VmState } from '../../src/vm/loop.ts'
-import { cleanup, collect, env, tmp } from '../helpers.ts'
+import { cleanup, collect, env, tmp, WINDOWS } from '../helpers.ts'
 import { CLI, reply, serve } from './helpers.ts'
 import type { GuestChecked } from '../../src/binaries/index.ts'
 import { fakeBinary, versionLine } from '../binaries/fake.ts'
@@ -79,6 +79,40 @@ describe('the QEMU command line', () => {
   test('every guest has a QMP for a keeper; only a WHPX guest needs one', () => {
     expect(Keeper.needed('whpx')).toBe(true)
     for (const accel of ['kvm', 'hvf', 'tcg'] as const) expect(Keeper.needed(accel)).toBe(false)
+  })
+
+  const NOT_SUSPENDED = { class: 'GenericError', desc: 'Unable to wake up: guest is not in suspended state' }
+
+  test.skipIf(WINDOWS).each([
+    ['already awake', [{ return: { status: 'running' } }], [], false],
+    ['suspended', [{ return: { status: 'suspended' } }], [{ return: {} }], true],
+    ['paused', [{ return: { status: 'paused' } }], [], 'QEMU reports paused'],
+    ['a failed query', [{ error: { class: 'GenericError', desc: 'status failed' } }], [], 'status failed'],
+    ['a failed wake-up', [{ return: { status: 'suspended' } }], [{ error: { class: 'GenericError', desc: 'wakeup is not supported' } }],
+      'wakeup is not supported'],
+    ['a guest that wakes on its own', [{ return: { status: 'suspended' } }, { return: { status: 'running' } }], [{ error: NOT_SUSPENDED }], false],
+  ] as const)('vm wake checks the run state first: %s', async (_label, states, wakes, outcome) => {
+    const machine = new Machine({ dir: tmp() })
+    mkdirSync(machine.sockets, { recursive: true })
+    writeFileSync(join(machine.run, 'qemu.pid'), `${process.pid}\n`)
+    const commands: string[] = []
+    let queried = 0
+    const qmp = serve((machine.qmp as { path: string }).path, (socket, request) => {
+      if (request['execute'] === 'qmp_capabilities') return reply(socket, {})
+      const command = String(request['execute'])
+      commands.push(command)
+      const answer = command === 'query-status' ? states[queried++] : wakes[0] ?? { error: NOT_SUSPENDED }
+      socket.write(`${JSON.stringify(answer)}\n`)
+    }, '{"QMP":{"version":{}}}\n')
+    try {
+      if (typeof outcome === 'string') await expect(machine.wake()).rejects.toThrow(outcome)
+      else expect(await machine.wake()).toBe(outcome)
+      expect(commands).toEqual([
+        'query-status', ...(wakes.length ? ['system_wakeup'] : []), ...(states.length > 1 ? ['query-status'] : []),
+      ])
+    } finally {
+      qmp.close()
+    }
   })
 
   test('QEMU can remove its pid file as it exits, but other file errors are reported', () => {

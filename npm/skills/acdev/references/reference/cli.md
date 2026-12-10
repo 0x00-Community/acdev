@@ -260,6 +260,10 @@ See [Coding agents](../guide/agents.md).
 
 If an ISO or qcow2 download is interrupted, rerun the same `acde vm fetch` command. It resumes when the image server supports HTTP ranges and verifies the SHA-256 of the entire file before using it.
 
+`acde vm wake` succeeds at once when the guest is already awake; a paused guest or a failed QMP command is an error.
+
+In a guest, DevTools reaches the pages whose debug port acdevd can reach. When an isolated app's port cannot be reached, use `acde inspect --session vm` or `acde eval WEB CODE --session vm` for that app; to debug the desktop, use `acde devtools desktop --session vm`.
+
 ## Testing
 
 ```text
