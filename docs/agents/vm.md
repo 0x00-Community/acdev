@@ -114,7 +114,9 @@ acdev vm stop                                   # 让客户机自己关机 (acde
   这次启动和之后的命令都从那里找; 下次 `start` 先忘掉这条记录, 再试默认目录. 上次的 QEMU 已经不在时不会因此失败.
 - 串口里默认只有固件和 systemd-boot 的输出: 装好的系统是静默启动 (`quiet loglevel=3`, 没有 `console=ttyS0`). `console` 在客户机启动项命令行
   末尾加 `console=tty0 console=ttyS0,115200 loglevel=6` (写在覆盖盘里, 重复跑不叠加).
-- 调试通道: `start` 按平台选传输, 记在 `run/link.json`, 之后的命令照它连. Linux 用 vsock (`vhost-vsock-pci`);
+- 调试通道: `start` 按平台选传输, 记在 `run/link.json`, 之后的命令照它连. Linux 用 vsock (`vhost-vsock-pci`), 前提是 `/dev/vhost-vsock` 能读写打开
+  (常是 `root:kvm 0660`, 不在 kvm 组的用户和 WSL2 打不开); 打不开时说一句, 改走下面的 TCP 转发 (`start.rs` `transport`), 否则 QEMU 起设备时就退出;
+  显式设 `ACDEV_VM_TRANSPORT=vsock` 而打不开时 `start` 直接报错;
   Windows、macOS 的 QEMU 没有 vsock, 改用用户态网络的端口转发 (`hostfwd=tcp:…`), 把 `127.0.0.1` 上一个空闲端口转到客户机 acdevd 的
   TCP 端口 5252, 靠握手密钥挡住本机别的进程 (macOS 和 Windows 一样默认走 TCP). 转发时不加 vsock 设备.
   `ACDEV_VM_TRANSPORT=vsock|unix|tcp` 强制选一种 (Linux 上用来验证转发). 每次 `start` 生成一个密钥写到

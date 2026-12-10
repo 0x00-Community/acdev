@@ -189,6 +189,23 @@ fn prepare_disk(machine: &Machine, image: &Path, vars: &Path, img: &Path, fresh:
     fs::write(base, format!("{}\n", image.display()))
 }
 
+const VHOST_VSOCK: &str = "/dev/vhost-vsock";
+
+fn transport(chosen: Option<String>, linux: bool, installer: bool, vsock: bool) -> io::Result<String> {
+    match chosen {
+        Some(chosen) if chosen == "vsock" && linux && !vsock => Err(io::Error::other(format!(
+            "ACDEV_VM_TRANSPORT=vsock: {VHOST_VSOCK} does not open for reading and writing (join its group, often kvm, or use tcp)"
+        ))),
+        Some(chosen) => Ok(chosen),
+        None if linux && !installer && vsock => Ok("vsock".into()),
+        None if linux && !installer => {
+            eprintln!("acdev vm: {VHOST_VSOCK} does not open for reading and writing: reaching acdevd over a forwarded port (tcp) instead of vsock");
+            Ok("tcp".into())
+        }
+        None => Ok("tcp".into()),
+    }
+}
+
 pub(super) fn run(machine: &Machine, args: &[String]) -> io::Result<i32> {
     boot(machine, args, None)
 }
@@ -243,8 +260,8 @@ pub(super) fn boot(machine: &Machine, args: &[String], installer: Option<&Path>)
         Err(error) => return Err(error),
     }
     user_file.open(&key_path)?.write_all(key.as_bytes())?;
-    let default = if cfg!(target_os = "linux") && installer.is_none() { "vsock" } else { "tcp" };
-    let transport = env::var("ACDEV_VM_TRANSPORT").unwrap_or_else(|_| default.into());
+    let vsock_usable = cfg!(target_os = "linux") && fs::OpenOptions::new().read(true).write(true).open(VHOST_VSOCK).is_ok();
+    let transport = transport(env::var("ACDEV_VM_TRANSPORT").ok(), cfg!(target_os = "linux"), installer.is_some(), vsock_usable)?;
     let (forward, link, vsock) = match transport.as_str() {
         "tcp" => {
             let local = TcpListener::bind(("127.0.0.1", 0))?;
@@ -488,4 +505,23 @@ pub(super) fn boot(machine: &Machine, args: &[String], installer: Option<&Path>)
         }
     }
     Err(io::Error::other(format!("{failure}; see {}", logs.join("qemu.log").display())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::transport;
+
+    #[test]
+    fn vsock_only_when_the_host_can_open_it() {
+        let pick =
+            |chosen: Option<&str>, linux, installer, vsock| transport(chosen.map(String::from), linux, installer, vsock).map_err(|error| error.to_string());
+        assert_eq!(pick(None, true, false, true).unwrap(), "vsock");
+        assert_eq!(pick(None, true, false, false).unwrap(), "tcp");
+        assert_eq!(pick(None, true, true, true).unwrap(), "tcp");
+        assert_eq!(pick(None, false, false, false).unwrap(), "tcp");
+        assert_eq!(pick(Some("vsock"), true, false, true).unwrap(), "vsock");
+        assert!(pick(Some("vsock"), true, false, false).unwrap_err().contains("/dev/vhost-vsock does not open"));
+        assert_eq!(pick(Some("tcp"), true, false, true).unwrap(), "tcp");
+        assert_eq!(pick(Some("unix"), true, false, false).unwrap(), "unix");
+    }
 }
