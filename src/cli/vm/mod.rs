@@ -283,6 +283,13 @@ fn shell_quote(word: &str) -> String {
     format!("'{}'", word.replace('\'', "'\\''"))
 }
 
+fn shell_command(words: &[impl AsRef<str>]) -> String {
+    match words {
+        [line] => line.as_ref().to_owned(),
+        _ => words.iter().map(|word| shell_quote(word.as_ref())).collect::<Vec<_>>().join(" "),
+    }
+}
+
 fn command(args: &[String]) -> io::Result<i32> {
     let [sub, args @ ..] = args else {
         return Err(io::Error::other("a subcommand is required (acdev vm --help)"));
@@ -351,7 +358,7 @@ fn command(args: &[String]) -> io::Result<i32> {
                 return Err(io::Error::other("run: a command is required"));
             }
             machine.running()?;
-            devd::Devd::connect(&machine)?.run(&command.join(" "), detach)
+            devd::Devd::connect(&machine)?.run(&shell_command(&command), detach)
         }
         ("kill", [pid] | [pid, _]) if args.len() == 1 || args[1] == "--force" => {
             let pid = pid.parse::<u32>().ok().filter(|&pid| pid > 0).ok_or_else(|| io::Error::other("kill: expected a positive process group ID"))?;
@@ -385,4 +392,29 @@ pub(crate) fn run(args: &[String]) -> i32 {
         eprintln!("acdev vm: {error}");
         1
     })
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::shell_command;
+    use std::process::Command;
+
+    fn guest(words: &[&str]) -> String {
+        let output = Command::new("/bin/sh").arg("-c").arg(shell_command(words)).output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    }
+
+    #[test]
+    fn several_words_reach_the_guest_as_the_same_argv() {
+        let words = ["printf", "%s\\0", "two words", "line1\nline2", "it's", "$HOME", "", "*", "a;b|c", "\\"];
+        let argv = guest(&words);
+        assert_eq!(argv.split_terminator('\0').collect::<Vec<_>>(), &words[2..]);
+        assert_eq!(guest(&["sh", "-c", "echo line1\necho line2"]), "line1\nline2\n");
+    }
+
+    #[test]
+    fn one_word_stays_a_shell_command_line() {
+        assert_eq!(guest(&["echo a | tr a b; echo c"]), "b\nc\n");
+    }
 }

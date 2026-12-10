@@ -40,6 +40,7 @@ acdev vm start --outputs 2                      # 两个显示输出 (多屏验�
 acdev vm screenshot second.png --output 1       # 取第二个输出
 acdev vm status                                 # 目录、镜像、KVM、客户机在不在跑、是否就绪、3D 走哪条路 (off / virgl / venus) 和原因
 acdev vm run -- 'uname -a; systemctl is-active greetd'   # 退出码就是客户机里命令的退出码
+acdev vm run -- sh -c 'echo "$HOSTNAME"; uname -a'   # 多个参数逐个加引号再交给客户机 sh -c, 原样成为 argv; 只有一个参数时它就是一行 shell 命令 (shell -- 同理)
 acdev vm shell                                  # 交互终端 (root 的登录 shell); acdev vm shell -- htop 只开一个程序
 acdev vm logs 1234 --follow --grep error         # 跟着看 run --detach 那个进程组的输出, 只留含 error 的行
 acdev vm push target/release/acompositor             # 拷进客户机 /opt/acdev/acompositor (目录也行: 打 tar 过去再解开); 可执行 755, 其余 644 (Windows 上按内容: ELF 和 #! 脚本是 755)

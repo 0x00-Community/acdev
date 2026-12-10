@@ -105,7 +105,7 @@ pub(super) fn run(machine: &Machine, args: &[String]) -> io::Result<i32> {
         _ => args,
     };
     if !args.is_empty() {
-        for word in ["/bin/sh", "-c", &args.join(" ")] {
+        for word in ["/bin/sh", "-c", &super::shell_command(args)] {
             payload.extend_from_slice(word.as_bytes());
             payload.push(0);
         }
