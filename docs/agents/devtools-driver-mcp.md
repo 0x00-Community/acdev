@@ -23,6 +23,7 @@
 经页面输入法打进去 (`Acde.typeInPage`); 没有焦点元素时报错.
 客户机里 `open` 按名字开应用时, 管家要等文件监视稳定 (约 2 s) 才认出 `acde install` 刚放进去的包, 这段时间回 `no app <id>`: `Acde.#opening` 在客户机会话里遇到
 它开的那个应用的 `no app` 时每 300 ms 再问, 最多 6 s (`Acde.NEW_APP_MS`), 再照最后的回答.
+查询不指定窗口 (`query` 不给 `window`、`ref`) 而管家回 "the page of wN runs in another process" 时, `Acde.query` 改问那个窗口一次.
 
 - **命令** (`src/tools.ts`): `webs` (表格)、`eval <web> <代码|->` (JSON; web 是 web 名、应用 id 或 `desktop`)、`shot <web> [-o]` / `screen [-o]`
   (PNG 写文件, 打出路径)、`inspect` (`snapshot().text`; 给了 `--find` 时只打匹配的元素: acdev-win 回的 `trees` 里一个命中节点带着整棵子树 (运行时的 `find` 命中就停),
