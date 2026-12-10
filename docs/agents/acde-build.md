@@ -105,6 +105,10 @@ Mach-O / ELF / PE (`NativeBinary.format`; `cafebabe` 后的数要像 fat 头的�
 有 `Symbol.for('acde.serve')` 时交给它. 旁边写 `{"type": "module"}` 的 `package.json` (免得 Node 打 `MODULE_TYPELESS_PACKAGE_JSON`) 和 preload
 `acde-listen.js`. 框架的后端也在入口旁边放 preload.
 
+**TypeScript 的 UMD 包** (`src/build/umd.ts`, bun 上的插件 `acde-umd-main`): `main` 是 TypeScript 出的 UMD (`factory(require, exports)`, 带 `define.amd`) 时,
+`require` 是参数, 打包器跟不进去, 产物里留着 `require("./impl/format")`, 装到别处就找不到 (jsonc-parser 3.3.1). 裸导入解析到这样的 `main`, 且包有 `module`、
+没有 `exports` 时, 后端构建改用 `module` 那份 ES 模块.
+
 **preload** (`src/build/listen.ts`):
 - 没有 `import` / `export` (内置模块经 `process.getBuiltinModule`), 既是 CJS 也是 ESM: `"type": "commonjs"` 的包里 (Next standalone) 也能 `--import`.
 - `Bun.serve` / `Bun.listen` / `net`、`http`、`https`、`tls`、`http2` 的 `listen(P)` 换成 `<sockets>/P.sock` (`src/session/sockets.ts`: `ACDE_APP_SOCKETS`, 或
