@@ -114,6 +114,7 @@ Mach-O / ELF / PE (`NativeBinary.format`; `cafebabe` 后的数要像 fat 头的�
 `require.resolve("./x")` 写成 x 的绝对路径; 装到别处这些路径都不在 (字体读不到、模块一加载就解析的文件找不到). 发布构建 (`dev` 不为真) 打完后把落在工程里的这类字面量
 改成后端里同一相对位置, 运行时按产物文件自己的 `import.meta.url` 算 (后端照工程的结构摆: `backend.files` 保持相对工程的路径, 所以 `BackendJob.root`, 即后端目录, 代表工程目录);
 指向某个 npm 包时把这个包拷进后端 (不带它自己的 `node_modules`、sourcemap 和类型声明), 打一行 `note:`; 指向应用自己的目录, 而 `backend.files` 在那里 (它本身、包含它的目录或它下面的路径) 什么都没带时打 `warning:`.
+Prisma 生成的客户端 (prisma-client-js) 在配置里留着生成器的 `output.value` 和 `sourceFilePath` 两个绝对路径; 运行时从不读 `sourceFilePath`, `output.value` 只是找引擎的备选位置, 不在也不报错; 落在工程里时同样改成后端里的同一位置 (`PRISMA`), 不拷东西.
 工程外的路径, 和改完后产物里还剩的构建机路径, 都让构建失败: 不然包只在装好之后才出错. 开发构建就在构建的地方跑, 不改.
 
 **preload** (`src/build/listen.ts`):

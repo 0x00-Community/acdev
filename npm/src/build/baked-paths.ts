@@ -10,29 +10,39 @@ export interface PathFix {
 const LITERAL =
   /\b(__dirname|__filename)(\s*=\s*)("(?:[^"\\\n]|\\.)*")|\b((?:__)?require\.resolve\(\s*)("(?:[^"\\\n]|\\.)*")/g
 
+const PRISMA =
+  /((?:"output"|\boutput)\s*:\s*\{\s*(?:"value"|\bvalue)\s*:\s*)("(?:[^"\\\n]|\\.)*")|((?:"sourceFilePath"|\bsourceFilePath)\s*:\s*)("(?:[^"\\\n]|\\.)*")/g
+
 export function fix(out: string, dir: string, root: string = out, files: readonly string[] = []): PathFix {
   const dirs = [...new Set([dir, existsSync(dir) ? realpathSync(dir) : dir])]
   const copied = new Set<string>()
   const unshipped = new Set<string>()
   const outside: string[] = []
+  const located = (literal: string) => {
+    const path = decode(literal)
+    if (path === null || !isAbsolute(path)) return null
+    return { path, base: dirs.find((d) => contains(d, path)) }
+  }
   const written = bundles(out)
   for (const file of written) {
+    const atRun = (rel: string) => runtime(relative(dirname(file), join(root, rel)))
     const text = readFileSync(file, 'utf8')
-    const fixed = text.replace(LITERAL, (whole, name, eq, lit, resolve, lit2) => {
-      const literal = (lit ?? lit2) as string
-      const path = decode(literal)
-      if (path === null || !isAbsolute(path)) return whole
-      const base = dirs.find((d) => contains(d, path))
-      if (base === undefined) {
-        outside.push(`${relative(out, file)}: ${name ?? 'require.resolve'} ${path}`)
+    const settings = text.replace(PRISMA, (whole, output, lit, source, lit2) => {
+      const at = located((lit ?? lit2) as string)
+      return at?.base === undefined ? whole : `${output ?? source}${atRun(relative(at.base, at.path))}`
+    })
+    const fixed = settings.replace(LITERAL, (whole, name, eq, lit, resolve, lit2) => {
+      const at = located((lit ?? lit2) as string)
+      if (at === null) return whole
+      if (at.base === undefined) {
+        outside.push(`${relative(out, file)}: ${name ?? 'require.resolve'} ${at.path}`)
         return whole
       }
-      const rel = relative(base, path)
-      const pkg = packageOf(base, path)
+      const rel = relative(at.base, at.path)
+      const pkg = packageOf(at.base, at.path)
       if (pkg !== null) copied.add(pkg)
       else if (rel !== '' && !shipped(rel, files)) unshipped.add(rel.split(sep).join('/'))
-      const at = runtime(relative(dirname(file), join(root, rel)))
-      return name !== undefined ? `${name}${eq}${at}` : `${resolve}${at}`
+      return name !== undefined ? `${name}${eq}${atRun(rel)}` : `${resolve}${atRun(rel)}`
     })
     if (fixed !== text) writeFileSync(file, fixed)
   }
