@@ -39,7 +39,7 @@ type AcdeConfig = AppConfig | DesktopConfig
 | `schemes` | string[] | `[]` | URL schemes of links the app opens: `[a-z][a-z0-9+.-]*`, no colon, not `file` |
 | `requests` | string[] | `[]` | Request kinds the app accepts from `open()`: `[a-z][a-z0-9-]*`, not `open-file` or `open-link` |
 | `heapMb` | number | 256 | JS heap limit per window, ≥ 32; `acdev build` leaves a smaller or non-numeric value out of the package, so the default applies |
-| `backend` | `false` \| `{entry?, port?}` | Detected automatically | See [Backend](../guide/backend.md) |
+| `backend` | `false` \| `{entry?, port?, lifetime?, env?, files?}` | Detected automatically | A module run inside acde; see [Backend](../guide/backend.md) and `backend` in [Manifest](manifest.md#appmanifest) |
 
 `Framework`: `auto` `none` `next` `nuxt` `sveltekit` `astro` `react-router` `remix` `angular` `vite` `cra` `script`.
 
