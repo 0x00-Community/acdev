@@ -54,6 +54,9 @@
   模糊画布上已经画好的部分, 最后把画布贴到 surface; `screenshot` 读的也是这张画布.
   页面图层里的磨砂按元素的 CSS 角形画 (`present.rs` `part` 交 `Backdrop::exponent()`, 超椭圆指数 `n`, 见 libacde `docs/agents/graphics/render-gpu.md`);
   窗口级的 `setBackdrop` 也带角形 (libacde issue 16: `SurfaceCommand::Backdrop` 的第 5 个数是指数, `Entry.backdrop` 照存, `compose.rs` 交给 `gpu::Backdrop`). 系统玻璃 (`Backdrop::glass()`) 也交给 `gpu::Backdrop`, 但 libacde 的进程内合成这一版仍按普通磨砂画.
+- **Wayland 的应用 ID** (`platform/host_winit.rs`): Wayland 上宿主窗口建窗时带 `with_name(应用 ID, "")`, 任务栏和窗口管理器据此归组、找 `.desktop` 和图标.
+  ID 由 serve 从目标算 (`src/serve.rs` `app_id`, 交 `Settings.app_id`): `app` / `desktop` / `lock` 给的是 id 就用它, 给的是目录 (绝对路径或以 `.` 开头) 就读
+  目录里 `package.json` 的 `acde.apps` / `acde.desktops` 第一项的 id; 只收字母数字开头、由字母数字和 `.`、`_`、`-` 组成的, 否则和没有目标时一样用 `acdev`. X11 不设.
 - **会话的图标** (`system/icon.rs`): 宿主窗口不是 `.app` 包, 系统给它的是通用图标 (macOS 程序坞里的 exec). `App::started` 先设内置图标
   (`system/icon.svg`: 白底圆角方块上的 Dopame 标志, 1024 见方, 同 dopame 包的 `packages/desktop/icon.svg`), 页面线程起来之后启动器经
   `Shell.broker({title, icon})` 给会话的图标文件 (libacde `docs/agents/runtime/layout.md`「会话的图标」), `hostnative.rs` 交 `Shell::set_icon`.

@@ -388,6 +388,11 @@ impl ApplicationHandler<Cmd> for Loop {
         });
         let [w, h] = self.handler.size(monitor.as_ref());
         let attrs = Window::default_attributes().with_title("acde").with_inner_size(LogicalSize::new(w, h));
+        #[cfg(target_os = "linux")]
+        let attrs = {
+            use winit::platform::wayland::{ActiveEventLoopExtWayland, WindowAttributesExtWayland};
+            if el.is_wayland() { attrs.with_name(crate::settings::get().app_id.as_deref().unwrap_or("acdev"), "") } else { attrs }
+        };
         let window = match el.create_window(attrs) {
             Ok(window) => Arc::new(window),
             Err(e) => {

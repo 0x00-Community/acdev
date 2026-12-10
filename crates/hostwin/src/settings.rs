@@ -10,6 +10,7 @@ pub struct Settings {
     pub no_vsync: bool,
     pub dump: Option<PathBuf>,
     pub fault: Option<String>,
+    pub app_id: Option<String>,
 }
 
 static GIVEN: OnceLock<Settings> = OnceLock::new();

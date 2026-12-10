@@ -300,6 +300,7 @@ impl Serve {
             no_vsync: on("noVsync"),
             dump: path("hostDump"),
             fault: text("hostFault"),
+            app_id: app_id(&target),
         };
         let mut launch = Vec::new();
         for (key, flag) in [("seconds", "--seconds"), ("shotAfter", "--shot-after")] {
@@ -328,6 +329,23 @@ impl Serve {
         };
         [kind.to_owned(), id.clone()].into_iter().chain(self.launch.iter().cloned()).collect()
     }
+}
+
+fn app_id(target: &Target) -> Option<String> {
+    let (entries, given) = match target {
+        Target::Nothing => return None,
+        Target::App(id) => ("apps", id),
+        Target::Desktop(id) | Target::Lock(id) => ("desktops", id),
+    };
+    let folder = Path::new(given);
+    let id = if folder.is_absolute() || given.starts_with('.') {
+        let manifest: Value = serde_json::from_slice(&std::fs::read(folder.join("package.json")).ok()?).ok()?;
+        manifest["acde"][entries].as_array()?.first()?["id"].as_str()?.to_owned()
+    } else {
+        given.clone()
+    };
+    let usable = id.starts_with(|c: char| c.is_ascii_alphanumeric()) && id.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'));
+    usable.then_some(id)
 }
 
 fn parse_size(text: &str) -> Option<[f64; 2]> {
@@ -477,6 +495,21 @@ mod tests {
         assert_eq!(serve.settings.dev.as_deref(), Some("/tmp/dev.sock"));
         assert_eq!(serve.settings.inspect_backend.as_deref(), Some("9229"));
         assert_eq!(serve.launcher(), ["app", "notes", "--seconds", "5"]);
+    }
+
+    #[test]
+    fn the_host_window_app_id_is_the_targets_id_or_its_folders_first_entry() {
+        assert_eq!(app_id(&Target::App("notes".into())).as_deref(), Some("notes"));
+        assert_eq!(app_id(&Target::Lock("dopame".into())).as_deref(), Some("dopame"));
+        assert_eq!(app_id(&Target::App("记账".into())), None);
+        assert_eq!(app_id(&Target::Nothing), None);
+        let dir = std::env::temp_dir().join(format!("acdev-app-id-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("package.json"), r#"{ "acde": { "desktops": [{ "id": "dopame" }] } }"#).unwrap();
+        let folder = dir.to_string_lossy().into_owned();
+        assert_eq!(app_id(&Target::Desktop(folder.clone())).as_deref(), Some("dopame"));
+        assert_eq!(app_id(&Target::App(folder)), None);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
