@@ -30,6 +30,13 @@ export interface ToolsBuild {
   readonly builddate: number
 }
 
+export const HOST_LOOPBACK_RULES = 'OUTPUT -d 10.0.2.2/32 (fec0::2/128) -m conntrack --ctstate NEW -j REJECT'
+
+export const HOST_LOOPBACK = [['iptables', '10.0.2.2/32'], ['ip6tables', 'fec0::2/128']].map(([tool, to]) => {
+  const rule = `-d ${to} -m conntrack --ctstate NEW -j REJECT`
+  return `if command -v ${tool} >/dev/null 2>&1; then ${tool} -C OUTPUT ${rule} 2>/dev/null || ${tool} -I OUTPUT 1 ${rule} || exit 1; fi`
+}).join('; ')
+
 export function devdUnit(exec: string): string {
   return `[Unit]
 Description=acdev device daemon (vsock, or TCP with the key from fw_cfg)
@@ -37,6 +44,7 @@ After=local-fs.target network.target
 
 [Service]
 ExecStartPre=-/usr/bin/modprobe qemu_fw_cfg
+ExecStartPre=-/bin/sh -c "${HOST_LOOPBACK}"
 ExecStart=${exec} devd
 Restart=always
 SyslogIdentifier=acdevd

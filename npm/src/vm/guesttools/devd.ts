@@ -4,7 +4,7 @@ import { posix } from 'node:path'
 import type { GuestChecked } from '../../binaries/index.ts'
 import { GuestAgent, type Endpoint } from '../channel.ts'
 import type { Devd } from '../devd.ts'
-import { GUEST_BINARY, devdUnit } from './index.ts'
+import { GUEST_BINARY, HOST_LOOPBACK, HOST_LOOPBACK_RULES, devdUnit } from './index.ts'
 
 export interface DevdTarget {
   readonly qga: Endpoint
@@ -18,15 +18,6 @@ export const LEGACY_DEVD = '/usr/local/bin/acdevd'
 export const DEVD_UNIT = '/etc/systemd/system/acdevd.service'
 export const STAGED_UNIT = '/run/acdevd.service.acde'
 export const DROP_IN = '/run/systemd/system/acdevd.service.d/acde.conf'
-
-export const HOST_LOOPBACK_RULES = 'OUTPUT -d 10.0.2.2/32 (fec0::2/128) -m conntrack --ctstate NEW -j REJECT'
-
-export const HOST_LOOPBACK = "if ip -o -4 addr show | grep -q ' 10\\.0\\.2\\.15/'; then "
-  + [['iptables', '10.0.2.2/32'], ['ip6tables', 'fec0::2/128']].map(([tool, to]) => {
-    const rule = `-d ${to} -m conntrack --ctstate NEW -j REJECT`
-    return `if command -v ${tool} >/dev/null 2>&1; then ${tool} -C OUTPUT ${rule} 2>/dev/null || ${tool} -I OUTPUT 1 ${rule} || exit 1; fi`
-  }).join('; ')
-  + '; fi'
 
 export async function installDevd(target: DevdTarget, guest: GuestChecked, say: (line: string) => void, seconds = 30): Promise<string> {
   const data = readFileSync(guest.path)

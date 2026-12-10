@@ -78,9 +78,10 @@ acde vm stop                                   # 让客户机自己关机 (acdev
   (绝对坐标, 指针跟着宿主鼠标)、virtio-net (用户态网络)、guest agent 的 virtio-serial 通道、`-virtfs` (有 `--share` 时).
   CPU 和内存是 `start --cpus` (缺省 4)、`--memory` (缺省 8G). QEMU 经 `setsid` 起在后台, 不随 `acde` 退出.
 - 客户机碰不到宿主的本机回环: QEMU 用户态网络里客户机的 `10.0.2.2` (IPv6 `fec0::2`) 就是宿主的 `127.0.0.1` (`::1`), `-netdev user` 关不掉,
-  被测应用经 acdes-proxy 就能连上用户本机只监听回环的服务. 所以 `installDevd` (`src/vm/guesttools/devd.ts`, 每次 `vm start` 装 acdevd 时) 先在客户机里
-  给 `OUTPUT` 加 `-d 10.0.2.2/32` 和 `-d fec0::2/128` 的新建连接 `REJECT` (iptables / ip6tables, 已有就不再加; 只在用户态网络上, 即客户机是 `10.0.2.15`;
-  没有 iptables 的客户机不动; 加不上只打一行 warning, 不让 start 失败). acdev 自己不需要这种连接: 调试通道经 hostfwd 进来, 它的回包是已建立的连接;
+  被测应用经 acdes-proxy 就能连上用户本机只监听回环的服务. 所以客户机给 `OUTPUT` 加 `-d 10.0.2.2/32` 和 `-d fec0::2/128` 的新建连接 `REJECT`
+  (iptables / ip6tables, 已有就不再加; 没有 iptables 的客户机不动; `src/vm/guesttools/index.ts` `HOST_LOOPBACK`): acdevd 的 systemd 单元 (`devdUnit`) 每次起
+  acdevd 之前 (`ExecStartPre`, 失败不拦它) 加一遍, 所以客户机重启后规则还在 (规则只在内存里, 不写盘); `vm start` 装 acdevd 时 (`installDevd`) 也当场加一遍,
+  加不上只打一行 warning, 不让 start 失败. acdev 的客户机总在 QEMU 用户态网络上, 不再先看地址是不是 `10.0.2.15` (开机时网络可能还没配好, 那样就会漏加). acdev 自己不需要这种连接: 调试通道经 hostfwd 进来, 它的回包是已建立的连接;
   上网和 DNS (`10.0.2.3`) 不受影响. 装镜像用的虚拟机 (`image/install.ts`) 不跑应用, 不加.
   原来让客户机经 `10.0.2.2:<端口>` 借宿主本机代理上网的, 改为让宿主的代理监听局域网地址 (不只 `127.0.0.1`), 客户机连宿主的局域网 IP: 规则只拦
   `10.0.2.2` 和 `fec0::2`, 经用户态网络的地址转换连局域网地址照常能通; 代表代理会对局域网开放, 按需在宿主防火墙上限制来源. 不推荐的退路是每次启动后
