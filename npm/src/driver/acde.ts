@@ -19,6 +19,7 @@ import * as Call from './call/index.ts'
 import * as Gone from './gone/index.ts'
 import * as GuestPlace from './place/index.ts'
 import * as Ready from './ready/index.ts'
+import { routeRequest, urlMatcher } from './route/index.ts'
 import type * as Probe from './probe/index.ts'
 import type { PlaceAction } from './place/index.ts'
 import { Poll } from './poll.ts'
@@ -380,8 +381,7 @@ export class Acde {
 
   async route(url: UrlMatch, response: RouteResponse, options: RouteOptions = {}): Promise<number> {
     const args = {
-      ...Acde.#routeUrl(url),
-      ...Acde.#routeResponse(response),
+      ...routeRequest(url, response),
       ...(options.method !== undefined && { method: options.method }),
       ...(options.web !== undefined && { web: options.web }),
       ...(options.times !== undefined && { times: options.times }),
@@ -613,55 +613,7 @@ export class Acde {
     }, () => `waitForDialog: no ${options.type ?? 'dialog'} within ${ms} ms`)
   }
 
-  static urlMatcher(url: UrlMatch): (href: string) => boolean {
-    if (url instanceof RegExp) return (href) => new RegExp(url.source, url.flags.replace(/[gy]/g, '')).test(href)
-    let source = ''
-    for (let i = 0; i < url.length; i++) {
-      const c = url[i]!
-      if (c === '*') {
-        if (url[i + 1] === '*') {
-          source += '.*'
-          i++
-        } else source += '[^/]*'
-      } else source += c.replace(/[.+?^${}()|[\]\\]/g, '\\$&')
-    }
-    const glob = new RegExp(`^${source}$`)
-    if (!url.startsWith('/')) return (href) => glob.test(href)
-    return (href) => {
-      try {
-        const parsed = new URL(href)
-        return glob.test(`${parsed.pathname}${parsed.search}`)
-      } catch {
-        return false
-      }
-    }
-  }
-
-  static #routeUrl(url: UrlMatch): { url: string | { regex: string; flags: string } } {
-    return { url: url instanceof RegExp ? { regex: url.source, flags: url.flags.replace(/[gy]/g, '') } : url }
-  }
-
-  static #routeResponse(response: RouteResponse): Record<string, unknown> {
-    if ('abort' in response) return { abort: response.abort }
-    const headers: Record<string, string> = Object.fromEntries(
-      Object.entries(response.headers ?? {}).map(([name, value]) => [name.toLowerCase(), value]),
-    )
-    let body: Uint8Array | null = null
-    if (response.json !== undefined) {
-      body = Buffer.from(JSON.stringify(response.json))
-      headers['content-type'] ??= 'application/json'
-    } else if (response.body !== undefined) {
-      body = typeof response.body === 'string' ? Buffer.from(response.body) : response.body
-      if (typeof response.body === 'string') headers['content-type'] ??= 'text/plain;charset=utf-8'
-    }
-    if (response.contentType !== undefined) headers['content-type'] = response.contentType
-    return {
-      ...(response.status !== undefined && { status: response.status }),
-      ...(response.statusText !== undefined && { statusText: response.statusText }),
-      headers,
-      ...(body !== null && { body: Buffer.from(body.buffer, body.byteOffset, body.byteLength).toString('base64') }),
-    }
-  }
+  static readonly urlMatcher = urlMatcher
 
   async windows(): Promise<InspectWindow[]> {
     return [...(await this.snapshot({ tree: false })).windows]
