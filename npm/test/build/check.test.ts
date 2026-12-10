@@ -5,7 +5,8 @@ import {
 } from 'node:fs'
 import { join, relative } from 'node:path'
 import { which } from '../../launcher.mjs'
-import { napiAddons, shipAddons, unloadableAddons } from '../../src/build/natives.ts'
+import { napiAddons, shipAddons, unloadableAddons, unloadableTraced } from '../../src/build/natives.ts'
+import { Project } from '../../src/app.ts'
 import { AppPackage } from '../../src/package.ts'
 import { Pkgs } from '../../src/pkgs.ts'
 import { Sdk } from '../../src/sdk.ts'
@@ -402,6 +403,35 @@ test('native addons the backend cannot load are reported with what to use instea
     'backend dependency better-sqlite3 (through knex) is a native addon built against one runtime\'s V8 ABI rather than N-API, which the backend cannot load; use bun:sqlite or node:sqlite instead',
     'backend dependency legacy is a native addon built against one runtime\'s V8 ABI rather than N-API, which the backend cannot load; use a pure JavaScript, WebAssembly or N-API package instead',
   ])
+})
+
+test('a Next.js server is checked by what next build traced into node_modules, not by the project dependencies', () => {
+  const dir = tmp()
+  const pkg = (at: string, json: object, files: Record<string, string> = {}) => {
+    mkdirSync(at, { recursive: true })
+    writeFileSync(join(at, 'package.json'), JSON.stringify(json))
+    for (const [name, data] of Object.entries(files)) {
+      mkdirSync(join(at, name, '..'), { recursive: true })
+      writeFileSync(join(at, name), data)
+    }
+  }
+  pkg(dir, { dependencies: { next: '15', 'onnxruntime-node': '1', bcrypt: '5' } })
+  writeFileSync(join(dir, 'acde.config.jsonc'), '{ "type": "app", "id": "opencut", "entry": "/" }')
+  pkg(join(dir, 'node_modules', 'next'), {})
+  pkg(join(dir, 'node_modules', 'onnxruntime-node'), {}, { 'bin/linux/onnxruntime_binding.node': 'ELF' })
+  const project = new Project(dir)
+  expect(project.framework).toBe('next')
+  expect(project.check().filter((e) => e.includes('native addon'))).toEqual([])
+  const standalone = join(dir, '.next', 'standalone')
+  pkg(join(standalone, 'node_modules', 'next'), {})
+  pkg(join(standalone, 'node_modules', '@scope', 'legacy'), {}, { 'build/Release/legacy.node': 'ELF' })
+  pkg(join(standalone, 'node_modules', 'sharp'), {}, { 'build/Release/sharp.node': 'ELF napi_register_module_v1' })
+  const traced = unloadableTraced(standalone)
+  expect(traced).toHaveLength(1)
+  expect(traced[0]).toStartWith('backend dependency @scope/legacy is a native addon')
+  pkg(join(standalone, 'node_modules', 'bcrypt'), {})
+  expect(unloadableTraced(standalone)).toHaveLength(2)
+  expect(unloadableTraced(join(dir, 'nowhere'))).toEqual([])
 })
 
 test('N-API addons go external and travel into the backend with their Linux platform packages only', () => {

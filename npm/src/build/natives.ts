@@ -34,6 +34,17 @@ export function unloadableAddons(project: string): string[] {
   return errors
 }
 
+export function unloadableTraced(dir: string): string[] {
+  const modules = join(dir, 'node_modules')
+  if (!existsSync(modules)) return []
+  const names = readdirSync(modules).filter((name) => !name.startsWith('.')).flatMap((name) =>
+    name.startsWith('@') ? readdirSync(join(modules, name)).map((inner) => `${name}/${inner}`) : [name])
+  return names.filter((name) => existsSync(join(modules, name, 'package.json'))).sort().flatMap((name) => {
+    const at = join(modules, name)
+    return Object.hasOwn(NATIVE_REPLACEMENTS, name) || v8Addon(at, packageJson(at)) ? [message(name, [])] : []
+  })
+}
+
 export function napiAddons(project: string): Map<string, string> {
   const found = new Map<string, string>()
   const seen = new Set<string>()

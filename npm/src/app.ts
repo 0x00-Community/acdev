@@ -12,7 +12,7 @@ import { API_LEVEL, Manifest, type ConfiguredService } from './manifest/index.ts
 import { Bundler, type BundlerName, type PublicRules } from './build/bundler.ts'
 import { CONFIGS } from './configs.ts'
 import { Frameworks, type Output } from './build/frameworks.ts'
-import { unloadableAddons } from './build/natives.ts'
+import { unloadableAddons, unloadableTraced } from './build/natives.ts'
 import { VerifiedBinaries } from './build/verified.ts'
 import { contains } from './paths.ts'
 import { Output as CliOutput } from './output.ts'
@@ -197,7 +197,7 @@ export class Project {
       errors.push(...this.#outside(config, 'backend.files'))
       try {
         // a packaged app's addons are what its packager shipped; the framework judges them (Electron warns per addon)
-        if (this.framework) return this.prebuilt ? errors : [...errors, ...unloadableAddons(this.dir)]
+        if (this.framework) return this.prebuilt || this.framework === 'next' ? errors : [...errors, ...unloadableAddons(this.dir)]
       } catch (error) {
         return [...errors, (error as Error).message]
       }
@@ -297,6 +297,8 @@ export class Project {
       const scratch = mkdtempSync(join(tmpdir(), 'acde-'))
       try {
         const built = await framework.build({ id, dir: this.dir, pkg: this.pkg, scratch, bundler: this.#bundling, dev: this.#dev, loadAddons: this.#loadAddons })
+        const unloadable = framework.name === 'next' && built.server ? unloadableTraced(built.server.dir) : []
+        if (unloadable.length > 0) throw new Error(unloadable.join('\n'))
         this.#leftOut.push(...(built.leftOut ?? []).map((path) => resolve(this.dir, path)))
         const placed = await this.#place(built, config, out, base, assets, scratch)
         if (!placed.backend && Project.#files(config).length > 0)
