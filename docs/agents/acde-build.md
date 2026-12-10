@@ -110,6 +110,12 @@ Mach-O / ELF / PE (`NativeBinary.format`; `cafebabe` 后的数要像 fat 头的�
 `require` 是参数, 打包器跟不进去, 产物里留着 `require("./impl/format")`, 装到别处就找不到 (jsonc-parser 3.3.1). 裸导入解析到这样的 `main`, 且包有 `module`、
 没有 `exports` 时, 后端构建改用 `module` 那份 ES 模块.
 
+**构建机上的路径** (`src/build/baked-paths.ts`, `fix`): Bun 把打进去的 CommonJS 模块的 `__dirname`、`__filename` 写成构建时所在位置的字面量, 把
+`require.resolve("./x")` 写成 x 的绝对路径; 装到别处这些路径都不在 (字体读不到、模块一加载就解析的文件找不到). 发布构建 (`dev` 不为真) 打完后把落在工程里的这类字面量
+改成后端里同一相对位置, 运行时按产物文件自己的 `import.meta.url` 算 (后端照工程的结构摆: `backend.files` 保持相对工程的路径, 所以 `BackendJob.root`, 即后端目录, 代表工程目录);
+指向某个 npm 包时把这个包拷进后端 (不带它自己的 `node_modules`、sourcemap 和类型声明), 打一行 `note:`; 指向应用自己的目录而 `backend.files` 没带时打 `warning:`.
+工程外的路径, 和改完后产物里还剩的构建机路径, 都让构建失败: 不然包只在装好之后才出错. 开发构建就在构建的地方跑, 不改.
+
 **preload** (`src/build/listen.ts`):
 - 没有 `import` / `export` (内置模块经 `process.getBuiltinModule`), 既是 CJS 也是 ESM: `"type": "commonjs"` 的包里 (Next standalone) 也能 `--import`.
 - `Bun.serve` / `Bun.listen` / `net`、`http`、`https`、`tls`、`http2` 的 `listen(P)` 换成 `<sockets>/P.sock` (`src/session/sockets.ts`: `ACDE_APP_SOCKETS`, 或

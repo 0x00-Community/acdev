@@ -1,0 +1,133 @@
+import { afterAll, describe, expect, test } from 'bun:test'
+import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { BunBundler } from '../../src/build/bundler.ts'
+import * as BakedPaths from '../../src/build/baked-paths.ts'
+import { cleanup, tmp } from '../helpers.ts'
+
+afterAll(cleanup)
+
+function write(root: string, files: Record<string, string>): void {
+  for (const [rel, text] of Object.entries(files)) {
+    mkdirSync(join(root, rel, '..'), { recursive: true })
+    writeFileSync(join(root, rel), text)
+  }
+}
+
+function project(): string {
+  const dir = join(tmp(), 'project')
+  write(dir, {
+    'node_modules/captcha/package.json': '{ "name": "captcha", "main": "index.js" }',
+    'node_modules/captcha/index.js': [
+      "const fs = require('fs'), path = require('path')",
+      "const font = path.join(__dirname, 'fonts', 'face.ttf')",
+      "module.exports = { font, me: __filename, read: () => fs.readFileSync(font, 'utf8') }",
+    ].join('\n'),
+    'node_modules/captcha/fonts/face.ttf': 'FONT',
+    'node_modules/captcha/index.d.ts': 'export {}',
+    'node_modules/captcha/node_modules/dep/index.js': 'module.exports = 1',
+    'node_modules/@s/xhr/package.json': '{ "name": "@s/xhr", "main": "lib/impl.js" }',
+    'node_modules/@s/xhr/lib/impl.js': "exports.worker = require.resolve('./sync-worker.js')",
+    'node_modules/@s/xhr/lib/sync-worker.js': '// the worker',
+    'src/views/page.html': '<p>page</p>',
+    'src/server/own.cjs': [
+      "const fs = require('fs'), path = require('path')",
+      "module.exports = () => fs.readFileSync(path.join(__dirname, '..', 'views', 'page.html'), 'utf8')",
+    ].join('\n'),
+    'src/server/main.mjs': [
+      "import captcha from 'captcha'",
+      "import xhr from '@s/xhr'",
+      "import page from './own.cjs'",
+      'export default () => ({ font: captcha.read(), me: captcha.me, worker: xhr.worker, page: page() })',
+    ].join('\n'),
+  })
+  return dir
+}
+
+async function build(dir: string, files: readonly string[], dev = false): Promise<string> {
+  const backend = join(tmp(), 'acde', 'backend')
+  const out = join(backend, 'src', 'server')
+  await new BunBundler().backend({
+    entry: join(dir, 'src/server/main.mjs'), out, dir, splitting: false, dev, root: backend, files,
+  })
+  for (const file of files) cpSync(join(dir, file), join(backend, file), { recursive: true })
+  return backend
+}
+
+describe('build-machine paths in a backend bundle', () => {
+  test('an installed backend reads files next to its packages and its own code, from where it is', async () => {
+    const dir = project()
+    const backend = await build(dir, ['src/views'])
+    const server = readFileSync(join(backend, 'src/server/server.js'), 'utf8')
+    const code = server.split('\n').filter((line) => !line.startsWith('// ')).join('\n')
+    expect(code).not.toContain('acde-test-')
+    expect(BakedPaths.mentions(server, dir)).toEqual([])
+    expect(readFileSync(join(backend, 'node_modules/captcha/fonts/face.ttf'), 'utf8')).toBe('FONT')
+    expect(existsSync(join(backend, 'node_modules/@s/xhr/lib/sync-worker.js'))).toBe(true)
+    expect(existsSync(join(backend, 'node_modules/captcha/node_modules'))).toBe(false)
+    expect(existsSync(join(backend, 'node_modules/captcha/index.d.ts'))).toBe(false)
+
+    const installed = join(tmp(), 'installed', 'backend')
+    mkdirSync(join(installed, '..'), { recursive: true })
+    renameSync(backend, installed)
+    rmSync(dir, { recursive: true, force: true })
+    const app = (await import(pathToFileURL(join(installed, 'src/server/server.js')).href)).default
+    expect(app()).toEqual({
+      font: 'FONT',
+      me: join(installed, 'node_modules/captcha/index.js'),
+      worker: join(installed, 'node_modules/@s/xhr/lib/sync-worker.js'),
+      page: '<p>page</p>',
+    })
+  })
+
+  test('the app reading relative to a directory backend.files do not ship is a warning', async () => {
+    const dir = project()
+    const said: string[] = []
+    const error = console.error
+    console.error = (...args: unknown[]) => void said.push(args.join(' '))
+    try {
+      await build(dir, [])
+    } finally {
+      console.error = error
+    }
+    expect(said).toContain('warning: backend: the code reads files relative to src/server/, which backend.files do not ship')
+    expect(said).toContain('note: backend: node_modules/captcha reads files next to itself; its files are copied in')
+  })
+
+  test('a development build runs where it was built and keeps the paths', async () => {
+    const dir = project()
+    const backend = await build(dir, ['src/views'], true)
+    expect(readFileSync(join(backend, 'src/server/server.js'), 'utf8')).toContain(join(dir, 'node_modules/captcha'))
+    expect(existsSync(join(backend, 'node_modules'))).toBe(false)
+  })
+
+  test('a path outside the project, or one left in the output, fails the build', () => {
+    const out = join(tmp(), 'out')
+    const dir = join(tmp(), 'proj')
+    write(out, { 'server.js': 'var __dirname = "/elsewhere/lib";\nexport default 1\n' })
+    expect(() => BakedPaths.fix(out, dir)).toThrow(/server\.js: __dirname \/elsewhere\/lib/)
+    write(out, { 'server.js': `const p = ${JSON.stringify(join(dir, 'data/x.json'))}\nexport default p\n` })
+    expect(() => BakedPaths.fix(out, dir)).toThrow(/names paths on this machine/)
+  })
+
+  test('the run-time path of a place relative to the bundle', async () => {
+    const at = join(tmp(), 'rt', 'a b', 'chunks')
+    write(at, {
+      'm.mjs': `export const up = ${BakedPaths.runtime('../node_modules/x')}\n` +
+        `export const here = ${BakedPaths.runtime('')}\n`,
+    })
+    const m = await import(pathToFileURL(join(at, 'm.mjs')).href)
+    expect(m.up).toBe(join(at, '../node_modules/x'))
+    expect(m.here).toBe(at)
+  })
+
+  test('packageOf, shipped', () => {
+    const dir = project()
+    expect(BakedPaths.packageOf(dir, join(dir, 'node_modules/captcha/fonts'))).toBe(join('node_modules', 'captcha'))
+    expect(BakedPaths.packageOf(dir, join(dir, 'node_modules/@s/xhr/lib/impl.js'))).toBe(join('node_modules', '@s', 'xhr'))
+    expect(BakedPaths.packageOf(dir, join(dir, 'src/server'))).toBeNull()
+    expect(BakedPaths.shipped('src/views/a', ['./src/views/'])).toBe(true)
+    expect(BakedPaths.shipped('src/viewsx', ['src/views'])).toBe(false)
+  })
+})

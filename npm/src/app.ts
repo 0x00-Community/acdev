@@ -380,7 +380,9 @@ export class Project {
     if (!server) return null
     const backend = join(out, `${dir}backend`)
     const at = contains(this.dir, server) ? relative(this.dir, dirname(server)) : ''
-    await this.#bundling.backend({ entry: server, out: join(backend, at), dir: this.dir, splitting: false, dev: this.#dev })
+    await this.#bundling.backend({
+      entry: server, out: join(backend, at), dir: this.dir, splitting: false, dev: this.#dev, root: backend, files: Project.#files(config),
+    })
     await this.#bundling.preload(join(backend, at))
     this.#carry(config, backend, dir ? `apps ${config.id}: backend.files` : 'backend.files')
     const size = Project.#size(backend)
