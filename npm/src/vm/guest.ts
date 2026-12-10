@@ -55,7 +55,7 @@ export const LOGIN_USER = 'tester'
 const LOGIN = [
   'faillock --user "$1" --reset 2>/dev/null || true',
   'code=0',
-  'acdes greeter login "$1" < "$2" || code=$?',
+  'timeout --kill-after=5s 35s acdes greeter login "$1" < "$2" || code=$?',
   'rm -f "$2"',
   '[ "$code" = 0 ] || faillock --user "$1" --reset 2>/dev/null || true',
   'exit $code',
@@ -66,6 +66,8 @@ const LOGIN_ANSWERS: Readonly<Record<number, string>> = {
   2: 'acdes refused: not a guest acde started, or an acdes without "greeter login" (update acdes)',
   3: 'no login page is waiting (the guest is still starting, or another user is logged in)',
   127: 'this acdes has no "greeter login" (update acdes)',
+  124: 'acdes did not finish the login within 35 s',
+  137: 'acdes did not finish the login within 35 s',
 }
 
 export class LoginRefused extends Error {

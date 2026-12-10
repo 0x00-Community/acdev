@@ -285,7 +285,8 @@ describe('acde vm login', () => {
   })
 
   test('each exit code of acdes greeter login says what went wrong', async () => {
-    for (const [code, said] of [[1, 'turned the password down'], [2, 'not a guest acde started'], [3, 'no login page is waiting']] as const) {
+    const answers = [[1, 'turned the password down'], [2, 'not a guest acde started'], [3, 'no login page is waiting'], [124, 'within 35 s']] as const
+    for (const [code, said] of answers) {
       const error = await loginGuest(fake(code, 'detail').devd as never, 'tester', 'pw').catch((e: unknown) => e)
       expect(error).toBeInstanceOf(LoginRefused)
       expect((error as LoginRefused).code).toBe(code)
