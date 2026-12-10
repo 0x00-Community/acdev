@@ -146,6 +146,49 @@ class Build(unittest.TestCase):
                 self.assertIn(diagnostic, error)
                 (out / "package.json").write_text(original)
 
+    def test_check_refuses_the_backend_files_that_build_refuses(self):
+        (self.project / "server.mjs").write_text("export default { fetch: () => new Response('ok') }")
+        outside = tempfile.TemporaryDirectory(prefix="acdev outside ")
+        self.addCleanup(outside.cleanup)
+        (Path(outside.name) / "data.txt").write_text("outside\n")
+        files = self.project / "files"
+
+        def link(path, target):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.symlink_to(target)
+
+        cases = [
+            ("plain directory", ["files"], lambda: None, None),
+            ("dangling link", ["files"], lambda: link(files / "broken-link", "/nonexistent/target/xyz"), "files/broken-link"),
+            ("link outside", ["files"], lambda: link(files / "outside", outside.name), "files/outside"),
+            ("link inside", ["files"], lambda: link(files / "page.html", "../index.html"), "files/page.html"),
+            ("listed link", ["files/listed"], lambda: link(files / "listed", "../index.html"), "files/listed"),
+            ("linked parent", ["linked/data.txt"], lambda: link(self.project / "linked", outside.name), "linked/data.txt"),
+            ("hidden entry", [".env"], lambda: (self.project / ".env").write_text("A=1\n"), '".env"'),
+            ("parent entry", ["../data.txt"], lambda: None, '"../data.txt"'),
+            ("skipped names", ["files"], lambda: [link(files / name, "/nonexistent/target/xyz")
+                                                  for name in [".cache", "node_modules", "package.json", "trace.map"]], None),
+        ]
+        for name, listed, arrange, path in cases:
+            with self.subTest(name):
+                for extra in [files, self.project / "linked", self.project / ".env", self.project / ".acde"]:
+                    if extra.is_symlink() or extra.is_file():
+                        extra.unlink()
+                    elif extra.exists():
+                        shutil.rmtree(extra)
+                files.mkdir()
+                (files / "data.txt").write_text("data\n")
+                arrange()
+                self.config(backend={"entry": "server.mjs", "files": listed})
+                check = self.cli("check", success=path is None)
+                build = self.cli("build", success=path is None)
+                if path is None:
+                    self.assertEqual((self.project / ".acde/backend/files/data.txt").read_text(), "data\n")
+                else:
+                    self.assertIn(path, check.stderr)
+                    self.assertIn("backend.files", check.stderr)
+                    self.assertIn("acdev build:", build.stderr)
+
     def test_prebuilt_frontend_with_typescript_backend_dependency_and_worker(self):
         frontend = self.project / "frontend"
         frontend.mkdir()

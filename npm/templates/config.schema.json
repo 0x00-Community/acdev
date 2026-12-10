@@ -268,7 +268,7 @@
                   "items": {
                     "type": "string"
                   },
-                  "description": "files and directories, relative to the project, that acdev build copies into the backend at the same relative paths"
+                  "description": "files and directories, relative to the project, that acdev build copies into the backend at the same relative paths; symbolic links are refused, and inside a directory hidden names, node_modules, package.json and *.map files are left out"
                 }
               },
               "additionalProperties": false
@@ -593,7 +593,7 @@
                         "items": {
                           "type": "string"
                         },
-                        "description": "files and directories, relative to the project, that acdev build copies into the backend at the same relative paths"
+                        "description": "files and directories, relative to the project, that acdev build copies into the backend at the same relative paths; symbolic links are refused, and inside a directory hidden names, node_modules, package.json and *.map files are left out"
                       }
                     },
                     "additionalProperties": false

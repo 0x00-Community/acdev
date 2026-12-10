@@ -198,10 +198,7 @@ export class Project {
       icon(config.icon, 'icon')
       if (config.backend) {
         need(config.backend.entry, 'backend.entry')
-        for (const file of config.backend.files ?? []) {
-          if (!contains(this.dir, resolve(this.dir, file))) errors.push(`backend.files in ${this.from}: ${file} is outside the project`)
-          else need(file, 'backend.files')
-        }
+        errors.push(...this.#backendFiles(config.backend))
       }
       try {
         // a packaged app's addons are what its packager shipped; the framework judges them (Electron warns per addon)
@@ -508,6 +505,59 @@ export class Project {
   async #service(name: string, module: string, out: string): Promise<ServiceManifest> {
     await this.#bundler.service(name, resolve(this.dir, module), join(out, 'services'), this.dir)
     return { name, module: `services/${name}.js` }
+  }
+
+  static assetPath(path: unknown): string | null {
+    if (typeof path !== 'string') return null
+    const clean = path.replace(/^\.\//, '')
+    if (!clean || /[\\:\x00-\x1f]/.test(clean) || clean.split('/').some((part) => !part || part.startsWith('.'))) return null
+    return clean
+  }
+
+  static #packaged(name: string): boolean {
+    return !name.startsWith('.') && name !== 'node_modules' && name !== 'package.json' && !name.endsWith('.map')
+  }
+
+  #backendFiles(backend: Exclude<WindowAppConfig['backend'], false | undefined>): string[] {
+    const at = `backend.files in ${this.from}`
+    const files: unknown = backend.files
+    if (files === undefined) return []
+    if (!Array.isArray(files)) return [`${at}: a list of paths relative to the project`]
+    const server = this.#server(backend)
+    const problems: string[] = []
+    const walk = (path: string, listed: boolean): void => {
+      const full = join(this.dir, path)
+      if (server !== undefined && contains(server, full)) return
+      let info: ReturnType<typeof lstatSync> | null
+      try {
+        info = lstatSync(full)
+      } catch {
+        info = null
+      }
+      if (!info || !existsSync(full)) {
+        if (listed || info?.isSymbolicLink()) problems.push(`${at}: ${path} is a symbolic link to nothing, which acdev build does not package; remove it`)
+        else problems.push(`no ${path} (backend.files in ${this.from})`)
+      } else if (info.isSymbolicLink()) {
+        problems.push(`${at}: ${path} is a symbolic link, which acdev build does not package; copy what it points to instead`)
+      } else if (!contains(this.dir, realpathSync(full))) {
+        problems.push(`${at}: ${path} resolves outside the project (a directory on its path is a symbolic link)`)
+      } else if (info.isDirectory()) {
+        for (const name of readdirSync(full).sort()) {
+          if (!Project.#packaged(name)) continue
+          if (Project.assetPath(name) === null) problems.push(`${at}: ${path}/${name} has a name acdev build cannot package (\\, : or a control character)`)
+          else walk(`${path}/${name}`, true)
+        }
+      } else if (!info.isFile()) {
+        problems.push(`${at}: ${path} is neither a file nor a directory`)
+      }
+    }
+    for (const file of files) {
+      const path = Project.assetPath(file)
+      if (path === null) {
+        problems.push(`${at}: ${JSON.stringify(file)} is not a path in the project (no leading /, no empty, . or .. parts, no hidden names, \\ or :)`)
+      } else walk(path, false)
+    }
+    return problems
   }
 
   #server(backend: WindowAppConfig['backend']): string | undefined {

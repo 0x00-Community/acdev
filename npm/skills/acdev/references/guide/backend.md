@@ -43,3 +43,9 @@ acdev compiles the backend and its relative imports to an ES module under `backe
 A backend loads JavaScript modules only. CommonJS packages (`require`, `module.exports`), Node.js and Bun built-ins (`node:*`, `bun:*`), native addons (`.node` files) and WebAssembly do not load. `acdev check` stops on `better-sqlite3`, `sqlite3`, `@louislam/sqlite3` and `bcrypt`, and on addons built against V8's own ABI. acde backends have no SQLite module yet. A bcrypt written in plain JavaScript that uses Web Crypto (such as `bcrypt-ts/browser`) runs, but slowly.
 
 List files the backend opens at runtime in `backend.files`. acdev copies them under `backend/` at the same project-relative paths, preserving file modes on Unix. Build each native worker for the target OS and architecture and list that target's binary. Place workers outside the prebuilt frontend's asset tree. Resolve worker paths relative to `import.meta.url` so they are anchored to the installed backend module. For the example above that is `new URL('./workers/linux-arm64/editor-worker', import.meta.url)`.
+
+Each `backend.files` entry is a file or directory inside the project, written without `..` or hidden (`.`) parts. Inside a listed directory acdev leaves out hidden names, `node_modules`, `package.json` and `*.map` files. Symbolic links are refused, whether listed or inside a listed directory, and so is a path whose real location is outside the project (through a linked parent directory); copy what they point to instead. `acdev check` reports these with the same rules `acdev build` applies, for example:
+
+```text
+error: backend.files in acde.config.jsonc: files/data.db is a symbolic link, which acdev build does not package; copy what it points to instead
+```
