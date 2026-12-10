@@ -200,6 +200,21 @@ class Build(unittest.TestCase):
                     self.assertEqual(item.get("heapMb"), written)
                     self.assertNotIn("heapMb", self.cli("check", ".acde").stderr)
 
+    def test_schema_icon_examples_build_without_warnings(self):
+        schema = json.loads((Path(__file__).resolve().parents[2] / "templates/config.schema.json").read_text())
+        icon = schema["$defs"]["icon"]
+        (self.project / "icon.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>')
+        for example in icon["examples"]:
+            with self.subTest(icon=example):
+                self.config(icon=example)
+                self.cli("check")
+                self.cli("build")
+                self.assertNotIn("warning:", self.cli("check", ".acde").stderr)
+        self.assertNotIn("Dopame icon name", icon["description"])
+        self.config(icon="editor")
+        self.cli("build")
+        self.assertIn("old Dopame icon name", self.cli("check", ".acde").stderr)
+
     def test_prebuilt_frontend_with_typescript_backend_dependency_and_worker(self):
         frontend = self.project / "frontend"
         frontend.mkdir()
