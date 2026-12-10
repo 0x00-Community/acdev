@@ -109,7 +109,7 @@ Guides:
 - [Configuration](references/guide/config.md): `acde.config.jsonc` for apps and desktops
 - [Frameworks](references/guide/frameworks.md): how React, Vue, Next.js, Nuxt, SvelteKit, Astro, and others are built
 - [Assets and icons](references/guide/assets.md): `public/`, icons
-- [Backend](references/guide/backend.md): `export default { fetch }`, run inside acde; what a backend can load
+- [Backend](references/guide/backend.md): `export default { fetch }`, run inside acde; what a backend can load, `acde:backend`, and what changed from 1.x
 - [Capabilities](references/guide/capabilities.md): requesting and importing `acde:` modules
 - [Windows](references/guide/window.md): `acde:window`: title, menus, closing, shortcuts
 - [Files and folders](references/guide/files.md): `acde:fs` and the file pickers

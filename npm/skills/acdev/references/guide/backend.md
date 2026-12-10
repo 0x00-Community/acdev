@@ -49,3 +49,32 @@ Each `backend.files` entry is a file or directory inside the project, written wi
 ```text
 error: backend.files in acde.config.jsonc: files/data.db is a symbolic link, which acdev build does not package; copy what it points to instead
 ```
+
+## The acde:backend module
+
+The backend has `Request`, `Response`, `Headers`, streams, `Blob`, `URL`, `TextEncoder` / `TextDecoder`, `crypto`, `structuredClone`, `AbortController` and timers. It has no `fetch`, `WebSocket` or `FormData`, so the backend has no network API of its own. Everything else comes from one built-in module:
+
+```ts
+import { info, data, spawnWorker, call, signal, exit } from 'acde:backend'
+```
+
+- `info`: `id` (the app), `entry` (this module's URL), `port` (the port in the URLs of the requests it gets, `http://localhost:<port>/…`), `os` (`darwin`, `linux` or `win32`), `arch` (`arm64` or `x64`), `pid` (the runtime's process), `packageRoot` (the installed package), `dataDir` (the app's data folder) and `env` (`backend.env`, with `${ACDE_APP_DATA}` replaced by the data folder).
+- `data`: `readFile(path)`, `writeFile(path, bytes)`, `mkdir(path)` and `list(path?)`, with paths relative to the data folder. Bytes are `Uint8Array`.
+- `spawnWorker(url, args, { stdout, stderr?, error? })` starts a native program packaged with the backend and returns `{ pid, exited, write(bytes), closeStdin(), terminate() }`. The program is a file listed in `backend.files` under a top-level `workers/` folder, built for the platform (an ELF, Mach-O or `.exe` file); pass `new URL('./workers/…', import.meta.url)` from a module at the top of `backend/`. It starts in the data folder with an empty environment (on Windows it keeps `SystemRoot`, `SystemDrive`, `windir`, `TEMP` and `TMP`).
+- `call(name, args)` asks the host session for one of three things and returns a promise: `choose` (the host's file chooser, for an app with `fs.paths`, otherwise it rejects with status 403), `messageBox`, or `open` (a new window). A session that cannot do it rejects with status 501 and code `unsupported`.
+- `signal` aborts when the backend is being stopped. A `shutdown()` method next to `fetch` in the default export is called then; the runtime ends the backend 3 seconds later if it is still running. `exit(code)` stops the backend itself the same way.
+
+## Coming from acdev 1.x
+
+In acdev 1.2.3 and 1.3, a backend was a Bun or Node.js process: the first of `bun` and `node` found on `PATH` ran it (1.3 also read `backend.runtime`), it could call `listen()` with `node:http`, Express and the like, and it could use `node:*` modules, CommonJS packages and N-API addons. In 2.x the backend runs inside acde and none of that is there:
+
+| In 1.x | In 2.x |
+| --- | --- |
+| A server that calls `listen(port)` | `export default { fetch(request) { … } }`; `info.port` is the port the request URLs carry |
+| `node:*` and `bun:*` imports | Not available: `acdev build` stops with `acdev build: backend cannot import node:http; backends run on acde` |
+| `"backend": { "runtime": "node" }` | Refused: `unknown backend field "runtime"` |
+| `process.env` | `info.env` (from `backend.env`) |
+| `fetch` or a WebSocket to another server | Not available yet |
+| `fs` writes | `data` from `acde:backend`, in the app's data folder |
+| `child_process` | `spawnWorker` with a native program listed in `backend.files` |
+| `acdev dev`, `acdev test`, `acdev install` | Not in 2.x: `acdev build`, then `acdev runtime app .acde` |
