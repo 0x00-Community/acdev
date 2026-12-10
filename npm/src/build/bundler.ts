@@ -1,7 +1,7 @@
 import {
-  copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync,
+  copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync,
 } from 'node:fs'
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import acdeVite from './vite-plugin.ts'
 import { InlineStyles } from './inline-styles.ts'
@@ -275,6 +275,12 @@ if (typeof serve === "function" && main && typeof main.fetch === "function") ser
 `
   }
 
+  static readonly MAIN = /\bimport\.meta\.main\b/g
+
+  static asMain(code: string): string {
+    return code.replace(Bundler.MAIN, 'true')
+  }
+
   static check(what: string, result: { readonly success: boolean; readonly logs: readonly unknown[] }): void {
     if (result.success) return
     const said = result.logs.map((log) => Bundler.describe(log))
@@ -337,6 +343,10 @@ export class BunBundler extends Bundler {
   static readonly OPTIONS = {
     format: 'esm', minify: { syntax: true, whitespace: false, identifiers: false }, throw: false,
   } as const
+
+  static readonly LOADERS: Record<string, Bun.Loader> = {
+    '.js': 'js', '.mjs': 'js', '.cjs': 'js', '.jsx': 'jsx', '.ts': 'ts', '.mts': 'ts', '.cts': 'ts', '.tsx': 'tsx',
+  }
 
   protected async page(job: WebJob): Promise<string> {
     const html = Bundler.isHtml(job.entry)
@@ -453,6 +463,14 @@ export class BunBundler extends Bundler {
         setup: (build) => {
           build.onResolve({ filter: /^acde-server\.mjs$/ }, () => ({ path: Bundler.ENTRY, namespace: 'acde-server' }))
           build.onLoad({ filter: /.*/, namespace: 'acde-server' }, () => ({ contents: wrapper, loader: 'js' }))
+          const file = resolve(job.entry)
+          const loader = BunBundler.LOADERS[extname(file)]
+          const same = new Set([file, realpathSync(file)])
+          if (loader) {
+            const named = new RegExp(`${basename(file).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`)
+            build.onLoad({ filter: named }, async (args) =>
+              (same.has(args.path) ? { contents: Bundler.asMain(await Bun.file(file).text()), loader } : undefined))
+          }
         },
       }, UmdMains.plugin()],
     })
@@ -696,6 +714,8 @@ export class ViteBundler extends Bundler {
         enforce: 'pre',
         resolveId: (id: string) => (id === Bundler.ENTRY ? ViteBundler.ENTRY_ID : null),
         load: (id: string) => (id === ViteBundler.ENTRY_ID ? wrapper : null),
+        transform: (code: string, id: string) =>
+          ([resolve(job.entry), realpathSync(job.entry)].includes(id) ? Bundler.asMain(code) : null),
       }],
       build: {
         ssr: true,

@@ -103,7 +103,8 @@ Mach-O / ELF / PE (`NativeBinary.format`; `cafebabe` 后的数要像 fat 头的�
 **后端** (`Bundler.backend`): `backend/server.js` 是 ES 模块, 开发和发布都是 target node (同一个包在两种构建里解析到同一份文件; `acde dev` 的后端跑在 Bun 上, 加一行 `// @bun` 横幅让 Bun 照 sourcemap 映射堆栈) (Vite 上 SSR `noExternal: true`), npm 包打进去, Node 内置模块和
 `bun` / `bun:*` 留作 import. 入口是生成的一层 (`Bundler.wrapper`): `await import(用户入口)`, `export default` 它的默认导出, 默认导出有 `fetch` 且
 有 `Symbol.for('acde.serve')` 时交给它. 旁边写 `{"type": "module"}` 的 `package.json` (免得 Node 打 `MODULE_TYPELESS_PACKAGE_JSON`) 和 preload
-`acde-listen.js`. 框架的后端也在入口旁边放 preload.
+`acde-listen.js`. 框架的后端也在入口旁边放 preload. 声明的入口经包装层导入, 打包器会把它当成被导入的模块, 把 `if (import.meta.main) { 起服务 }` 整段优化掉 (grist);
+所以两种打包器都把入口文件里的 `import.meta.main` 换成 `true` (`Bundler.asMain`: bun 上按入口文件名过滤的 `onLoad`, Vite 上 `transform`), 被它导入的模块照旧是 `false`, 和直接跑入口一样.
 
 **TypeScript 的 UMD 包** (`src/build/umd.ts`, bun 上的插件 `acde-umd-main`): `main` 是 TypeScript 出的 UMD (`factory(require, exports)`, 带 `define.amd`) 时,
 `require` 是参数, 打包器跟不进去, 产物里留着 `require("./impl/format")`, 装到别处就找不到 (jsonc-parser 3.3.1). 裸导入解析到这样的 `main`, 且包有 `module`、
