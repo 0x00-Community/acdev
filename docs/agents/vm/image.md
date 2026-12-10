@@ -10,7 +10,7 @@
 已有在跑的就报错. 同一目录同时只能有一台客户机, 起之前先 `acde vm status`.
 
 `fetch` 取最新发布的系统 (`Machine.DIST` = `https://dl.0x00.community/agentcomputer/dopameos`, `fetch --dist URL` 可换; 1.x 的镜像只放这个前缀, 和 2.0 线发布的镜像分开, 互不覆盖):
-磁盘镜像是 `latest-qcow2` 指的那个 (约 1.7 GB), 下载站上没有或比 ISO 旧时从 ISO 装出来 (见下「从 ISO 装出镜像」). 边下边算 SHA-256, 和 `.sha256` 对不上就删掉报错. 镜像是 acinstall 整盘装好的系统 (UEFI、systemd-boot、
+磁盘镜像是 `latest-qcow2` 指的那个 (约 1.7 GB), 下载站上没有或比 ISO 旧时从 ISO 装出来 (见下「从 ISO 装出镜像」). 下载先写 `<文件>.part`, 连接中断后再跑会用 HTTP Range 从已写入的字节接着下; 服务器回完整文件时从头写, 返回的范围不匹配时保留已有字节并报错, 范围超出文件时已经下完整且校验通过就直接用, 否则从头下. 续传也校验整个文件的 SHA-256, 和 `.sha256` 对不上就删掉分片报错, 校验通过才改名. 镜像是 acinstall 整盘装好的系统 (UEFI、systemd-boot、
 根在 acfs、内核 `linux-ackernel`), 装了 qemu-guest-agent, 启动后 tty1 是系统总管的控制台, greetd 在 tty2 起 acdes 的登录页. 用户 `dopame` 的密码是
 os CI 的 secret, 用不着: 所有操作经 guest agent 以 root 跑.
 
