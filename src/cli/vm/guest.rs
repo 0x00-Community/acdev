@@ -91,15 +91,7 @@ pub(super) fn login(machine: &Machine, user: &str) -> io::Result<i32> {
     }
     drop(client);
     let filename = super::shell_quote(&remote);
-    let user_arg = super::shell_quote(user);
-    let script = format!(
-        "faillock --user {user_arg} --reset 2>/dev/null || true\n\
-         code=0\n\
-         timeout --kill-after=5s 35s acdes greeter login {user_arg} < {filename} || code=$?\n\
-         rm -f -- {filename}\n\
-         [ \"$code\" = 0 ] || faillock --user {user_arg} --reset 2>/dev/null || true\n\
-         exit \"$code\""
-    );
+    let script = login_script(user, &remote, LOGIN_PAGE_WAIT);
     let result = super::devd::Devd::connect(machine).and_then(|client| {
         let mut output = Vec::new();
         let status = client.run_with(&script, false, &mut output)?;
@@ -112,7 +104,11 @@ pub(super) fn login(machine: &Machine, user: &str) -> io::Result<i32> {
             let reason = match code {
                 1 => "the login page turned the password down, or no session came up within 30 s",
                 2 => "acdes refused: this is not a development guest or acdes does not support greeter login",
-                3 => "no login page is waiting",
+                3 => {
+                    return Err(io::Error::other(format!(
+                        "login: no login page came up within {LOGIN_PAGE_WAIT} s (the guest is still starting, or another user is logged in)"
+                    )));
+                }
                 127 => "this acdes has no greeter login command",
                 124 | 137 => "acdes did not finish the greeter request within 35 s",
                 _ => return Err(io::Error::other(format!("login: acdes returned {code}"))),
@@ -121,12 +117,36 @@ pub(super) fn login(machine: &Machine, user: &str) -> io::Result<i32> {
         }
         Err(error) => {
             if let Ok(client) = super::devd::Devd::connect(machine) {
-                let _ = client.run(&format!("rm -f -- {filename}"), false);
+                let _ = client.run(&format!("rm -f -- {filename} {filename}.err"), false);
             }
             return Err(error);
         }
     }
     Ok(0)
+}
+
+const LOGIN_PAGE_WAIT: u64 = 30;
+
+fn login_script(user: &str, remote: &str, wait: u64) -> String {
+    let filename = super::shell_quote(remote);
+    let errors = super::shell_quote(&format!("{remote}.err"));
+    let user_arg = super::shell_quote(user);
+    format!(
+        "faillock --user {user_arg} --reset 2>/dev/null || true\n\
+         end=$(($(date +%s) + {wait}))\n\
+         while :; do\n\
+             code=0\n\
+             timeout --kill-after=5s 35s acdes greeter login {user_arg} < {filename} 2> {errors} || code=$?\n\
+             [ \"$code\" = 3 ] && [ \"$(date +%s)\" -lt \"$end\" ] || break\n\
+             [ -n \"$waiting\" ] || echo 'acdev vm: waiting up to {wait} s for the login page' >&2\n\
+             waiting=1\n\
+             sleep 1\n\
+         done\n\
+         cat -- {errors} >&2 2>/dev/null\n\
+         rm -f -- {filename} {errors}\n\
+         [ \"$code\" = 0 ] || faillock --user {user_arg} --reset 2>/dev/null || true\n\
+         exit \"$code\""
+    )
 }
 
 const DEVD_UNIT: &str = "[Unit]\nDescription=acdev device daemon\nAfter=local-fs.target network.target\n\n[Service]\nExecStartPre=-/usr/bin/modprobe qemu_fw_cfg\nExecStart=/usr/local/bin/acdev daemon serve\nRestart=always\n\n[Install]\nWantedBy=multi-user.target\n";
@@ -242,10 +262,49 @@ pub(super) fn start_devd(machine: &Machine) -> io::Result<()> {
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::ENSURE_AGENT;
+    use super::{ENSURE_AGENT, login_script};
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
     use std::process::Command;
+
+    #[test]
+    fn login_waits_a_bounded_time_for_the_login_page() {
+        for (mode, wait, code, attempts) in [("late", 30, 0, 3), ("never", 3, 3, 3), ("never", 0, 3, 1), ("refused", 30, 1, 1)] {
+            let root = tempfile::tempdir().unwrap();
+            let dir = root.path();
+            for (name, body) in [
+                ("faillock", "exit 0"),
+                ("timeout", "shift 2; exec \"$@\""),
+                ("sleep", "exit 0"),
+                ("date", "tick=$(cat \"$FIXTURE/tick\" 2>/dev/null || echo 0); echo $((tick + 1)) > \"$FIXTURE/tick\"; echo \"$tick\""),
+                (
+                    "acdes",
+                    r#"read -r password; [ "$password" = secret ] || exit 9
+count=$(($(cat "$FIXTURE/calls" 2>/dev/null || echo 0) + 1)); echo "$count" > "$FIXTURE/calls"
+case "$MODE:$count" in
+  late:3) echo "logged in: $3" ;;
+  late:*|never:*) echo "acdes greeter: no login screen is waiting in a session here" >&2; exit 3 ;;
+  refused:*) echo "acdes greeter: the password for $3 was refused" >&2; exit 1 ;;
+esac"#,
+                ),
+            ] {
+                let file = dir.join(name);
+                fs::write(&file, format!("#!/bin/sh\n{body}\n")).unwrap();
+                fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            let remote = dir.join("login");
+            fs::write(&remote, "secret\n").unwrap();
+            let script = login_script("tester", remote.to_str().unwrap(), wait);
+            let env_path = std::env::join_paths([dir.to_path_buf(), "/usr/bin".into(), "/bin".into()]).unwrap();
+            let output = Command::new("sh").arg("-c").arg(script).env("FIXTURE", dir).env("MODE", mode).env("PATH", env_path).output().unwrap();
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert_eq!(output.status.code(), Some(code), "{mode} {wait}: {output:?}");
+            assert_eq!(fs::read_to_string(dir.join("calls")).unwrap().trim(), attempts.to_string(), "{mode} {wait}");
+            assert_eq!(stderr.matches("waiting up to").count(), usize::from(attempts > 1), "{mode} {wait}: {stderr}");
+            assert_eq!(stderr.matches("acdes greeter").count(), usize::from(code != 0), "{mode} {wait}: {stderr}");
+            assert!(!remote.exists() && !dir.join("login.err").exists());
+        }
+    }
 
     #[test]
     fn late_key_retries_only_the_installed_agent_with_the_matching_condition() {
