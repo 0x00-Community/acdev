@@ -25,6 +25,8 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globali
 
 [target.'cfg(target_os = "linux")'.dependencies]
 arboard = { version = "3", default-features = false, features = ["wayland-data-control", "image-data"] }
+# keyboard.rs: before the first window, the same libxkbcommon winit loads is asked whether it finds keyboard layout data
+xkbcommon-dl = { version = "0.4", features = ["x11"] }
 # notify.rs: native notifications through org.freedesktop.Notifications when no visible desktop shows them; approve.rs: the approval
 # prompt is such a notification with Allow / Don't Allow actions
 zbus = "5"
@@ -50,3 +52,7 @@ objc2-core-graphics = { version = "0.3", default-features = false, features = ["
 # tablet.rs tests: tablet NSEvents made from CGEvents with the tablet fields set
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"] }
+
+# keyboard.rs tests: each probe runs in a child with a HOME and a layout root of its own
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+tempfile = "3"

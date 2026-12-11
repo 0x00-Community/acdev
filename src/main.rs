@@ -52,7 +52,7 @@ usage: acde app <id|dir> | desktop [id|dir] [options]
        acde --version | --help
 
 app opens one app and desktop opens a desktop in a host window.
-doctor checks what that needs here (host files, GPU, display) and exits 1 when something is missing.
+doctor checks what that needs here (host files, GPU, display, keyboard) and exits 1 when something is missing.
 
 Options:
   --size <W>x<H>       the size of the host window

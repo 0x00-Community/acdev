@@ -9,7 +9,7 @@ use acde::vello::Offscreen;
 pub const HELP: &str = "\
 usage: acde doctor [--json]
   checks what acdev needs to run apps on this machine: the GPU (it draws a test frame),
-  and on Linux the display; --json: one JSON object on stdout. Exit code 1 when a check fails.
+  and on Linux the display and the keyboard layout data; --json: one JSON object on stdout. Exit code 1 when a check fails.
 ";
 const GPU_WAIT: Duration = Duration::from_secs(30);
 const FRAME: (u32, u32) = (16, 16);
@@ -54,7 +54,7 @@ pub fn invalid(arg: &std::ffi::OsStr) -> i32 {
 }
 
 pub fn run(json: bool) -> i32 {
-    let mut checks: Vec<Check> = display().into_iter().collect();
+    let mut checks: Vec<Check> = display().into_iter().chain(keyboard()).collect();
     checks.push(gpu());
     let version = env!("CARGO_PKG_VERSION");
     let exe = std::env::current_exe().map(|path| path.display().to_string()).unwrap_or_default();
@@ -102,6 +102,28 @@ fn display() -> Option<Check> {
 
 #[cfg(not(target_os = "linux"))]
 fn display() -> Option<Check> {
+    None
+}
+
+#[cfg(target_os = "linux")]
+fn keyboard() -> Option<Check> {
+    if acde_hostwin::headless() {
+        return Some(Check::new("keyboard", "keyboard", Status::Ok, "ACDE_HEADLESS is set, so no host window reads the keyboard", None));
+    }
+    let found = acde_hostwin::keyboard();
+    let status = match found {
+        acde_hostwin::Keyboard::Ready(_) => Status::Ok,
+        _ => Status::Error,
+    };
+    let summary = match status {
+        Status::Ok => found.summary(),
+        _ => format!("{}, so opening a host window fails", found.summary()),
+    };
+    Some(Check { id: "keyboard", title: "keyboard", status, summary, fix: found.fix() })
+}
+
+#[cfg(not(target_os = "linux"))]
+fn keyboard() -> Option<Check> {
     None
 }
 

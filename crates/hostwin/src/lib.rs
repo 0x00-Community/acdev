@@ -22,6 +22,8 @@ pub use shell::{Animate, Grant, Shell, WindowInfo};
 pub use system::assoc::Handler as FileHandler;
 use system::handoff;
 pub use system::handoff::OpenError;
+#[cfg(target_os = "linux")]
+pub use system::keyboard::{Keyboard, probe as keyboard};
 
 pub fn run(app_id: String, main: impl FnOnce() -> i32 + Send + 'static) -> i32 {
     app::run(app_id, main)

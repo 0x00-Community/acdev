@@ -326,6 +326,10 @@ struct Loop {
 }
 
 pub(crate) fn run(handler: Box<dyn Handler>) -> Result<i32, String> {
+    #[cfg(target_os = "linux")]
+    if let Some(problem) = crate::system::keyboard::probe().problem() {
+        return Err(problem);
+    }
     let event_loop = EventLoop::<Cmd>::with_user_event().build().map_err(|e| e.to_string())?;
     let proxy = event_loop.create_proxy();
     #[cfg(target_os = "macos")]

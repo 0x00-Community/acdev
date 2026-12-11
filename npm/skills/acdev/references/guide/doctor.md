@@ -1,6 +1,6 @@
 # Check the setup
 
-> acdev 2.x (2.1.1) has no `acdev doctor`. Run `acdev runtime doctor` (add `--json` for machine-readable output); it checks the runtime and the GPU. The rest of this page describes the 1.x `acdev doctor`.
+> acdev 2.x (2.1.1) has no `acdev doctor`. Run `acdev runtime doctor` (add `--json` for machine-readable output); it checks the runtime and the GPU, and on Linux the display and the keyboard layout data (`keyboard`: an error names `XKB_CONFIG_ROOT` and xkeyboard-config when libxkbcommon finds no layout data, since a host window would then fail to open). The rest of this page describes the 1.x `acdev doctor`.
 
 `acdev doctor` checks what `acdev dev` and `acdev test` need on this machine and says how to fix what is wrong; `acdev doctor --fix` fixes what acdev may fix itself. Run it after installing, in a project you are about to work on, and whenever `acdev dev`, `acdev test` or the MCP `start` does not come up.
 

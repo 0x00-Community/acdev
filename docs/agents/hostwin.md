@@ -79,6 +79,15 @@
   (`State::place_when_drawn`; 已经画好了就立刻换). 不然新位置先生效、旧内容 (相对旧原点画的) 贴过去一帧, Dock 放大时整条往旁边跳一下.
   纹理同理: 尺寸变了要新建的页面纹理 (`present.rs` `target`) 先只记在出帧线程里, 第一帧画完并提交后才交给合成线程 (`publish`), 之前合成器继续用旧纹理.
   合成线程每收到一批消息就合成一次, 早交出去会贴上一张空纹理 (面板只剩 backdrop 模糊, 一帧).
+- **键盘布局数据 (Linux, `system/keyboard.rs`)**: winit 0.30 在 Wayland 座位报出键盘时 `Context::new().unwrap()` (X11 在建事件循环时同样
+  `unwrap`), libxkbcommon 找不到任何键盘数据目录时 `xkb_context_new` 回 NULL, 整个进程 panic (exit 101, acdev#134). 所以 `host_winit::run`
+  建事件循环之前先用 winit 同一个 `xkbcommon-dl` (同一个 `libxkbcommon.so.0`, X11 会话再加 `libxkbcommon-x11.so.0`) 问一遍: 以
+  `XKB_CONTEXT_NO_DEFAULT_INCLUDES` 建上下文, 再 `xkb_context_include_path_append_default`, 和 `xkb_context_new` 判失败的是同一步, 但不打
+  libxkbcommon 自己那行 `failed to add default include path`. 默认目录是 `$XDG_CONFIG_HOME/xkb` (或 `~/.config/xkb`)、`~/.xkb`、
+  `XKB_CONFIG_EXTRA_PATH` (默认 `/etc/xkb`)、`XKB_CONFIG_ROOT` (默认编译时定, 通常 `/usr/share/X11/xkb`), 有一个是可读目录就算找到
+  (空目录也算, 所以复现要让 `XKB_CONFIG_ROOT` 指向不存在的路径, 不是空目录). 找不到时 `run` 回 `no keyboard: …: install xkeyboard-config, or set
+  XKB_CONFIG_ROOT to its share/X11/xkb directory`, `app.rs` 记成 `host window: …` 的 error, 退出码 1; 库加载不了时说装 libxkbcommon. 和 locale 无关
+  (`zh_CN.UTF-8` 与 `C` 结果一样). 同一个探测给 `acdev runtime doctor` 的 `keyboard` 项. headless 不建 winit 事件循环, 不查.
 - **GPU**: `gpu.rs` 只开 `acde_gpu::BACKEND` 一个后端 (Windows DX12、macOS Metal、Linux Vulkan), 不要 CPU 设备; `WGPU_VALIDATION` /
   `WGPU_DEBUG` 照 wgpu 的环境变量. 所有 `surface.configure` 和提交都拿 `acde_gpu::Gpu::submit_lock`.
   设备请求适配器支持的全部 WebGPU 可选特性 (`acde_gpu::webgpu_features`, #213); 打不开时按 `DeviceRequest::tiers` 依次退到不带可选特性、

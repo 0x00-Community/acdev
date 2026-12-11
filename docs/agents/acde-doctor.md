@@ -89,6 +89,12 @@
   这时 `acdev runtime app` / `desktop` 不开宿主窗口, 而是去试着起 DRM 会话 (按代码的分支读出来的, 没在共用的机器上实测抢屏), fix 是
   `acdev dev --headless` 或在图形会话里跑.
 
+- `keyboard` (只在 Linux): `acde_hostwin::keyboard()`, 和宿主窗口开窗前同一个探测 (见 `docs/agents/hostwin.md`「键盘布局数据」): 找到时 ok,
+  内容列出 libxkbcommon 的数据目录; 找不到键盘数据或 `libxkbcommon.so.0` (X11 会话还有 `libxkbcommon-x11.so.0`) 加载不了时是错误, 因为开窗那一步
+  会以同样的原因退出; fix 是装 xkeyboard-config 或把 `XKB_CONFIG_ROOT` 设成它的 `share/X11/xkb`, 库缺时是装 libxkbcommon 或设
+  `LD_LIBRARY_PATH`. 设了 `ACDE_HEADLESS` 时是 ok (不开宿主窗口, 不读键盘). 镜像里把 xkeyboard-config 接进系统路径或导出
+  `XKB_CONFIG_ROOT` 是装配系统的一方的事, doctor 只报.
+
 不查的: 视频解码器 (只影响 `<video>`, 不影响起得来)、存储目录 (位置由 JS 的 `places.ts` 定, Rust 这边重算一份会分叉)、缺动态库 (那时
 acdev runtime 自己就起不来, 由 acdev 从 stderr 读出原因).
 

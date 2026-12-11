@@ -13,6 +13,8 @@ pub(crate) mod drop_target;
 pub(crate) mod handoff;
 #[cfg(not(windows))]
 pub(crate) mod icon;
+#[cfg(target_os = "linux")]
+pub(crate) mod keyboard;
 #[cfg(not(windows))]
 pub(crate) mod message;
 pub(crate) mod notify;
