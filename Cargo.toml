@@ -63,6 +63,8 @@ base64 = "0"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 tikv-jemallocator = "0"
+# doctor.rs: when the GPU check fails, whether the Vulkan loader itself loads
+libloading = "0.9"
 
 # bundle.rs: the bundle's Info.plist, its places folders and its log file
 [target.'cfg(target_os = "macos")'.dependencies]

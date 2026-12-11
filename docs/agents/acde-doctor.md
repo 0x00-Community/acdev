@@ -85,6 +85,12 @@
   回读都走过一遍. 在 `acde-doctor` 线程上做, 30 s 没结果算错误 (驱动挂住时不卡死), 回读是 doctor 自己要的像素, 不在 GPU 硬约束的禁止之列.
   打开的是 CPU 适配器时是警告 (页面在 CPU 上画, 整屏动画只有几帧); WSL 上 (`/proc/sys/kernel/osrelease` 含 `microsoft`) fix 指向
   `WGPU_ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER=1`: wgpu 默认藏起不是一致性实现的 Vulkan 驱动, WSL 的 Dozen 就是, 于是只剩 lavapipe.
+  错误时 (只在 Linux) 再 `dlopen` 一次 Vulkan 加载器 `libvulkan.so.1` (`libloading`; wgpu-hal 经 ash 加载的就是这个名字): 加载不了时挂一条 fix,
+  说装加载器 (Arch `vulkan-icd-loader`、Debian / Ubuntu `libvulkan1`) 或把它的目录加进 `LD_LIBRARY_PATH`, 驱动也不在系统路径时设
+  `VK_DRIVER_FILES` 指向它的 ICD 文件. 这时 wgpu 只说 `vulkan drivers/libraries could not be loaded`, 分不出缺的是加载器还是驱动 (加载器在、
+  一个 ICD 都没有时 wgpu 也这样说), 所以靠这一次 `dlopen` 分. 加载器能加载时不挂 fix, 内容 (libacde `no_adapter` 那句) 里已有装驱动和
+  `VK_DRIVER_FILES` 的提示; 1.2.2 之后的 libacde 里 `no_adapter` 自己也先查加载器, 缺时内容就说加载器 (acdev#135). Dopame OS 镜像把加载器放进
+  `/run/opengl-driver/lib` 或系统库路径、导出 `VK_DRIVER_FILES` 是装配镜像一方的事.
 - `display` (只在 Linux): 和起会话同一个判断 (`main.rs` 的 `outer()`: `WAYLAND_DISPLAY` / `DISPLAY` / `ACDE_HEADLESS`); 都没有时是警告:
   这时 `acdev runtime app` / `desktop` 不开宿主窗口, 而是去试着起 DRM 会话 (按代码的分支读出来的, 没在共用的机器上实测抢屏), fix 是
   `acdev dev --headless` 或在图形会话里跑.

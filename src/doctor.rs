@@ -142,7 +142,7 @@ fn gpu() -> Check {
             format!("{summary}; this is a software adapter, so pages render on the CPU and animate slowly"),
             Some(software_fix()),
         ),
-        Ok(Err(summary)) => Check::new("gpu", "gpu", Status::Error, summary, None),
+        Ok(Err(summary)) => Check { id: "gpu", title: "gpu", status: Status::Error, summary, fix: vulkan_loader_fix() },
         Err(_) => Check::new(
             "gpu",
             "gpu",
@@ -151,6 +151,30 @@ fn gpu() -> Check {
             Some("update the GPU driver, or restart the machine if the GPU hangs"),
         ),
     }
+}
+
+#[cfg(target_os = "linux")]
+const VULKAN_LOADER: &str = "libvulkan.so.1";
+
+#[cfg(target_os = "linux")]
+fn vulkan_loader_fix() -> Option<String> {
+    let error = unsafe { libloading::Library::new(VULKAN_LOADER) }.err()?;
+    let detail = std::error::Error::source(&error).map_or_else(|| error.to_string(), ToString::to_string);
+    Some(loader_fix(&detail))
+}
+
+#[cfg(target_os = "linux")]
+fn loader_fix(error: &str) -> String {
+    format!(
+        "the Vulkan loader {VULKAN_LOADER} does not load ({error}): install it (vulkan-icd-loader on Arch, libvulkan1 on Debian and Ubuntu) \
+         or add the directory that has it to LD_LIBRARY_PATH; when the GPU's driver is outside the system paths as well, \
+         set VK_DRIVER_FILES to its ICD file"
+    )
+}
+
+#[cfg(not(target_os = "linux"))]
+fn vulkan_loader_fix() -> Option<String> {
+    None
 }
 
 fn software_fix() -> &'static str {
@@ -198,4 +222,26 @@ fn draw() -> Result<(String, bool), String> {
     }
     let software = info.device_type == wgpu::DeviceType::Cpu;
     Ok((format!("{name}: drew a test frame in {} ms", started.elapsed().as_millis()), software))
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_missing_vulkan_loader_gets_its_own_fix() {
+        let fix = loader_fix("libvulkan.so.1: cannot open shared object file: No such file or directory");
+        for part in [VULKAN_LOADER, "LD_LIBRARY_PATH", "VK_DRIVER_FILES", "libvulkan1", "vulkan-icd-loader", "No such file"] {
+            assert!(fix.contains(part), "{part:?} missing from {fix}");
+        }
+    }
+
+    #[test]
+    fn a_loadable_vulkan_loader_adds_no_fix() {
+        if unsafe { libloading::Library::new(VULKAN_LOADER) }.is_ok() {
+            assert_eq!(vulkan_loader_fix(), None);
+        } else {
+            assert!(vulkan_loader_fix().is_some_and(|fix| fix.contains("LD_LIBRARY_PATH")));
+        }
+    }
 }
