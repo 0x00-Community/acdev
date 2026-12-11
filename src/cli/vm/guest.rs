@@ -219,6 +219,17 @@ for unit in acdevd.service acdev-agent.service; do
 done
 [ -z "$changed" ] || systemctl daemon-reload"#;
 
+const NIX_DEVD: &str = r#"set -e
+export PATH=/run/current-system/sw/bin:$PATH
+chmod 755 /var/lib/acdev/acdev.new
+mv /var/lib/acdev/acdev.new /var/lib/acdev/acdev
+modprobe qemu_fw_cfg || true
+for unit in acdev-dynamic-daemon.service acdevd.service; do
+    if systemctl is-active -q "$unit"; then systemctl stop "$unit"; fi
+done
+systemctl reset-failed acdev-dynamic-daemon.service 2>/dev/null || true
+systemd-run --quiet --unit=acdev-dynamic-daemon.service --property=Restart=always --setenv=PATH=/run/current-system/sw/bin:/run/wrappers/bin:/usr/bin:/bin /var/lib/acdev/acdev daemon serve"#;
+
 const RESTART_DEVD: &str = r#"export PATH=/run/current-system/sw/bin:$PATH
 if systemctl is-active -q acdev-dynamic-daemon.service; then
     systemctl restart acdev-dynamic-daemon.service
@@ -281,7 +292,7 @@ pub(super) fn start_devd(machine: &Machine) -> io::Result<String> {
             let staged = "/var/lib/acdev/acdev.new";
             execute(machine, "mkdir -p /var/lib/acdev", timeout)?.check("prepare acdevd directory")?;
             write_guest(machine, staged, &data)?;
-            "chmod 755 /var/lib/acdev/acdev.new && mv /var/lib/acdev/acdev.new /var/lib/acdev/acdev && (modprobe qemu_fw_cfg || true) && (systemctl stop acdev-dynamic-daemon.service acdevd.service || true) && systemd-run --quiet --unit=acdev-dynamic-daemon.service --property=Restart=always --setenv=PATH=/run/current-system/sw/bin:/run/wrappers/bin:/usr/bin:/bin /var/lib/acdev/acdev daemon serve"
+            NIX_DEVD
         } else if matches("/usr/bin/acdev") {
             "if [ -f /etc/systemd/system/acdevd.service ]; then rm -f /usr/local/bin/acdev /usr/local/bin/acdevd /etc/systemd/system/acdevd.service && systemctl daemon-reload && systemctl restart acdevd; else systemctl is-active -q acdevd || systemctl restart acdevd; fi"
         } else if matches("/usr/local/bin/acdev") {
@@ -324,7 +335,7 @@ pub(super) fn start_devd(machine: &Machine) -> io::Result<String> {
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::{ENSURE_AGENT, KEEP_RESTARTING, login_script};
+    use super::{ENSURE_AGENT, KEEP_RESTARTING, NIX_DEVD, login_script};
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
     use std::process::Command;
@@ -463,5 +474,41 @@ esac
         assert_eq!(fs::read_dir(units.join("acdevd.service.d")).unwrap().count(), 1);
         let calls = fs::read_to_string(dir.join("calls")).unwrap();
         assert_eq!(calls.lines().filter(|line| *line == "daemon-reload").count(), 1);
+    }
+
+    #[test]
+    fn the_staged_daemon_replaces_the_image_acdevd_on_a_first_start() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path();
+        for (name, body) in [
+            (
+                "systemctl",
+                r#"printf '%s\n' "$*" >> "$FIXTURE/calls"
+known() { case "$1" in acdevd.service) return 0 ;; acdev-dynamic-daemon.service) [ -f "$FIXTURE/dynamic" ] ;; *) return 1 ;; esac; }
+case "$1" in
+  is-active) [ "$3" = acdevd.service ] && [ ! -f "$FIXTURE/stopped" ] ;;
+  stop) shift; for unit; do known "$unit" || { echo "Unit $unit not loaded." >&2; exit 5; }; done
+        for unit; do [ "$unit" != acdevd.service ] || : > "$FIXTURE/stopped"; done ;;
+  reset-failed) known "$2" || exit 5 ;;
+  *) exit 1 ;;
+esac"#,
+            ),
+            ("systemd-run", r#"printf 'systemd-run %s\n' "$*" >> "$FIXTURE/calls"; : > "$FIXTURE/dynamic""#),
+            ("modprobe", "exit 0"),
+        ] {
+            let file = dir.join(name);
+            fs::write(&file, format!("#!/bin/sh\n{body}\n")).unwrap();
+            fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let staged = dir.join("lib");
+        fs::create_dir_all(&staged).unwrap();
+        fs::write(staged.join("acdev.new"), "binary").unwrap();
+        let script = NIX_DEVD.replace("/var/lib/acdev", staged.to_str().unwrap());
+        let env_path = std::env::join_paths([dir.to_path_buf(), "/usr/bin".into(), "/bin".into()]).unwrap();
+        let output = Command::new("sh").arg("-c").arg(&script).env("FIXTURE", dir).env("PATH", env_path).output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert!(dir.join("stopped").exists(), "the image's acdevd still holds port 5252: {}", fs::read_to_string(dir.join("calls")).unwrap());
+        assert!(fs::read_to_string(dir.join("calls")).unwrap().contains("systemd-run --quiet --unit=acdev-dynamic-daemon.service"));
+        assert!(staged.join("acdev").exists() && !staged.join("acdev.new").exists());
     }
 }
