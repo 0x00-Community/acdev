@@ -63,7 +63,9 @@ function backendOf(config, project) {
   if (raw === false) return null
   if (raw !== undefined && (!raw || typeof raw !== 'object' || Array.isArray(raw))) fail('backend must be an object or false')
   const { entry = backendEntries.find(path => sys.exists(project + '/' + path)), files = [], ...options } = raw || {}
-  if (options.port !== undefined && (!Number.isInteger(options.port) || options.port < 0 || options.port > 65535)) fail('backend.port must be a port number (0 to 65535)')
+  if (options.port !== undefined && !(Number.isInteger(options.port) && options.port >= 1 && options.port <= 65535)) {
+    fail(`backend.port ${JSON.stringify(options.port)}: a port number is an integer from 1 to 65535`)
+  }
   if (options.lifetime !== undefined && !['window', 'app', 'self'].includes(options.lifetime)) fail('backend.lifetime must be window, app or self')
   if (entry === undefined) {
     if (raw) fail('missing backend.entry; specify a JavaScript module or add server.mjs')

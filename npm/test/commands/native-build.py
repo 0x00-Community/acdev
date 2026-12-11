@@ -205,6 +205,28 @@ class Build(unittest.TestCase):
                     self.assertIn("backend.files", check.stderr)
                     self.assertIn("acdev build:", build.stderr)
 
+    def test_check_refuses_the_backend_ports_that_build_refuses(self):
+        (self.project / "server.mjs").write_text("export default { fetch: () => new Response('ok') }")
+        out = self.project / ".acde"
+        for port in [1, 3000, 65535]:
+            with self.subTest(port=port):
+                self.config(backend={"entry": "server.mjs", "port": port})
+                self.cli("check")
+                self.cli("build")
+                app, = json.loads((out / "package.json").read_text())["acde"]["apps"]
+                self.assertEqual(app["backend"]["port"], port)
+        built = (out / "package.json").read_text()
+        for port in [0, -1, 65536, 99999, 3.5, "3000", None, True]:
+            with self.subTest(port=port):
+                self.config(backend={"entry": "server.mjs", "port": port})
+                for command in ["check", "build"]:
+                    error = self.cli(command, success=False).stderr
+                    self.assertIn(f"backend.port {json.dumps(port)}", error)
+                    self.assertIn("a port number is an integer from 1 to 65535", error)
+                self.assertEqual((out / "package.json").read_text(), built)
+        self.config(type="desktop", apps=[{"id": "notes", "entry": "index.html", "backend": {"entry": "server.mjs", "port": 0}}])
+        self.assertIn("apps notes: backend.port 0", self.cli("check", success=False).stderr)
+
     def test_heap_below_the_minimum_is_left_out_of_the_package(self):
         for kind in ["app", "desktop"]:
             for value, written in [(-50, None), (31, None), ("abc", None), (None, None), (32, 32), ("64", 64), (512, 512)]:

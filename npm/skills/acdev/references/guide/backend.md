@@ -54,6 +54,12 @@ Each `backend.files` entry is a file or directory inside the project, written wi
 error: backend.files in acde.config.jsonc: files/data.db is a symbolic link, which acdev build does not package; copy what it points to instead
 ```
 
+`backend.port` is the port in the URLs of the requests the backend gets (`http://localhost:<port>/…`, also `info.port`). It defaults to 3000 and is an integer from 1 to 65535. Port 0 is refused as well: to a socket it means "any free port", not one a client can connect to. `acdev check` and `acdev build` refuse the same values:
+
+```text
+error: backend.port 0 in acde.config.jsonc: a port number is an integer from 1 to 65535
+```
+
 ## The acde:backend module
 
 The backend has `Request`, `Response`, `Headers`, streams, `Blob`, `URL`, `TextEncoder` / `TextDecoder`, `crypto`, `structuredClone`, `AbortController` and timers. It has no `fetch`, `WebSocket` or `FormData`, so the backend has no network API of its own. Everything else comes from one built-in module:

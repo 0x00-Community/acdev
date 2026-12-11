@@ -152,6 +152,11 @@ export class Project {
     if (unknown !== undefined) throw new Error(`unknown backend field ${JSON.stringify(unknown)}`)
   }
 
+  static portProblem(port: unknown): string | null {
+    if (typeof port === 'number' && Number.isInteger(port) && port >= 1 && port <= 65535) return null
+    return 'a port number is an integer from 1 to 65535'
+  }
+
   static rendered(entry: string | undefined): boolean {
     return entry !== undefined && entry.endsWith('/')
   }
@@ -188,6 +193,11 @@ export class Project {
       const problem = value !== undefined && Project.isIconPath(value) ? this.#iconProblem(value) : null
       if (problem) errors.push(`${what} ${JSON.stringify(value)} in ${this.from}: ${problem}`)
     }
+    const port = (backend: unknown, what: string) => {
+      if (typeof backend !== 'object' || backend === null || !('port' in backend) || backend.port === undefined) return
+      const problem = Project.portProblem(backend.port)
+      if (problem) errors.push(`${what} ${JSON.stringify(backend.port)} in ${this.from}: ${problem}`)
+    }
     try {
       this.id
     } catch (error) {
@@ -196,6 +206,7 @@ export class Project {
     const config = this.config
     if (config.type === 'app') {
       icon(config.icon, 'icon')
+      port(config.backend, 'backend.port')
       if (config.backend) {
         need(config.backend.entry, 'backend.entry')
         errors.push(...this.#backendFiles(config.backend))
@@ -221,6 +232,7 @@ export class Project {
     for (const app of config.apps ?? []) {
       need(app.entry, `apps ${app.id}: entry`)
       icon(app.icon, `apps ${app.id}: icon`)
+      port(app.backend, `apps ${app.id}: backend.port`)
     }
     return errors
   }
@@ -417,8 +429,8 @@ export class Project {
     config: AppConfig, id: string, placed: { entry: string; backend: string | null; icon: string },
   ): BuiltApp {
     const port = (config.backend ? config.backend.port : undefined) ?? DEFAULT_PORT
-    if (!Number.isInteger(port) || port < 0 || port > 65535)
-      throw new Error(`app ${id}: backend.port must be a port number, not ${String(port)}`)
+    const problem = Project.portProblem(port)
+    if (problem) throw new Error(`app ${id}: backend.port ${JSON.stringify(port)}: ${problem}`)
     return {
       id,
       label: config.label ?? id,

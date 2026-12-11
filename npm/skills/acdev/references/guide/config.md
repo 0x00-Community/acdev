@@ -35,7 +35,7 @@ A project's config lives in `acde.config.jsonc` at its root (`acde.config.json` 
 | `schemes` | URL schemes of the links the app can open, lowercase and without the colon, e.g. `["mailto"]` |
 | `requests` | Kinds of request the app accepts from other apps' `open()`, e.g. `["show-image"]`; see [Opening apps](open.md#apps) |
 | `heapMb` | JS heap limit per window, in MB; defaults to 256, minimum 32 |
-| `backend` | The backend: `false` for none, or `{ "entry": "server.ts", "port": 3000 }`. Detected automatically by default; see [Backend](backend.md) |
+| `backend` | The backend: `false` for none, or `{ "entry": "server.ts", "port": 3000 }` (`port` is 1 to 65535, default 3000). Detected automatically by default; see [Backend](backend.md) |
 | `public` | Directory of static files copied as is; defaults to `public` |
 | `name` / `version` | Package name and version; taken from `package.json` by default |
 | `apiLevel` | The contract level the package is built for. Leave it out: `acdev build` writes the level of the installed SDK |
