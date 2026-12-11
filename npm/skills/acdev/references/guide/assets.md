@@ -41,7 +41,7 @@ Set `icon` to a [freedesktop icon name](https://specifications.freedesktop.org/i
 
 Dopame's old icon names (`files`, `term`, `chart`, `calc`, ...) still work for one version: `acdev check` warns and names the standard name to write instead, and the system maps them. Write the standard name; the old names will be refused later.
 
-**Images**: a value that contains `/` or `\`, or has an extension, is treated as a path relative to the project directory, and must be a `.svg` or `.png` file inside the project: no absolute path, no `..` or hidden (`.`) parts, not a symbolic link, and not under a linked directory whose real location is outside the project. `acdev build` packages it at the same path, so `assets/logo.svg` becomes `/app/<id>/assets/logo.svg` in the manifest. `acdev check` refuses a path that breaks these rules, as `acdev build` does:
+**Images**: a value that contains `/` or `\`, or has an extension, is treated as a path relative to the project directory (with `--web-root`, relative to that directory, like `entry`), and must be a `.svg` or `.png` file inside it: no absolute path, no `..` or hidden (`.`) parts, not a symbolic link, and not under a linked directory whose real location is outside the project. `acdev build` packages it at the same path, so `assets/logo.svg` becomes `/app/<id>/assets/logo.svg` in the manifest. `acdev check` refuses a path that breaks these rules, as `acdev build` does:
 
 ```text
 error: icon "../logo.svg" in acde.config.jsonc: not a path in the project (no leading /, no empty, . or .. parts, no hidden names, \ or :)

@@ -40,7 +40,7 @@ acdev build --web-root dist --out package
 acdev check package
 ```
 
-Omit `--web-root` for a plain HTML project. When you pass it, `entry` is relative to that directory and `backend.entry` is relative to the project. For a page rendered by its backend, use `"entry": "/"`.
+Omit `--web-root` for a plain HTML project. When you pass it, `entry` and an image `icon` are relative to that directory and `backend.entry` is relative to the project. For a page rendered by its backend, use `"entry": "/"`.
 
 acdev compiles the backend and its relative imports to an ES module under `backend/`. For example, `api/server.ts` becomes `backend/api/server.mjs`. acde built-in imports stay external. If the module imports npm packages, acdev installs from `acde.lock` and includes the imported packages and their transitive dependencies under `backend/.acde-pm/`. Choose packages that provide ES modules compatible with acde.
 

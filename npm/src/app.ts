@@ -189,8 +189,8 @@ export class Project {
       if (path !== undefined && !existsSync(resolve(root, path)))
         errors.push(`no ${path} (${what} in ${this.from})`)
     }
-    const icon = (value: string | undefined, what: string) => {
-      const problem = value !== undefined && Project.isIconPath(value) ? this.#iconProblem(value) : null
+    const icon = (value: string | undefined, what: string, root = this.dir) => {
+      const problem = value !== undefined && Project.isIconPath(value) ? this.#iconProblem(value, root) : null
       if (problem) errors.push(`${what} ${JSON.stringify(value)} in ${this.from}: ${problem}`)
     }
     const port = (backend: unknown, what: string) => {
@@ -205,7 +205,7 @@ export class Project {
     }
     const config = this.config
     if (config.type === 'app') {
-      icon(config.icon, 'icon')
+      icon(config.icon, 'icon', webRoot ?? this.dir)
       port(config.backend, 'backend.port')
       if (config.backend) {
         need(config.backend.entry, 'backend.entry')
@@ -463,14 +463,17 @@ export class Project {
     return /[\\/]|\.[a-z0-9]+$/i.test(icon)
   }
 
-  #iconProblem(icon: string): string | null {
+  #iconProblem(icon: string, root: string): string | null {
     const path = Project.assetPath(icon)
     if (path === null) return 'not a path in the project (no leading /, no empty, . or .. parts, no hidden names, \\ or :)'
-    const file = join(this.dir, path)
-    if (!existsSync(file)) return 'no such file'
+    const file = join(root, path)
+    const missing = root === this.dir ? 'no such file'
+      : `no such file in ${relative(this.dir, root)} (with --web-root, an icon image is relative to that directory)`
+    if (!existsSync(file)) return missing
     if (lstatSync(file).isSymbolicLink()) return 'a symbolic link, which acdev build does not package; copy the image instead'
-    if (!contains(this.dir, realpathSync(file))) return 'resolves outside the project (a directory on its path is a symbolic link)'
-    if (!statSync(file).isFile()) return 'no such file'
+    if (!contains(root, realpathSync(file)))
+      return `resolves outside the ${root === this.dir ? 'project' : 'web root'} (a directory on its path is a symbolic link)`
+    if (!statSync(file).isFile()) return missing
     const ext = extname(file).toLowerCase()
     if (ext !== '.svg' && ext !== '.png') return 'an icon image is .svg or .png'
     const data = readFileSync(file)

@@ -267,6 +267,26 @@ class Build(unittest.TestCase):
                     self.assertIn(reason, error)
                 self.assertFalse(out.exists())
 
+    def test_icon_image_with_a_web_root_is_relative_to_it(self):
+        svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>'
+        dist = self.project / "dist"
+        dist.mkdir()
+        (dist / "index.html").write_text("<!doctype html><title>Built</title>")
+        (dist / "logo.svg").write_text(svg)
+        (self.project / "top.svg").write_text(svg)
+        self.config(icon="logo.svg")
+        self.cli("check", "--web-root", "dist")
+        self.cli("build", "--web-root", "dist")
+        app, = json.loads((self.project / ".acde/package.json").read_text())["acde"]["apps"]
+        self.assertEqual(app["icon"], "/app/demo/logo.svg")
+        for icon, reason in [("top.svg", "no such file in dist (with --web-root"), ("../top.svg", "not a path in the project")]:
+            with self.subTest(icon=icon):
+                self.config(icon=icon)
+                for command in ["check", "build"]:
+                    error = self.cli(command, "--web-root", "dist", success=False).stderr
+                    self.assertIn(f"icon {json.dumps(icon)}", error)
+                    self.assertIn(reason, error)
+
     def test_heap_below_the_minimum_is_left_out_of_the_package(self):
         for kind in ["app", "desktop"]:
             for value, written in [(-50, None), (31, None), ("abc", None), (None, None), (32, 32), ("64", 64), (512, 512)]:
