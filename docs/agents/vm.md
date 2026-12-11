@@ -15,6 +15,19 @@ acdev vm stop
 
 macOS 和 Windows 默认通过只绑定回环地址的 QEMU TCP 转发连接客户机，Linux 默认用 vsock。在没有 fw_cfg sysfs 驱动的开发客户机里，acdev 经 guest agent 写入只供 root 读取的临时认证文件。NixOS 测试客户机如果使用 QEMU 默认用户态网络，启动时在现有防火墙上临时允许虚拟网关连开发端口。可用 `ACDEV_DEVD` 指定客户机架构的静态 acdevd。详情见 [devd.md](devd.md)。
 
+**就绪与 acdevd 掉线** (`mod.rs`、`guest.rs`、`devd.rs`):
+
+- `status` 的 `guest:` 行只在 guest agent 和 acdevd 都应答时写 `ready`. acdevd 不应答时写 `not ready: acdevd does not answer (acdev vm wait starts it again)`.
+- `vm wait` 等到 guest agent 后跑 `ensure_devd`: acdevd 应答就只补上重启策略和 acdev-agent, 不重启它 (重启会断掉别的 `run`、`shell`);
+  不应答才和 `start` 一样跑 `start_devd`, 所以也用来拉起掉线的 acdevd. `start_devd` 探测不到 acdevd 时经 guest agent 无条件重启它:
+  `acdev-dynamic-daemon.service` 在跑就重启它, 否则重启 `acdevd.service`. 只看 `is-active` 不够: 没拿到密钥的 acdevd 只听 vsock, 单元照样是 active.
+- `start_devd` 给 `Restart` 不是 `always` 的 `acdevd.service`、`acdev-agent.service` 加只在本次开机有效的 `/run/systemd/system/<单元>.d/10-acdev-restart.conf` (`Restart=always`).
+  原因: Dopame OS 20261209 镜像自带的这两个单元是 `Restart=on-failure`, systemd 把被 SIGTERM 结束算作正常退出. 来宾里一句 `pkill -f "acdev.*dev"`
+  (命令行 `/nix/store/…-acdev-1.2.3-ces.11/bin/acdevd serve` 含这个模式) 就让两者都停下不再起. 不改进程名: 换个模式照样能命中, 靠重启策略恢复.
+- 经 acdevd 的命令 (`run`、`kill`、`shell`、`push`、`pull`、`logs`、`dev`、`login` 等) 的连接被重置、被拒或提前结束时, 报错写明是到 acdevd 的连接断了 (`devd::is_lost`),
+  再走 `guest::revive_devd`: 3 s 内它自己回来 (systemd 重启了它) 就说 `answers again`, 否则跑 `start_devd`. 两种都只请用户重跑, 不自动重跑:
+  QEMU 端口转发让宿主这端的连接和写入在客户机端口关着时也成功, 分不清命令有没有送到. `start`、`wait`、`stop`、`status` 不走这一步.
+
 原生实现位于 `src/cli/vm/`。`start.rs` 管理 QEMU 与覆盖盘，`qemu.rs` 实现 QMP 和 guest agent，`devd.rs` 实现客户机守护进程连接。以下分篇仍保留 1.x 的设计记录，当中的 TypeScript 路径对应 Git 标签 `v1.2.4`。
 
 ## 分篇

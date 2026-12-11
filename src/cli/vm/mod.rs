@@ -158,8 +158,9 @@ impl Machine {
             return 0;
         };
         println!("accelerator: {}", accelerator.as_deref().unwrap_or(default));
-        let ready = qemu::Channel::ping(&self.socket("qga.sock"), Duration::from_secs(5)).is_ok();
-        println!("guest: running (pid {pid}), {}", if ready { "ready" } else { "not ready yet" });
+        let guest_agent = qemu::Channel::ping(&self.socket("qga.sock"), Duration::from_secs(5)).is_ok();
+        let agent = devd::probe(self, Duration::from_secs(3));
+        println!("guest: running (pid {pid}), {}", readiness(guest_agent, agent.is_ok()));
         let graphics = read_trim(&self.state("gl")).unwrap_or_default();
         println!("{}", graphics.lines().nth(1).unwrap_or("3D: unknown (the guest was started by an older acdev)"));
         let link = fs::read(self.state("link.json")).ok().and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
@@ -168,7 +169,7 @@ impl Machine {
             Some("tcp") => format!("a forwarded port (127.0.0.1:{})", link.as_ref().and_then(|value| value["port"].as_u64()).unwrap_or_default()),
             _ => format!("vsock (cid {})", self.cid()),
         };
-        let agent = devd::probe(self, Duration::from_secs(3)).unwrap_or_else(|error| format!("not answering ({error})"));
+        let agent = agent.unwrap_or_else(|error| format!("not answering ({error})"));
         println!("acdevd (over {description}): {agent}");
         println!("serial log: {}", self.dir.join("logs/serial.log").display());
         0
@@ -253,6 +254,26 @@ impl Machine {
     }
 }
 
+fn readiness(guest_agent: bool, devd: bool) -> &'static str {
+    match (guest_agent, devd) {
+        (true, true) => "ready",
+        (true, false) => "not ready: acdevd does not answer (acdev vm wait starts it again)",
+        (false, _) => "not ready yet: the QEMU guest agent does not answer",
+    }
+}
+
+fn recover(machine: &Machine, error: io::Error) -> io::Error {
+    if !devd::is_lost(&error) || machine.pid().is_none() {
+        return error;
+    }
+    let outcome = match guest::revive_devd(machine) {
+        Ok(guest::Revived::Answering(version)) => format!("acdevd {version} answers again: run the command again"),
+        Ok(guest::Revived::Restarted(version)) => format!("acdevd was not running, so acdev started it again (acdevd {version}): run the command again"),
+        Err(revival) => format!("acdev could not start acdevd again ({revival}): acdev vm stop, then acdev vm start"),
+    };
+    io::Error::new(error.kind(), format!("{error}; {outcome}"))
+}
+
 fn read_trim(path: &Path) -> Option<String> {
     fs::read_to_string(path).ok().map(|text| text.trim().to_owned()).filter(|text| !text.is_empty())
 }
@@ -328,16 +349,16 @@ fn command(args: &[String]) -> io::Result<i32> {
         return Ok(0);
     }
     let machine = Machine::open()?;
-    match (sub.as_str(), args) {
+    let result = match (sub.as_str(), args) {
         #[cfg(windows)]
         ("keep", []) => keeper::run(&machine),
         ("fetch", args) => fetch::run(&machine, args),
         ("start", args) => start::run(&machine, args),
         ("status", []) => Ok(machine.status()),
         ("stop", []) => stop::run(&machine),
-        ("wait", []) => machine.wait(300),
-        ("wait", [seconds]) => machine.wait(seconds.parse().map_err(io::Error::other)?),
-        ("wait", [flag, seconds]) if flag == "--wait" => machine.wait(seconds.parse().map_err(io::Error::other)?),
+        ("wait", []) => wait(&machine, 300),
+        ("wait", [seconds]) => wait(&machine, seconds.parse().map_err(io::Error::other)?),
+        ("wait", [flag, seconds]) if flag == "--wait" => wait(&machine, seconds.parse().map_err(io::Error::other)?),
         ("view", []) => machine.view(),
         ("screenshot", [file]) => machine.screenshot(file, 0),
         ("screenshot", [file, flag, head]) if flag == "--output" => machine.screenshot(file, head.parse().map_err(io::Error::other)?),
@@ -384,7 +405,17 @@ fn command(args: &[String]) -> io::Result<i32> {
             Ok(0)
         }
         _ => Err(io::Error::other(format!("{sub}: unknown subcommand or invalid arguments (acdev vm --help)"))),
+    };
+    match sub.as_str() {
+        "start" | "wait" | "stop" | "status" => result,
+        _ => result.map_err(|error| recover(&machine, error)),
     }
+}
+
+fn wait(machine: &Machine, seconds: u64) -> io::Result<i32> {
+    machine.wait(seconds)?;
+    guest::ensure_devd(machine)?;
+    Ok(0)
 }
 
 pub(crate) fn run(args: &[String]) -> i32 {
@@ -396,10 +427,18 @@ pub(crate) fn run(args: &[String]) -> i32 {
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::{Machine, shell_command};
+    use super::{Machine, readiness, shell_command};
     use std::fs;
     use std::path::PathBuf;
     use std::process::Command;
+
+    #[test]
+    fn the_guest_is_ready_only_when_acdevd_answers_too() {
+        assert_eq!(readiness(true, true), "ready");
+        assert!(readiness(true, false).starts_with("not ready: acdevd does not answer"));
+        assert!(readiness(false, true).starts_with("not ready yet: the QEMU guest agent"));
+        assert!(readiness(false, false).starts_with("not ready yet"));
+    }
 
     #[test]
     fn start_without_an_image_keeps_the_overlay_base_over_the_newest_download() {

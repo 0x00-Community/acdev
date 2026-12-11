@@ -13,6 +13,31 @@ use super::{Machine, read_trim};
 
 const MAX_FRAME: usize = 16 << 20;
 
+#[derive(Debug)]
+struct Lost(io::Error);
+
+impl std::fmt::Display for Lost {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "the connection to acdevd in the guest broke ({})", self.0)
+    }
+}
+
+impl std::error::Error for Lost {}
+
+fn lost(error: io::Error) -> io::Error {
+    use io::ErrorKind::*;
+    match error.kind() {
+        ConnectionReset | ConnectionAborted | ConnectionRefused | BrokenPipe | NotConnected | UnexpectedEof if !is_lost(&error) => {
+            io::Error::new(error.kind(), Lost(error))
+        }
+        _ => error,
+    }
+}
+
+pub(super) fn is_lost(error: &io::Error) -> bool {
+    error.get_ref().is_some_and(|inner| inner.is::<Lost>())
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 enum Link {
@@ -82,8 +107,8 @@ impl Devd {
             Err(error) => return Err(error),
         };
         let stream: Box<dyn Stream> = match link {
-            Link::Tcp { port } => Box::new(TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_secs(5))?),
-            Link::Unix { path } => Box::new(UnixStream::connect(path)?),
+            Link::Tcp { port } => Box::new(TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_secs(5)).map_err(lost)?),
+            Link::Unix { path } => Box::new(UnixStream::connect(path).map_err(lost)?),
             Link::Vsock => {
                 let cid = machine.cid();
                 let mut child =
@@ -101,7 +126,7 @@ impl Devd {
     }
 
     pub(super) fn send(&mut self, kind: u8, body: &[u8]) -> io::Result<()> {
-        send_frame(&mut self.0, kind, body)
+        send_frame(&mut self.0, kind, body).map_err(lost)
     }
 
     pub(super) fn input(&mut self) -> io::Result<Box<dyn Write + Send>> {
@@ -110,15 +135,15 @@ impl Devd {
 
     pub(super) fn receive(&mut self) -> io::Result<(u8, Vec<u8>)> {
         let mut size = [0; 4];
-        self.0.read_exact(&mut size)?;
+        self.0.read_exact(&mut size).map_err(lost)?;
         let size = u32::from_le_bytes(size) as usize;
         if !(1..=MAX_FRAME).contains(&size) {
             return Err(io::Error::other(format!("acdevd sent a frame of {size} bytes")));
         }
         let mut kind = [0];
-        self.0.read_exact(&mut kind)?;
+        self.0.read_exact(&mut kind).map_err(lost)?;
         let mut body = vec![0; size - 1];
-        self.0.read_exact(&mut body)?;
+        self.0.read_exact(&mut body).map_err(lost)?;
         if kind[0] == b'X' {
             return Err(io::Error::other(String::from_utf8_lossy(&body).into_owned()));
         }
@@ -249,4 +274,49 @@ pub(super) fn send_frame(output: &mut impl Write, kind: u8, body: &[u8]) -> io::
     output.write_all(&[kind])?;
     output.write_all(body)?;
     output.flush()
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::super::Machine;
+    use super::{Devd, send_frame};
+    use std::io::{self, Read};
+    use std::net::TcpListener;
+    use std::thread;
+
+    fn guest(answer: fn(std::net::TcpStream)) -> (tempfile::TempDir, Machine, thread::JoinHandle<()>) {
+        let root = tempfile::tempdir().unwrap();
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::fs::create_dir_all(root.path().join("run")).unwrap();
+        std::fs::write(root.path().join("run/link.json"), format!("{{\"kind\":\"tcp\",\"port\":{port}}}")).unwrap();
+        let server = thread::spawn(move || answer(listener.accept().unwrap().0));
+        let machine = Machine { dir: root.path().into(), arch: "x86_64".into() };
+        (root, machine, server)
+    }
+
+    #[test]
+    fn a_guest_that_drops_the_connection_is_named_as_acdevd() {
+        let (_root, machine, server) = guest(drop);
+        let error = Devd::connect(&machine).and_then(|client| client.run_with("echo hi", false, &mut Vec::new())).unwrap_err();
+        server.join().unwrap();
+        assert!(
+            matches!(error.kind(), io::ErrorKind::ConnectionReset | io::ErrorKind::UnexpectedEof | io::ErrorKind::BrokenPipe),
+            "{:?}: {error}",
+            error.kind()
+        );
+        assert!(error.to_string().contains("the connection to acdevd in the guest broke"), "{error}");
+    }
+
+    #[test]
+    fn an_error_acdevd_reports_keeps_its_own_words() {
+        let (_root, machine, server) = guest(|mut stream| {
+            let mut request = [0; 64];
+            let _ = stream.read(&mut request);
+            send_frame(&mut stream, b'X', b"unknown request").unwrap();
+        });
+        let error = Devd::connect(&machine).and_then(|client| client.run_with("echo hi", false, &mut Vec::new())).unwrap_err();
+        server.join().unwrap();
+        assert_eq!(error.to_string(), "unknown request");
+    }
 }

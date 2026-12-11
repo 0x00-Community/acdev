@@ -204,7 +204,61 @@ systemctl daemon-reload
 systemctl start "$unit"
 systemctl is-active -q "$unit""#;
 
-pub(super) fn start_devd(machine: &Machine) -> io::Result<()> {
+const KEEP_RESTARTING: &str = r#"set -e
+export PATH=/run/current-system/sw/bin:$PATH
+changed=
+for unit in acdevd.service acdev-agent.service; do
+    [ "$(systemctl show --property=LoadState --value "$unit")" = loaded ] || continue
+    [ "$(systemctl show --property=Restart --value "$unit")" != always ] || continue
+    dropin=/run/systemd/system/$unit.d
+    mkdir -p "$dropin"
+    pending=$(mktemp "$dropin/.acdev-restart.XXXXXX")
+    printf '[Service]\nRestart=always\n' > "$pending"
+    mv -f "$pending" "$dropin/10-acdev-restart.conf"
+    changed=1
+done
+[ -z "$changed" ] || systemctl daemon-reload"#;
+
+const RESTART_DEVD: &str = r#"export PATH=/run/current-system/sw/bin:$PATH
+if systemctl is-active -q acdev-dynamic-daemon.service; then
+    systemctl restart acdev-dynamic-daemon.service
+else
+    systemctl restart acdevd.service
+fi"#;
+
+fn answering(machine: &Machine, within: Duration) -> io::Result<String> {
+    let end = Instant::now() + within;
+    loop {
+        match super::devd::probe(machine, within.min(Duration::from_secs(5))) {
+            Ok(version) => return Ok(version),
+            Err(error) if Instant::now() >= end => return Err(error),
+            Err(_) => thread::sleep(Duration::from_millis(500)),
+        }
+    }
+}
+
+pub(super) enum Revived {
+    Answering(String),
+    Restarted(String),
+}
+
+pub(super) fn revive_devd(machine: &Machine) -> io::Result<Revived> {
+    if let Ok(version) = answering(machine, Duration::from_secs(3)) {
+        return Ok(Revived::Answering(version));
+    }
+    start_devd(machine).map(Revived::Restarted)
+}
+
+pub(super) fn ensure_devd(machine: &Machine) -> io::Result<String> {
+    let Ok(version) = answering(machine, Duration::from_secs(2)) else { return start_devd(machine) };
+    let timeout = Duration::from_secs(30);
+    execute(machine, KEEP_RESTARTING, timeout)?.check("keep acdevd and acdev-agent restarting")?;
+    execute(machine, ENSURE_AGENT, timeout)?.check("start the installed guest agent")?;
+    eprintln!("acdev vm: the guest is ready; acdevd {version} answers");
+    Ok(version)
+}
+
+pub(super) fn start_devd(machine: &Machine) -> io::Result<String> {
     let binary = machine.guest_cli()?;
     let timeout = Duration::from_secs(30);
     let nix = execute(machine, "test -d /nix/store", timeout)?.code == 0;
@@ -254,15 +308,23 @@ pub(super) fn start_devd(machine: &Machine) -> io::Result<()> {
             fi"#;
         execute(machine, rule, timeout)?.check("allow the development host to reach acdevd")?;
     }
-    let version = super::devd::probe(machine, timeout)?;
+    execute(machine, KEEP_RESTARTING, timeout)?.check("keep acdevd and acdev-agent restarting")?;
+    let version = match answering(machine, Duration::from_secs(5)) {
+        Ok(version) => version,
+        Err(error) => {
+            eprintln!("acdev vm: acdevd does not answer ({error}); restarting it");
+            execute(machine, RESTART_DEVD, timeout)?.check("restart acdevd")?;
+            answering(machine, timeout)?
+        }
+    };
     execute(machine, ENSURE_AGENT, timeout)?.check("start the installed guest agent")?;
     eprintln!("acdev vm: the guest is ready; acdevd {version} answers");
-    Ok(())
+    Ok(version)
 }
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::{ENSURE_AGENT, login_script};
+    use super::{ENSURE_AGENT, KEEP_RESTARTING, login_script};
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
     use std::process::Command;
@@ -366,5 +428,40 @@ esac
                 assert!(!dropin.exists());
             }
         }
+    }
+
+    #[test]
+    fn units_that_stop_for_good_on_sigterm_restart_always_for_this_boot() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path();
+        let systemctl = dir.join("systemctl");
+        fs::write(
+            &systemctl,
+            r#"#!/bin/sh
+printf '%s\n' "$*" >> "$FIXTURE/calls"
+case "$1:$2:$4" in
+  show:--property=LoadState:acdevd.service) echo loaded ;;
+  show:--property=LoadState:acdev-agent.service) echo loaded ;;
+  show:--property=LoadState:*) echo not-found ;;
+  show:--property=Restart:acdevd.service) echo on-failure ;;
+  show:--property=Restart:acdev-agent.service) echo always ;;
+  daemon-reload::) ;;
+  *) exit 1 ;;
+esac
+"#,
+        )
+        .unwrap();
+        fs::set_permissions(&systemctl, fs::Permissions::from_mode(0o755)).unwrap();
+        let units = dir.join("units");
+        let script = KEEP_RESTARTING.replace("/run/systemd/system", units.to_str().unwrap());
+        let env_path = std::env::join_paths([dir.to_path_buf(), "/usr/bin".into(), "/bin".into()]).unwrap();
+        let run = || Command::new("sh").arg("-c").arg(&script).env("FIXTURE", dir).env("PATH", &env_path).output().unwrap();
+        let output = run();
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(fs::read_to_string(units.join("acdevd.service.d/10-acdev-restart.conf")).unwrap(), "[Service]\nRestart=always\n");
+        assert!(!units.join("acdev-agent.service.d").exists());
+        assert_eq!(fs::read_dir(units.join("acdevd.service.d")).unwrap().count(), 1);
+        let calls = fs::read_to_string(dir.join("calls")).unwrap();
+        assert_eq!(calls.lines().filter(|line| *line == "daemon-reload").count(), 1);
     }
 }
