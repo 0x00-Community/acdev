@@ -45,7 +45,12 @@ function packageIcon(icon, project, web, target, privateSources) {
   let path
   try { path = relative(icon) }
   catch { problem('not a path in the project (no leading /, no empty, . or .. parts, no hidden names, \\ or :)') }
-  if (sys.exists(target + '/' + path)) return path
+  if (!sys.exists(target + '/' + path)) addIcon(path, project, web, target, privateSources, problem)
+  if (!/\.(?:svg|png)$/i.test(path)) problem('an icon image is .svg or .png')
+  return path
+}
+
+function addIcon(path, project, web, target, privateSources, problem) {
   const source = web + '/' + path
   const missing = web === project ? 'no such file'
     : `no such file in ${web.slice(project.length + 1)} (with --web-root, an icon image is relative to that directory)`
@@ -58,7 +63,6 @@ function packageIcon(icon, project, web, target, privateSources) {
   if (!info.isFile) problem(missing)
   copy(source, target + '/' + path, web, true, privateSources)
   if (!sys.exists(target + '/' + path)) fail('icon overlaps backend inputs: ' + path)
-  return path
 }
 
 function posix(path) {
@@ -271,7 +275,7 @@ async function build() {
       acde.desktops = [item]
     } else {
       let icon = config.icon || 'application-x-executable'
-      if (/\.(?:svg|png)$/i.test(icon)) {
+      if (/\.(?:svg|png)$|[\\/]/i.test(icon)) {
         icon = prefix + packageIcon(icon, project, web, target, backendInputs)
       }
       const item = { id, label: config.label || id, icon, entry: prefix + entry }

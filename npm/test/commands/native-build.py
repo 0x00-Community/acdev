@@ -233,7 +233,10 @@ class Build(unittest.TestCase):
         project.mkdir()
         (project / "index.html").write_text("<!doctype html><title>Fixture</title>")
         (project / "inside.svg").write_text(svg)
+        (project / "img").mkdir()
+        (project / "img/inside.jpg").write_bytes(b"\xff\xd8\xff")
         (self.project / "outside.svg").write_text(svg)
+        (self.project / "outside.jpg").write_bytes(b"\xff\xd8\xff")
         (self.project / "outdir").mkdir()
         (self.project / "outdir/logo.svg").write_text(svg)
         (project / "linked.svg").symlink_to("../outside.svg")
@@ -258,7 +261,9 @@ class Build(unittest.TestCase):
         outside = "not a path in the project"
         for icon, reason in [("../outside.svg", outside), (str(self.project / "outside.svg"), outside),
                              (".hidden/logo.svg", outside), ("linked.svg", "symbolic link"),
-                             ("inner-link.svg", "symbolic link"), ("assets/logo.svg", "resolves outside the project")]:
+                             ("inner-link.svg", "symbolic link"), ("assets/logo.svg", "resolves outside the project"),
+                             (str(self.project / "outside.jpg"), outside), ("../outside", outside), ("a\\b", outside),
+                             ("img/inside.jpg", "an icon image is .svg or .png")]:
             with self.subTest(icon=icon):
                 config(icon)
                 for command in ["check", "build"]:
