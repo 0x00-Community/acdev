@@ -15,6 +15,17 @@ ARM64 的 ISO 指针取不到时兼容只提供 `latest` 的旧镜像站, 并核
 `ACDEV_VM_DIST` 可指向本地或其他分发目录. 下载按同名 `.sha256` 验证.
 `--from-iso` 和 `--qcow2` 分别强制选一种来源. `start --image FILE` 直接使用已有镜像.
 
+**覆盖盘** (`start.rs` `prepare_disk`):
+
+- 不给 `--image` 时用 `disk.base` 记的镜像, 没有它才用 `images/latest*`. `fetch` 了新镜像也不换底, 要换就 `start --image`.
+- 留不留旧覆盖盘看它真正的底: `qemu-img info` 读 `disk.qcow2` 的 backing file, 与要用的镜像比规范路径, 不比 `disk.base` 的文字.
+  底相同就沿用, 并把 `disk.base` 改成这个镜像. 底不同或 `--fresh` 时建新的覆盖盘, 打一行 `new overlay disk on …`, 说明换掉了哪个底上的覆盖盘.
+  读不出底 (底被改名或删了、`qemu-img info` 失败) 又没给 `--fresh` 时不动它, 报错说出原因, 提示放回底或用 `--fresh`.
+- 建之前沿镜像的 backing 链逐层走 (`qemu-img info`, 不带 `--backing-chain`). 链上有文件打不开、链绕回自己 (例如把覆盖盘拷到了它的底上)、
+  或者链上有这台客户机自己的 `disk.qcow2` 时都直接报错, 说出是哪个文件. 后一种如果照建, 改名后的新覆盖盘会以自己为底.
+  `qemu-img` 11.1 对绕回自己的链会崩溃 (SIGSEGV) 或一直吃内存不退出, 什么也不打印.
+- `qemu-img` 失败时报错带上它的退出状态 (含信号) 和 stderr、stdout; 两样都空就写 `printed nothing`.
+
 **从 ISO 装出镜像** (`src/cli/vm/install.rs`, `fetch.rs`):
 
 1. 用独立的临时工作目录、空白 32 GiB qcow2 和一份 UEFI 变量启动 live 系统, 等最多 600 s 连接 guest agent.

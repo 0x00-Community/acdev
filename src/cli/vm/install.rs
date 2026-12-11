@@ -145,17 +145,12 @@ fn fix_boot(machine: &Machine, disk: &str) -> io::Result<String> {
     execute(machine, &fix, 900)
 }
 
-fn checked(command: &mut Command, action: &str) -> io::Result<()> {
-    let output = command.output()?;
-    if output.status.success() { Ok(()) } else { Err(io::Error::other(format!("{action}: {}", String::from_utf8_lossy(&output.stderr).trim()))) }
-}
-
 pub(super) fn run(machine: &Machine, iso: &Path, image: &Path) -> io::Result<()> {
     let (_qemu, qemu_img) = start::qemu_binaries(&machine.arch)?;
     let destination = image.parent().ok_or_else(|| io::Error::other("no destination for ISO image"))?;
     let temp = tempfile::tempdir_in(destination)?;
     let clean = temp.path().join("blank.qcow2");
-    checked(Command::new(&qemu_img).args(["create", "-q", "-f", "qcow2"]).arg(&clean).arg("32G"), "create installer disk")?;
+    start::checked(Command::new(&qemu_img).args(["create", "-q", "-f", "qcow2"]).arg(&clean).arg("32G"), "create installer disk")?;
     let installer = Machine { dir: temp.path().join("installer"), arch: machine.arch.clone() };
     let args = |base: &Path| {
         vec!["--headless".into(), "--audio".into(), "none".into(), "--wait".into(), "0".into(), "--image".into(), base.to_string_lossy().into_owned()]
@@ -193,7 +188,7 @@ pub(super) fn run(machine: &Machine, iso: &Path, image: &Path) -> io::Result<()>
     let stopped = stop::run(&check);
     verified.and(stopped.map(|_| ()))?;
     let converted = temp.path().join("compressed.qcow2");
-    checked(
+    start::checked(
         Command::new(&qemu_img).args(["convert", "-c", "-O", "qcow2", "-o", "compression_type=zstd"]).arg(&disk).arg(&converted),
         "convert installer disk",
     )?;

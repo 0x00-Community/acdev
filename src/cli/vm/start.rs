@@ -166,11 +166,87 @@ fn option_path(path: &Path) -> String {
     path.to_string_lossy().replace(',', ",,")
 }
 
+pub(super) fn checked(command: &mut Command, action: &str) -> io::Result<Vec<u8>> {
+    let program = Path::new(command.get_program()).file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let output = command.output().map_err(|error| io::Error::new(error.kind(), format!("{action}: {program} does not run: {error}")))?;
+    if output.status.success() {
+        return Ok(output.stdout);
+    }
+    let printed: Vec<_> =
+        [&output.stderr, &output.stdout].into_iter().map(|text| String::from_utf8_lossy(text).trim().to_owned()).filter(|text| !text.is_empty()).collect();
+    let printed = if printed.is_empty() { "and printed nothing".to_owned() } else { printed.join("\n") };
+    Err(io::Error::other(format!("{action}: {program} exited with {}: {printed}", output.status)))
+}
+
+fn backing(img: &Path, file: &Path) -> io::Result<Option<PathBuf>> {
+    let info = checked(Command::new(img).args(["info", "--output=json", "-U"]).arg(file), &format!("read {}", file.display()))?;
+    let info: serde_json::Value =
+        serde_json::from_slice(&info).map_err(|error| io::Error::other(format!("read {}: qemu-img info printed no JSON: {error}", file.display())))?;
+    Ok(match (info["full-backing-filename"].as_str(), info["backing-filename"].as_str()) {
+        (Some(path), _) => Some(PathBuf::from(path)),
+        (None, Some(path)) => Some(file.parent().unwrap_or(Path::new(".")).join(path)),
+        (None, None) => None,
+    })
+}
+
+fn canonical(path: &Path) -> io::Result<PathBuf> {
+    fs::canonicalize(path).map_err(|error| io::Error::new(error.kind(), format!("{}: {error}", path.display())))
+}
+
+fn chain(img: &Path, image: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut chain = vec![canonical(image)?];
+    loop {
+        let last = &chain[chain.len() - 1];
+        let Some(next) = backing(img, last)? else { return Ok(chain) };
+        let next = fs::canonicalize(&next)
+            .map_err(|error| io::Error::new(error.kind(), format!("{} is backed by {}, which does not open: {error}", last.display(), next.display())))?;
+        if next == *last {
+            return Err(io::Error::other(format!("{}: its backing file points at itself, so it no longer holds a guest image", last.display())));
+        }
+        if chain.contains(&next) {
+            let names: Vec<_> = chain.iter().chain([&next]).map(|path| path.display().to_string()).collect();
+            return Err(io::Error::other(format!("{}: its backing chain loops ({})", chain[0].display(), names.join(" -> "))));
+        }
+        chain.push(next);
+    }
+}
+
 fn prepare_disk(machine: &Machine, image: &Path, vars: &Path, img: &Path, fresh: bool) -> io::Result<()> {
     let disk = machine.dir.join("disk.qcow2");
     let nvram = machine.dir.join("vars.fd");
     let base = machine.dir.join("disk.base");
-    if !fresh && disk.is_file() && read_trim(&base).as_deref() == image.to_str() {
+    let bases = chain(img, image)?;
+    let image = &bases[0];
+    if let Ok(overlay) = fs::canonicalize(&disk)
+        && bases.contains(&overlay)
+    {
+        return Err(io::Error::other(format!(
+            "{} is this VM's overlay disk or is backed by it; start --image with the base image the overlay was made on",
+            image.display()
+        )));
+    }
+    let previous = disk
+        .is_file()
+        .then(|| backing(img, &disk).and_then(|found| found.ok_or_else(|| io::Error::other("it has no backing file"))).and_then(|found| canonical(&found)));
+    let previous = match previous {
+        Some(Err(error)) if !fresh => {
+            return Err(io::Error::new(
+                error.kind(),
+                format!(
+                    "cannot tell which image the overlay disk {} is on ({error}); put its backing file back, or start --fresh to replace it with a new overlay on {}",
+                    disk.display(),
+                    image.display()
+                ),
+            ));
+        }
+        previous => previous.and_then(Result::ok).filter(|_| !fresh),
+    };
+    if let Some(current) = &previous
+        && current == image
+    {
+        if read_trim(&base).as_deref() != image.to_str() {
+            fs::write(&base, format!("{}\n", image.display()))?;
+        }
         if !nvram.is_file() {
             fs::copy(vars, &nvram)?;
         }
@@ -178,15 +254,17 @@ fn prepare_disk(machine: &Machine, image: &Path, vars: &Path, img: &Path, fresh:
     }
     let stage = tempfile::tempdir_in(&machine.dir)?;
     let new_disk = stage.path().join("disk.qcow2");
-    let output = Command::new(img).args(["create", "-q", "-f", "qcow2", "-b"]).arg(image).args(["-F", "qcow2"]).arg(&new_disk).output()?;
-    if !output.status.success() {
-        return Err(io::Error::other(format!("qemu-img create: {}", String::from_utf8_lossy(&output.stderr).trim())));
-    }
+    checked(Command::new(img).args(["create", "-q", "-f", "qcow2", "-b"]).arg(image).args(["-F", "qcow2"]).arg(&new_disk), "create the overlay disk")?;
     let new_vars = stage.path().join("vars.fd");
     fs::copy(vars, &new_vars)?;
     fs::rename(new_disk, disk)?;
     fs::rename(new_vars, nvram)?;
-    fs::write(base, format!("{}\n", image.display()))
+    fs::write(base, format!("{}\n", image.display()))?;
+    match previous {
+        Some(old) => eprintln!("acdev vm: new overlay disk on {}; it replaces the overlay on {} and its changes", image.display(), old.display()),
+        None => eprintln!("acdev vm: new overlay disk on {}", image.display()),
+    }
+    Ok(())
 }
 
 const VHOST_VSOCK: &str = "/dev/vhost-vsock";
@@ -223,7 +301,7 @@ pub(super) fn boot(machine: &Machine, args: &[String], installer: Option<&Path>)
         .map(PathBuf::from)
         .or_else(|| machine.image())
         .ok_or_else(|| io::Error::other("no guest image (acdev vm fetch, or start --image FILE)"))?;
-    let image = fs::canonicalize(image)?;
+    let image = canonical(&image).map_err(|error| io::Error::new(error.kind(), format!("guest image {error}")))?;
     let arm = machine.arch == "aarch64";
     let (qemu, img) = qemu_binaries(&machine.arch)?;
     let (code, vars) = firmware(&qemu, arm)?;
@@ -523,5 +601,160 @@ mod tests {
         assert!(pick(Some("vsock"), true, false, false).unwrap_err().contains("/dev/vhost-vsock does not open"));
         assert_eq!(pick(Some("tcp"), true, false, true).unwrap(), "tcp");
         assert_eq!(pick(Some("unix"), true, false, false).unwrap(), "unix");
+    }
+
+    #[cfg(unix)]
+    mod overlay {
+        use super::super::{Machine, prepare_disk};
+        use std::fs;
+        use std::os::unix::fs::PermissionsExt;
+        use std::path::{Path, PathBuf};
+
+        const QEMU_IMG: &str = r#"#!/bin/sh
+FIXTURE=$(dirname "$0")
+printf '%s\n' "$*" >> "$FIXTURE/calls"
+case "$1" in
+info)
+    [ -f "$4" ] || { echo "qemu-img: Could not open '$4': No such file or directory" >&2; exit 1; }
+    backing=$(cat "$4")
+    if [ -n "$backing" ]; then printf '{"full-backing-filename": "%s"}\n' "$backing"; else echo '{}'; fi ;;
+create)
+    [ ! -f "$FIXTURE/crash" ] || kill -SEGV $$
+    seen=' '
+    next=$6
+    while [ -n "$next" ]; do
+        [ -f "$next" ] || { echo "qemu-img: Could not open backing image '$next'" >&2; exit 1; }
+        case "$seen" in *" $next "*) kill -SEGV $$ ;; esac
+        seen="$seen$next "
+        next=$(cat "$next")
+    done
+    printf '%s' "$6" > "$9" ;;
+*) exit 2 ;;
+esac
+"#;
+
+        struct Fixture {
+            _root: tempfile::TempDir,
+            dir: PathBuf,
+            img: PathBuf,
+            vars: PathBuf,
+            machine: Machine,
+        }
+
+        impl Fixture {
+            fn new() -> Self {
+                let root = tempfile::tempdir().unwrap();
+                let dir = fs::canonicalize(root.path()).unwrap();
+                let img = dir.join("qemu-img");
+                fs::write(&img, QEMU_IMG).unwrap();
+                fs::set_permissions(&img, fs::Permissions::from_mode(0o755)).unwrap();
+                let vars = dir.join("vars-template.fd");
+                fs::write(&vars, "vars").unwrap();
+                fs::create_dir_all(dir.join("vm/images")).unwrap();
+                let machine = Machine { dir: dir.join("vm"), arch: "x86_64".into() };
+                Self { _root: root, dir, img, vars, machine }
+            }
+
+            fn image(&self, name: &str, backing: &str) -> PathBuf {
+                let path = self.machine.dir.join("images").join(name);
+                fs::write(&path, backing).unwrap();
+                path
+            }
+
+            fn prepare(&self, image: &Path, fresh: bool) -> Result<(), String> {
+                prepare_disk(&self.machine, image, &self.vars, &self.img, fresh).map_err(|error| error.to_string())
+            }
+
+            fn creates(&self) -> usize {
+                fs::read_to_string(self.dir.join("calls")).unwrap_or_default().lines().filter(|line| line.starts_with("create")).count()
+            }
+
+            fn overlay_backing(&self) -> String {
+                fs::read_to_string(self.machine.dir.join("disk.qcow2")).unwrap()
+            }
+
+            fn base(&self) -> String {
+                fs::read_to_string(self.machine.dir.join("disk.base")).unwrap_or_default().trim().to_owned()
+            }
+        }
+
+        #[test]
+        fn reuses_the_overlay_on_its_real_backing_file_and_records_it() {
+            let fixture = Fixture::new();
+            let first = fixture.image("first.qcow2", "");
+            let second = fixture.image("second.qcow2", "");
+            fixture.prepare(&first, false).unwrap();
+            assert_eq!(fixture.creates(), 1);
+            fs::write(fixture.machine.dir.join("disk.base"), format!("{}\n", second.display())).unwrap();
+            fixture.prepare(&first, false).unwrap();
+            assert_eq!(fixture.creates(), 1, "the overlay already on first.qcow2 was replaced");
+            assert_eq!(fixture.base(), first.display().to_string());
+            fixture.prepare(&second, false).unwrap();
+            assert_eq!(fixture.creates(), 2);
+            assert_eq!(fixture.overlay_backing(), second.display().to_string());
+            assert_eq!(fixture.base(), second.display().to_string());
+            fixture.prepare(&second, true).unwrap();
+            assert_eq!(fixture.creates(), 3);
+        }
+
+        #[test]
+        fn refuses_an_image_that_backs_onto_itself_before_qemu_img_crashes() {
+            let fixture = Fixture::new();
+            let looped = fixture.machine.dir.join("images/looped.qcow2");
+            fixture.image("looped.qcow2", &looped.display().to_string());
+            let error = fixture.prepare(&looped, false).unwrap_err();
+            assert!(error.contains("backing file points at itself"), "{error}");
+            assert_eq!(fixture.creates(), 0);
+            let a = fixture.machine.dir.join("images/a.qcow2");
+            let b = fixture.image("b.qcow2", &a.display().to_string());
+            fixture.image("a.qcow2", &b.display().to_string());
+            let error = fixture.prepare(&a, false).unwrap_err();
+            assert!(error.contains("backing chain loops"), "{error}");
+            let renamed = fixture.image("renamed.qcow2", &fixture.machine.dir.join("images/gone.qcow2").display().to_string());
+            let error = fixture.prepare(&renamed, false).unwrap_err();
+            assert!(error.contains("gone.qcow2, which does not open"), "{error}");
+            assert_eq!(fixture.creates(), 0);
+        }
+
+        #[test]
+        fn refuses_the_overlay_itself_as_the_image() {
+            let fixture = Fixture::new();
+            let base = fixture.image("base.qcow2", "");
+            fixture.prepare(&base, false).unwrap();
+            let overlay = fixture.machine.dir.join("disk.qcow2");
+            let error = fixture.prepare(&overlay, false).unwrap_err();
+            assert!(error.contains("this VM's overlay disk"), "{error}");
+            let child = fixture.image("child.qcow2", &overlay.display().to_string());
+            let error = fixture.prepare(&child, false).unwrap_err();
+            assert!(error.contains("this VM's overlay disk"), "{error}");
+            assert_eq!(fixture.overlay_backing(), base.display().to_string());
+            assert_eq!(fixture.creates(), 1);
+        }
+
+        #[test]
+        fn keeps_an_overlay_whose_backing_file_cannot_be_found_unless_fresh() {
+            let fixture = Fixture::new();
+            let base = fixture.image("base.qcow2", "");
+            fixture.prepare(&base, false).unwrap();
+            let renamed = fixture.machine.dir.join("images/renamed.qcow2");
+            fs::rename(&base, &renamed).unwrap();
+            let error = fixture.prepare(&renamed, false).unwrap_err();
+            assert!(error.contains("cannot tell which image the overlay disk") && error.contains("--fresh"), "{error}");
+            assert_eq!(fixture.overlay_backing(), base.display().to_string());
+            assert_eq!(fixture.creates(), 1);
+            fixture.prepare(&renamed, true).unwrap();
+            assert_eq!(fixture.overlay_backing(), renamed.display().to_string());
+            assert_eq!(fixture.creates(), 2);
+        }
+
+        #[test]
+        fn a_failed_qemu_img_create_says_how_it_ended() {
+            let fixture = Fixture::new();
+            let base = fixture.image("base.qcow2", "");
+            fs::write(fixture.dir.join("crash"), "").unwrap();
+            let error = fixture.prepare(&base, false).unwrap_err();
+            assert!(error.contains("signal") && error.contains("printed nothing"), "{error}");
+            assert!(!fixture.machine.dir.join("disk.qcow2").exists());
+        }
     }
 }

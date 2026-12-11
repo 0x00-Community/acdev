@@ -396,8 +396,21 @@ pub(crate) fn run(args: &[String]) -> i32 {
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::shell_command;
+    use super::{Machine, shell_command};
+    use std::fs;
+    use std::path::PathBuf;
     use std::process::Command;
+
+    #[test]
+    fn start_without_an_image_keeps_the_overlay_base_over_the_newest_download() {
+        let root = tempfile::tempdir().unwrap();
+        let machine = Machine { dir: root.path().into(), arch: "x86_64".into() };
+        fs::create_dir_all(root.path().join("images")).unwrap();
+        fs::write(root.path().join("images/latest"), "dopameos-20261122T062717Z-x86_64.from-iso.qcow2\n").unwrap();
+        assert_eq!(machine.image(), Some(root.path().join("images/dopameos-20261122T062717Z-x86_64.from-iso.qcow2")));
+        fs::write(root.path().join("disk.base"), "/images/dopameos-20261209-1.from-iso.qcow2\n").unwrap();
+        assert_eq!(machine.image(), Some(PathBuf::from("/images/dopameos-20261209-1.from-iso.qcow2")));
+    }
 
     fn guest(words: &[&str]) -> String {
         let output = Command::new("/bin/sh").arg("-c").arg(shell_command(words)).output().unwrap();
