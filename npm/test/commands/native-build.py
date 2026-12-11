@@ -227,6 +227,46 @@ class Build(unittest.TestCase):
         self.config(type="desktop", apps=[{"id": "notes", "entry": "index.html", "backend": {"entry": "server.mjs", "port": 0}}])
         self.assertIn("apps notes: backend.port 0", self.cli("check", success=False).stderr)
 
+    def test_icon_image_is_a_file_inside_the_project(self):
+        svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>'
+        project = self.project / "app"
+        project.mkdir()
+        (project / "index.html").write_text("<!doctype html><title>Fixture</title>")
+        (project / "inside.svg").write_text(svg)
+        (self.project / "outside.svg").write_text(svg)
+        (self.project / "outdir").mkdir()
+        (self.project / "outdir/logo.svg").write_text(svg)
+        (project / "linked.svg").symlink_to("../outside.svg")
+        (project / "inner-link.svg").symlink_to("inside.svg")
+        (project / "assets").symlink_to("../outdir", target_is_directory=True)
+        (project / ".hidden").mkdir()
+        (project / ".hidden/logo.svg").write_text(svg)
+        out = project / ".acde"
+
+        def config(icon):
+            (project / "acde.config.jsonc").write_text(json.dumps({"type": "app", "id": "demo", "icon": icon}))
+
+        for icon, written in [("inside.svg", "/app/demo/inside.svg"), ("./inside.svg", "/app/demo/inside.svg"),
+                              ("application-x-executable", "application-x-executable")]:
+            with self.subTest(icon=icon):
+                config(icon)
+                self.cli("check", "app")
+                self.cli("build", "app")
+                app, = json.loads((out / "package.json").read_text())["acde"]["apps"]
+                self.assertEqual(app["icon"], written)
+        shutil.rmtree(out)
+        outside = "not a path in the project"
+        for icon, reason in [("../outside.svg", outside), (str(self.project / "outside.svg"), outside),
+                             (".hidden/logo.svg", outside), ("linked.svg", "symbolic link"),
+                             ("inner-link.svg", "symbolic link"), ("assets/logo.svg", "resolves outside the project")]:
+            with self.subTest(icon=icon):
+                config(icon)
+                for command in ["check", "build"]:
+                    error = self.cli(command, "app", success=False).stderr
+                    self.assertIn(f"icon {json.dumps(icon)}", error)
+                    self.assertIn(reason, error)
+                self.assertFalse(out.exists())
+
     def test_heap_below_the_minimum_is_left_out_of_the_package(self):
         for kind in ["app", "desktop"]:
             for value, written in [(-50, None), (31, None), ("abc", None), (None, None), (32, 32), ("64", 64), (512, 512)]:

@@ -464,8 +464,13 @@ export class Project {
   }
 
   #iconProblem(icon: string): string | null {
-    const file = resolve(this.dir, icon)
-    if (!existsSync(file) || !statSync(file).isFile()) return 'no such file'
+    const path = Project.assetPath(icon)
+    if (path === null) return 'not a path in the project (no leading /, no empty, . or .. parts, no hidden names, \\ or :)'
+    const file = join(this.dir, path)
+    if (!existsSync(file)) return 'no such file'
+    if (lstatSync(file).isSymbolicLink()) return 'a symbolic link, which acdev build does not package; copy the image instead'
+    if (!contains(this.dir, realpathSync(file))) return 'resolves outside the project (a directory on its path is a symbolic link)'
+    if (!statSync(file).isFile()) return 'no such file'
     const ext = extname(file).toLowerCase()
     if (ext !== '.svg' && ext !== '.png') return 'an icon image is .svg or .png'
     const data = readFileSync(file)

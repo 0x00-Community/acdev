@@ -40,6 +40,23 @@ function relative(path) {
   return path
 }
 
+function packageIcon(icon, web, target, privateSources) {
+  const problem = reason => fail(`icon ${JSON.stringify(icon)}: ${reason}`)
+  let path
+  try { path = relative(icon) }
+  catch { problem('not a path in the project (no leading /, no empty, . or .. parts, no hidden names, \\ or :)') }
+  if (sys.exists(target + '/' + path)) return path
+  const source = web + '/' + path
+  const info = sys.stat(source)
+  if (!info) problem('no such file')
+  if (info.isSymbolicLink) problem('a symbolic link, which acdev build does not package; copy the image instead')
+  if (!posix(sys.realpath(source)).startsWith(web + '/')) problem('resolves outside the project (a directory on its path is a symbolic link)')
+  if (!info.isFile) problem('no such file')
+  copy(source, target + '/' + path, web, true, privateSources)
+  if (!sys.exists(target + '/' + path)) fail('icon overlaps backend inputs: ' + path)
+  return path
+}
+
 function posix(path) {
   return path.replaceAll('\\', '/')
 }
@@ -251,12 +268,7 @@ async function build() {
     } else {
       let icon = config.icon || 'application-x-executable'
       if (/\.(?:svg|png)$/i.test(icon)) {
-        icon = relative(icon)
-        if (!sys.exists(target + '/' + icon)) {
-          copy(web + '/' + icon, target + '/' + icon, web, true, backendInputs)
-          if (!sys.exists(target + '/' + icon)) fail('icon overlaps backend inputs: ' + icon)
-        }
-        icon = prefix + icon
+        icon = prefix + packageIcon(icon, web, target, backendInputs)
       }
       const item = { id, label: config.label || id, icon, entry: prefix + entry }
       if (config.fallback !== undefined) {
