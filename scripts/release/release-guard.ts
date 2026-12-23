@@ -24,6 +24,10 @@ function fail(message: string): never {
   process.exit(1)
 }
 
+function lines(text: string): string[] {
+  return text.split('\n').map((line) => line.replace(/\r$/, '')).filter(Boolean)
+}
+
 if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) fail(`--version ${version || '(missing)'}: x.y.z`)
 if (values.ces && !/^1\.2\.3-ces\.[1-9][0-9]*$/.test(version)) fail('expected a CES prerelease version')
 if (!existsSync(dir)) fail(`${dir}: no such directory`)
@@ -112,7 +116,7 @@ if (problems.length === 0) {
   }
   const programs = (archive: string, wanted: string[]) => {
     const listing = systemTar([...compression(archive), '-tvf', join(dir, version, archive)])
-    const rows = listing.status === 0 ? listing.stdout.split('\n').filter(Boolean) : []
+    const rows = listing.status === 0 ? lines(listing.stdout) : []
     const plain = rows.every((row) => row[0] === '-')
     const names = rows.map((row) => row.split(/\s+/).at(-1)).sort()
     if (!plain || JSON.stringify(names) !== JSON.stringify([...wanted].sort())) {
@@ -146,7 +150,7 @@ if (problems.length === 0) {
   programs(guest, ['acdevd-x86_64', 'acdevd-aarch64', 'acdev-agent-x86_64', 'acdev-agent-aarch64'])
   for (const tool of tools) programs(tool.file, tool.programs)
   const sdkNames = systemTar(['-tzf', join(dir, version, sdk)])
-  const sdkList = sdkNames.status === 0 ? sdkNames.stdout.split('\n').filter(Boolean) : []
+  const sdkList = sdkNames.status === 0 ? lines(sdkNames.stdout) : []
   if (!sdkList.includes('package/package.json')) problems.push(`${sdk}: no package/package.json`)
   for (const name of sdkList) if (name !== 'package' && !name.startsWith('package/')) problems.push(`${sdk}: entry ${name} outside package/`)
 
@@ -161,8 +165,8 @@ if (problems.length === 0) {
         problems.push(`${archive}: cannot be listed`)
         continue
       }
-      const rows = verbose.stdout.split('\n').filter(Boolean)
-      const names = plain.stdout.split('\n').filter(Boolean)
+      const rows = lines(verbose.stdout)
+      const names = lines(plain.stdout)
       if (rows.length !== names.length) problems.push(`${archive}: listings disagree`)
       rows.forEach((row, index) => {
         const type = row[0]
