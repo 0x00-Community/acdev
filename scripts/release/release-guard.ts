@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { compression, listFiles, shipLeaks, systemTar } from '../../npm/scripts/shipped.ts'
 import { Pkgs } from '../../npm/src/pkgs.ts'
@@ -18,6 +19,9 @@ const { values } = parseArgs({
 const problems: string[] = []
 const dir = resolve(values.dir!)
 const version = values.version ?? ''
+const lockfile = fileURLToPath(new URL('../../Cargo.lock', import.meta.url))
+const V8_LINKED = /\d+\.\d+\.\d+\.\d+-rusty/g
+let pinned = ''
 
 function fail(message: string): never {
   console.error(`release guard: ${message}`)
@@ -26,6 +30,37 @@ function fail(message: string): never {
 
 function lines(text: string): string[] {
   return text.split('\n').map((line) => line.replace(/\r$/, '')).filter(Boolean)
+}
+
+function pinnedV8(): string {
+  if (!existsSync(lockfile)) fail(`${lockfile}: no Cargo.lock to read the pinned v8 crate from`)
+  const found = /\[\[package\]\]\r?\nname = "v8"\r?\nversion = "(\d+)\.\d+\.\d+"/.exec(readFileSync(lockfile, 'utf8'))
+  if (!found) fail(`${lockfile}: no v8 crate`)
+  const major = found[1]!
+  if (major.length < 2) fail(`${lockfile}: the v8 crate major ${major} names no V8 release`)
+  return `${major.slice(0, -1)}.${major.slice(-1)}`
+}
+
+function linkedV8(file: string): string[] {
+  const found = new Set<string>()
+  const span = 1 << 20
+  const keep = 64
+  const buffer = Buffer.alloc(keep + span)
+  const handle = openSync(file, 'r')
+  let held = 0
+  try {
+    for (;;) {
+      const read = readSync(handle, buffer, held, span, null)
+      if (read === 0) break
+      const end = held + read
+      for (const match of buffer.toString('latin1', 0, end).matchAll(V8_LINKED)) found.add(match[0]!)
+      held = Math.min(keep, end)
+      buffer.copy(buffer, 0, end - held, end)
+    }
+  } finally {
+    closeSync(handle)
+  }
+  return [...found].sort()
 }
 
 if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) fail(`--version ${version || '(missing)'}: x.y.z`)
@@ -154,6 +189,7 @@ if (problems.length === 0) {
   if (!sdkList.includes('package/package.json')) problems.push(`${sdk}: no package/package.json`)
   for (const name of sdkList) if (name !== 'package' && !name.startsWith('package/')) problems.push(`${sdk}: entry ${name} outside package/`)
 
+  pinned = pinnedV8()
   const scratch = mkdtempSync(join(tmpdir(), 'acde-release-guard-'))
   try {
     for (const [index, archive] of archives.entries()) {
@@ -186,6 +222,21 @@ if (problems.length === 0) {
       const leaks = shipLeaks(join(target, top))
       for (const leak of leaks) problems.push(`${archive}: ${leak}`)
     }
+    for (const [index, runtime] of runtimes.entries()) {
+      const program = exe('acdev', targets[index]!)
+      const into = join(scratch, `runtime-${index}`)
+      mkdirSync(into, { recursive: true })
+      const taken = systemTar([...compression(runtime), '-xf', join(dir, version, runtime), '-C', into, program])
+      if (taken.status !== 0) {
+        problems.push(`${runtime}: ${program} cannot be unpacked`)
+        continue
+      }
+      const linked = linkedV8(join(into, program))
+      if (linked.length === 0) problems.push(`${runtime}: ${program} names no V8 version`)
+      else if (linked.some((found) => !found.startsWith(`${pinned}.`))) {
+        problems.push(`${runtime}: ${program} links V8 ${linked.join(', ')}, the v8 crate in Cargo.lock is V8 ${pinned}`)
+      }
+    }
   } finally {
     rmSync(scratch, { recursive: true, force: true })
   }
@@ -198,4 +249,4 @@ if (problems.length > 0) {
 }
 console.log('release guard: the CLI archive, the acdev runtime builds, the guest daemons, acdevtool, the SDK, SHA256SUMS, '
   + 'latest, latest.json, '
-  + 'the installers and install.md are listed')
+  + `the installers and install.md are listed; every runtime links V8 ${pinned}`)
