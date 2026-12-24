@@ -18,6 +18,15 @@ function sha(file: string): string {
 
 const TARGETS = ['x86_64-unknown-linux-gnu', 'x86_64-pc-windows-msvc']
 
+const V8 = ((): string => {
+  const found = /name = "v8"\r?\nversion = "(\d+)\./.exec(readFileSync(join(ROOT, '..', 'Cargo.lock'), 'utf8'))
+  if (!found) throw new Error('no v8 crate in Cargo.lock')
+  const major = found[1]!
+  return `${major.slice(0, -1)}.${major.slice(-1)}`
+})()
+const LINKED = `acdev ${V8}.99.1-rusty`
+const OTHER = `${Number(V8.split('.')[0]) + 1}.0.0.0-rusty`
+
 function pack(root: string, file: string, members: readonly string[], text: string): void {
   const stage = join(root, `.${members.join('+').replaceAll('/', '_')}`)
   for (const member of members) {
@@ -34,7 +43,7 @@ const TOOLS: Readonly<Record<string, { file: string; program: string }>> = {
   'x86_64-pc-windows-msvc': { file: 'acdevtools-x86_64-pc-windows-msvc.tar.gz', program: 'acdevtool.exe' },
 }
 
-function release(plant: Plant[] = [], tamper = false, runtimeMember = ''): string {
+function release(plant: Plant[] = [], tamper = false, runtimeMember = '', runtimeText = LINKED): string {
   const root = tmp()
   const out = join(root, 'out')
   const version = join(out, VERSION)
@@ -43,7 +52,7 @@ function release(plant: Plant[] = [], tamper = false, runtimeMember = ''): strin
   for (const target of TARGETS) {
     const windows = target.endsWith('-windows-msvc')
     const file = `acdevrt-${target}${windows ? '.tar.gz' : '.tar.zst'}`
-    pack(root, join(version, file), [runtimeMember || (windows ? 'acdev.exe' : 'acdev')], 'binary')
+    pack(root, join(version, file), [runtimeMember || (windows ? 'acdev.exe' : 'acdev')], runtimeText)
     lines.push(`${sha(join(version, file))}  ${file}`)
     const tool = TOOLS[target]!
     pack(root, join(version, tool.file), [tool.program], 'binary')
@@ -110,6 +119,7 @@ describe('release guard', () => {
     const made = guard(release())
     expect(made.code, made.out).toBe(0)
     expect(made.out).toContain('are listed')
+    expect(made.out).toContain(`every runtime links V8 ${V8}`)
   }, 180_000)
 
   test('fails when latest.json names another tag, no full commit or another base', () => {
@@ -161,6 +171,23 @@ describe('release guard', () => {
     const out = release()
     rmSync(join(out, VERSION, 'acdevrt-x86_64-pc-windows-msvc.tar.gz'))
     expect(guard(out).out).toContain(`${VERSION}/acdevrt-x86_64-pc-windows-msvc.tar.gz: missing from the release`)
+  }, 180_000)
+
+  test('fails when a runtime links another V8 than the v8 crate pins', () => {
+    const made = guard(release([], false, '', `acdev ${OTHER}`))
+    expect(made.code, made.out).toBe(1)
+    expect(made.out).toContain(`links V8 ${OTHER}, the v8 crate in Cargo.lock is V8 ${V8}`)
+  }, 180_000)
+
+  test('fails when a runtime names no V8 version at all', () => {
+    const made = guard(release([], false, '', 'binary'))
+    expect(made.code, made.out).toBe(1)
+    expect(made.out).toContain('names no V8 version')
+  }, 180_000)
+
+  test('finds a V8 version that straddles two reads of the runtime', () => {
+    const made = guard(release([], false, '', 'x'.repeat((1 << 20) - 8) + `${V8}.99.1-rusty`))
+    expect(made.code, made.out).toBe(0)
   }, 180_000)
 
   test('fails on an archive whose checksum no longer matches', () => {

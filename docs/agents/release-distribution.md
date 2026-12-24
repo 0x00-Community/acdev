@@ -24,6 +24,10 @@
   (pack.sh、publish.sh 用这一份, 手动重发旧标签时它比那个提交新); `pack.sh` 把各平台程序打成归档, `dist.ts --runtime` 放进版本目录并写
   `SHA256SUMS`、`latest`、`latest.json`; 从归档起 CLI (`--help`、`acdev check`), `release-guard.ts` 查四个平台; 最后 `publish.sh` 上传.
   只有上传那一步拿 R2 的密钥 (secrets `R2_ACCOUNT_ID`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`, 变量 `R2_BUCKET`). 同一时间只跑一个发布 (`concurrency: release`).
+- **链进的 V8** (`release-guard.ts`, #156): 每个 `acdevrt-<triple>` 里的 `acdev[.exe]` 中的 V8 版本串 (`<主>.<次>.<build>.<patch>-rusty`) 要和 `Cargo.lock`
+  里 v8 crate 的主版本对得上 (crate `152.2.0` 是 V8 15.2), 对不上或找不到版本串就停下发布. rusty_v8 把静态库放在不带版本的
+  `<target>/release/build/gn_out/obj/librusty_v8.a`, 两棵钉不同 V8 的树共用产物目录时会链到对方的库; 链错的运行时平时能跑, 一旦有错误被报告
+  (例如一个未处理的 Promise 拒绝) 就以 V8 致命错误退出, 正常流程不报错, e2e 发现不了.
 - **`scripts/release/pack.sh VERSION BUILT OUT`**: `BUILT` 里每个 `<triple>/` 的 `acdev[.exe]`、`acdevtool[.exe]` 各打一个 `acdevrt-<triple>`、
   `acdevtools-<triple>` (格式按 triple, 见下「压缩格式」), `BUILT/vm/` 的四个客户机程序打成 `acdev-guest-<版本>.tar.gz`; ustar、属主 0、
   权限 755、时间 2000-01-01, 同样的程序得到同样的字节. 本地构建的输出目录 (`<triple>/`、`vm/`) 也直接能用.
@@ -57,7 +61,7 @@ TLS 的加密底层是 ring, 不是 aws-lc: aws-lc-sys 在 Windows x86_64 上要
 `acdev-guest-<版本>.tar.gz` (`acdevd-x86_64`、`acdevd-aarch64`: 装进客户机的设备守护进程; `acdev-agent-x86_64`、`acdev-agent-aarch64`: 客户机代理, 见 `docs/agents/agent.md`; 都是静态 musl, 和宿主平台无关)、
 `acdevtools-<triple>.tar.zst` (格式同 `acdevrt`, 里面只有 `acdevtool[.exe]`, 每个平台都有). `acdevtool` 是 `crates/acdevtool` 的一个程序, 两个子命令:
 `relay SOCKET` (Windows 上命令行经它连 QMP 和客户机代理的 Unix 套接字) 和 `view` (客户机窗口, 见 `viewer.md`; 只在 unix 上编进去, 命令行目前只在 Linux 上用). 官网 `https://dopame.ai/install.*` 指向这里. 本地托管目录就是
-dist.ts 的 `--out`: `install.sh`、`install.ps1`、`install.md`、`latest` (版本号)、`latest.json` (`{version, tag, commit, sdk, base, files, installers}`; `installers` 是 `install.sh`、`install.ps1` 的 sha256, `acdev update` 跑安装器前核对, `release-guard.ts` 和 `publish-ces.sh` 也核对 (ces-9 起才有, 之前的发布不能被自动升到); 前几项: 版本号、发版标签 `v<版本>`、打包所用的 acdev 提交 (完整 sha; 默认取检出的 `git rev-parse HEAD`, 不是 git 检出时用 `--commit <sha>` 给出, 两者都没有就在打包前失败)、SDK 版本号、版本目录的地址 `Pkgs.ACDEV/<版本>/` 和版本目录里的全部文件; `release-guard.ts` 核对版本、标签、提交的格式、地址和文件) 和上面的版本目录.
+dist.ts 的 `--out`: `install.sh`、`install.ps1`、`install.md`、`latest` (版本号)、`latest.json` (`{version, tag, commit, sdk, base, files, installers}`; `installers` 是 `install.sh`、`install.ps1` 的 sha256, `acdev update` 跑安装器前核对, `release-guard.ts` 和 `publish-ces.sh` 也核对 (ces-9 起才有, 之前的发布不能被自动升到); 前几项: 版本号、发版标签 `v<版本>`、打包所用的 acdev 提交 (完整 sha; 默认取检出的 `git rev-parse HEAD`, 不是 git 检出时用 `--commit <sha>` 给出, 两者都没有就在打包前失败)、SDK 版本号、版本目录的地址 `Pkgs.ACDEV/<版本>/` 和版本目录里的全部文件; `release-guard.ts` 核对版本、标签、提交的格式、地址和文件; 链进的 V8 见上「链进的 V8」) 和上面的版本目录.
 
 **托管**: 下载站是 Cloudflare R2 的桶 `dl-0x00` (账号 `08a4be188a15a094c20569deaf38a2a5`), 经 `https://dl.0x00.community` 公开, 没有目录列表, 所以安装器和命令行只按 `latest`、`latest.json`、`SHA256SUMS` 里写明的路径取文件. 发版把 dist.ts 的 `--out` 目录按原路径传进这个桶 (`publish.sh`, 见上「发布工作流」). wrangler 的 `r2 object put` 一次最多传 300 MiB; `publish.sh` 走 S3 接口, 单次上限约 5 GiB. 旧地址 `https://pkgs.dopame.ai` 路径相同, 暂时仍可用.
 
